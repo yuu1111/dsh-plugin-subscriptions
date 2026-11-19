@@ -6,7 +6,7 @@
  * the `status` endpoint degrading per provider when one store entry is corrupt.
  */
 
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -26,13 +26,33 @@ interface FakeStore {
 }
 
 /** Mount the plugin with fake llm/connection (and optional attachments); return the RPC handler. */
-async function mount(attachments?: FakeStore): Promise<ConnectionRpcHandler> {
+async function mount(t: TestContext, attachments?: FakeStore): Promise<ConnectionRpcHandler> {
   const ctx = new Context()
   ctx.provide('llm', { registerAdapter: () => Object.assign(() => {}, { replace: () => {} }) })
   const fake = createFakeConnection()
   ctx.provide('connection', fake.connection)
   if (attachments !== undefined) ctx.provide('attachments', attachments)
-  ctx.plugin(plugin, { providers: ['codex'] })
+  const originalFetch = globalThis.fetch
+  const unexpectedRequests: string[] = []
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+    if (method === 'GET' && (url === 'https://registry.npmjs.org/@openai%2fcodex/latest'
+      || /^https:\/\/chatgpt\.com\/backend-api\/codex\/models\?client_version=\d+\.\d+\.\d+$/.test(url))) {
+      return new Response(null, { status: 503 })
+    }
+    unexpectedRequests.push(`${method} ${url}`)
+    throw new Error('Unexpected request in RPC fixture')
+  }
+  const runtime = ctx.plugin(plugin, { providers: ['codex'] })
+  t.after(async () => {
+    try {
+      await runtime.dispose()
+    } finally {
+      globalThis.fetch = originalFetch
+      assert.deepEqual(unexpectedRequests, [], 'RPC fixture must not attempt unspecified external requests')
+    }
+  })
   await new Promise(resolve => setTimeout(resolve, 50))
   assert.ok(fake.registered(), 'the subscriptions-auth routes were registered')
   return fake.handler
@@ -47,9 +67,9 @@ async function call(
   return handler('image', payload, new AbortController().signal)
 }
 
-test('image endpoint: base64 round trip through the attachment store', async () => {
+test('image endpoint: base64 round trip through the attachment store', async (t) => {
   const seen: unknown[] = []
-  const handler = await mount({
+  const handler = await mount(t, {
     readImage: (ref) => {
       seen.push(ref)
       return Promise.resolve({ ref, data: new Uint8Array([104, 105]) })
@@ -60,8 +80,8 @@ test('image endpoint: base64 round trip through the attachment store', async () 
   assert.deepEqual(seen, [REF], 'the full validated reference reaches readImage')
 })
 
-test('image endpoint: no attachment service → internal error result', async () => {
-  const handler = await mount()
+test('image endpoint: no attachment service → internal error result', async (t) => {
+  const handler = await mount(t)
   const result = await call(handler, REF)
   assert.equal(result.ok, false)
   if (!result.ok) {
@@ -70,8 +90,8 @@ test('image endpoint: no attachment service → internal error result', async ()
   }
 })
 
-test('image endpoint: read failure → internal error result with the message', async () => {
-  const handler = await mount({
+test('image endpoint: read failure → internal error result with the message', async (t) => {
+  const handler = await mount(t, {
     readImage: () => Promise.reject(new Error('digest mismatch')),
   })
   const result = await call(handler, REF)
@@ -82,8 +102,8 @@ test('image endpoint: read failure → internal error result with the message', 
   }
 })
 
-test('image endpoint: payload validation', async () => {
-  const handler = await mount({ readImage: () => Promise.reject(new Error('unused')) })
+test('image endpoint: payload validation', async (t) => {
+  const handler = await mount(t, { readImage: () => Promise.reject(new Error('unused')) })
   const bad = [
     [{}, /attachmentId/],
     [{ ...REF, attachmentId: '' }, /attachmentId/],
@@ -103,17 +123,17 @@ test('image endpoint: payload validation', async () => {
   }
 })
 
-test('video endpoint: base64 round trip from the videos directory', async () => {
+test('video endpoint: base64 round trip from the videos directory', async (t) => {
   const videosDir = join(process.env.DSH_HOME as string, 'plugins', 'subscriptions', 'videos')
   mkdirSync(videosDir, { recursive: true })
   writeFileSync(join(videosDir, 'clip.mp4'), Buffer.from('hi'))
-  const handler = await mount()
+  const handler = await mount(t)
   const result = await handler('video', { name: 'clip.mp4' }, new AbortController().signal)
   assert.deepEqual(result, { ok: true, value: { mediaType: 'video/mp4', dataBase64: 'aGk=' } })
 })
 
-test('video endpoint: name validation and missing file', async () => {
-  const handler = await mount()
+test('video endpoint: name validation and missing file', async (t) => {
+  const handler = await mount(t)
   const bad = [
     {},
     { name: '' },
@@ -132,8 +152,8 @@ test('video endpoint: name validation and missing file', async () => {
   if (!missing.ok) assert.equal(missing.error.code, 'internal')
 })
 
-test('speed endpoints: per-session tier round trip and payload validation', async () => {
-  const handler = await mount()
+test('speed endpoints: per-session tier round trip and payload validation', async (t) => {
+  const handler = await mount(t)
   const signal = new AbortController().signal
   // Logged out and undiscovered: standard tier, no fast-capable models.
   assert.deepEqual(await handler('speed', { sessionId: 's1' }, signal), {
@@ -175,7 +195,7 @@ test('speed endpoints: per-session tier round trip and payload validation', asyn
   }
 })
 
-test('status endpoint: one corrupt provider entry degrades alone, others still report', async () => {
+test('status endpoint: one corrupt provider entry degrades alone, others still report', async (t) => {
   // The exact corruption seen in the wild: empty tokens under a claude key.
   // Before the fix this rejected the WHOLE status call and the UI sat on
   // "Checking…" forever with every provider blind.
@@ -188,7 +208,7 @@ test('status endpoint: one corrupt provider entry degrades alone, others still r
     } } },
     claude: { default: 'corrupt', accounts: { corrupt: { accessToken: '', refreshToken: '', expiresAt: 0 } } },
   }), { mode: 0o600 })
-  const handler = await mount()
+  const handler = await mount(t)
   const result = await handler('status', {}, new AbortController().signal)
   assert.ok(result.ok, 'the status call itself must succeed')
   if (!result.ok) return

@@ -12,7 +12,7 @@
  * touches a developer's real harness home or another spec's.
  */
 
-import { test, after } from 'node:test'
+import { test, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -311,8 +311,24 @@ test('login(codex): status stays busy through the token exchange so the Settings
         return new Promise(resolve => { releaseExchange = resolve })
       }
     }
+    let holdVersion = false
+    let versionStarted!: () => void
+    let releaseVersion!: () => void
+    let persisted!: () => void
+    const readingVersion = new Promise<void>(resolve => { versionStarted = resolve })
+    const versionGate = new Promise<void>(resolve => { releaseVersion = resolve })
+    const persistenceComplete = new Promise<void>(resolve => { persisted = resolve })
     const flows = new OAuthFlowManager()
-    const controller = new Probe(flows, new DeviceFlowManager(), () => {}, () => undefined, {}, () => undefined)
+    const controller = new Probe(
+      flows, new DeviceFlowManager(), () => persisted(), () => undefined, {}, () => undefined, undefined, {},
+      { codex: async () => {
+        if (holdVersion) {
+          versionStarted()
+          await versionGate
+        }
+        return undefined
+      } },
+    )
     try {
       const { authorizeUrl } = await controller.login('codex')
       const attempt = flows.pending('codex')
@@ -327,13 +343,18 @@ test('login(codex): status stays busy through the token exchange so the Settings
       assert.equal(during.busy, true, 'the exchange window still reads as busy')
       assert.equal(during.accounts.length, 0)
 
+      holdVersion = true
+      const pendingStatus = controller.status('codex')
+      await readingVersion
       releaseExchange!({ accessToken: 'at', refreshToken: 'rt', expiresAt: Date.now() + 3600_000, accountId: 'acct-1', emailAddress: 'me@example.com' } as StoredSession)
-      await new Promise(resolve => setTimeout(resolve, 50))
-      const after = await controller.status('codex')
+      await persistenceComplete
+      releaseVersion()
+      const after = await pendingStatus
       assert.equal(after.busy, false, 'settled once the session is stored')
       assert.equal(after.accounts.length, 1)
       assert.equal(after.accounts[0]?.account, 'me@example.com')
     } finally {
+      releaseVersion()
       await controller.cancel('codex')
     }
   })
@@ -548,12 +569,13 @@ test('claude: an import and a logout fired together settle in call order', async
 // ---------------------------------------------------------------------------
 
 /** Mount the plugin with a fake llm/connection host; return the RPC handler. */
-async function mountPlugin(): Promise<ConnectionRpcHandler> {
+async function mountPlugin(t: TestContext): Promise<ConnectionRpcHandler> {
   const ctx = new Context()
   ctx.provide('llm', { registerAdapter: () => Object.assign(() => {}, { replace: () => {} }) })
   const fake = createFakeConnection()
   ctx.provide('connection', fake.connection)
-  ctx.plugin(plugin, { providers: ['codex'] })
+  const runtime = ctx.plugin(plugin, { providers: ['codex'], codexClientVersion: '0.157.1' })
+  t.after(() => runtime.dispose())
   await new Promise(resolve => setTimeout(resolve, 50))
   assert.ok(fake.registered(), 'the subscriptions-auth routes were registered')
   return fake.handler
@@ -571,12 +593,12 @@ function okValue<T>(result: RpcResult<unknown>, what: string): T {
   return result.value as T
 }
 
-test('auth RPC: status / login / cancel round trip', async () => {
+test('auth RPC: status / login / cancel round trip', async t => {
   await inIsolatedHome(async () => {
     // Driven through codex, whose login always takes the OAuth branch: this
     // covers the endpoint routing and the status shape the Settings page
     // consumes, without needing a credential reader injected anywhere.
-    const handler = await mountPlugin()
+    const handler = await mountPlugin(t)
 
     const before = okValue<StatusValue>(await handler('status', {}, signal()), 'status')
     assert.equal(before.providers.codex.accounts.length, 0)
@@ -599,9 +621,9 @@ test('auth RPC: status / login / cancel round trip', async () => {
   })
 })
 
-test('auth RPC: an unknown provider is rejected, not dispatched', async () => {
+test('auth RPC: an unknown provider is rejected, not dispatched', async t => {
   await inIsolatedHome(async () => {
-    const handler = await mountPlugin()
+    const handler = await mountPlugin(t)
     const result = await handler('login', { provider: 'gemini' }, signal())
     assert.equal(result.ok, false)
     if (!result.ok) assert.equal(result.error.code, 'bad-request')

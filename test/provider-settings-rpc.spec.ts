@@ -33,6 +33,17 @@ test('provider settings RPC edits picker visibility without losing the editor ca
     if (unavailable && model === 'm2') throw new Error('capabilities unavailable')
     return { provider, id: model, name: model, reasoning: { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }] } }
   }
+  const originalFetch = globalThis.fetch
+  const unexpectedRequests: string[] = []
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+    if (method === 'GET' && url === 'https://registry.npmjs.org/@openai%2fcodex/latest') {
+      return new Response(null, { status: 503 })
+    }
+    unexpectedRequests.push(`${method} ${url}`)
+    throw new Error('Unexpected request in provider settings RPC fixture')
+  }
   const runtime = ctx.plugin(plugin, { providers: ['codex', 'grok'], pool: { enabled: false }, models: { codex: [{ id: 'm1', name: 'Model 1', inputModalities: ['text'] }, { id: 'm2', name: 'Model 2', inputModalities: ['text'] }] } })
   try {
     await new Promise(resolve => setTimeout(resolve, 50))
@@ -98,10 +109,15 @@ test('provider settings RPC edits picker visibility without losing the editor ca
     assert.equal(llm.listProviders().find(provider => provider.id === 'codex')?.name, 'ChatGPT (Codex)')
     assert.equal((await adapters.get('codex')!.listModels('codex')).length, 2)
   } finally {
-    await runtime.dispose()
-    CodexAdapter.prototype.resolveOwnModel = originalResolve
-    if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
-    await rm(home, { recursive: true, force: true })
+    try {
+      await runtime.dispose()
+    } finally {
+      globalThis.fetch = originalFetch
+      CodexAdapter.prototype.resolveOwnModel = originalResolve
+      if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
+      await rm(home, { recursive: true, force: true })
+      assert.deepEqual(unexpectedRequests, [], 'RPC fixture must not attempt unspecified external requests')
+    }
   }
 })
 
@@ -146,9 +162,62 @@ test('Antigravity registers the real multi-account adapter with provider setting
     assert.equal((await call('setProviderSettings', { provider: 'antigravity', settings: { displayName: 'Qwen', visibleModels: ['m2'] } })).ok, true)
     assert.deepEqual(llm.listProviders(), [{ id: 'antigravity', name: 'Qwen' }])
     assert.deepEqual((await adapter.listModels('antigravity')).map(model => model.id), ['m2'])
+    // Status carries local visibility without fetching a catalog. Closing the
+    // manager refreshes status, so the usage panel can re-filter cached quotas.
+    const originalList = adapter.listOwnModels
+    adapter.listOwnModels = async () => { throw new Error('status must not discover models') }
+    const selection = async () => {
+      const result = await call('status', {})
+      assert.ok(result.ok)
+      return (result.value as { providers: { antigravity: { visibleModels?: string[] } } }).providers.antigravity
+    }
+    try {
+      assert.deepEqual((await selection()).visibleModels, ['m2'])
+      assert.equal((await call('setProviderSettings', { provider: 'antigravity', settings: { visibleModels: [] } })).ok, true)
+      assert.deepEqual((await selection()).visibleModels, [])
+      assert.equal((await call('setProviderSettings', { provider: 'antigravity', settings: {} })).ok, true)
+      assert.equal(Object.hasOwn(await selection(), 'visibleModels'), false)
+    } finally {
+      adapter.listOwnModels = originalList
+    }
     assert.equal((await call('setProviderSettings', { provider: 'antigravity', settings: { tools: { image_generate: true } } })).ok, false)
   } finally {
     await runtime.dispose()
+    if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('Antigravity cached roster remains available immediately after clearing and selecting all grouped models', async () => {
+  const { catalogStore } = await import('../src/providers/catalog-store.js')
+  const { antigravityCatalogCache } = await import('./fixtures/antigravity-catalog-cache.js')
+  const home = await mkdtemp(join(tmpdir(), 'antigravity-grouped-settings-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  const ctx = new Context()
+  const llm = new LlmRuntime(ctx)
+  const adapters = new Map<string, AccountAwareAdapter>()
+  const register = llm.registerAdapter.bind(llm)
+  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { adapters.set(routes[0], adapter); return register(routes, adapter) }
+  const connection = createFakeConnection()
+  ctx.provide('connection', connection.connection)
+  let runtime: ReturnType<typeof ctx.plugin> | undefined
+  try {
+    await saveAccountSession('antigravity', 'fixture', { accessToken: 'test-token', refreshToken: 'test-refresh', expiresAt: Date.now() + 3600000, projectId: 'test-project' })
+    await catalogStore('antigravity').save({ at: Date.now(), models: antigravityCatalogCache })
+    runtime = ctx.plugin(plugin, { providers: ['antigravity'], pool: { enabled: false }, antigravity: { onboard: false } })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    const call = (endpoint: string, payload: unknown) => connection.handler(endpoint, payload, new AbortController().signal)
+    const result = await call('providerSettings', { provider: 'antigravity' })
+    assert.ok(result.ok)
+    const ids = (result.value as { models: { id: string }[] }).models.map(model => model.id)
+    assert.deepEqual(ids, ['gemini-4-argon', 'gemini-3.8-flash', 'claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-oss-120b'])
+    assert.ok((await call('setProviderSettings', { provider: 'antigravity', settings: { visibleModels: [] } })).ok)
+    assert.deepEqual(await adapters.get('antigravity')!.listModels('antigravity'), [])
+    assert.ok((await call('setProviderSettings', { provider: 'antigravity', settings: { visibleModels: ids } })).ok)
+    assert.deepEqual((await adapters.get('antigravity')!.listModels('antigravity')).map(model => model.id), ids)
+  } finally {
+    await runtime?.dispose()
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
     await rm(home, { recursive: true, force: true })
   }

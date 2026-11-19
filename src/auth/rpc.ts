@@ -77,8 +77,8 @@ export interface SpeedState {
 export interface SpeedController {
   /** Pass the current Codex model to resolve a subagent's default speed. */
   speed(sessionId: string, model?: string): Promise<SpeedState>
-  /** Set one session's speed tier. */
-  setSpeed(sessionId: string, tier: SpeedTier): Promise<void>
+  /** Set the session override and remember it for this model across restarts when supplied. */
+  setSpeed(sessionId: string, tier: SpeedTier, model?: string): Promise<void>
 }
 
 /** One logged-in account, as rendered by the Settings page. */
@@ -97,6 +97,8 @@ export interface AccountStatus {
 
 /** Login state of one provider, as rendered by the Settings page. */
 export interface ProviderStatus {
+  /** Saved picker visibility, attached by the status RPC from local preferences. */
+  visibleModels?: string[]
   displayName?: string
   /** Whether a login attempt is currently waiting for its code. */
   busy: boolean
@@ -154,6 +156,8 @@ export interface ProviderAccountCatalog {
 export interface ProviderSettingsController {
   /** Local preferences only: status must not fetch a model catalog. */
   displayName?(provider: ProviderId): string | undefined
+  /** Local picker selection, without triggering model discovery. */
+  visibleModels?(provider: ProviderId): string[] | undefined
   get(provider: ProviderId, force: boolean): Promise<unknown>
   set(provider: ProviderId, settings: unknown): Promise<void>
 }
@@ -548,7 +552,9 @@ async function dispatch(
       ))
       return ok({ providers: Object.fromEntries(entries.map(([provider, status]) => {
         const displayName = providerSettings?.displayName?.(provider)
-        return [provider, { ...status, ...(displayName ? { displayName } : {}) }]
+        const visibleModels = providerSettings?.visibleModels?.(provider)
+        return [provider, { ...status, ...(displayName ? { displayName } : {}),
+          ...(visibleModels === undefined ? {} : { visibleModels }) }]
       })) })
     }
     case 'login': {
@@ -592,7 +598,8 @@ async function dispatch(
       return ok(await speed.speed(readSessionId(payload),
         (payload as Record<string, unknown>).model === undefined ? undefined : readString(payload, 'model')))
     case 'setSpeed':
-      await speed.setSpeed(readSessionId(payload), readSpeedTier(payload))
+      await speed.setSpeed(readSessionId(payload), readSpeedTier(payload),
+        (payload as Record<string, unknown>).model === undefined ? undefined : readString(payload, 'model'))
       return ok({ ok: true })
     case 'proxyGet':
       if (proxy === undefined) throw new BadRequest('proxy configuration is unavailable')
