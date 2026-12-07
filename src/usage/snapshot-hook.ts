@@ -5,14 +5,23 @@
  * completed provider fetch is observed. The other pool fetchers report
  * separately, preserving their existing timeout and account lookup.
  */
-import type { ProviderId } from '../core/provider-id.js'
-import { errorMessage } from '../core/http.js'
-import type { ProviderUsage } from '../core/usage-types.js'
 
-export type UsageFetcher = (account: string, signal: AbortSignal) => Promise<ProviderUsage>
+import { errorMessage } from "../core/http.js";
+import type { ProviderId } from "../core/provider-id.js";
+import type { ProviderUsage } from "../core/usage-types.js";
+
+export type UsageFetcher = (
+	account: string,
+	signal: AbortSignal,
+) => Promise<ProviderUsage>;
 /** Per-provider per-account usage lookup; providers without a usage endpoint (copilot) are absent. */
-export type UsageFetchers = Partial<Record<ProviderId, UsageFetcher>>
-export type SnapshotObserver = (provider: ProviderId, account: string, snapshot: ProviderUsage, completedAt: number) => void
+export type UsageFetchers = Partial<Record<ProviderId, UsageFetcher>>;
+export type SnapshotObserver = (
+	provider: ProviderId,
+	account: string,
+	snapshot: ProviderUsage,
+	completedAt: number,
+) => void;
 
 /**
  * Wrap every present fetcher of `fetchers` in place so each successful fetch
@@ -24,23 +33,27 @@ export type SnapshotObserver = (provider: ProviderId, account: string, snapshot:
  * @returns the same `fetchers` object.
  */
 export function observeUsageFetchers(
-  fetchers: UsageFetchers,
-  observe: SnapshotObserver,
-  onWarn: (message: string) => void = () => undefined,
-  now: () => number = Date.now,
+	fetchers: UsageFetchers,
+	observe: SnapshotObserver,
+	onWarn: (message: string) => void = () => undefined,
+	now: () => number = Date.now,
 ): UsageFetchers {
-  for (const provider of Object.keys(fetchers) as ProviderId[]) {
-    const fetcher = fetchers[provider]
-    if (fetcher === undefined) continue
-    fetchers[provider] = async (account, signal) => {
-      const snapshot = await fetcher(account, signal)
-      try {
-        observe(provider, account, snapshot, now())
-      } catch (error) {
-        onWarn(`usage window tracking failed for ${provider}: ${errorMessage(error)}`)
-      }
-      return snapshot
-    }
-  }
-  return fetchers
+	for (const provider of Object.keys(fetchers) as ProviderId[]) {
+		const fetcher = fetchers[provider];
+		if (fetcher === undefined) {
+			continue;
+		}
+		fetchers[provider] = async (account, signal) => {
+			const snapshot = await fetcher(account, signal);
+			try {
+				observe(provider, account, snapshot, now());
+			} catch (error) {
+				onWarn(
+					`usage window tracking failed for ${provider}: ${errorMessage(error)}`,
+				);
+			}
+			return snapshot;
+		};
+	}
+	return fetchers;
 }

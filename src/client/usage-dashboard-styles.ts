@@ -1101,4 +1101,4 @@ body[data-ds-dark-theme] .dsh-usage-dashboard {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-`
+`;

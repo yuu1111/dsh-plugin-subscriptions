@@ -2,11 +2,11 @@
  * Window-length and window-scope matching shared by routing and the usage tracker.
  */
 
-import { antigravityQuotaApplies } from './antigravity-model-id.js'
-import type { ProviderId } from './provider-id.js'
-import type { UsageWindow } from './usage-types.js'
+import { antigravityQuotaApplies } from "./antigravity-model-id.js";
+import type { ProviderId } from "./provider-id.js";
+import type { UsageWindow } from "./usage-types.js";
 
-const WINDOW_LENGTH_TOLERANCE = 0.05
+const WINDOW_LENGTH_TOLERANCE = 0.05;
 
 /**
  * Whether a reported duration approximately matches the expected window
@@ -14,7 +14,10 @@ const WINDOW_LENGTH_TOLERANCE = 0.05
  * usage window tracker, which reuses it for classification).
  */
 export function matchesWindow(value: number, expected: number): boolean {
-  return value >= expected * (1 - WINDOW_LENGTH_TOLERANCE) && value <= expected * (1 + WINDOW_LENGTH_TOLERANCE)
+	return (
+		value >= expected * (1 - WINDOW_LENGTH_TOLERANCE) &&
+		value <= expected * (1 + WINDOW_LENGTH_TOLERANCE)
+	);
 }
 
 /**
@@ -23,8 +26,19 @@ export function matchesWindow(value: number, expected: number): boolean {
  * names the model family. Shared with the usage window tracker, which
  * places request counts by the same rule routing scores quota by.
  */
-export function windowApplies(window: Pick<UsageWindow, 'scope'>, model: string, provider: ProviderId): boolean {
-  if (window.scope === undefined) return true
-  if (provider === 'antigravity' && antigravityQuotaApplies(window.scope, model)) return true
-  return model.toLowerCase().includes(window.scope.toLowerCase())
+export function windowApplies(
+	window: Pick<UsageWindow, "scope">,
+	model: string,
+	provider: ProviderId,
+): boolean {
+	if (window.scope === undefined) {
+		return true;
+	}
+	if (
+		provider === "antigravity" &&
+		antigravityQuotaApplies(window.scope, model)
+	) {
+		return true;
+	}
+	return model.toLowerCase().includes(window.scope.toLowerCase());
 }

@@ -1,20 +1,21 @@
-import { CODEX_CLIENT_VERSION } from './adapter.js'
-import type { FetchFn } from '../../core/async.js'
-import { NpmCliVersionCache } from '../base/npm-cli-version.js'
+import type { FetchFn } from "../../core/async.js";
+import { NpmCliVersionCache } from "../base/npm-cli-version.js";
+import { CODEX_CLIENT_VERSION } from "./adapter.js";
 
 /** Public metadata only: never send subscription credentials to this endpoint. */
-export const CODEX_VERSION_URL = 'https://registry.npmjs.org/@openai%2fcodex/latest'
+export const CODEX_VERSION_URL =
+	"https://registry.npmjs.org/@openai%2fcodex/latest";
 
 /** Lazy, shared-per-plugin lookup of the official CLI's stable version. */
 export class CodexClientVersionCache extends NpmCliVersionCache {
-  constructor(fetchFn?: FetchFn, now?: () => number, timeoutMs?: number) {
-    super({
-      url: CODEX_VERSION_URL,
-      label: 'Codex',
-      floor: () => ({ version: CODEX_CLIENT_VERSION, source: 'fallback' }),
-      ...fetchFn === undefined ? {} : { fetchFn },
-      ...now === undefined ? {} : { now },
-      ...timeoutMs === undefined ? {} : { timeoutMs },
-    })
-  }
+	constructor(fetchFn?: FetchFn, now?: () => number, timeoutMs?: number) {
+		super({
+			url: CODEX_VERSION_URL,
+			label: "Codex",
+			floor: () => ({ version: CODEX_CLIENT_VERSION, source: "fallback" }),
+			...(fetchFn === undefined ? {} : { fetchFn }),
+			...(now === undefined ? {} : { now }),
+			...(timeoutMs === undefined ? {} : { timeoutMs }),
+		});
+	}
 }

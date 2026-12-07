@@ -1,3 +1,3 @@
-import { yamlOnly } from "@yuu1111/oxc-config/oxfmt"
+import { yamlOnly } from "@yuu1111/oxc-config/oxfmt";
 
-export default { ...yamlOnly }
+export default { ...yamlOnly };

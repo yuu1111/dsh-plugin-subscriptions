@@ -12,134 +12,239 @@
  * throw on every call, which is worse than having no fallback at all.
  */
 
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../../core/provider-id.js'
-import type { CatalogPersistence, CatalogSnapshot } from './catalog-cache.js'
-import type { DiscoveredModel } from './models.js'
-import { parseJsonText } from '../../core/json-text.js'
-import { isRecord } from '../../core/is-record.js'
-import { renameWithRetry } from '../../core/fs-retry.js'
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
+import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
+import { renameWithRetry } from "../../core/fs-retry.js";
+import { isRecord } from "../../core/is-record.js";
+import { parseJsonText } from "../../core/json-text.js";
+import type { ProviderId } from "../../core/provider-id.js";
+import type { CatalogPersistence, CatalogSnapshot } from "./catalog-cache.js";
+import type { DiscoveredModel } from "./models.js";
 
 /**
  * Absolute path of the catalog store file.
  * @returns `dshHomePath('plugins', 'subscriptions', 'models.json')`.
  */
 export function modelsFilePath(): string {
-  return dshHomePath('plugins', 'subscriptions', 'models.json')
+	return dshHomePath("plugins", "subscriptions", "models.json");
 }
 
 /**
  * The raw file shape: one unvalidated snapshot per provider (the default
  * account's), plus `accounts[provider][account]` for every other account.
  */
-type CatalogFile = Partial<Record<ProviderId, unknown>> & { accounts?: unknown }
+type CatalogFile = Partial<Record<ProviderId, unknown>> & {
+	accounts?: unknown;
+};
 
 /** The per-account section of the file, or undefined when absent or malformed. */
-function accountSection(store: CatalogFile, provider: ProviderId): Record<string, unknown> | undefined {
-  const accounts = store.accounts
-  if (!isRecord(accounts)) return undefined
-  const section = accounts[provider]
-  return isRecord(section) ? section : undefined
+function accountSection(
+	store: CatalogFile,
+	provider: ProviderId,
+): Record<string, unknown> | undefined {
+	const accounts = store.accounts;
+	if (!isRecord(accounts)) {
+		return undefined;
+	}
+	const section = accounts[provider];
+	return isRecord(section) ? section : undefined;
 }
 
 /** Validate one persisted reasoning block, or undefined when malformed. */
-function sanitizeReasoning(value: unknown): NonNullable<DiscoveredModel['reasoning']> | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const raw = value as { efforts?: unknown; defaultEffort?: unknown }
-  if (!Array.isArray(raw.efforts) || raw.efforts.length === 0) return undefined
-  const seen = new Set<string>()
-  const efforts: NonNullable<DiscoveredModel['reasoning']>['efforts'] = []
-  for (const entry of raw.efforts) {
-    if (!isRecord(entry)) return undefined
-    const effort = entry
-    if (typeof effort.id !== 'string' || effort.id.length === 0
-      || typeof effort.name !== 'string' || effort.name.length === 0
-      || (effort.description !== undefined && typeof effort.description !== 'string')
-      || seen.has(effort.id)) return undefined
-    seen.add(effort.id)
-    efforts.push({
-      id: ReasoningEffortId(effort.id),
-      name: effort.name,
-      ...effort.description === undefined ? {} : { description: effort.description },
-    })
-  }
-  if (raw.defaultEffort !== undefined
-    && (typeof raw.defaultEffort !== 'string' || !seen.has(raw.defaultEffort))) return undefined
-  return {
-    efforts,
-    ...raw.defaultEffort === undefined ? {} : { defaultEffort: ReasoningEffortId(raw.defaultEffort as string) },
-  }
+function sanitizeReasoning(
+	value: unknown,
+): NonNullable<DiscoveredModel["reasoning"]> | undefined {
+	if (typeof value !== "object" || value === null) {
+		return undefined;
+	}
+	const raw = value as { efforts?: unknown; defaultEffort?: unknown };
+	if (!Array.isArray(raw.efforts) || raw.efforts.length === 0) {
+		return undefined;
+	}
+	const seen = new Set<string>();
+	const efforts: NonNullable<DiscoveredModel["reasoning"]>["efforts"] = [];
+	for (const entry of raw.efforts) {
+		if (!isRecord(entry)) {
+			return undefined;
+		}
+		const effort = entry;
+		if (
+			typeof effort.id !== "string" ||
+			effort.id.length === 0 ||
+			typeof effort.name !== "string" ||
+			effort.name.length === 0 ||
+			(effort.description !== undefined &&
+				typeof effort.description !== "string") ||
+			seen.has(effort.id)
+		) {
+			return undefined;
+		}
+		seen.add(effort.id);
+		efforts.push({
+			id: ReasoningEffortId(effort.id),
+			name: effort.name,
+			...(effort.description === undefined
+				? {}
+				: { description: effort.description }),
+		});
+	}
+	if (
+		raw.defaultEffort !== undefined &&
+		(typeof raw.defaultEffort !== "string" || !seen.has(raw.defaultEffort))
+	) {
+		return undefined;
+	}
+	return {
+		efforts,
+		...(raw.defaultEffort === undefined
+			? {}
+			: { defaultEffort: ReasoningEffortId(raw.defaultEffort as string) }),
+	};
 }
 
 /** Validate one persisted model, or undefined when malformed. */
 function sanitizeModel(value: unknown): DiscoveredModel | undefined {
-  if (!isRecord(value)) return undefined
-  const raw = value
-  if (typeof raw.id !== 'string' || raw.id.length === 0
-    || typeof raw.name !== 'string' || raw.name.length === 0
-    || (raw.description !== undefined && typeof raw.description !== 'string')
-    || (raw.contextWindow !== undefined
-      && (typeof raw.contextWindow !== 'number' || !Number.isInteger(raw.contextWindow) || raw.contextWindow <= 0))
-    || (raw.maxContextWindow !== undefined
-      && (typeof raw.maxContextWindow !== 'number' || !Number.isSafeInteger(raw.maxContextWindow) || raw.maxContextWindow <= 0))
-    || (raw.contextWindowOptions !== undefined
-      && (!Array.isArray(raw.contextWindowOptions) || raw.contextWindowOptions.length === 0
-        || raw.contextWindowOptions.some(option => typeof option !== 'number' || !Number.isSafeInteger(option) || option <= 0)))
-    || (raw.maxOutputTokens !== undefined
-      && (typeof raw.maxOutputTokens !== 'number' || !Number.isSafeInteger(raw.maxOutputTokens) || raw.maxOutputTokens <= 0))
-    || (raw.priority !== undefined
-      && (typeof raw.priority !== 'number' || !Number.isFinite(raw.priority)))) return undefined
-  const reasoning = raw.reasoning === undefined ? undefined : sanitizeReasoning(raw.reasoning)
-  if (raw.reasoning !== undefined && reasoning === undefined) return undefined
-  const thinkingType = raw.thinkingType
-  if (thinkingType !== undefined && thinkingType !== 'enabled' && thinkingType !== 'adaptive') return undefined
-  const fastTier = raw.fastTier
-  if (fastTier !== undefined && typeof fastTier !== 'boolean') return undefined
-  const copilotWire = raw.copilotWire
-  if (copilotWire !== undefined && copilotWire !== 'chat-completions' && copilotWire !== 'responses') {
-    return undefined
-  }
-  const copilotResponses = raw.copilotResponses
-  if (copilotResponses !== undefined && typeof copilotResponses !== 'boolean') return undefined
-  const inputModalities = raw.inputModalities
-  if (inputModalities !== undefined
-    && (!Array.isArray(inputModalities) || inputModalities.length === 0
-      || inputModalities.some(modality => modality !== 'text' && modality !== 'image'))) return undefined
-  let antigravity: DiscoveredModel['antigravity']
-  if (raw.antigravity !== undefined) {
-    const profile = raw.antigravity
-    if (!isRecord(profile)) return undefined
-    if (typeof profile.visible !== 'boolean'
-      || (profile.thinkingLevel !== undefined && (typeof profile.thinkingLevel !== 'string' || !['LOW', 'MEDIUM', 'HIGH'].includes(profile.thinkingLevel)))
-      || (profile.thinkingBudget !== undefined && (typeof profile.thinkingBudget !== 'number' || !Number.isSafeInteger(profile.thinkingBudget) || profile.thinkingBudget < -1))) return undefined
-    antigravity = {
-      visible: profile.visible,
-      ...profile.thinkingLevel === undefined ? {} : { thinkingLevel: profile.thinkingLevel as 'LOW' | 'MEDIUM' | 'HIGH' },
-      ...profile.thinkingBudget === undefined ? {} : { thinkingBudget: profile.thinkingBudget as number },
-    }
-  }
-  return {
-    id: raw.id,
-    name: raw.name,
-    ...raw.description === undefined ? {} : { description: raw.description as string },
-    ...raw.contextWindow === undefined ? {} : { contextWindow: raw.contextWindow as number },
-    ...raw.maxContextWindow === undefined ? {} : { maxContextWindow: raw.maxContextWindow as number },
-    ...raw.contextWindowOptions === undefined
-      ? {}
-      : { contextWindowOptions: [...raw.contextWindowOptions as number[]] },
-    ...raw.maxOutputTokens === undefined ? {} : { maxOutputTokens: raw.maxOutputTokens as number },
-    ...raw.priority === undefined ? {} : { priority: raw.priority as number },
-    ...reasoning === undefined ? {} : { reasoning },
-    ...thinkingType === undefined ? {} : { thinkingType: thinkingType as 'enabled' | 'adaptive' },
-    ...antigravity === undefined ? {} : { antigravity },
-    ...fastTier === undefined ? {} : { fastTier },
-    ...copilotWire === undefined ? {} : { copilotWire: copilotWire as 'chat-completions' | 'responses' },
-    ...copilotResponses === undefined ? {} : { copilotResponses },
-    ...inputModalities === undefined ? {} : { inputModalities: [...inputModalities] as ('text' | 'image')[] },
-  }
+	if (!isRecord(value)) {
+		return undefined;
+	}
+	const raw = value;
+	if (
+		typeof raw.id !== "string" ||
+		raw.id.length === 0 ||
+		typeof raw.name !== "string" ||
+		raw.name.length === 0 ||
+		(raw.description !== undefined && typeof raw.description !== "string") ||
+		(raw.contextWindow !== undefined &&
+			(typeof raw.contextWindow !== "number" ||
+				!Number.isInteger(raw.contextWindow) ||
+				raw.contextWindow <= 0)) ||
+		(raw.maxContextWindow !== undefined &&
+			(typeof raw.maxContextWindow !== "number" ||
+				!Number.isSafeInteger(raw.maxContextWindow) ||
+				raw.maxContextWindow <= 0)) ||
+		(raw.contextWindowOptions !== undefined &&
+			(!Array.isArray(raw.contextWindowOptions) ||
+				raw.contextWindowOptions.length === 0 ||
+				raw.contextWindowOptions.some(
+					(option) =>
+						typeof option !== "number" ||
+						!Number.isSafeInteger(option) ||
+						option <= 0,
+				))) ||
+		(raw.maxOutputTokens !== undefined &&
+			(typeof raw.maxOutputTokens !== "number" ||
+				!Number.isSafeInteger(raw.maxOutputTokens) ||
+				raw.maxOutputTokens <= 0)) ||
+		(raw.priority !== undefined &&
+			(typeof raw.priority !== "number" || !Number.isFinite(raw.priority)))
+	) {
+		return undefined;
+	}
+	const reasoning =
+		raw.reasoning === undefined ? undefined : sanitizeReasoning(raw.reasoning);
+	if (raw.reasoning !== undefined && reasoning === undefined) {
+		return undefined;
+	}
+	const thinkingType = raw.thinkingType;
+	if (
+		thinkingType !== undefined &&
+		thinkingType !== "enabled" &&
+		thinkingType !== "adaptive"
+	) {
+		return undefined;
+	}
+	const fastTier = raw.fastTier;
+	if (fastTier !== undefined && typeof fastTier !== "boolean") {
+		return undefined;
+	}
+	const copilotWire = raw.copilotWire;
+	if (
+		copilotWire !== undefined &&
+		copilotWire !== "chat-completions" &&
+		copilotWire !== "responses"
+	) {
+		return undefined;
+	}
+	const copilotResponses = raw.copilotResponses;
+	if (copilotResponses !== undefined && typeof copilotResponses !== "boolean") {
+		return undefined;
+	}
+	const inputModalities = raw.inputModalities;
+	if (
+		inputModalities !== undefined &&
+		(!Array.isArray(inputModalities) ||
+			inputModalities.length === 0 ||
+			inputModalities.some(
+				(modality) => modality !== "text" && modality !== "image",
+			))
+	) {
+		return undefined;
+	}
+	let antigravity: DiscoveredModel["antigravity"];
+	if (raw.antigravity !== undefined) {
+		const profile = raw.antigravity;
+		if (!isRecord(profile)) {
+			return undefined;
+		}
+		if (
+			typeof profile.visible !== "boolean" ||
+			(profile.thinkingLevel !== undefined &&
+				(typeof profile.thinkingLevel !== "string" ||
+					!["LOW", "MEDIUM", "HIGH"].includes(profile.thinkingLevel))) ||
+			(profile.thinkingBudget !== undefined &&
+				(typeof profile.thinkingBudget !== "number" ||
+					!Number.isSafeInteger(profile.thinkingBudget) ||
+					profile.thinkingBudget < -1))
+		) {
+			return undefined;
+		}
+		antigravity = {
+			visible: profile.visible,
+			...(profile.thinkingLevel === undefined
+				? {}
+				: {
+						thinkingLevel: profile.thinkingLevel as "LOW" | "MEDIUM" | "HIGH",
+					}),
+			...(profile.thinkingBudget === undefined
+				? {}
+				: { thinkingBudget: profile.thinkingBudget as number }),
+		};
+	}
+	return {
+		id: raw.id,
+		name: raw.name,
+		...(raw.description === undefined
+			? {}
+			: { description: raw.description as string }),
+		...(raw.contextWindow === undefined
+			? {}
+			: { contextWindow: raw.contextWindow as number }),
+		...(raw.maxContextWindow === undefined
+			? {}
+			: { maxContextWindow: raw.maxContextWindow as number }),
+		...(raw.contextWindowOptions === undefined
+			? {}
+			: { contextWindowOptions: [...(raw.contextWindowOptions as number[])] }),
+		...(raw.maxOutputTokens === undefined
+			? {}
+			: { maxOutputTokens: raw.maxOutputTokens as number }),
+		...(raw.priority === undefined ? {} : { priority: raw.priority as number }),
+		...(reasoning === undefined ? {} : { reasoning }),
+		...(thinkingType === undefined
+			? {}
+			: { thinkingType: thinkingType as "enabled" | "adaptive" }),
+		...(antigravity === undefined ? {} : { antigravity }),
+		...(fastTier === undefined ? {} : { fastTier }),
+		...(copilotWire === undefined
+			? {}
+			: { copilotWire: copilotWire as "chat-completions" | "responses" }),
+		...(copilotResponses === undefined ? {} : { copilotResponses }),
+		...(inputModalities === undefined
+			? {}
+			: { inputModalities: [...inputModalities] as ("text" | "image")[] }),
+	};
 }
 
 /**
@@ -150,38 +255,52 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
  * @returns the validated snapshot, or undefined when unusable.
  */
 export function sanitizeSnapshot(value: unknown): CatalogSnapshot | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const raw = value as { at?: unknown; models?: unknown }
-  if (typeof raw.at !== 'number' || !Number.isFinite(raw.at)) return undefined
-  if (!Array.isArray(raw.models) || raw.models.length === 0) return undefined
-  const seen = new Set<string>()
-  const models: DiscoveredModel[] = []
-  for (const entry of raw.models) {
-    const model = sanitizeModel(entry)
-    if (model === undefined || seen.has(model.id)) return undefined
-    seen.add(model.id)
-    models.push(model)
-  }
-  return { at: raw.at, models }
+	if (typeof value !== "object" || value === null) {
+		return undefined;
+	}
+	const raw = value as { at?: unknown; models?: unknown };
+	if (typeof raw.at !== "number" || !Number.isFinite(raw.at)) {
+		return undefined;
+	}
+	if (!Array.isArray(raw.models) || raw.models.length === 0) {
+		return undefined;
+	}
+	const seen = new Set<string>();
+	const models: DiscoveredModel[] = [];
+	for (const entry of raw.models) {
+		const model = sanitizeModel(entry);
+		if (model === undefined || seen.has(model.id)) {
+			return undefined;
+		}
+		seen.add(model.id);
+		models.push(model);
+	}
+	return { at: raw.at, models };
 }
 
 /** Read the whole file; missing or unparsable reads as an empty cache. */
 async function readCatalogFile(path: string): Promise<CatalogFile> {
-  let text: string
-  try {
-    text = await readFile(path, 'utf8')
-  } catch {
-    return {}
-  }
-  try {
-    // Tolerate a leading BOM, or a hand-edited cache would silently read as
-    // empty and the model dropdown would fall back to the static list.
-    const parsed: unknown = parseJsonText(text)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-    return parsed as CatalogFile
-  } catch {
-    return {}
-  }
+	let text: string;
+	try {
+		text = await readFile(path, "utf8");
+	} catch {
+		return {};
+	}
+	try {
+		// Tolerate a leading BOM, or a hand-edited cache would silently read as
+		// empty and the model dropdown would fall back to the static list.
+		const parsed: unknown = parseJsonText(text);
+		if (
+			typeof parsed !== "object" ||
+			parsed === null ||
+			Array.isArray(parsed)
+		) {
+			return {};
+		}
+		return parsed as CatalogFile;
+	} catch {
+		return {};
+	}
 }
 
 /**
@@ -191,28 +310,44 @@ async function readCatalogFile(path: string): Promise<CatalogFile> {
  * `rename` (issue #129). Retry briefly before giving the write up.
  */
 /** Persist the whole file atomically (tmp file + rename). */
-async function writeCatalogFile(store: CatalogFile, path: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`
-  try {
-    await writeFile(tmp, JSON.stringify(store, null, 2))
-    await renameWithRetry(tmp, path)
-  } catch (error) {
-    await rm(tmp, { force: true })
-    throw error
-  }
+async function writeCatalogFile(
+	store: CatalogFile,
+	path: string,
+): Promise<void> {
+	await mkdir(dirname(path), { recursive: true });
+	const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+	try {
+		await writeFile(tmp, JSON.stringify(store, null, 2));
+		await renameWithRetry(tmp, path);
+	} catch (error) {
+		await rm(tmp, { force: true });
+		throw error;
+	}
 }
 
 /** Serialize snapshot updates so parallel account discoveries cannot erase siblings. */
-const catalogWrites = new Map<string, Promise<void>>()
-function updateCatalogFile(path: string, update: (store: CatalogFile) => boolean): Promise<void> {
-  const pending = (catalogWrites.get(path) ?? Promise.resolve()).catch(() => undefined).then(async () => {
-    const store = await readCatalogFile(path)
-    if (update(store)) await writeCatalogFile(store, path)
-  })
-  catalogWrites.set(path, pending)
-  void pending.finally(() => { if (catalogWrites.get(path) === pending) catalogWrites.delete(path) }).catch(() => undefined)
-  return pending
+const catalogWrites = new Map<string, Promise<void>>();
+function updateCatalogFile(
+	path: string,
+	update: (store: CatalogFile) => boolean,
+): Promise<void> {
+	const pending = (catalogWrites.get(path) ?? Promise.resolve())
+		.catch(() => undefined)
+		.then(async () => {
+			const store = await readCatalogFile(path);
+			if (update(store)) {
+				await writeCatalogFile(store, path);
+			}
+		});
+	catalogWrites.set(path, pending);
+	void pending
+		.finally(() => {
+			if (catalogWrites.get(path) === pending) {
+				catalogWrites.delete(path);
+			}
+		})
+		.catch(() => undefined);
+	return pending;
 }
 
 /**
@@ -222,22 +357,30 @@ function updateCatalogFile(path: string, update: (store: CatalogFile) => boolean
  * @param path - store file path; defaults to {@link modelsFilePath}.
  * @returns the persistence hooks for {@link ModelCatalogCache}.
  */
-export function catalogStore(provider: ProviderId, path = modelsFilePath()): CatalogPersistence {
-  return {
-    async load() {
-      return sanitizeSnapshot((await readCatalogFile(path))[provider])
-    },
-    async save(snapshot) {
-      await updateCatalogFile(path, store => { store[provider] = snapshot; return true })
-    },
-    async clear() {
-      await updateCatalogFile(path, store => {
-        if (store[provider] === undefined) return false
-        delete store[provider]
-        return true
-      })
-    },
-  }
+export function catalogStore(
+	provider: ProviderId,
+	path = modelsFilePath(),
+): CatalogPersistence {
+	return {
+		async load() {
+			return sanitizeSnapshot((await readCatalogFile(path))[provider]);
+		},
+		async save(snapshot) {
+			await updateCatalogFile(path, (store) => {
+				store[provider] = snapshot;
+				return true;
+			});
+		},
+		async clear() {
+			await updateCatalogFile(path, (store) => {
+				if (store[provider] === undefined) {
+					return false;
+				}
+				delete store[provider];
+				return true;
+			});
+		},
+	};
 }
 
 /**
@@ -250,29 +393,43 @@ export function catalogStore(provider: ProviderId, path = modelsFilePath()): Cat
  * @param path - store file path; defaults to {@link modelsFilePath}.
  * @returns the persistence hooks for {@link ModelCatalogCache}.
  */
-export function accountCatalogStore(provider: ProviderId, account: string, path = modelsFilePath()): CatalogPersistence {
-  return {
-    async load() {
-      const section = accountSection(await readCatalogFile(path), provider)
-      return section !== undefined && Object.hasOwn(section, account) ? sanitizeSnapshot(section[account]) : undefined
-    },
-    async save(snapshot) {
-      await updateCatalogFile(path, store => {
-        const accounts = isRecord(store.accounts) ? store.accounts : {}
-        const section = { ...accountSection(store, provider), [account]: snapshot }
-        store.accounts = { ...accounts, [provider]: section }
-        return true
-      })
-    },
-    async clear() {
-      await updateCatalogFile(path, store => {
-        const section = accountSection(store, provider)
-        if (section === undefined || !Object.hasOwn(section, account)) return false
-        const rest = { ...section }
-        delete rest[account]
-        store.accounts = { ...(isRecord(store.accounts) ? store.accounts : {}), [provider]: rest }
-        return true
-      })
-    },
-  }
+export function accountCatalogStore(
+	provider: ProviderId,
+	account: string,
+	path = modelsFilePath(),
+): CatalogPersistence {
+	return {
+		async load() {
+			const section = accountSection(await readCatalogFile(path), provider);
+			return section !== undefined && Object.hasOwn(section, account)
+				? sanitizeSnapshot(section[account])
+				: undefined;
+		},
+		async save(snapshot) {
+			await updateCatalogFile(path, (store) => {
+				const accounts = isRecord(store.accounts) ? store.accounts : {};
+				const section = {
+					...accountSection(store, provider),
+					[account]: snapshot,
+				};
+				store.accounts = { ...accounts, [provider]: section };
+				return true;
+			});
+		},
+		async clear() {
+			await updateCatalogFile(path, (store) => {
+				const section = accountSection(store, provider);
+				if (section === undefined || !Object.hasOwn(section, account)) {
+					return false;
+				}
+				const rest = { ...section };
+				delete rest[account];
+				store.accounts = {
+					...(isRecord(store.accounts) ? store.accounts : {}),
+					[provider]: rest,
+				};
+				return true;
+			});
+		},
+	};
 }

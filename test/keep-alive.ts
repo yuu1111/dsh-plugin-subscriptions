@@ -21,7 +21,9 @@
  * Imported by `index.ts` (so `pnpm test` is covered) and by the specs that
  * await such timers (so each also passes when run on its own).
  */
-import { after } from 'node:test'
+import { after } from "node:test";
 
-const keepAlive = setInterval(() => undefined, 60 * 60_000)
-after(() => { clearInterval(keepAlive) })
+const keepAlive = setInterval(() => undefined, 60 * 60_000);
+after(() => {
+	clearInterval(keepAlive);
+});

@@ -23,139 +23,193 @@
  * user-visible string goes through the locale `t` of the
  * 'settings.subscriptions' namespace.
  */
-import { antigravityQuotaApplies, antigravityQuotaScope } from '../core/antigravity-model-id.js'
-import { AntigravityQuotaSummary } from './AntigravityQuotaSummary.js'
-import { creditBalanceText, quotaPercent, quotaText, quotaUnavailableText, UsageFreshness, useQuotaClock } from './quota-display.js'
-import { readUsageCache, subscribeUsage, failUsage } from './usage-cache.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ComponentType, CSSProperties } from 'react'
-import { subscriptionChromeCss } from './provider-settings-styles.js'
-import { createPortal } from 'react-dom'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ConnectionHandle } from '@deepseek-ai/dsh-api-remotes/client'
-import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { useBadgePosition } from './use-badge-position.js'
-import { callSubscriptionsAuth, usageBarColor } from './SubscriptionsSection.js'
-import type { AccountStatus, ProviderStatus, ProviderUsage, SubscriptionProvider, UsageWindow } from './SubscriptionsSection.js'
-import type { ModelDirectoriesLike } from './SpeedSelect.js'
-import { en } from './locales.js'
-import type { SubscriptionsKey } from './locales.js'
-import { hostIcon } from './host-icons.js'
-import { useUsageBadgeMode, useQuotaDisplayMode, type QuotaDisplayMode } from './usage-badge-preferences.js'
-import { visibleUsageWindows } from './usage-window-filter.js'
-import { DISPLAY_NAME_CHANGED, type DisplayNameChange } from './display-name-events.js'
+
+import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
+import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";
+import { useDismissOnOutsidePointer } from "@deepseek-ai/dsh-client-ui-primitives/client";
+import type {
+	PropsLocale,
+	PropsRuntime,
+} from "@deepseek-ai/dsh-client-ui-slots";
+import type { ComponentType, CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+	antigravityQuotaApplies,
+	antigravityQuotaScope,
+} from "../core/antigravity-model-id.js";
+import { AntigravityQuotaSummary } from "./AntigravityQuotaSummary.js";
+import {
+	DISPLAY_NAME_CHANGED,
+	type DisplayNameChange,
+} from "./display-name-events.js";
+import { hostIcon } from "./host-icons.js";
+import type { SubscriptionsKey } from "./locales.js";
+import { en } from "./locales.js";
+import { subscriptionChromeCss } from "./provider-settings-styles.js";
+import {
+	creditBalanceText,
+	quotaPercent,
+	quotaText,
+	quotaUnavailableText,
+	UsageFreshness,
+	useQuotaClock,
+} from "./quota-display.js";
+import type { ModelDirectoriesLike } from "./SpeedSelect.js";
+import type {
+	AccountStatus,
+	ProviderStatus,
+	ProviderUsage,
+	SubscriptionProvider,
+	UsageWindow,
+} from "./SubscriptionsSection.js";
+import {
+	callSubscriptionsAuth,
+	usageBarColor,
+} from "./SubscriptionsSection.js";
+import {
+	type QuotaDisplayMode,
+	useQuotaDisplayMode,
+	useUsageBadgeMode,
+} from "./usage-badge-preferences.js";
+import { failUsage, readUsageCache, subscribeUsage } from "./usage-cache.js";
+import { visibleUsageWindows } from "./usage-window-filter.js";
+import { useBadgePosition } from "./use-badge-position.js";
 
 /** DSH renamed the data icon in 0.1.7; retain older supported hosts too. */
 export function usageBadgeIcon(icons: {
-  IconDataOutlineRegular?: ComponentType
-  IconDataOutline16?: ComponentType
+	IconDataOutlineRegular?: ComponentType;
+	IconDataOutline16?: ComponentType;
 }): ComponentType {
-  return hostIcon(icons, 'DataOutline')
+	return hostIcon(icons, "DataOutline");
 }
-const UsageBadgeIcon = usageBadgeIcon(primitives)
+const UsageBadgeIcon = usageBadgeIcon(primitives);
 
 /** How often the badge re-reads usage; the server also shares its own cache/negative-cache across UI surfaces. */
-const USAGE_POLL_INTERVAL_MS = 15 * 60_000
+const USAGE_POLL_INTERVAL_MS = 15 * 60_000;
 
 /** How often the badge re-reads the session's current model (model switches arrive only by asking). */
-const MODEL_POLL_INTERVAL_MS = 3000
+const MODEL_POLL_INTERVAL_MS = 3000;
 
 /** Distance between the trigger's top edge and the dialog's bottom (host stat dialogs use the same). */
-const PANEL_GAP = 8
+const PANEL_GAP = 8;
 
 /** Distance kept between the dialog and each viewport edge. */
-const PANEL_MARGIN = 12
+const PANEL_MARGIN = 12;
 
 /** Injected dependencies (slot `inject`, session-bound). */
 export interface SubscriptionUsageBadgeInjected {
-  /** Connection RPC caller to reach the `subscriptions-auth` endpoints. */
-  rpc: ConnectionHandle['rpc']
-  /** Resolve the session's effective provider and model together. */
-  currentModel: () => Promise<{ provider: string; model: string } | undefined>
+	/** Connection RPC caller to reach the `subscriptions-auth` endpoints. */
+	rpc: ConnectionHandle["rpc"];
+	/** Resolve the session's effective provider and model together. */
+	currentModel: () => Promise<{ provider: string; model: string } | undefined>;
 }
 
 /** Props delivered by the slot outlet + inject + the locale seat. */
-export type SubscriptionUsageBadgeProps = PropsRuntime<'conversation.composer.dock'>
-  & Partial<SubscriptionUsageBadgeInjected>
-  & Partial<PropsLocale<'settings.subscriptions'>>
+export type SubscriptionUsageBadgeProps =
+	PropsRuntime<"conversation.composer.dock"> &
+		Partial<SubscriptionUsageBadgeInjected> &
+		Partial<PropsLocale<"settings.subscriptions">>;
 
 /** One logged-in account's usage windows, as listed in the expanded dialog. */
 export interface AccountUsageDisplay {
-  /** Account key (the `usage` endpoint's `account` argument). */
-  key: string
-  /** Display handle (email / login), when the provider reports one. */
-  account?: string
-  plan?: string
-  /** Configured default, not evidence of which account served a request. */
-  isDefault: boolean
-  windows: UsageWindow[]
-  usage?: ProviderUsage
-  loadFailed?: boolean
+	/** Account key (the `usage` endpoint's `account` argument). */
+	key: string;
+	/** Display handle (email / login), when the provider reports one. */
+	account?: string;
+	plan?: string;
+	/** Configured default, not evidence of which account served a request. */
+	isDefault: boolean;
+	windows: UsageWindow[];
+	usage?: ProviderUsage;
+	loadFailed?: boolean;
 }
 
 /** Every signed-in account, including those with unknown quota. */
 export interface ProviderUsageDisplay {
-  provider: SubscriptionProvider
-  name: string
-  /** Default account first, then the rest in the `status` endpoint's order. */
-  accounts: AccountUsageDisplay[]
+	provider: SubscriptionProvider;
+	name: string;
+	/** Default account first, then the rest in the `status` endpoint's order. */
+	accounts: AccountUsageDisplay[];
 }
 
 /** Display-only warning; does not infer model eligibility or uncached accounts. */
 function accountWindowExhausted(account: AccountUsageDisplay): boolean {
-  return account.windows.some(window =>
-    window.scope === undefined && Number.isFinite(window.usedPercent) && window.usedPercent >= 100)
+	return account.windows.some(
+		(window) =>
+			window.scope === undefined &&
+			Number.isFinite(window.usedPercent) &&
+			window.usedPercent >= 100,
+	);
 }
 
 /** True when the displayed snapshot still has spendable Codex credits. */
-export function accountHasSpendableCredits(account: AccountUsageDisplay): boolean {
-  const credits = account.usage?.credits
-  if (credits === undefined || credits.overageLimitReached === true) return false
-  if (credits.unlimited) return true
-  if (credits.balance !== undefined) {
-    const balance = Number(credits.balance)
-    return Number.isFinite(balance) && balance > 0
-  }
-  return credits.hasCredits
+export function accountHasSpendableCredits(
+	account: AccountUsageDisplay,
+): boolean {
+	const credits = account.usage?.credits;
+	if (credits === undefined || credits.overageLimitReached === true) {
+		return false;
+	}
+	if (credits.unlimited) {
+		return true;
+	}
+	if (credits.balance !== undefined) {
+		const balance = Number(credits.balance);
+		return Number.isFinite(balance) && balance > 0;
+	}
+	return credits.hasCredits;
 }
 
-export function CodexExhaustionNotice({ display, translate }: {
-  display: ProviderUsageDisplay
-  translate: (key: SubscriptionsKey) => string
+export function CodexExhaustionNotice({
+	display,
+	translate,
+}: {
+	display: ProviderUsageDisplay;
+	translate: (key: SubscriptionsKey) => string;
 }) {
-  if (display.provider !== 'codex' || display.accounts.length === 0
-    || !display.accounts.every(accountWindowExhausted)) return null
-  const key = display.accounts.some(accountHasSpendableCredits)
-    ? 'usageBadgeCodexCreditsFallback'
-    : 'usageBadgeAllCodexExhausted'
-  return <p role="status">{translate(key)}</p>
+	if (
+		display.provider !== "codex" ||
+		display.accounts.length === 0 ||
+		!display.accounts.every(accountWindowExhausted)
+	) {
+		return null;
+	}
+	const key = display.accounts.some(accountHasSpendableCredits)
+		? "usageBadgeCodexCreditsFallback"
+		: "usageBadgeAllCodexExhausted";
+	return <p role="status">{translate(key)}</p>;
 }
 
 /** The account the collapsed pill reads: the default one, else the first listed. */
 export function pillAccountOf(d: ProviderUsageDisplay): AccountUsageDisplay {
-  return d.accounts.find(a => a.isDefault) ?? d.accounts[0]!
+	return d.accounts.find((a) => a.isDefault) ?? d.accounts[0]!;
 }
 
 /** Connected accounts eligible for composer badge polling (skips disabled providers). */
 export function enabledBadgeRoster(
-  providers: Partial<Record<SubscriptionProvider, ProviderStatus>>,
+	providers: Partial<Record<SubscriptionProvider, ProviderStatus>>,
 ): { provider: SubscriptionProvider; account: AccountStatus }[] {
-  const roster: { provider: SubscriptionProvider; account: AccountStatus }[] = []
-  for (const provider of Object.keys(providers) as SubscriptionProvider[]) {
-    const status = providers[provider]
-    if (status?.enabled === false) continue
-    for (const account of accountsOf(status)) roster.push({ provider, account })
-  }
-  return roster
+	const roster: { provider: SubscriptionProvider; account: AccountStatus }[] =
+		[];
+	for (const provider of Object.keys(providers) as SubscriptionProvider[]) {
+		const status = providers[provider];
+		if (status?.enabled === false) {
+			continue;
+		}
+		for (const account of accountsOf(status)) {
+			roster.push({ provider, account });
+		}
+	}
+	return roster;
 }
 const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
-  codex: 'Codex',
-  claude: 'Claude',
-  grok: 'Grok',
-  copilot: 'Copilot',
-  antigravity: 'Antigravity',
-}
+	codex: "Codex",
+	claude: "Claude",
+	grok: "Grok",
+	copilot: "Copilot",
+	antigravity: "Antigravity",
+};
 
 /**
  * The `currentModel` half of the inject face: the session's effective
@@ -166,15 +220,17 @@ const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
  * not a subscription hides the badge).
  */
 export function createCurrentModelReader(
-  models: () => ModelDirectoriesLike | undefined,
-  sessionId: string,
-): SubscriptionUsageBadgeInjected['currentModel'] {
-  return async () => {
-    const directories = models()
-    if (directories === undefined) return undefined
-    const { current } = await directories.directoryFor(sessionId).load()
-    return current ?? undefined
-  }
+	models: () => ModelDirectoriesLike | undefined,
+	sessionId: string,
+): SubscriptionUsageBadgeInjected["currentModel"] {
+	return async () => {
+		const directories = models();
+		if (directories === undefined) {
+			return undefined;
+		}
+		const { current } = await directories.directoryFor(sessionId).load();
+		return current ?? undefined;
+	};
 }
 
 /**
@@ -183,40 +239,74 @@ export function createCurrentModelReader(
  * Falls back to the scope/kind abbreviation when no reset time is known.
  */
 export function windowLabel(w: UsageWindow): string {
-  if (w.resetsAt === undefined) {
-    if (w.scope !== undefined && w.scope !== '') return w.scope
-    switch (w.kind) {
-      case 'session': return '5h'
-      case 'weekly': return 'Wk'
-      default: return 'W'
-    }
-  }
-  const ms = Math.max(0, w.resetsAt - Date.now())
-  const minutes = Math.floor(ms / 60_000)
-  const hours = Math.floor(minutes / 60)
-  const days = Math.floor(hours / 24)
-  if (days > 0) return `${days}d ${hours % 24}h`
-  if (hours > 0) return `${hours}h ${minutes % 60}m`
-  return `${Math.max(1, minutes)}m`
+	if (w.resetsAt === undefined) {
+		if (w.scope !== undefined && w.scope !== "") {
+			return w.scope;
+		}
+		switch (w.kind) {
+			case "session":
+				return "5h";
+			case "weekly":
+				return "Wk";
+			default:
+				return "W";
+		}
+	}
+	const ms = Math.max(0, w.resetsAt - Date.now());
+	const minutes = Math.floor(ms / 60_000);
+	const hours = Math.floor(minutes / 60);
+	const days = Math.floor(hours / 24);
+	if (days > 0) {
+		return `${days}d ${hours % 24}h`;
+	}
+	if (hours > 0) {
+		return `${hours}h ${minutes % 60}m`;
+	}
+	return `${Math.max(1, minutes)}m`;
 }
 
 /** Keep model quotas separate: matching percentages do not imply a shared pool. */
-export function prioritizeWindows(windows: readonly UsageWindow[], model?: string, provider?: SubscriptionProvider): UsageWindow[] {
-  return model === undefined ? [...windows] : [
-    ...windows.filter(w => provider === 'antigravity' ? antigravityQuotaApplies(w.scope, model) : w.scope === model),
-    ...windows.filter(w => provider === 'antigravity' ? !antigravityQuotaApplies(w.scope, model) : w.scope !== model),
-  ]
+export function prioritizeWindows(
+	windows: readonly UsageWindow[],
+	model?: string,
+	provider?: SubscriptionProvider,
+): UsageWindow[] {
+	return model === undefined
+		? [...windows]
+		: [
+				...windows.filter((w) =>
+					provider === "antigravity"
+						? antigravityQuotaApplies(w.scope, model)
+						: w.scope === model,
+				),
+				...windows.filter((w) =>
+					provider === "antigravity"
+						? !antigravityQuotaApplies(w.scope, model)
+						: w.scope !== model,
+				),
+			];
 }
 
 /** Small previews keep a live model catalog from taking over the dialog. */
-export const WINDOW_PREVIEW_LIMIT = 4
-export function previewWindows(windows: readonly UsageWindow[], model?: string, provider?: SubscriptionProvider) {
-  const ordered = prioritizeWindows(windows, model, provider)
-  // Antigravity has many model-specific quotas: preview only the current model.
-  const limit = provider === 'antigravity'
-    ? Math.min(2, model === undefined ? 0 : windows.filter(w => antigravityQuotaApplies(w.scope, model)).length)
-    : WINDOW_PREVIEW_LIMIT
-  return { shown: ordered.slice(0, limit), hidden: ordered.slice(limit) }
+export const WINDOW_PREVIEW_LIMIT = 4;
+export function previewWindows(
+	windows: readonly UsageWindow[],
+	model?: string,
+	provider?: SubscriptionProvider,
+) {
+	const ordered = prioritizeWindows(windows, model, provider);
+	// Antigravity has many model-specific quotas: preview only the current model.
+	const limit =
+		provider === "antigravity"
+			? Math.min(
+					2,
+					model === undefined
+						? 0
+						: windows.filter((w) => antigravityQuotaApplies(w.scope, model))
+								.length,
+				)
+			: WINDOW_PREVIEW_LIMIT;
+	return { shown: ordered.slice(0, limit), hidden: ordered.slice(limit) };
 }
 
 /**
@@ -225,13 +315,21 @@ export function previewWindows(windows: readonly UsageWindow[], model?: string, 
  * within a rank.
  */
 function compactWindows(windows: readonly UsageWindow[]): UsageWindow[] {
-  const rank = (w: UsageWindow): number => w.kind === 'session' ? 0 : w.kind === 'weekly' ? 1 : 2
-  return [...windows].sort((a, b) => rank(a) - rank(b))
+	const rank = (w: UsageWindow): number =>
+		w.kind === "session" ? 0 : w.kind === "weekly" ? 1 : 2;
+	return [...windows].sort((a, b) => rank(a) - rank(b));
 }
 
 /** At most two percentages, session window first; the rest of the readout lives in the dialog. */
-function compactPercentages(windows: readonly UsageWindow[], t: Translate, mode: QuotaDisplayMode): string {
-  return compactWindows(windows).slice(0, 2).map(w => quotaText(w.usedPercent, mode, t)).join(' / ')
+function compactPercentages(
+	windows: readonly UsageWindow[],
+	t: Translate,
+	mode: QuotaDisplayMode,
+): string {
+	return compactWindows(windows)
+		.slice(0, 2)
+		.map((w) => quotaText(w.usedPercent, mode, t))
+		.join(" / ");
 }
 
 /**
@@ -241,25 +339,44 @@ function compactPercentages(windows: readonly UsageWindow[], t: Translate, mode:
  * the default/listed source, the window labels, the freshness note and the
  * remaining windows are all one click away in the dialog.
  */
-export function compactSegment(d: ProviderUsageDisplay, model?: string, t: Translate = fallbackTranslate, mode: QuotaDisplayMode = 'used'): string {
-  if (d.accounts.length > 1) return `${d.name} · ${t('quotaSignedIn', { count: d.accounts.length })}`
-  const account = pillAccountOf(d)
-  if (!account) return `${d.name} · ${t('quotaUnknown')}`
-  const windows = account.windows
-  if (windows.length === 0) return `${d.name} · ${quotaUnavailableText(account.usage, account.loadFailed === true, t) ?? t('usageNoVisibleModels')}`
-  if (d.provider === 'antigravity') {
-    const matching = model === undefined ? [] : windows.filter(w => antigravityQuotaApplies(w.scope, model))
-    if (matching.length === 0) {
-      return `${d.name} · ${t(model === undefined ? 'usageBadgeModelCount' : 'usageBadgeModelUnavailable', {
-        count: new Set(windows.map(w => w.scope).filter(Boolean)).size,
-      })}`
-    }
-    return `${d.name} · ${compactPercentages(matching, t, mode)}`
-  }
-  return `${d.name} · ${compactPercentages(windows, t, mode)}`
+export function compactSegment(
+	d: ProviderUsageDisplay,
+	model?: string,
+	t: Translate = fallbackTranslate,
+	mode: QuotaDisplayMode = "used",
+): string {
+	if (d.accounts.length > 1) {
+		return `${d.name} · ${t("quotaSignedIn", { count: d.accounts.length })}`;
+	}
+	const account = pillAccountOf(d);
+	if (!account) {
+		return `${d.name} · ${t("quotaUnknown")}`;
+	}
+	const windows = account.windows;
+	if (windows.length === 0) {
+		return `${d.name} · ${quotaUnavailableText(account.usage, account.loadFailed === true, t) ?? t("usageNoVisibleModels")}`;
+	}
+	if (d.provider === "antigravity") {
+		const matching =
+			model === undefined
+				? []
+				: windows.filter((w) => antigravityQuotaApplies(w.scope, model));
+		if (matching.length === 0) {
+			return `${d.name} · ${t(
+				model === undefined
+					? "usageBadgeModelCount"
+					: "usageBadgeModelUnavailable",
+				{
+					count: new Set(windows.map((w) => w.scope).filter(Boolean)).size,
+				},
+			)}`;
+		}
+		return `${d.name} · ${compactPercentages(matching, t, mode)}`;
+	}
+	return `${d.name} · ${compactPercentages(windows, t, mode)}`;
 }
 
-type ModelSelection = { provider: string; model: string }
+type ModelSelection = { provider: string; model: string };
 
 /**
  * Remember the most recent subscription in this view, including its model
@@ -269,29 +386,33 @@ type ModelSelection = { provider: string; model: string }
  * keeps the last known selection so the pill does not flicker between polls.
  */
 export function retainSubscriptionSelection(
-  previous: ModelSelection | undefined,
-  current: ModelSelection | undefined,
+	previous: ModelSelection | undefined,
+	current: ModelSelection | undefined,
 ): ModelSelection | undefined {
-  if (current === undefined) return previous
-  return Object.hasOwn(PROVIDER_NAMES, current.provider) ? current : undefined
+	if (current === undefined) {
+		return previous;
+	}
+	return Object.hasOwn(PROVIDER_NAMES, current.provider) ? current : undefined;
 }
 
 /** At most one provider; no known selection or no usage means no badge. */
 export function collapsedDisplays(
-  displays: readonly ProviderUsageDisplay[],
-  current: string | undefined,
+	displays: readonly ProviderUsageDisplay[],
+	current: string | undefined,
 ): readonly ProviderUsageDisplay[] {
-  const match = displays.find(d => d.provider === current)
-  return match === undefined ? [] : [match]
+	const match = displays.find((d) => d.provider === current);
+	return match === undefined ? [] : [match];
 }
 
 /** Order for the expanded dialog: the current provider first, the rest in poll order. */
 export function expandedDisplays(
-  displays: readonly ProviderUsageDisplay[],
-  current: string | undefined,
+	displays: readonly ProviderUsageDisplay[],
+	current: string | undefined,
 ): readonly ProviderUsageDisplay[] {
-  const match = displays.find(d => d.provider === current)
-  return match === undefined ? displays : [match, ...displays.filter(d => d !== match)]
+	const match = displays.find((d) => d.provider === current);
+	return match === undefined
+		? displays
+		: [match, ...displays.filter((d) => d !== match)];
 }
 
 /**
@@ -299,24 +420,40 @@ export function expandedDisplays(
  * default flag when the server does not report one.
  */
 function accountsOf(status: ProviderStatus | undefined): AccountStatus[] {
-  if (status === undefined || status.accounts.length === 0) return []
-  return [...status.accounts]
-    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+	if (status === undefined || status.accounts.length === 0) {
+		return [];
+	}
+	return [...status.accounts].sort(
+		(a, b) => Number(b.isDefault) - Number(a.isDefault),
+	);
 }
 
 /** English-dictionary fallback for a missing inject `t` (standalone renders). */
-function fallbackTranslate(key: SubscriptionsKey, params?: Record<string, unknown>): string {
-  return en[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+function fallbackTranslate(
+	key: SubscriptionsKey,
+	params?: Record<string, unknown>,
+): string {
+	return en[key].replace(/\{(\w+)\}/g, (_, name: string) =>
+		String(params?.[name] ?? ""),
+	);
 }
 
-type Translate = (key: SubscriptionsKey, params?: Record<string, unknown>) => string
+type Translate = (
+	key: SubscriptionsKey,
+	params?: Record<string, unknown>,
+) => string;
 
 /** Localized label of one usage window (kind, plus the model scope when named). */
 function usageWindowLabel(t: Translate, window: UsageWindow): string {
-  const base = window.kind === 'session'
-    ? t('usageSession')
-    : window.kind === 'weekly' ? t('usageWeekly') : t('usageWindow')
-  return window.scope !== undefined && window.scope !== '' ? `${base} · ${window.scope}` : base
+	const base =
+		window.kind === "session"
+			? t("usageSession")
+			: window.kind === "weekly"
+				? t("usageWeekly")
+				: t("usageWindow");
+	return window.scope !== undefined && window.scope !== ""
+		? `${base} · ${window.scope}`
+		: base;
 }
 
 /**
@@ -324,333 +461,543 @@ function usageWindowLabel(t: Translate, window: UsageWindow): string {
  * for the current model's provider, opening a dialog with every provider's
  * accounts and their windows, including unavailable telemetry.
  */
-export function SubscriptionUsageBadge({ rpc, currentModel, t }: SubscriptionUsageBadgeProps) {
-  const translate: Translate = t ?? fallbackTranslate
-  const [displays, setDisplays] = useState<ProviderUsageDisplay[]>([])
-  const [selection, setSelection] = useState<ModelSelection | undefined>(undefined)
-  const [lastSubscription, setLastSubscription] = useState<ModelSelection | undefined>(undefined)
-  const displayMode = useUsageBadgeMode()
-  const quotaMode = useQuotaDisplayMode()
-  useQuotaClock()
-  const current = selection?.provider
-  const badgeSelection = retainSubscriptionSelection(lastSubscription, selection)
-  const [open, setOpen] = useState(false)
-  const [hover, setHover] = useState(false)
-  const inflightRef = useRef(false)
-  const cacheSyncRequested = useRef(false)
-  const mountedRef = useRef(true)
-  const rootRef = useRef<HTMLSpanElement | null>(null)
-  const panelRef = useRef<HTMLDivElement | null>(null)
-  // Always-rendered, invisible marker in the dock: locates the composer bar
-  // (and the host stats row inside it) even while the pill itself is portaled.
-  const seatRef = useRef<HTMLSpanElement | null>(null)
-  // The inject face may be re-evaluated (new callback identities) on
-  // re-render; the model poll mounts once and reads through this ref.
-  const currentRef = useRef(currentModel)
-  currentRef.current = currentModel
-  // Last-known usage and freshness per account (keyed `provider:accountKey`), kept
-  // across a failed poll (e.g. a 429 during the server's own negative-cache
-  // cooldown) so a row doesn't flicker away — it only disappears once the
-  // account logs out. A successful unsupported response replaces old windows.
-  const lastKnownRef = useRef(new Map<string, ProviderUsage>())
-  const failedAccountsRef = useRef(new Set<string>())
-  const namesRevision = useRef(0)
-  const recentNames = useRef(new Map<SubscriptionProvider, { revision: number; name: string }>())
+export function SubscriptionUsageBadge({
+	rpc,
+	currentModel,
+	t,
+}: SubscriptionUsageBadgeProps) {
+	const translate: Translate = t ?? fallbackTranslate;
+	const [displays, setDisplays] = useState<ProviderUsageDisplay[]>([]);
+	const [selection, setSelection] = useState<ModelSelection | undefined>(
+		undefined,
+	);
+	const [lastSubscription, setLastSubscription] = useState<
+		ModelSelection | undefined
+	>(undefined);
+	const displayMode = useUsageBadgeMode();
+	const quotaMode = useQuotaDisplayMode();
+	useQuotaClock();
+	const current = selection?.provider;
+	const badgeSelection = retainSubscriptionSelection(
+		lastSubscription,
+		selection,
+	);
+	const [open, setOpen] = useState(false);
+	const [hover, setHover] = useState(false);
+	const inflightRef = useRef(false);
+	const cacheSyncRequested = useRef(false);
+	const mountedRef = useRef(true);
+	const rootRef = useRef<HTMLSpanElement | null>(null);
+	const panelRef = useRef<HTMLDivElement | null>(null);
+	// Always-rendered, invisible marker in the dock: locates the composer bar
+	// (and the host stats row inside it) even while the pill itself is portaled.
+	const seatRef = useRef<HTMLSpanElement | null>(null);
+	// The inject face may be re-evaluated (new callback identities) on
+	// re-render; the model poll mounts once and reads through this ref.
+	const currentRef = useRef(currentModel);
+	currentRef.current = currentModel;
+	// Last-known usage and freshness per account (keyed `provider:accountKey`), kept
+	// across a failed poll (e.g. a 429 during the server's own negative-cache
+	// cooldown) so a row doesn't flicker away — it only disappears once the
+	// account logs out. A successful unsupported response replaces old windows.
+	const lastKnownRef = useRef(new Map<string, ProviderUsage>());
+	const failedAccountsRef = useRef(new Set<string>());
+	const namesRevision = useRef(0);
+	const recentNames = useRef(
+		new Map<SubscriptionProvider, { revision: number; name: string }>(),
+	);
 
-  const statusRef = useRef<{ providers: Record<SubscriptionProvider, ProviderStatus> }>()
-  const refresh = useCallback(async (cacheOnly = false): Promise<void> => {
-    if (rpc === undefined) return
-    if (inflightRef.current) {
-      if (cacheOnly) cacheSyncRequested.current = true
-      return
-    }
-    inflightRef.current = true
-    const revision = namesRevision.current
-    try {
-      const statusResp = cacheOnly ? statusRef.current : await callSubscriptionsAuth<{
-        providers: Record<SubscriptionProvider, ProviderStatus>
-      }>(rpc, 'status', {})
-      if (!statusResp) return
-      statusRef.current = statusResp
-      if (!mountedRef.current) return
+	const statusRef = useRef<{
+		providers: Record<SubscriptionProvider, ProviderStatus>;
+	}>();
+	const refresh = useCallback(
+		async (cacheOnly = false): Promise<void> => {
+			if (rpc === undefined) {
+				return;
+			}
+			if (inflightRef.current) {
+				if (cacheOnly) {
+					cacheSyncRequested.current = true;
+				}
+				return;
+			}
+			inflightRef.current = true;
+			const revision = namesRevision.current;
+			try {
+				const statusResp = cacheOnly
+					? statusRef.current
+					: await callSubscriptionsAuth<{
+							providers: Record<SubscriptionProvider, ProviderStatus>;
+						}>(rpc, "status", {});
+				if (!statusResp) {
+					return;
+				}
+				statusRef.current = statusResp;
+				if (!mountedRef.current) {
+					return;
+				}
 
-      // Every logged-in account of every enabled provider, in a stable order (the
-      // `status` provider order, default account first) so rows don't jump
-      // around as polls settle at different times.
-      const roster = enabledBadgeRoster(statusResp.providers)
-      const keyOf = (provider: SubscriptionProvider, account: AccountStatus): string => `${provider}:${account.key}`
+				// Every logged-in account of every enabled provider, in a stable order (the
+				// `status` provider order, default account first) so rows don't jump
+				// around as polls settle at different times.
+				const roster = enabledBadgeRoster(statusResp.providers);
+				const keyOf = (
+					provider: SubscriptionProvider,
+					account: AccountStatus,
+				): string => `${provider}:${account.key}`;
 
-      const lastKnown = lastKnownRef.current
-      const failedAccounts = failedAccountsRef.current
-      // Drop last-known state for anything no longer logged in — that is a
-      // real signal, unlike a fetch failure.
-      const live = new Set(roster.map(({ provider, account }) => keyOf(provider, account)))
-      for (const key of failedAccounts) if (!live.has(key)) failedAccounts.delete(key)
-      for (const key of lastKnown.keys()) {
-        if (!live.has(key)) lastKnown.delete(key)
-      }
+				const lastKnown = lastKnownRef.current;
+				const failedAccounts = failedAccountsRef.current;
+				// Drop last-known state for anything no longer logged in — that is a
+				// real signal, unlike a fetch failure.
+				const live = new Set(
+					roster.map(({ provider, account }) => keyOf(provider, account)),
+				);
+				for (const key of failedAccounts) {
+					if (!live.has(key)) {
+						failedAccounts.delete(key);
+					}
+				}
+				for (const key of lastKnown.keys()) {
+					if (!live.has(key)) {
+						lastKnown.delete(key);
+					}
+				}
 
-      if (roster.length === 0) {
-        setDisplays([])
-        return
-      }
+				if (roster.length === 0) {
+					setDisplays([]);
+					return;
+				}
 
-      const results = await Promise.allSettled(
-        roster.map(async ({ provider, account }) => {
-          const usage = cacheOnly ? readUsageCache(rpc, keyOf(provider, account))
-            : await callSubscriptionsAuth<ProviderUsage>(rpc, 'usage', { provider, account: account.key })
-          if (!usage) throw new Error('No cached quota')
-          return { provider, account, usage }
-        }),
-      )
-      if (!mountedRef.current) return
+				const results = await Promise.allSettled(
+					roster.map(async ({ provider, account }) => {
+						const usage = cacheOnly
+							? readUsageCache(rpc, keyOf(provider, account))
+							: await callSubscriptionsAuth<ProviderUsage>(rpc, "usage", {
+									provider,
+									account: account.key,
+								});
+						if (!usage) {
+							throw new Error("No cached quota");
+						}
+						return { provider, account, usage };
+					}),
+				);
+				if (!mountedRef.current) {
+					return;
+				}
 
-      for (const [index, result] of results.entries()) {
-        const { provider, account } = roster[index]!
-        const key = keyOf(provider, account)
-        if (result.status === 'fulfilled') {
-          lastKnown.set(key, result.value.usage)
-          failedAccounts.delete(key)
-        } else {
-          if (!cacheOnly) failedAccounts.add(key)
-          const previous = lastKnown.get(key)
-          if (previous) lastKnown.set(key, { ...previous, stale: true, refreshFailed: true })
-        }
-      }
+				for (const [index, result] of results.entries()) {
+					const { provider, account } = roster[index]!;
+					const key = keyOf(provider, account);
+					if (result.status === "fulfilled") {
+						lastKnown.set(key, result.value.usage);
+						failedAccounts.delete(key);
+					} else {
+						if (!cacheOnly) {
+							failedAccounts.add(key);
+						}
+						const previous = lastKnown.get(key);
+						if (previous) {
+							lastKnown.set(key, {
+								...previous,
+								stale: true,
+								refreshFailed: true,
+							});
+						}
+					}
+				}
 
-      const byProvider = new Map<SubscriptionProvider, ProviderUsageDisplay>()
-      for (const { provider, account } of roster) {
-        const key = keyOf(provider, account)
-        const usage = lastKnown.get(key)
-        const windows = usage?.windows ?? []
-        const plan = usage?.plan ?? account.plan
-        const row: AccountUsageDisplay = {
-          key: account.key,
-          loadFailed: failedAccounts.has(key),
-          ...usage === undefined ? {} : { usage },
-          isDefault: account.isDefault,
-          ...account.account === undefined ? {} : { account: account.account },
-          ...plan === undefined ? {} : { plan },
-          // Filter only the display row, not lastKnown: restoring visibility
-          // must also work when the next usage request fails and uses the cache.
-          windows: visibleUsageWindows(provider, windows, statusResp.providers[provider]?.visibleModels),
-        }
-        const display = byProvider.get(provider)
-        if (display === undefined) byProvider.set(provider, { provider, name: statusResp.providers[provider]?.displayName || PROVIDER_NAMES[provider], accounts: [row] })
-        else display.accounts.push(row)
-      }
-      // A save during a slow quota poll wins over that poll's old status snapshot.
-      setDisplays([...byProvider.values()].map(row => {
-        const saved = recentNames.current.get(row.provider)
-        return saved && saved.revision > revision ? { ...row, name: saved.name } : row
-      }))
-    } catch {
-      for (const key of lastKnownRef.current.keys()) failUsage(rpc, key)
-      // A failed status read retains values but must not present them as fresh.
-      if (mountedRef.current) setDisplays(previous => previous.map(display => ({ ...display,
-        accounts: display.accounts.map(account => ({ ...account,
-          ...(account.usage ? { usage: { ...account.usage, stale: true, refreshFailed: true } } : {}),
-        })),
-      })))
-    } finally {
-      inflightRef.current = false
-      if (cacheSyncRequested.current && mountedRef.current) {
-        cacheSyncRequested.current = false
-        queueMicrotask(() => { void refresh(true) })
-      }
-    }
-  }, [rpc])
+				const byProvider = new Map<
+					SubscriptionProvider,
+					ProviderUsageDisplay
+				>();
+				for (const { provider, account } of roster) {
+					const key = keyOf(provider, account);
+					const usage = lastKnown.get(key);
+					const windows = usage?.windows ?? [];
+					const plan = usage?.plan ?? account.plan;
+					const row: AccountUsageDisplay = {
+						key: account.key,
+						loadFailed: failedAccounts.has(key),
+						...(usage === undefined ? {} : { usage }),
+						isDefault: account.isDefault,
+						...(account.account === undefined
+							? {}
+							: { account: account.account }),
+						...(plan === undefined ? {} : { plan }),
+						// Filter only the display row, not lastKnown: restoring visibility
+						// must also work when the next usage request fails and uses the cache.
+						windows: visibleUsageWindows(
+							provider,
+							windows,
+							statusResp.providers[provider]?.visibleModels,
+						),
+					};
+					const display = byProvider.get(provider);
+					if (display === undefined) {
+						byProvider.set(provider, {
+							provider,
+							name:
+								statusResp.providers[provider]?.displayName ||
+								PROVIDER_NAMES[provider],
+							accounts: [row],
+						});
+					} else {
+						display.accounts.push(row);
+					}
+				}
+				// A save during a slow quota poll wins over that poll's old status snapshot.
+				setDisplays(
+					[...byProvider.values()].map((row) => {
+						const saved = recentNames.current.get(row.provider);
+						return saved && saved.revision > revision
+							? { ...row, name: saved.name }
+							: row;
+					}),
+				);
+			} catch {
+				for (const key of lastKnownRef.current.keys()) {
+					failUsage(rpc, key);
+				}
+				// A failed status read retains values but must not present them as fresh.
+				if (mountedRef.current) {
+					setDisplays((previous) =>
+						previous.map((display) => ({
+							...display,
+							accounts: display.accounts.map((account) => ({
+								...account,
+								...(account.usage
+									? {
+											usage: {
+												...account.usage,
+												stale: true,
+												refreshFailed: true,
+											},
+										}
+									: {}),
+							})),
+						})),
+					);
+				}
+			} finally {
+				inflightRef.current = false;
+				if (cacheSyncRequested.current && mountedRef.current) {
+					cacheSyncRequested.current = false;
+					queueMicrotask(() => {
+						void refresh(true);
+					});
+				}
+			}
+		},
+		[rpc],
+	);
 
-  useEffect(() => {
-    if (!rpc || displayMode === 'hidden') return
-    const sync = () => { void refresh(true) }
-    const unsubscribe = subscribeUsage(rpc, sync)
-    window.addEventListener('focus', sync)
-    return () => { unsubscribe(); window.removeEventListener('focus', sync) }
-  }, [rpc, displayMode, refresh])
+	useEffect(() => {
+		if (!rpc || displayMode === "hidden") {
+			return;
+		}
+		const sync = () => {
+			void refresh(true);
+		};
+		const unsubscribe = subscribeUsage(rpc, sync);
+		window.addEventListener("focus", sync);
+		return () => {
+			unsubscribe();
+			window.removeEventListener("focus", sync);
+		};
+	}, [rpc, displayMode, refresh]);
 
-  useEffect(() => {
-    const update = (event: Event) => {
-      const { provider, displayName } = (event as CustomEvent<DisplayNameChange>).detail
-      recentNames.current.set(provider, { revision: ++namesRevision.current, name: displayName || PROVIDER_NAMES[provider] })
-      setDisplays(current => current.map(row => row.provider === provider
-        ? { ...row, name: displayName || PROVIDER_NAMES[provider] } : row))
-    }
-    window.addEventListener(DISPLAY_NAME_CHANGED, update)
-    return () => { window.removeEventListener(DISPLAY_NAME_CHANGED, update) }
-  }, [])
+	useEffect(() => {
+		const update = (event: Event) => {
+			const { provider, displayName } = (
+				event as CustomEvent<DisplayNameChange>
+			).detail;
+			recentNames.current.set(provider, {
+				revision: ++namesRevision.current,
+				name: displayName || PROVIDER_NAMES[provider],
+			});
+			setDisplays((current) =>
+				current.map((row) =>
+					row.provider === provider
+						? { ...row, name: displayName || PROVIDER_NAMES[provider] }
+						: row,
+				),
+			);
+		};
+		window.addEventListener(DISPLAY_NAME_CHANGED, update);
+		return () => {
+			window.removeEventListener(DISPLAY_NAME_CHANGED, update);
+		};
+	}, []);
 
-  useEffect(() => {
-    mountedRef.current = true
-    return () => { mountedRef.current = false }
-  }, [])
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
 
-  // Hidden renders nothing, so it polls nothing; showing it again refreshes at once.
-  useEffect(() => {
-    if (displayMode === 'hidden') return
-    void refresh()
-    const timer = setInterval(() => { void refresh() }, USAGE_POLL_INTERVAL_MS)
-    return () => { clearInterval(timer) }
-  }, [refresh, displayMode])
+	// Hidden renders nothing, so it polls nothing; showing it again refreshes at once.
+	useEffect(() => {
+		if (displayMode === "hidden") {
+			return;
+		}
+		void refresh();
+		const timer = setInterval(() => {
+			void refresh();
+		}, USAGE_POLL_INTERVAL_MS);
+		return () => {
+			clearInterval(timer);
+		};
+	}, [refresh, displayMode]);
 
-  useEffect(() => {
-    if (currentRef.current === undefined) return
-    let cancelled = false
-    let inflight = false
-    const reload = (): void => {
-      const read = currentRef.current
-      if (read === undefined || inflight) return
-      inflight = true
-      void read().then(
-        (model) => {
-          if (cancelled) return
-          setLastSubscription(previous => retainSubscriptionSelection(previous, model))
-          setSelection(model)
-        },
-        () => { /* keep the last known provider; the next tick retries */ },
-      ).finally(() => { inflight = false })
-    }
-    reload()
-    const timer = setInterval(reload, MODEL_POLL_INTERVAL_MS)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [])
+	useEffect(() => {
+		if (currentRef.current === undefined) {
+			return;
+		}
+		let cancelled = false;
+		let inflight = false;
+		const reload = (): void => {
+			const read = currentRef.current;
+			if (read === undefined || inflight) {
+				return;
+			}
+			inflight = true;
+			void read()
+				.then(
+					(model) => {
+						if (cancelled) {
+							return;
+						}
+						setLastSubscription((previous) =>
+							retainSubscriptionSelection(previous, model),
+						);
+						setSelection(model);
+					},
+					() => {
+						/* keep the last known provider; the next tick retries */
+					},
+				)
+				.finally(() => {
+					inflight = false;
+				});
+		};
+		reload();
+		const timer = setInterval(reload, MODEL_POLL_INTERVAL_MS);
+		return () => {
+			cancelled = true;
+			clearInterval(timer);
+		};
+	}, []);
 
-  const pos = useBadgePosition(open, rootRef, panelRef, PANEL_GAP, PANEL_MARGIN)
-  useDismissOnOutsidePointer(rootRef, open, setOpen, panelRef)
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => { document.removeEventListener('keydown', onKeyDown) }
-  }, [open])
+	const pos = useBadgePosition(
+		open,
+		rootRef,
+		panelRef,
+		PANEL_GAP,
+		PANEL_MARGIN,
+	);
+	useDismissOnOutsidePointer(rootRef, open, setOpen, panelRef);
+	useEffect(() => {
+		if (!open) {
+			return;
+		}
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.key === "Escape") {
+				setOpen(false);
+			}
+		};
+		document.addEventListener("keydown", onKeyDown);
+		return () => {
+			document.removeEventListener("keydown", onKeyDown);
+		};
+	}, [open]);
 
-  // Sit on the host's stats row when there is one. Every dock entry is its
-  // own row in the composer bar, so a badge rendered in place lands under the
-  // shipped time/token pills; the host marks its pill row with
-  // `data-composer-stats`, and rendering into it makes the badge a third pill
-  // on that line. The marker is watched (the row mounts only once the session
-  // has steps or tokens, and unmounts with them) and older hosts without it
-  // keep the in-place row.
-  const [statsRow, setStatsRow] = useState<HTMLElement | null>(null)
-  useEffect(() => {
-    const seat = seatRef.current
-    if (seat === null) return
-    const scope = statsScopeOf(seat)
-    if (scope === null) return
-    const find = (): HTMLElement | null => scope.querySelector<HTMLElement>('[data-composer-stats]')
-    setStatsRow(find())
-    const observer = new MutationObserver(() => { setStatsRow(find()) })
-    observer.observe(scope, { childList: true, subtree: true })
-    return () => { observer.disconnect() }
-  }, [])
+	// Sit on the host's stats row when there is one. Every dock entry is its
+	// own row in the composer bar, so a badge rendered in place lands under the
+	// shipped time/token pills; the host marks its pill row with
+	// `data-composer-stats`, and rendering into it makes the badge a third pill
+	// on that line. The marker is watched (the row mounts only once the session
+	// has steps or tokens, and unmounts with them) and older hosts without it
+	// keep the in-place row.
+	const [statsRow, setStatsRow] = useState<HTMLElement | null>(null);
+	useEffect(() => {
+		const seat = seatRef.current;
+		if (seat === null) {
+			return;
+		}
+		const scope = statsScopeOf(seat);
+		if (scope === null) {
+			return;
+		}
+		const find = (): HTMLElement | null =>
+			scope.querySelector<HTMLElement>("[data-composer-stats]");
+		setStatsRow(find());
+		const observer = new MutationObserver(() => {
+			setStatsRow(find());
+		});
+		observer.observe(scope, { childList: true, subtree: true });
+		return () => {
+			observer.disconnect();
+		};
+	}, []);
 
-  const seat = <span ref={seatRef} style={styles.seat} aria-hidden />
-  const collapsed = collapsedDisplays(displays, badgeSelection?.provider)
-  const visible = displayMode !== 'hidden' && collapsed.length > 0
+	const seat = <span ref={seatRef} style={styles.seat} aria-hidden />;
+	const collapsed = collapsedDisplays(displays, badgeSelection?.provider);
+	const visible = displayMode !== "hidden" && collapsed.length > 0;
 
-  useEffect(() => {
-    if (!visible) setOpen(false)
-  }, [visible])
+	useEffect(() => {
+		if (!visible) {
+			setOpen(false);
+		}
+	}, [visible]);
 
-  if (!visible) return seat
+	if (!visible) {
+		return seat;
+	}
 
-  const label = compactSegment(collapsed[0]!, badgeSelection?.model, translate, quotaMode)
-  // The dialog opens from the badge, so it follows the provider and model the
-  // badge shows (the subscription this view retained while the shell reports no
-  // current model at all).
-  const expanded = expandedDisplays(displays, badgeSelection?.provider)
-  const title = translate('usageBadgeTitle')
+	const label = compactSegment(
+		collapsed[0]!,
+		badgeSelection?.model,
+		translate,
+		quotaMode,
+	);
+	// The dialog opens from the badge, so it follows the provider and model the
+	// badge shows (the subscription this view retained while the shell reports no
+	// current model at all).
+	const expanded = expandedDisplays(displays, badgeSelection?.provider);
+	const title = translate("usageBadgeTitle");
 
-  const toggle = (): void => {
-    const next = !open
-    setOpen(next)
-    if (next) void refresh()
-  }
+	const toggle = (): void => {
+		const next = !open;
+		setOpen(next);
+		if (next) {
+			void refresh();
+		}
+	};
 
-  const pill = (
-    <span ref={rootRef} style={styles.anchor}>
-      <style>{subscriptionChromeCss}</style>
-      <button
-        type="button"
-        className="dsh-subscription-usage-pill"
-        style={{ ...styles.pill, ...(hover || open ? styles.pillActive : {}) }}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`${title} · ${label}`}
-        title={title}
-        onMouseEnter={() => { setHover(true) }}
-        onMouseLeave={() => { setHover(false) }}
-        onClick={toggle}
-      >
-        <UsageBadgeIcon />
-        <span style={styles.label}>{label}</span>
-      </button>
-      {open && createPortal(
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-label={title}
-          className="dsh-subscription-usage-panel"
-          style={{ ...styles.panel, ...(pos ?? MEASURE_STYLE) }}
-        >
-          <div style={styles.title}>
-            <span style={styles.titleLabel}>
-              <UsageBadgeIcon />
-              {title}
-            </span>
-          </div>
-          <div style={styles.titleRule} aria-hidden />
-          {expanded.map((d, index) => (
-            <section key={d.provider} style={index === 0 ? undefined : styles.section}>
-              <div style={styles.providerRow}>
-                <span style={styles.providerName}>
-                  {d.name}
-                  {d.provider === current && <span style={styles.currentTag}>{translate('usageBadgeCurrent')}</span>}
-                </span>
-                {d.accounts.length === 1 && <AccountMeta account={d.accounts[0]!} translate={translate} />}
-              </div>
-              <p style={{ ...styles.providerMeta, whiteSpace: 'normal', overflow: 'visible' }}>{translate('quotaAccountsHint')}</p>
-              <CodexExhaustionNotice display={d} translate={translate} />
-              {d.accounts.map((account, accountIndex) => (
-                <div key={account.key} style={accountIndex === 0 ? undefined : styles.accountBlock}>
-                  {d.accounts.length > 1 && (
-                    <div style={styles.accountRow}>
-                      <AccountMeta account={account} translate={translate} />
-                    </div>
-                  )}
-                  <UsageFreshness usage={account.usage} failed={account.loadFailed === true} t={translate} />
-                  {d.provider === 'codex' && creditBalanceText(account.usage?.credits, translate) !== undefined && (
-                    <p style={styles.providerMeta}>{creditBalanceText(account.usage?.credits, translate)}</p>
-                  )}
-                  {!!account.usage?.windows?.length && <AccountWindows
-                    key={`${d.provider}:${badgeSelection?.model ?? ''}`}
-                    windows={account.windows}
-                    model={d.provider === badgeSelection?.provider ? badgeSelection.model : undefined}
-                    provider={d.provider}
-                    translate={translate}
-                    mode={quotaMode}
-                  />}
-                </div>
-              ))}
-            </section>
-          ))}
-        </div>,
-        document.body,
-      )}
-    </span>
-  )
+	const pill = (
+		<span ref={rootRef} style={styles.anchor}>
+			<style>{subscriptionChromeCss}</style>
+			<button
+				type="button"
+				className="dsh-subscription-usage-pill"
+				style={{ ...styles.pill, ...(hover || open ? styles.pillActive : {}) }}
+				aria-haspopup="dialog"
+				aria-expanded={open}
+				aria-label={`${title} · ${label}`}
+				title={title}
+				onMouseEnter={() => {
+					setHover(true);
+				}}
+				onMouseLeave={() => {
+					setHover(false);
+				}}
+				onClick={toggle}
+			>
+				<UsageBadgeIcon />
+				<span style={styles.label}>{label}</span>
+			</button>
+			{open &&
+				createPortal(
+					<div
+						ref={panelRef}
+						role="dialog"
+						aria-label={title}
+						className="dsh-subscription-usage-panel"
+						style={{ ...styles.panel, ...(pos ?? MEASURE_STYLE) }}
+					>
+						<div style={styles.title}>
+							<span style={styles.titleLabel}>
+								<UsageBadgeIcon />
+								{title}
+							</span>
+						</div>
+						<div style={styles.titleRule} aria-hidden />
+						{expanded.map((d, index) => (
+							<section
+								key={d.provider}
+								style={index === 0 ? undefined : styles.section}
+							>
+								<div style={styles.providerRow}>
+									<span style={styles.providerName}>
+										{d.name}
+										{d.provider === current && (
+											<span style={styles.currentTag}>
+												{translate("usageBadgeCurrent")}
+											</span>
+										)}
+									</span>
+									{d.accounts.length === 1 && (
+										<AccountMeta
+											account={d.accounts[0]!}
+											translate={translate}
+										/>
+									)}
+								</div>
+								<p
+									style={{
+										...styles.providerMeta,
+										whiteSpace: "normal",
+										overflow: "visible",
+									}}
+								>
+									{translate("quotaAccountsHint")}
+								</p>
+								<CodexExhaustionNotice display={d} translate={translate} />
+								{d.accounts.map((account, accountIndex) => (
+									<div
+										key={account.key}
+										style={accountIndex === 0 ? undefined : styles.accountBlock}
+									>
+										{d.accounts.length > 1 && (
+											<div style={styles.accountRow}>
+												<AccountMeta account={account} translate={translate} />
+											</div>
+										)}
+										<UsageFreshness
+											usage={account.usage}
+											failed={account.loadFailed === true}
+											t={translate}
+										/>
+										{d.provider === "codex" &&
+											creditBalanceText(account.usage?.credits, translate) !==
+												undefined && (
+												<p style={styles.providerMeta}>
+													{creditBalanceText(account.usage?.credits, translate)}
+												</p>
+											)}
+										{!!account.usage?.windows?.length && (
+											<AccountWindows
+												key={`${d.provider}:${badgeSelection?.model ?? ""}`}
+												windows={account.windows}
+												model={
+													d.provider === badgeSelection?.provider
+														? badgeSelection.model
+														: undefined
+												}
+												provider={d.provider}
+												translate={translate}
+												mode={quotaMode}
+											/>
+										)}
+									</div>
+								))}
+							</section>
+						))}
+					</div>,
+					document.body,
+				)}
+		</span>
+	);
 
-  return (
-    <>
-      {seat}
-      {statsRow !== null && statsRow.isConnected ? createPortal(pill, statsRow) : pill}
-    </>
-  )
+	return (
+		<>
+			{seat}
+			{statsRow?.isConnected ? createPortal(pill, statsRow) : pill}
+		</>
+	);
 }
 
 /**
@@ -659,12 +1006,14 @@ export function SubscriptionUsageBadge({ rpc, currentModel, t }: SubscriptionUsa
  * some other composer's pills.
  */
 function statsScopeOf(seat: HTMLElement): HTMLElement | null {
-  let node: HTMLElement | null = seat.parentElement
-  for (let depth = 0; node !== null && depth < 4; depth++) {
-    if (node.querySelector('[data-composer-stats]') !== null) return node
-    node = node.parentElement
-  }
-  return seat.parentElement
+	let node: HTMLElement | null = seat.parentElement;
+	for (let depth = 0; node !== null && depth < 4; depth++) {
+		if (node.querySelector("[data-composer-stats]") !== null) {
+			return node;
+		}
+		node = node.parentElement;
+	}
+	return seat.parentElement;
 }
 
 /**
@@ -672,133 +1021,276 @@ function statsScopeOf(seat: HTMLElement): HTMLElement | null {
  * marks the configured default, not the serving account. Settings uses the
  * same glyph.
  */
-function AccountMeta({ account, translate }: { account: AccountUsageDisplay; translate: Translate }) {
-  const parts = [account.account ?? account.key, account.plan === undefined ? undefined : translate('usagePlan', { plan: account.plan })]
-    .filter((part): part is string => part !== undefined && part !== '')
-  return (
-    <span style={styles.providerMeta} title={account.account}>
-      {account.isDefault && <span style={styles.defaultStar} aria-label={translate('quotaDefaultAccount')} title={translate('quotaDefaultAccount')}>★ </span>}
-      {parts.join(' · ')}
-    </span>
-  )
+function AccountMeta({
+	account,
+	translate,
+}: {
+	account: AccountUsageDisplay;
+	translate: Translate;
+}) {
+	const parts = [
+		account.account ?? account.key,
+		account.plan === undefined
+			? undefined
+			: translate("usagePlan", { plan: account.plan }),
+	].filter((part): part is string => part !== undefined && part !== "");
+	return (
+		<span style={styles.providerMeta} title={account.account}>
+			{account.isDefault && (
+				<span
+					style={styles.defaultStar}
+					aria-label={translate("quotaDefaultAccount")}
+					title={translate("quotaDefaultAccount")}
+				>
+					★{" "}
+				</span>
+			)}
+			{parts.join(" · ")}
+		</span>
+	);
 }
 
 /** Preview each account independently; remaining visible quotas stay accessible. */
-export function AccountWindows({ windows, model, provider, translate, mode }: {
-  windows: readonly UsageWindow[]; model: string | undefined; provider?: SubscriptionProvider; translate: Translate; mode?: QuotaDisplayMode | undefined
+export function AccountWindows({
+	windows,
+	model,
+	provider,
+	translate,
+	mode,
+}: {
+	windows: readonly UsageWindow[];
+	model: string | undefined;
+	provider?: SubscriptionProvider;
+	translate: Translate;
+	mode?: QuotaDisplayMode | undefined;
 }) {
-  if (windows.length === 0) return <p style={styles.providerMeta}>{translate('usageNoVisibleModels')}</p>
-  if (provider === 'antigravity' && windows.some(window => antigravityQuotaScope(window.scope))) {
-    return <AntigravityQuotaSummary windows={windows} t={translate} mode={mode} />
-  }
-  const { shown, hidden } = previewWindows(windows, model, provider)
-  const rows = (items: readonly UsageWindow[]) => (
-    <dl style={styles.details}>
-      {items.map((w, i) => (
-        <WindowRow key={i} label={`${usageWindowLabel(translate, w)}${model !== undefined && (provider === 'antigravity' ? antigravityQuotaApplies(w.scope, model) : w.scope === model) ? ` · ${translate('usageBadgeCurrent')}` : ''}`} window={w} translate={translate} mode={mode} />
-      ))}
-    </dl>
-  )
-  return <>
-    {rows(shown)}
-    {hidden.length > 0 && <details style={styles.moreWindows}>
-      <summary style={styles.moreSummary}>{translate('usageBadgeMoreWindows', { count: hidden.length })}</summary>
-      {rows(hidden)}
-    </details>}
-  </>
+	if (windows.length === 0) {
+		return (
+			<p style={styles.providerMeta}>{translate("usageNoVisibleModels")}</p>
+		);
+	}
+	if (
+		provider === "antigravity" &&
+		windows.some((window) => antigravityQuotaScope(window.scope))
+	) {
+		return (
+			<AntigravityQuotaSummary windows={windows} t={translate} mode={mode} />
+		);
+	}
+	const { shown, hidden } = previewWindows(windows, model, provider);
+	const rows = (items: readonly UsageWindow[]) => (
+		<dl style={styles.details}>
+			{items.map((w, i) => (
+				<WindowRow
+					key={i}
+					label={`${usageWindowLabel(translate, w)}${model !== undefined && (provider === "antigravity" ? antigravityQuotaApplies(w.scope, model) : w.scope === model) ? ` · ${translate("usageBadgeCurrent")}` : ""}`}
+					window={w}
+					translate={translate}
+					mode={mode}
+				/>
+			))}
+		</dl>
+	);
+	return (
+		<>
+			{rows(shown)}
+			{hidden.length > 0 && (
+				<details style={styles.moreWindows}>
+					<summary style={styles.moreSummary}>
+						{translate("usageBadgeMoreWindows", { count: hidden.length })}
+					</summary>
+					{rows(hidden)}
+				</details>
+			)}
+		</>
+	);
 }
 
 /** One `dt`/`dd` pair: window name → `25% · 6d 1h`, with the bar underneath. */
-function WindowRow({ label, window: w, translate, mode }: { label: string; window: UsageWindow; translate: Translate; mode?: QuotaDisplayMode | undefined }) {
-  const selectedMode = useQuotaDisplayMode()
-  const quotaMode = mode ?? selectedMode
-  const percent = quotaPercent(w.usedPercent, quotaMode)
-  return (
-    <>
-      <dt style={styles.dt}>{label}</dt>
-      <dd style={{ ...styles.dd, color: usageBarColor(w.usedPercent) }}>
-        {quotaText(w.usedPercent, quotaMode, translate)}
-        {w.resetsAt !== undefined && <span style={styles.reset}> · {w.resetsAt <= Date.now() ? translate('quotaExpiredWindow') : windowLabel(w)}</span>}
-      </dd>
-      <div style={styles.bar} aria-hidden>
-        <div style={{ ...styles.barFill, width: `${percent ?? 0}%`, background: usageBarColor(w.usedPercent) }} />
-      </div>
-    </>
-  )
+function WindowRow({
+	label,
+	window: w,
+	translate,
+	mode,
+}: {
+	label: string;
+	window: UsageWindow;
+	translate: Translate;
+	mode?: QuotaDisplayMode | undefined;
+}) {
+	const selectedMode = useQuotaDisplayMode();
+	const quotaMode = mode ?? selectedMode;
+	const percent = quotaPercent(w.usedPercent, quotaMode);
+	return (
+		<>
+			<dt style={styles.dt}>{label}</dt>
+			<dd style={{ ...styles.dd, color: usageBarColor(w.usedPercent) }}>
+				{quotaText(w.usedPercent, quotaMode, translate)}
+				{w.resetsAt !== undefined && (
+					<span style={styles.reset}>
+						{" "}
+						·{" "}
+						{w.resetsAt <= Date.now()
+							? translate("quotaExpiredWindow")
+							: windowLabel(w)}
+					</span>
+				)}
+			</dd>
+			<div style={styles.bar} aria-hidden>
+				<div
+					style={{
+						...styles.barFill,
+						width: `${percent ?? 0}%`,
+						background: usageBarColor(w.usedPercent),
+					}}
+				/>
+			</div>
+		</>
+	);
 }
 
 /**
  * Unplaced portal panel: hidden but laid out so the clamp measures real
  * dimensions before placement.
  */
-const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
+const MEASURE_STYLE: CSSProperties = { visibility: "hidden", left: 0, top: 0 };
 
 const styles: Record<string, CSSProperties> = {
-  seat: { display: 'none' },
-  anchor: { minWidth: 0, maxWidth: '100%', display: 'inline-flex' },
-  // Mirrors the host StatsPills pill so the badge reads as a sibling of the
-  // shipped time/token pills.
-  pill: {
-    boxSizing: 'border-box', maxWidth: '100%',
-    color: 'var(--dsw-alias-label-tertiary)',
-    font: 'inherit', fontSize: 'calc(var(--dsh-content-font-size-secondary, 13px) - 1px)',
-    fontVariantNumeric: 'tabular-nums', lineHeight: 'calc(20px + var(--dsh-content-font-delta-secondary, 0px))', whiteSpace: 'nowrap',
-    background: 'transparent', border: 'none', borderRadius: 999,
-    alignItems: 'center', gap: 6, padding: '1px 8px', display: 'inline-flex', cursor: 'pointer',
-  },
-  pillActive: {
-    background: 'var(--dsw-alias-interactive-bg-hover)',
-    color: 'var(--dsw-alias-label-secondary)',
-  },
-  label: { textOverflow: 'ellipsis', minWidth: 0, overflow: 'hidden' },
-  // Mirrors the host stat-dialog panel.
-  panel: {
-    position: 'fixed', zIndex: 1100, boxSizing: 'border-box',
-    background: 'var(--dsw-specific-menu)',
-    width: 'max-content', minWidth: 'min(300px, 100vw - 24px)', maxWidth: 'min(440px, 100vw - 24px)',
-    maxHeight: 'min(560px, 100dvh - 24px)', overflowY: 'auto', overscrollBehavior: 'contain',
-    boxShadow: 'var(--dsw-elevation-prominent)',
-    color: 'var(--dsw-alias-label-secondary)', cursor: 'default',
-    border: 0, borderRadius: 'var(--dsw-radius-lg, 16px)', padding: 16, fontSize: 12, lineHeight: '18px',
-  },
-  title: {
-    color: 'var(--dsw-alias-label-primary)', display: 'flex',
-    justifyContent: 'space-between', gap: 16, marginBottom: 8, fontWeight: 500,
-  },
-  titleLabel: { alignItems: 'center', gap: 6, minWidth: 0, display: 'inline-flex' },
-  titleRule: { borderTop: '0.5px solid var(--dsw-alias-border-l2)', marginBottom: 10 },
-  section: { marginTop: 12, paddingTop: 10, borderTop: '0.5px solid var(--dsw-alias-border-l2)' },
-  providerRow: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, marginBottom: 6,
-  },
-  providerName: { color: 'var(--dsw-alias-label-primary)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 6 },
-  currentTag: {
-    fontSize: 10, lineHeight: '14px', fontWeight: 400, padding: '0 5px', borderRadius: 7,
-    color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-interactive-bg-hover)',
-  },
-  providerMeta: {
-    color: 'var(--dsw-alias-label-tertiary)', minWidth: 0, overflow: 'hidden',
-    textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-  },
-  // Same star and color as the default-account marker in Settings → 订阅.
-  defaultStar: { color: 'var(--dsw-alias-state-warn-label)' },
-  accountBlock: { marginTop: 8 },
-  accountRow: { display: 'flex', marginBottom: 4 },
-  details: {
-    color: 'var(--dsw-alias-label-tertiary)', display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '4px 16px', margin: 0,
-  },
-  moreWindows: { marginTop: 8 },
-  moreSummary: { cursor: 'pointer', color: 'var(--dsw-alias-label-secondary)', marginBottom: 8 },
-  dt: { minWidth: 0, margin: 0, overflowWrap: 'anywhere' },
-  dd: {
-    minWidth: 0, margin: 0, color: 'var(--dsw-alias-label-secondary)',
-    fontVariantNumeric: 'tabular-nums', textAlign: 'right', overflowWrap: 'anywhere',
-  },
-  reset: { color: 'var(--dsw-alias-label-tertiary)' },
-  bar: {
-    gridColumn: '1 / -1', height: 4, borderRadius: 2, overflow: 'hidden',
-    background: 'var(--dsw-alias-border-l2)', marginBottom: 2,
-  },
-  barFill: { height: '100%', borderRadius: 2 },
-}
+	seat: { display: "none" },
+	anchor: { minWidth: 0, maxWidth: "100%", display: "inline-flex" },
+	// Mirrors the host StatsPills pill so the badge reads as a sibling of the
+	// shipped time/token pills.
+	pill: {
+		boxSizing: "border-box",
+		maxWidth: "100%",
+		color: "var(--dsw-alias-label-tertiary)",
+		font: "inherit",
+		fontSize: "calc(var(--dsh-content-font-size-secondary, 13px) - 1px)",
+		fontVariantNumeric: "tabular-nums",
+		lineHeight: "calc(20px + var(--dsh-content-font-delta-secondary, 0px))",
+		whiteSpace: "nowrap",
+		background: "transparent",
+		border: "none",
+		borderRadius: 999,
+		alignItems: "center",
+		gap: 6,
+		padding: "1px 8px",
+		display: "inline-flex",
+		cursor: "pointer",
+	},
+	pillActive: {
+		background: "var(--dsw-alias-interactive-bg-hover)",
+		color: "var(--dsw-alias-label-secondary)",
+	},
+	label: { textOverflow: "ellipsis", minWidth: 0, overflow: "hidden" },
+	// Mirrors the host stat-dialog panel.
+	panel: {
+		position: "fixed",
+		zIndex: 1100,
+		boxSizing: "border-box",
+		background: "var(--dsw-specific-menu)",
+		width: "max-content",
+		minWidth: "min(300px, 100vw - 24px)",
+		maxWidth: "min(440px, 100vw - 24px)",
+		maxHeight: "min(560px, 100dvh - 24px)",
+		overflowY: "auto",
+		overscrollBehavior: "contain",
+		boxShadow: "var(--dsw-elevation-prominent)",
+		color: "var(--dsw-alias-label-secondary)",
+		cursor: "default",
+		border: 0,
+		borderRadius: "var(--dsw-radius-lg, 16px)",
+		padding: 16,
+		fontSize: 12,
+		lineHeight: "18px",
+	},
+	title: {
+		color: "var(--dsw-alias-label-primary)",
+		display: "flex",
+		justifyContent: "space-between",
+		gap: 16,
+		marginBottom: 8,
+		fontWeight: 500,
+	},
+	titleLabel: {
+		alignItems: "center",
+		gap: 6,
+		minWidth: 0,
+		display: "inline-flex",
+	},
+	titleRule: {
+		borderTop: "0.5px solid var(--dsw-alias-border-l2)",
+		marginBottom: 10,
+	},
+	section: {
+		marginTop: 12,
+		paddingTop: 10,
+		borderTop: "0.5px solid var(--dsw-alias-border-l2)",
+	},
+	providerRow: {
+		display: "flex",
+		justifyContent: "space-between",
+		alignItems: "baseline",
+		gap: 16,
+		marginBottom: 6,
+	},
+	providerName: {
+		color: "var(--dsw-alias-label-primary)",
+		fontWeight: 500,
+		display: "inline-flex",
+		alignItems: "center",
+		gap: 6,
+	},
+	currentTag: {
+		fontSize: 10,
+		lineHeight: "14px",
+		fontWeight: 400,
+		padding: "0 5px",
+		borderRadius: 7,
+		color: "var(--dsw-alias-label-secondary)",
+		background: "var(--dsw-alias-interactive-bg-hover)",
+	},
+	providerMeta: {
+		color: "var(--dsw-alias-label-tertiary)",
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	// Same star and color as the default-account marker in Settings → 订阅.
+	defaultStar: { color: "var(--dsw-alias-state-warn-label)" },
+	accountBlock: { marginTop: 8 },
+	accountRow: { display: "flex", marginBottom: 4 },
+	details: {
+		color: "var(--dsw-alias-label-tertiary)",
+		display: "grid",
+		gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+		gap: "4px 16px",
+		margin: 0,
+	},
+	moreWindows: { marginTop: 8 },
+	moreSummary: {
+		cursor: "pointer",
+		color: "var(--dsw-alias-label-secondary)",
+		marginBottom: 8,
+	},
+	dt: { minWidth: 0, margin: 0, overflowWrap: "anywhere" },
+	dd: {
+		minWidth: 0,
+		margin: 0,
+		color: "var(--dsw-alias-label-secondary)",
+		fontVariantNumeric: "tabular-nums",
+		textAlign: "right",
+		overflowWrap: "anywhere",
+	},
+	reset: { color: "var(--dsw-alias-label-tertiary)" },
+	bar: {
+		gridColumn: "1 / -1",
+		height: 4,
+		borderRadius: 2,
+		overflow: "hidden",
+		background: "var(--dsw-alias-border-l2)",
+		marginBottom: 2,
+	},
+	barFill: { height: "100%", borderRadius: 2 },
+};

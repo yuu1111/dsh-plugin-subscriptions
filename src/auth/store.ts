@@ -13,58 +13,65 @@
  * survive the upgrade untouched.
  */
 
-import { createHash } from 'node:crypto'
-import { decodeJwtPayload } from './jwt.js'
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import { parseJsonText } from '../core/json-text.js'
-import { isRecord } from '../core/is-record.js'
-import { PROVIDER_IDS, type ProviderId } from '../core/provider-id.js'
+import { createHash } from "node:crypto";
+import {
+	chmod,
+	mkdir,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
+import { dirname } from "node:path";
+import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
+import { isRecord } from "../core/is-record.js";
+import { parseJsonText } from "../core/json-text.js";
+import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
+import { decodeJwtPayload } from "./jwt.js";
 
 /** Stored ChatGPT/Codex subscription session. */
 export interface CodexSession {
-  accessToken: string
-  refreshToken: string
-  /** Epoch milliseconds at which the access token expires. */
-  expiresAt: number
-  /** `chatgpt_account_id` claim from the id token; sent as the `chatgpt-account-id` header. */
-  accountId: string
-  idToken?: string
-  /** User email from the id token, when the token carried it. */
-  emailAddress?: string
-  /** `chatgpt_plan_type` claim from the id token (e.g. `plus`, `pro`), when present. */
-  planType?: string
+	accessToken: string;
+	refreshToken: string;
+	/** Epoch milliseconds at which the access token expires. */
+	expiresAt: number;
+	/** `chatgpt_account_id` claim from the id token; sent as the `chatgpt-account-id` header. */
+	accountId: string;
+	idToken?: string;
+	/** User email from the id token, when the token carried it. */
+	emailAddress?: string;
+	/** `chatgpt_plan_type` claim from the id token (e.g. `plus`, `pro`), when present. */
+	planType?: string;
 }
 
 /** Stored Claude Pro/Max subscription session. */
 export interface ClaudeSession {
-  accessToken: string
-  refreshToken: string
-  /** Epoch milliseconds at which the access token expires. */
-  expiresAt: number
-  /** Scope string the tokens were issued with; echoed on refresh. */
-  scopes: string
-  emailAddress?: string
-  subscriptionType?: string
-  /**
-   * True when this account was imported from Claude Code's own credential
-   * store (Keychain/file): only bound accounts sync refreshes back to it.
-   */
-  keychainBound?: boolean
+	accessToken: string;
+	refreshToken: string;
+	/** Epoch milliseconds at which the access token expires. */
+	expiresAt: number;
+	/** Scope string the tokens were issued with; echoed on refresh. */
+	scopes: string;
+	emailAddress?: string;
+	subscriptionType?: string;
+	/**
+	 * True when this account was imported from Claude Code's own credential
+	 * store (Keychain/file): only bound accounts sync refreshes back to it.
+	 */
+	keychainBound?: boolean;
 }
 
 /** Stored Grok (X Premium / xAI) subscription session. */
 export interface GrokSession {
-  accessToken: string
-  refreshToken: string
-  /** Epoch milliseconds at which the access token expires. */
-  expiresAt: number
-  /** Token endpoint from OIDC discovery; retained for refreshes. */
-  tokenEndpoint: string
-  scopes?: string
-  /** Display account: email, username, or subject claim from the id token. */
-  account?: string
+	accessToken: string;
+	refreshToken: string;
+	/** Epoch milliseconds at which the access token expires. */
+	expiresAt: number;
+	/** Token endpoint from OIDC discovery; retained for refreshes. */
+	tokenEndpoint: string;
+	scopes?: string;
+	/** Display account: email, username, or subject claim from the id token. */
+	account?: string;
 }
 
 /**
@@ -75,60 +82,67 @@ export interface GrokSession {
  * exchange against `copilot_internal/v2/token`, not an OAuth grant.
  */
 export interface CopilotSession {
-  /** Copilot API token; sent as the bearer on api.githubcopilot.com. */
-  accessToken: string
-  /** Long-lived GitHub OAuth token from the device flow. */
-  refreshToken: string
-  /** Epoch milliseconds at which the Copilot API token expires. */
-  expiresAt: number
-  /** GitHub login name, for the status display. */
-  account?: string
+	/** Copilot API token; sent as the bearer on api.githubcopilot.com. */
+	accessToken: string;
+	/** Long-lived GitHub OAuth token from the device flow. */
+	refreshToken: string;
+	/** Epoch milliseconds at which the Copilot API token expires. */
+	expiresAt: number;
+	/** GitHub login name, for the status display. */
+	account?: string;
 }
 
 /** Stored Google OAuth session for the Antigravity v1internal API. */
 export interface AntigravitySession {
-  accessToken: string
-  refreshToken: string
-  /** Epoch milliseconds at which the Google access token expires. */
-  expiresAt: number
-  /** Cloud AI Companion project required by Antigravity request envelopes. */
-  projectId: string
-  /** Google account email, for the status display. */
-  account?: string
-  /** Subscription tier observed during project discovery. */
-  plan?: string
-  /** Granted Google OAuth scopes, when the token endpoint returned them. */
-  scopes?: string
+	accessToken: string;
+	refreshToken: string;
+	/** Epoch milliseconds at which the Google access token expires. */
+	expiresAt: number;
+	/** Cloud AI Companion project required by Antigravity request envelopes. */
+	projectId: string;
+	/** Google account email, for the status display. */
+	account?: string;
+	/** Subscription tier observed during project discovery. */
+	plan?: string;
+	/** Granted Google OAuth scopes, when the token endpoint returned them. */
+	scopes?: string;
 }
 
 /** One provider's accounts: account key → session, plus the default account. */
 export interface ProviderAccounts<S> {
-  /** Key of the account direct (non-pool) routes serve; the first login wins. */
-  default?: string
-  accounts: Record<string, S>
-  /** Old keys remain bound to their migrated account, never a workspace sibling. */
-  aliases?: Record<string, string>
+	/** Key of the account direct (non-pool) routes serve; the first login wins. */
+	default?: string;
+	accounts: Record<string, S>;
+	/** Old keys remain bound to their migrated account, never a workspace sibling. */
+	aliases?: Record<string, string>;
 }
 
 /** The durable store shape: per provider, its accounts. */
 export interface SessionMap {
-  codex?: ProviderAccounts<CodexSession>
-  claude?: ProviderAccounts<ClaudeSession>
-  grok?: ProviderAccounts<GrokSession>
-  copilot?: ProviderAccounts<CopilotSession>
-  antigravity?: ProviderAccounts<AntigravitySession>
+	codex?: ProviderAccounts<CodexSession>;
+	claude?: ProviderAccounts<ClaudeSession>;
+	grok?: ProviderAccounts<GrokSession>;
+	copilot?: ProviderAccounts<CopilotSession>;
+	antigravity?: ProviderAccounts<AntigravitySession>;
 }
 
 /** Any stored session, for provider-agnostic plumbing. */
-export type StoredSession = CodexSession | ClaudeSession | GrokSession | CopilotSession | AntigravitySession
+export type StoredSession =
+	| CodexSession
+	| ClaudeSession
+	| GrokSession
+	| CopilotSession
+	| AntigravitySession;
 
 /** The session type one provider stores. */
-export type SessionOf<K extends ProviderId> = NonNullable<SessionMap[K]>['accounts'][string]
+export type SessionOf<K extends ProviderId> = NonNullable<
+	SessionMap[K]
+>["accounts"][string];
 
 /** One account entry as returned by {@link listAccounts} (default first). */
 export interface AccountEntry<S> {
-  key: string
-  session: S
+	key: string;
+	session: S;
 }
 
 /**
@@ -145,58 +159,92 @@ export interface AccountEntry<S> {
  * @param session - the session to key.
  * @returns the account map key.
  */
-export function accountKeyOf(provider: ProviderId, session: StoredSession): string {
-  switch (provider) {
-    case 'codex': {
-      const codex = session as CodexSession
-      const payload = typeof codex.idToken === 'string' ? decodeJwtPayload(codex.idToken) : undefined
-      const auth = claimObject(payload?.['https://api.openai.com/auth'])
-      const user = nonEmpty(auth?.chatgpt_user_id) ?? nonEmpty(auth?.user_id)
-      const profile = claimObject(payload?.['https://api.openai.com/profile'])
-      const email = nonEmpty(codex.emailAddress) ?? nonEmpty(payload?.email) ?? nonEmpty(profile?.email)
-      if (user === undefined && email === undefined) return codex.accountId
-      // JSON tuple encoding avoids separator collisions and distinguishes IDs from emails.
-      return JSON.stringify([codex.accountId, user === undefined ? 'email' : 'user', user ?? email!.toLowerCase()])
-    }
-    case 'claude':
-      return (session as ClaudeSession).emailAddress ?? tokenHash(session.refreshToken)
-    case 'grok':
-      return (session as GrokSession).account ?? tokenHash(session.refreshToken)
-    case 'antigravity':
-      return (session as AntigravitySession).account ?? tokenHash(session.refreshToken)
-    case 'copilot':
-      return (session as CopilotSession).account ?? tokenHash(session.refreshToken)
-  }
+export function accountKeyOf(
+	provider: ProviderId,
+	session: StoredSession,
+): string {
+	switch (provider) {
+		case "codex": {
+			const codex = session as CodexSession;
+			const payload =
+				typeof codex.idToken === "string"
+					? decodeJwtPayload(codex.idToken)
+					: undefined;
+			const auth = claimObject(payload?.["https://api.openai.com/auth"]);
+			const user = nonEmpty(auth?.chatgpt_user_id) ?? nonEmpty(auth?.user_id);
+			const profile = claimObject(payload?.["https://api.openai.com/profile"]);
+			const email =
+				nonEmpty(codex.emailAddress) ??
+				nonEmpty(payload?.email) ??
+				nonEmpty(profile?.email);
+			if (user === undefined && email === undefined) {
+				return codex.accountId;
+			}
+			// JSON tuple encoding avoids separator collisions and distinguishes IDs from emails.
+			return JSON.stringify([
+				codex.accountId,
+				user === undefined ? "email" : "user",
+				user ?? email?.toLowerCase(),
+			]);
+		}
+		case "claude":
+			return (
+				(session as ClaudeSession).emailAddress ??
+				tokenHash(session.refreshToken)
+			);
+		case "grok":
+			return (
+				(session as GrokSession).account ?? tokenHash(session.refreshToken)
+			);
+		case "antigravity":
+			return (
+				(session as AntigravitySession).account ??
+				tokenHash(session.refreshToken)
+			);
+		case "copilot":
+			return (
+				(session as CopilotSession).account ?? tokenHash(session.refreshToken)
+			);
+	}
 }
 
 function nonEmpty(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+	return typeof value === "string" && value.trim().length > 0
+		? value.trim()
+		: undefined;
 }
 
 function claimObject(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined
+	return isRecord(value) ? value : undefined;
 }
 
 function isNotFound(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 function isCodexSession(session: StoredSession): session is CodexSession {
-  return 'accountId' in session
+	return "accountId" in session;
 }
 
 /** Resolve only recorded aliases, not an ambiguous workspace-wide match. */
-function resolveAccount(entry: ProviderAccounts<StoredSession>, key: string): string {
-  const seen = new Set<string>()
-  while (!Object.hasOwn(entry.accounts, key) && !seen.has(key)) {
-    const aliases = entry.aliases
-    if (aliases === undefined || !Object.hasOwn(aliases, key)) break
-    const target = aliases[key]
-    if (target === undefined) break
-    seen.add(key)
-    key = target
-  }
-  return key
+function resolveAccount(
+	entry: ProviderAccounts<StoredSession>,
+	key: string,
+): string {
+	const seen = new Set<string>();
+	while (!Object.hasOwn(entry.accounts, key) && !seen.has(key)) {
+		const aliases = entry.aliases;
+		if (aliases === undefined || !Object.hasOwn(aliases, key)) {
+			break;
+		}
+		const target = aliases[key];
+		if (target === undefined) {
+			break;
+		}
+		seen.add(key);
+		key = target;
+	}
+	return key;
 }
 
 /**
@@ -206,13 +254,20 @@ function resolveAccount(entry: ProviderAccounts<StoredSession>, key: string): st
  * unambiguous match resolves; two users sharing the workspace stay apart, and
  * the reference is returned unchanged so the caller reports it as missing.
  */
-function resolveCodexReference(entry: ProviderAccounts<CodexSession>, reference: string): string {
-  const wanted = reference.trim().toLowerCase()
-  if (wanted.length === 0) return reference
-  const matches = Object.entries(entry.accounts).filter(([, session]) =>
-    session.accountId === reference.trim() || codexEmail(session) === wanted)
-  const [match] = matches
-  return matches.length === 1 && match !== undefined ? match[0] : reference
+function resolveCodexReference(
+	entry: ProviderAccounts<CodexSession>,
+	reference: string,
+): string {
+	const wanted = reference.trim().toLowerCase();
+	if (wanted.length === 0) {
+		return reference;
+	}
+	const matches = Object.entries(entry.accounts).filter(
+		([, session]) =>
+			session.accountId === reference.trim() || codexEmail(session) === wanted,
+	);
+	const [match] = matches;
+	return matches.length === 1 && match !== undefined ? match[0] : reference;
 }
 
 /**
@@ -221,70 +276,98 @@ function resolveCodexReference(entry: ProviderAccounts<CodexSession>, reference:
  * a unique login email or workspace ID (see {@link resolveCodexReference}).
  */
 export async function resolveAccountKey(
-  provider: ProviderId,
-  account: string,
-  path = authFilePath(),
+	provider: ProviderId,
+	account: string,
+	path = authFilePath(),
 ): Promise<string> {
-  const entry = (await loadStore(path))[provider]
-  if (entry === undefined) return account
-  const key = resolveAccount(entry, account)
-  if (provider === 'codex' && !Object.hasOwn(entry.accounts, key)) {
-    return resolveCodexReference(entry as ProviderAccounts<CodexSession>, key)
-  }
-  return key
+	const entry = (await loadStore(path))[provider];
+	if (entry === undefined) {
+		return account;
+	}
+	const key = resolveAccount(entry, account);
+	if (provider === "codex" && !Object.hasOwn(entry.accounts, key)) {
+		return resolveCodexReference(entry as ProviderAccounts<CodexSession>, key);
+	}
+	return key;
 }
 
 /** Migrate workspace-only keys once; retain collisions rather than discard credentials. */
 function codexEmail(session: CodexSession): string | undefined {
-  const payload = typeof session.idToken === 'string' ? decodeJwtPayload(session.idToken) : undefined
-  const profile = claimObject(payload?.['https://api.openai.com/profile'])
-  return (nonEmpty(session.emailAddress) ?? nonEmpty(payload?.email) ?? nonEmpty(profile?.email))?.toLowerCase()
+	const payload =
+		typeof session.idToken === "string"
+			? decodeJwtPayload(session.idToken)
+			: undefined;
+	const profile = claimObject(payload?.["https://api.openai.com/profile"]);
+	return (
+		nonEmpty(session.emailAddress) ??
+		nonEmpty(payload?.email) ??
+		nonEmpty(profile?.email)
+	)?.toLowerCase();
 }
 
 function codexUserKey(session: CodexSession): string | undefined {
-  const key = accountKeyOf('codex', session)
-  try {
-    const tuple = JSON.parse(key) as unknown
-    return Array.isArray(tuple) && tuple[1] === 'user' ? key : undefined
-  } catch {
-    return undefined
-  }
+	const key = accountKeyOf("codex", session);
+	try {
+		const tuple = JSON.parse(key) as unknown;
+		return Array.isArray(tuple) && tuple[1] === "user" ? key : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** Upgrade one unambiguous email fallback to the stable user key. */
-function reconcileCodexIdentity(entry: ProviderAccounts<CodexSession>, session: CodexSession): string | undefined {
-  const userKey = codexUserKey(session)
-  const email = codexEmail(session)
-  if (userKey === undefined || email === undefined) return undefined
-  const emailKey = JSON.stringify([session.accountId, 'email', email])
-  const previous = entry.accounts[emailKey]
-  if (previous === undefined || codexEmail(previous) !== email) return undefined
-  // Never merge workspace-wide: the exact normalized workspace/email pair must match.
-  if (!Object.hasOwn(entry.accounts, userKey)) entry.accounts[userKey] = previous
-  delete entry.accounts[emailKey]
-  entry.aliases = { ...entry.aliases, [emailKey]: userKey }
-  for (const [alias, target] of Object.entries(entry.aliases)) {
-    if (target === emailKey) entry.aliases[alias] = userKey
-  }
-  if (entry.default === emailKey) entry.default = userKey
-  return userKey
+function reconcileCodexIdentity(
+	entry: ProviderAccounts<CodexSession>,
+	session: CodexSession,
+): string | undefined {
+	const userKey = codexUserKey(session);
+	const email = codexEmail(session);
+	if (userKey === undefined || email === undefined) {
+		return undefined;
+	}
+	const emailKey = JSON.stringify([session.accountId, "email", email]);
+	const previous = entry.accounts[emailKey];
+	if (previous === undefined || codexEmail(previous) !== email) {
+		return undefined;
+	}
+	// Never merge workspace-wide: the exact normalized workspace/email pair must match.
+	if (!Object.hasOwn(entry.accounts, userKey)) {
+		entry.accounts[userKey] = previous;
+	}
+	delete entry.accounts[emailKey];
+	entry.aliases = { ...entry.aliases, [emailKey]: userKey };
+	for (const [alias, target] of Object.entries(entry.aliases)) {
+		if (target === emailKey) {
+			entry.aliases[alias] = userKey;
+		}
+	}
+	if (entry.default === emailKey) {
+		entry.default = userKey;
+	}
+	return userKey;
 }
 
 function migrateCodex(entry: ProviderAccounts<CodexSession>): void {
-  for (const [oldKey, session] of Object.entries(entry.accounts)) {
-    if (oldKey !== session.accountId) continue
-    const key = accountKeyOf('codex', session)
-    if (key === oldKey || Object.hasOwn(entry.accounts, key)) continue
-    entry.accounts[key] = session
-    delete entry.accounts[oldKey]
-    entry.aliases = { ...entry.aliases, [oldKey]: key }
-    if (entry.default === oldKey) entry.default = key
-  }
+	for (const [oldKey, session] of Object.entries(entry.accounts)) {
+		if (oldKey !== session.accountId) {
+			continue;
+		}
+		const key = accountKeyOf("codex", session);
+		if (key === oldKey || Object.hasOwn(entry.accounts, key)) {
+			continue;
+		}
+		entry.accounts[key] = session;
+		delete entry.accounts[oldKey];
+		entry.aliases = { ...entry.aliases, [oldKey]: key };
+		if (entry.default === oldKey) {
+			entry.default = key;
+		}
+	}
 }
 
 /** Short stable hash for sessions without an identity field. */
 function tokenHash(refreshToken: string): string {
-  return `token-${createHash('sha256').update(refreshToken).digest('hex').slice(0, 16)}`
+	return `token-${createHash("sha256").update(refreshToken).digest("hex").slice(0, 16)}`;
 }
 
 /**
@@ -292,33 +375,46 @@ function tokenHash(refreshToken: string): string {
  * @returns `dshHomePath('plugins', 'subscriptions', 'auth.json')`.
  */
 export function authFilePath(): string {
-  return dshHomePath('plugins', 'subscriptions', 'auth.json')
+	return dshHomePath("plugins", "subscriptions", "auth.json");
 }
 
 /** Store location used before the plugin was renamed; migrated on first read. */
 function legacyAuthFilePath(): string {
-  return dshHomePath('plugins', 'router', 'auth.json')
+	return dshHomePath("plugins", "router", "auth.json");
 }
 
 /** Check that one durable session carries the fields every session needs. */
-function assertSessionShape(provider: ProviderId, account: string, value: unknown): asserts value is StoredSession {
-  if (typeof value !== 'object' || value === null) {
-    throw new Error(`subscriptions auth store: entry "${provider}/${account}" is not an object; fix or delete the store file`)
-  }
-  const entry: Record<string, unknown> = isRecord(value) ? value : {}
-  if (typeof entry.accessToken !== 'string' || entry.accessToken.length === 0
-    || typeof entry.refreshToken !== 'string' || entry.refreshToken.length === 0
-    || typeof entry.expiresAt !== 'number' || !Number.isFinite(entry.expiresAt)) {
-    throw new Error(
-      `subscriptions auth store: entry "${provider}/${account}" is missing accessToken/refreshToken/expiresAt; fix or delete the store file`,
-    )
-  }
-  if (provider === 'antigravity'
-    && (typeof entry.projectId !== 'string' || entry.projectId.length === 0)) {
-    throw new Error(
-      'subscriptions auth store: entry "antigravity" is missing projectId; log out and complete Antigravity login again',
-    )
-  }
+function assertSessionShape(
+	provider: ProviderId,
+	account: string,
+	value: unknown,
+): asserts value is StoredSession {
+	if (typeof value !== "object" || value === null) {
+		throw new Error(
+			`subscriptions auth store: entry "${provider}/${account}" is not an object; fix or delete the store file`,
+		);
+	}
+	const entry: Record<string, unknown> = isRecord(value) ? value : {};
+	if (
+		typeof entry.accessToken !== "string" ||
+		entry.accessToken.length === 0 ||
+		typeof entry.refreshToken !== "string" ||
+		entry.refreshToken.length === 0 ||
+		typeof entry.expiresAt !== "number" ||
+		!Number.isFinite(entry.expiresAt)
+	) {
+		throw new Error(
+			`subscriptions auth store: entry "${provider}/${account}" is missing accessToken/refreshToken/expiresAt; fix or delete the store file`,
+		);
+	}
+	if (
+		provider === "antigravity" &&
+		(typeof entry.projectId !== "string" || entry.projectId.length === 0)
+	) {
+		throw new Error(
+			'subscriptions auth store: entry "antigravity" is missing projectId; log out and complete Antigravity login again',
+		);
+	}
 }
 
 /**
@@ -330,25 +426,31 @@ function assertSessionShape(provider: ProviderId, account: string, value: unknow
  * @returns the parsed session map.
  */
 export async function loadStore(path = authFilePath()): Promise<SessionMap> {
-  let text: string
-  try {
-    text = await readFile(path, 'utf8')
-  } catch (error) {
-    if (!isNotFound(error)) throw error
-    // Migrate the pre-rename store once, preserving existing logins.
-    if (path !== authFilePath()) return {}
-    try {
-      text = await readFile(legacyAuthFilePath(), 'utf8')
-    } catch (legacyError) {
-      if (isNotFound(legacyError)) return {}
-      throw legacyError
-    }
-    const migrated = parseStore(text, legacyAuthFilePath())
-    await writeStore(migrated, path)
-    await rm(legacyAuthFilePath(), { force: true })
-    return migrated
-  }
-  return parseStore(text, path)
+	let text: string;
+	try {
+		text = await readFile(path, "utf8");
+	} catch (error) {
+		if (!isNotFound(error)) {
+			throw error;
+		}
+		// Migrate the pre-rename store once, preserving existing logins.
+		if (path !== authFilePath()) {
+			return {};
+		}
+		try {
+			text = await readFile(legacyAuthFilePath(), "utf8");
+		} catch (legacyError) {
+			if (isNotFound(legacyError)) {
+				return {};
+			}
+			throw legacyError;
+		}
+		const migrated = parseStore(text, legacyAuthFilePath());
+		await writeStore(migrated, path);
+		await rm(legacyAuthFilePath(), { force: true });
+		return migrated;
+	}
+	return parseStore(text, path);
 }
 
 /**
@@ -361,87 +463,120 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
  * JSON, a non-object file) still throw — those say the file itself is broken.
  */
 function parseStore(text: string, path: string): SessionMap {
-  let parsed: unknown
-  try {
-    parsed = parseJsonText(text)
-  } catch {
-    throw new Error(`subscriptions auth store at ${path} is not valid JSON; fix or delete the file`)
-  }
-  if (!isRecord(parsed)) {
-    throw new Error(`subscriptions auth store at ${path} must be a JSON object keyed by provider; fix or delete the file`)
-  }
-  const raw = parsed
-  const store: SessionMap = {}
-  for (const provider of PROVIDER_IDS) {
-    const entry = raw[provider]
-    if (entry === undefined) continue
-    if (!isRecord(entry)) {
-      console.warn(`subscriptions auth store: entry "${provider}" is not an object; skipped`)
-      continue
-    }
-    const record = entry
-    if (typeof record.accessToken === 'string') {
-      // Single-account format: wrap the bare session, preserving every field.
-      if (!isValidSessionShape(record)) {
-        console.warn(`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`)
-        continue
-      }
-      const key = provider === 'codex' ? (record as CodexSession).accountId : accountKeyOf(provider, record)
-      Object.assign(store, { [provider]: { default: key, accounts: { [key]: record } } })
-      continue
-    }
-    const accounts = record.accounts
-    if (!isRecord(accounts)) {
-      console.warn(`subscriptions auth store: entry "${provider}" has no accounts map; skipped`)
-      continue
-    }
-    if (record.default !== undefined && typeof record.default !== 'string') {
-      console.warn(`subscriptions auth store: entry "${provider}" default is not a string; skipped`)
-      continue
-    }
-    const kept: Record<string, StoredSession> = {}
-    for (const [account, session] of Object.entries(accounts)) {
-      if (isValidSessionShape(session)) {
-        kept[account] = session
-      } else {
-        console.warn(
-          `subscriptions auth store: entry "${provider}/${account}" has no usable accessToken/refreshToken/expiresAt; skipped`,
-        )
-      }
-    }
-    if (Object.keys(kept).length === 0) continue
-    const validDefault = record.default === undefined || record.default in kept
-      ? record.default as string | undefined
-      : Object.keys(kept)[0]
-    Object.assign(store, { [provider]: { ...record, default: validDefault, accounts: kept } })
-  }
-  if (store.codex !== undefined) migrateCodex(store.codex)
-  return store
+	let parsed: unknown;
+	try {
+		parsed = parseJsonText(text);
+	} catch {
+		throw new Error(
+			`subscriptions auth store at ${path} is not valid JSON; fix or delete the file`,
+		);
+	}
+	if (!isRecord(parsed)) {
+		throw new Error(
+			`subscriptions auth store at ${path} must be a JSON object keyed by provider; fix or delete the file`,
+		);
+	}
+	const raw = parsed;
+	const store: SessionMap = {};
+	for (const provider of PROVIDER_IDS) {
+		const entry = raw[provider];
+		if (entry === undefined) {
+			continue;
+		}
+		if (!isRecord(entry)) {
+			console.warn(
+				`subscriptions auth store: entry "${provider}" is not an object; skipped`,
+			);
+			continue;
+		}
+		const record = entry;
+		if (typeof record.accessToken === "string") {
+			// Single-account format: wrap the bare session, preserving every field.
+			if (!isValidSessionShape(record)) {
+				console.warn(
+					`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`,
+				);
+				continue;
+			}
+			const key =
+				provider === "codex"
+					? (record as CodexSession).accountId
+					: accountKeyOf(provider, record);
+			Object.assign(store, {
+				[provider]: { default: key, accounts: { [key]: record } },
+			});
+			continue;
+		}
+		const accounts = record.accounts;
+		if (!isRecord(accounts)) {
+			console.warn(
+				`subscriptions auth store: entry "${provider}" has no accounts map; skipped`,
+			);
+			continue;
+		}
+		if (record.default !== undefined && typeof record.default !== "string") {
+			console.warn(
+				`subscriptions auth store: entry "${provider}" default is not a string; skipped`,
+			);
+			continue;
+		}
+		const kept: Record<string, StoredSession> = {};
+		for (const [account, session] of Object.entries(accounts)) {
+			if (isValidSessionShape(session)) {
+				kept[account] = session;
+			} else {
+				console.warn(
+					`subscriptions auth store: entry "${provider}/${account}" has no usable accessToken/refreshToken/expiresAt; skipped`,
+				);
+			}
+		}
+		if (Object.keys(kept).length === 0) {
+			continue;
+		}
+		const validDefault =
+			record.default === undefined || record.default in kept
+				? (record.default as string | undefined)
+				: Object.keys(kept)[0];
+		Object.assign(store, {
+			[provider]: { ...record, default: validDefault, accounts: kept },
+		});
+	}
+	if (store.codex !== undefined) {
+		migrateCodex(store.codex);
+	}
+	return store;
 }
 
 /** Whether a value carries the fields every stored session needs (non-empty tokens). */
 function isValidSessionShape(value: unknown): value is StoredSession {
-  if (!isRecord(value)) return false
-  const entry = value
-  return typeof entry.accessToken === 'string' && entry.accessToken.length > 0
-    && typeof entry.refreshToken === 'string' && entry.refreshToken.length > 0
-    && typeof entry.expiresAt === 'number' && Number.isFinite(entry.expiresAt)
+	if (!isRecord(value)) {
+		return false;
+	}
+	const entry = value;
+	return (
+		typeof entry.accessToken === "string" &&
+		entry.accessToken.length > 0 &&
+		typeof entry.refreshToken === "string" &&
+		entry.refreshToken.length > 0 &&
+		typeof entry.expiresAt === "number" &&
+		Number.isFinite(entry.expiresAt)
+	);
 }
 
 /** Persist the whole store atomically with owner-only permissions. */
 async function writeStore(store: SessionMap, path: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`
-  try {
-    await writeFile(tmp, JSON.stringify(store, null, 2), { mode: 0o600 })
-    // An existing destination keeps its old mode through rename on some
-    // filesystems; enforce 0600 on the source before the swap.
-    await chmod(tmp, 0o600)
-    await rename(tmp, path)
-  } catch (error) {
-    await rm(tmp, { force: true })
-    throw error
-  }
+	await mkdir(dirname(path), { recursive: true });
+	const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+	try {
+		await writeFile(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
+		// An existing destination keeps its old mode through rename on some
+		// filesystems; enforce 0600 on the source before the swap.
+		await chmod(tmp, 0o600);
+		await rename(tmp, path);
+	} catch (error) {
+		await rm(tmp, { force: true });
+		throw error;
+	}
 }
 
 /**
@@ -454,7 +589,7 @@ async function writeStore(store: SessionMap, path: string): Promise<void> {
  * A chain is dropped once nothing is queued behind it, so the map holds an
  * entry only while writes are in flight.
  */
-const writeChains = new Map<string, Promise<unknown>>()
+const writeChains = new Map<string, Promise<unknown>>();
 
 /**
  * Run one read-modify-write of a store path after every write already queued
@@ -463,17 +598,25 @@ const writeChains = new Map<string, Promise<unknown>>()
  * @param action - the read-modify-write to run.
  * @returns whatever `action` returns.
  */
-async function serialize<T>(path: string, action: () => Promise<T>): Promise<T> {
-  const previous = writeChains.get(path) ?? Promise.resolve()
-  // Both handlers: a failed write must not strand everything queued behind it.
-  const next = previous.then(action, action)
-  const tail = next.then(() => undefined, () => undefined)
-  writeChains.set(path, tail)
-  try {
-    return await next
-  } finally {
-    if (writeChains.get(path) === tail) writeChains.delete(path)
-  }
+async function serialize<T>(
+	path: string,
+	action: () => Promise<T>,
+): Promise<T> {
+	const previous = writeChains.get(path) ?? Promise.resolve();
+	// Both handlers: a failed write must not strand everything queued behind it.
+	const next = previous.then(action, action);
+	const tail = next.then(
+		() => undefined,
+		() => undefined,
+	);
+	writeChains.set(path, tail);
+	try {
+		return await next;
+	} finally {
+		if (writeChains.get(path) === tail) {
+			writeChains.delete(path);
+		}
+	}
 }
 
 /**
@@ -483,14 +626,21 @@ async function serialize<T>(path: string, action: () => Promise<T>): Promise<T> 
  * @returns the account entries in stable order (empty when logged out).
  */
 export async function listAccounts<K extends ProviderId>(
-  provider: K,
-  path = authFilePath(),
+	provider: K,
+	path = authFilePath(),
 ): Promise<AccountEntry<SessionOf<K>>[]> {
-  const entry = (await loadStore(path))[provider]
-  if (entry === undefined) return []
-  const accounts = Object.entries(entry.accounts).map(([key, session]) => ({ key, session }))
-  accounts.sort((a, b) => Number(b.key === entry.default) - Number(a.key === entry.default))
-  return accounts
+	const entry = (await loadStore(path))[provider];
+	if (entry === undefined) {
+		return [];
+	}
+	const accounts = Object.entries(entry.accounts).map(([key, session]) => ({
+		key,
+		session,
+	}));
+	accounts.sort(
+		(a, b) => Number(b.key === entry.default) - Number(a.key === entry.default),
+	);
+	return accounts;
 }
 
 /**
@@ -501,15 +651,19 @@ export async function listAccounts<K extends ProviderId>(
  * @returns the stored session, or `undefined` when absent.
  */
 export async function getAccountSession<K extends ProviderId>(
-  provider: K,
-  account?: string,
-  path = authFilePath(),
+	provider: K,
+	account?: string,
+	path = authFilePath(),
 ): Promise<SessionOf<K> | undefined> {
-  const entry = (await loadStore(path))[provider]
-  if (entry === undefined) return undefined
-  const key = account ?? entry.default
-  if (key === undefined) return undefined
-  return entry.accounts[resolveAccount(entry, key)] as SessionOf<K> | undefined
+	const entry = (await loadStore(path))[provider];
+	if (entry === undefined) {
+		return undefined;
+	}
+	const key = account ?? entry.default;
+	if (key === undefined) {
+		return undefined;
+	}
+	return entry.accounts[resolveAccount(entry, key)] as SessionOf<K> | undefined;
 }
 
 /**
@@ -526,30 +680,36 @@ export async function getAccountSession<K extends ProviderId>(
  * @throws when the session is missing accessToken/refreshToken/expiresAt.
  */
 export async function saveAccountSession<K extends ProviderId>(
-  provider: K,
-  account: string,
-  session: SessionOf<K>,
-  path = authFilePath(),
+	provider: K,
+	account: string,
+	session: SessionOf<K>,
+	path = authFilePath(),
 ): Promise<void> {
-  assertSessionShape(provider, account, session)
-  return serialize(path, async () => {
-    const store = await loadStore(path)
-    const entry = store[provider] as ProviderAccounts<SessionOf<K>> | undefined
-    if (entry !== undefined) {
-      account = resolveAccount(entry, account)
-      if (provider === 'codex' && store.codex !== undefined && isCodexSession(session)) {
-        account = reconcileCodexIdentity(store.codex, session) ?? accountKeyOf('codex', session)
-      }
-    }
-    Object.assign(store, {
-      [provider]: {
-        ...entry,
-        default: entry?.default ?? account,
-        accounts: { ...entry?.accounts, [account]: session },
-      } satisfies ProviderAccounts<SessionOf<K>>,
-    })
-    await writeStore(store, path)
-  })
+	assertSessionShape(provider, account, session);
+	return serialize(path, async () => {
+		const store = await loadStore(path);
+		const entry = store[provider] as ProviderAccounts<SessionOf<K>> | undefined;
+		if (entry !== undefined) {
+			account = resolveAccount(entry, account);
+			if (
+				provider === "codex" &&
+				store.codex !== undefined &&
+				isCodexSession(session)
+			) {
+				account =
+					reconcileCodexIdentity(store.codex, session) ??
+					accountKeyOf("codex", session);
+			}
+		}
+		Object.assign(store, {
+			[provider]: {
+				...entry,
+				default: entry?.default ?? account,
+				accounts: { ...entry?.accounts, [account]: session },
+			} satisfies ProviderAccounts<SessionOf<K>>,
+		});
+		await writeStore(store, path);
+	});
 }
 
 /**
@@ -560,31 +720,37 @@ export async function saveAccountSession<K extends ProviderId>(
  * @param path - store file path; defaults to {@link authFilePath}.
  */
 export async function deleteAccountSession(
-  provider: ProviderId,
-  account: string,
-  path = authFilePath(),
+	provider: ProviderId,
+	account: string,
+	path = authFilePath(),
 ): Promise<void> {
-  return serialize(path, async () => {
-    const store = await loadStore(path)
-    const entry = store[provider]
-    if (entry === undefined) return
-    account = resolveAccount(entry, account)
-    if (!Object.hasOwn(entry.accounts, account)) return
-    const accounts = { ...entry.accounts }
-    delete accounts[account]
-    if (Object.keys(accounts).length === 0) {
-      delete store[provider]
-    } else {
-      Object.assign(store, {
-        [provider]: {
-          ...entry,
-          ...entry.default === account ? { default: Object.keys(accounts)[0] } : { default: entry.default },
-          accounts,
-        },
-      })
-    }
-    await writeStore(store, path)
-  })
+	return serialize(path, async () => {
+		const store = await loadStore(path);
+		const entry = store[provider];
+		if (entry === undefined) {
+			return;
+		}
+		account = resolveAccount(entry, account);
+		if (!Object.hasOwn(entry.accounts, account)) {
+			return;
+		}
+		const accounts = { ...entry.accounts };
+		delete accounts[account];
+		if (Object.keys(accounts).length === 0) {
+			delete store[provider];
+		} else {
+			Object.assign(store, {
+				[provider]: {
+					...entry,
+					...(entry.default === account
+						? { default: Object.keys(accounts)[0] }
+						: { default: entry.default }),
+					accounts,
+				},
+			});
+		}
+		await writeStore(store, path);
+	});
 }
 
 /**
@@ -594,18 +760,20 @@ export async function deleteAccountSession(
  * @param path - store file path; defaults to {@link authFilePath}.
  */
 export async function setDefaultAccount(
-  provider: ProviderId,
-  account: string,
-  path = authFilePath(),
+	provider: ProviderId,
+	account: string,
+	path = authFilePath(),
 ): Promise<void> {
-  return serialize(path, async () => {
-    const store = await loadStore(path)
-    const entry = store[provider]
-    if (entry !== undefined) account = resolveAccount(entry, account)
-    if (entry === undefined || !Object.hasOwn(entry.accounts, account)) {
-      throw new Error(`no ${provider} account "${account}" is logged in`)
-    }
-    Object.assign(store, { [provider]: { ...entry, default: account } })
-    await writeStore(store, path)
-  })
+	return serialize(path, async () => {
+		const store = await loadStore(path);
+		const entry = store[provider];
+		if (entry !== undefined) {
+			account = resolveAccount(entry, account);
+		}
+		if (entry === undefined || !Object.hasOwn(entry.accounts, account)) {
+			throw new Error(`no ${provider} account "${account}" is logged in`);
+		}
+		Object.assign(store, { [provider]: { ...entry, default: account } });
+		await writeStore(store, path);
+	});
 }

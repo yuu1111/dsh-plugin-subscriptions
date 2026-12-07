@@ -1,4 +1,4 @@
-import { isRecord } from '../core/is-record.js'
+import { isRecord } from "../core/is-record.js";
 /** Minimal JWT payload decoding for claims extraction (no signature verification). */
 
 /**
@@ -9,17 +9,22 @@ import { isRecord } from '../core/is-record.js'
  * @returns the parsed payload object, or `undefined` when the token is not a
  *   well-formed JWT with a JSON object payload.
  */
-export function decodeJwtPayload(token: string): Record<string, unknown> | undefined {
-  const parts = token.split('.')
-  const encodedPayload = parts[1]
-  if (encodedPayload === undefined) return undefined
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'))
-  } catch {
-    // Malformed base64url or non-JSON payload: the token is unusable for claims.
-    return undefined
-  }
-  return isRecord(parsed) ? parsed : undefined
+export function decodeJwtPayload(
+	token: string,
+): Record<string, unknown> | undefined {
+	const parts = token.split(".");
+	const encodedPayload = parts[1];
+	if (encodedPayload === undefined) {
+		return undefined;
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(
+			Buffer.from(encodedPayload, "base64url").toString("utf8"),
+		);
+	} catch {
+		// Malformed base64url or non-JSON payload: the token is unusable for claims.
+		return undefined;
+	}
+	return isRecord(parsed) ? parsed : undefined;
 }
-

@@ -5,11 +5,12 @@
  * host no longer exports is `undefined`, and rendering it crashes the whole
  * slot (React error #130).
  */
-import type { ComponentType } from 'react'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
+
+import type { IconProps } from "@deepseek-ai/dsh-client-ui-primitives/client";
+import type { ComponentType } from "react";
 
 /** A decorative glyph the host lacks renders nothing rather than crashing. */
-const NoIcon: ComponentType<IconProps> = () => null
+const NoIcon: ComponentType<IconProps> = () => null;
 
 /**
  * Resolve one 16px glyph under either host naming.
@@ -17,7 +18,10 @@ const NoIcon: ComponentType<IconProps> = () => null
  * @param name - the glyph name without prefix or size, e.g. `Sparkle`.
  * @returns the host's component, or one rendering nothing.
  */
-export function hostIcon(icons: object, name: string): ComponentType<IconProps> {
-  const exports = icons as Record<string, ComponentType<IconProps> | undefined>
-  return exports[`Icon${name}Regular`] ?? exports[`Icon${name}16`] ?? NoIcon
+export function hostIcon(
+	icons: object,
+	name: string,
+): ComponentType<IconProps> {
+	const exports = icons as Record<string, ComponentType<IconProps> | undefined>;
+	return exports[`Icon${name}Regular`] ?? exports[`Icon${name}16`] ?? NoIcon;
 }

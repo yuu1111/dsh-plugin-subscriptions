@@ -1,17 +1,17 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties } from "react";
 
 /**
  * The host loads one JS client bundle, so keep this small, scoped stylesheet
  * with the dialog instead of relying on a separate CSS asset. Geometry and
  * theme tokens follow the host's settings-form and ui-primitives controls.
  */
-const formScope = ':is(.dsh-subscription-manager, .dsh-subscriptions-settings)'
+const formScope = ":is(.dsh-subscription-manager, .dsh-subscriptions-settings)";
 
 export const dialogLayout = {
-  border: '0.5px solid var(--dsw-alias-border-l2)',
-  stack: { display: 'grid', gap: 12, minWidth: 0 },
-  actions: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-} satisfies { border: string, stack: CSSProperties, actions: CSSProperties }
+	border: "0.5px solid var(--dsw-alias-border-l2)",
+	stack: { display: "grid", gap: 12, minWidth: 0 },
+	actions: { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" },
+} satisfies { border: string; stack: CSSProperties; actions: CSSProperties };
 
 export const providerSettingsCss = `
 .dsh-subscription-manager {
@@ -388,7 +388,7 @@ ${formScope} summary {
 ${formScope} summary:hover {
   color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
 }
-`
+`;
 
 /** Composer controls retain their own geometry, separate from settings forms. */
 export const subscriptionChromeCss = `
@@ -409,4 +409,4 @@ export const subscriptionChromeCss = `
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
-`
+`;

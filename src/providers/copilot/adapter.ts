@@ -14,70 +14,101 @@
  * unchanged.
  */
 
-import { createHash } from 'node:crypto'
-import { EMPTY_RESPONSE_CODE, errorChain, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { createHash } from "node:crypto";
+import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type {
-  GenerateOptions,
-  LlmModelInfo,
-  LlmProviderInfo,
-  LlmResolvedModelInfo,
-  StreamChunk,
-} from '@deepseek-ai/dsh-llm'
-import type { DeviceFlowSpec } from '../../auth/device-flow.js'
-import type { CopilotSession } from '../../auth/store.js'
-import type { ProviderId } from '../../core/provider-id.js'
-import type { PoolAdapter } from '../pool/adapter.js'
-import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { resolveImages } from '../../translate/resolved.js'
-import type { TranslatableBlock, TranslatableMessage } from '../../translate/resolved.js'
+	GenerateOptions,
+	LlmModelInfo,
+	LlmProviderInfo,
+	LlmResolvedModelInfo,
+	StreamChunk,
+} from "@deepseek-ai/dsh-llm";
 import {
-  streamChatCompletions,
-  toChatMessages,
-  toChatTools,
-} from '../../translate/chat-completions.js'
+	EMPTY_RESPONSE_CODE,
+	errorChain,
+	LlmAdapter,
+	LlmError,
+	ReasoningEffortId,
+} from "@deepseek-ai/dsh-llm";
+import type { DeviceFlowSpec } from "../../auth/device-flow.js";
+import type { CopilotSession } from "../../auth/store.js";
+import type { FetchFn } from "../../core/async.js";
+import { idleWatchdog } from "../../core/async.js";
+import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
+import { proxiedFetch } from "../../core/http.js";
+import { isRecord } from "../../core/is-record.js";
 import {
-  isCopilotGeminiModel,
-  sanitizeCopilotGeminiChatTools,
-} from '../../translate/copilot-gemini-schema.js'
-import { streamResponses, toResponsesInput, toResponsesTools } from '../../translate/responses.js'
-import type { ReasoningReplayItem, ResponsesRequestInput, ResponsesStreamEvent } from '../../translate/responses.js'
-import { httpLlmError, mapFetchFailure } from '../../core/errors.js'
-import { idleWatchdog } from '../../core/async.js'
-import { mergeReasoning, discoverAcrossAccounts } from '../base/models.js'
-import { ModelCatalogCache, discoverOrRetryAuth, isDiscoveryAborted, isMissingOrInvalidCredential } from '../base/catalog-cache.js'
-import { oauthEndpointError, OAuthEndpointError } from '../../core/oauth-error.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
-import type { CatalogPersistence } from '../base/catalog-cache.js'
-import type { DiscoveredModel, ModelEntry } from '../base/models.js'
-import type { FetchFn } from '../../core/async.js'
-import { proxiedFetch } from '../../core/http.js'
+	OAuthEndpointError,
+	oauthEndpointError,
+} from "../../core/oauth-error.js";
+import type { ProviderId } from "../../core/provider-id.js";
+import type { RateLimitWait } from "../../core/rate-limit.js";
 import {
-  DEFAULT_RATE_LIMIT_WAIT,
-  DEFAULT_RETRY,
-  subscriptionRetryPolicy,
-} from '../../core/rate-limit.js'
-import type { RateLimitWait } from '../../core/rate-limit.js'
-import { isRecord } from '../../core/is-record.js'
+	DEFAULT_RATE_LIMIT_WAIT,
+	DEFAULT_RETRY,
+	subscriptionRetryPolicy,
+} from "../../core/rate-limit.js";
+import {
+	streamChatCompletions,
+	toChatMessages,
+	toChatTools,
+} from "../../translate/chat-completions.js";
+import {
+	isCopilotGeminiModel,
+	sanitizeCopilotGeminiChatTools,
+} from "../../translate/copilot-gemini-schema.js";
+import type {
+	TranslatableBlock,
+	TranslatableMessage,
+} from "../../translate/resolved.js";
+import { resolveImages } from "../../translate/resolved.js";
+import type {
+	ReasoningReplayItem,
+	ResponsesRequestInput,
+	ResponsesStreamEvent,
+} from "../../translate/responses.js";
+import {
+	streamResponses,
+	toResponsesInput,
+	toResponsesTools,
+} from "../../translate/responses.js";
+import {
+	type AccountTokenManager,
+	DISCOVERY_TIMEOUT_MS,
+	unionAccountCatalogs,
+} from "../base/accounts.js";
+import type { CatalogPersistence } from "../base/catalog-cache.js";
+import {
+	discoverOrRetryAuth,
+	isDiscoveryAborted,
+	isMissingOrInvalidCredential,
+	ModelCatalogCache,
+} from "../base/catalog-cache.js";
+import type { DiscoveredModel, ModelEntry } from "../base/models.js";
+import { discoverAcrossAccounts, mergeReasoning } from "../base/models.js";
+import type { PoolAdapter } from "../pool/adapter.js";
 
 /**
  * Client id of the VS Code Copilot Chat GitHub App (pi-mono and
  * copilot2api-go use the same value): the app is pre-authorized for the
  * Copilot internal token exchange, a self-registered OAuth App is not.
  */
-export const COPILOT_CLIENT_ID = 'Iv1.b507a08c87ecfe98'
-export const COPILOT_DEVICE_CODE_URL = 'https://github.com/login/device/code'
-export const COPILOT_DEVICE_TOKEN_URL = 'https://github.com/login/oauth/access_token'
-export const COPILOT_TOKEN_URL = 'https://api.github.com/copilot_internal/v2/token'
-export const GITHUB_USER_URL = 'https://api.github.com/user'
-export const COPILOT_API_URL = 'https://api.githubcopilot.com/chat/completions'
+export const COPILOT_CLIENT_ID = "Iv1.b507a08c87ecfe98";
+export const COPILOT_DEVICE_CODE_URL = "https://github.com/login/device/code";
+export const COPILOT_DEVICE_TOKEN_URL =
+	"https://github.com/login/oauth/access_token";
+export const COPILOT_TOKEN_URL =
+	"https://api.github.com/copilot_internal/v2/token";
+export const GITHUB_USER_URL = "https://api.github.com/user";
+export const COPILOT_API_URL = "https://api.githubcopilot.com/chat/completions";
 /** Responses endpoint for models whose catalog entry only lists `/responses`. */
-export const COPILOT_RESPONSES_URL = 'https://api.githubcopilot.com/responses'
-export const COPILOT_MODELS_URL = 'https://api.githubcopilot.com/models'
-const COPILOT_SCOPE = 'read:user'
-const COPILOT_CONTEXT_WINDOW = 128_000
-const COPILOT_DEFAULT_MAX_TOKENS = 16_000
+export const COPILOT_RESPONSES_URL = "https://api.githubcopilot.com/responses";
+export const COPILOT_MODELS_URL = "https://api.githubcopilot.com/models";
+const COPILOT_SCOPE = "read:user";
+const COPILOT_CONTEXT_WINDOW = 128_000;
+const COPILOT_DEFAULT_MAX_TOKENS = 16_000;
 /** Refresh when the Copilot API token has less than this much life left. */
-export const COPILOT_PREEMPT_MS = 5 * 60_000
+export const COPILOT_PREEMPT_MS = 5 * 60_000;
 
 /**
  * The VS Code update feed answers a JSON array of version strings, latest
@@ -85,13 +116,14 @@ export const COPILOT_PREEMPT_MS = 5 * 60_000
  * old with `401 IDE token expired`, so the version is resolved live (cached
  * for a day) instead of hardcoded — a stale hardcode bricks every request.
  */
-export const VSCODE_RELEASES_URL = 'https://update.code.visualstudio.com/api/releases/stable'
+export const VSCODE_RELEASES_URL =
+	"https://update.code.visualstudio.com/api/releases/stable";
 /** Last-known-good VS Code version when the feed is unreachable. */
-export const FALLBACK_VSCODE_VERSION = '1.107.0'
-const VSCODE_VERSION_TTL_MS = 24 * 3_600_000
+export const FALLBACK_VSCODE_VERSION = "1.107.0";
+const VSCODE_VERSION_TTL_MS = 24 * 3_600_000;
 
-let vscodeVersionCache: { version: string; at: number } | undefined
-let vscodeVersionInflight: Promise<string> | undefined
+let vscodeVersionCache: { version: string; at: number } | undefined;
+let vscodeVersionInflight: Promise<string> | undefined;
 
 /**
  * Resolve the VS Code version presented as Editor-Version: the latest stable
@@ -101,29 +133,46 @@ let vscodeVersionInflight: Promise<string> | undefined
  * @param forceRefresh - bypass the cache (a 401 `IDE token expired` retry).
  * @returns a `major.minor.patch` version string.
  */
-export async function latestVsCodeVersion(fetchFn: FetchFn = proxiedFetch, forceRefresh = false): Promise<string> {
-  if (!forceRefresh && vscodeVersionCache !== undefined
-    && Date.now() - vscodeVersionCache.at < VSCODE_VERSION_TTL_MS) {
-    return vscodeVersionCache.version
-  }
-  vscodeVersionInflight ??= (async () => {
-    try {
-      const response = await fetchFn(VSCODE_RELEASES_URL, { headers: { accept: 'application/json' } })
-      if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
-      const releases: unknown = await response.json()
-      const version = Array.isArray(releases)
-        ? releases.find(entry => typeof entry === 'string' && /^\d+\.\d+\.\d+$/.test(entry))
-        : undefined
-      if (version === undefined) throw new Error('no version string in the feed')
-      vscodeVersionCache = { version: version as string, at: Date.now() }
-      return version as string
-    } catch {
-      // A feed failure must never break provider traffic: serve the stale
-      // cache, else the pinned fallback.
-      return vscodeVersionCache?.version ?? FALLBACK_VSCODE_VERSION
-    }
-  })().finally(() => { vscodeVersionInflight = undefined })
-  return vscodeVersionInflight
+export async function latestVsCodeVersion(
+	fetchFn: FetchFn = proxiedFetch,
+	forceRefresh = false,
+): Promise<string> {
+	if (
+		!forceRefresh &&
+		vscodeVersionCache !== undefined &&
+		Date.now() - vscodeVersionCache.at < VSCODE_VERSION_TTL_MS
+	) {
+		return vscodeVersionCache.version;
+	}
+	vscodeVersionInflight ??= (async () => {
+		try {
+			const response = await fetchFn(VSCODE_RELEASES_URL, {
+				headers: { accept: "application/json" },
+			});
+			if (!response.ok) {
+				throw new Error(`HTTP ${String(response.status)}`);
+			}
+			const releases: unknown = await response.json();
+			const version = Array.isArray(releases)
+				? releases.find(
+						(entry) =>
+							typeof entry === "string" && /^\d+\.\d+\.\d+$/.test(entry),
+					)
+				: undefined;
+			if (version === undefined) {
+				throw new Error("no version string in the feed");
+			}
+			vscodeVersionCache = { version: version as string, at: Date.now() };
+			return version as string;
+		} catch {
+			// A feed failure must never break provider traffic: serve the stale
+			// cache, else the pinned fallback.
+			return vscodeVersionCache?.version ?? FALLBACK_VSCODE_VERSION;
+		}
+	})().finally(() => {
+		vscodeVersionInflight = undefined;
+	});
+	return vscodeVersionInflight;
 }
 
 /**
@@ -131,12 +180,12 @@ export async function latestVsCodeVersion(fetchFn: FetchFn = proxiedFetch, force
  * @returns the flow spec for one attempt.
  */
 export function copilotDeviceFlow(): DeviceFlowSpec {
-  return {
-    clientId: COPILOT_CLIENT_ID,
-    scope: COPILOT_SCOPE,
-    deviceCodeUrl: COPILOT_DEVICE_CODE_URL,
-    tokenUrl: COPILOT_DEVICE_TOKEN_URL,
-  }
+	return {
+		clientId: COPILOT_CLIENT_ID,
+		scope: COPILOT_SCOPE,
+		deviceCodeUrl: COPILOT_DEVICE_CODE_URL,
+		tokenUrl: COPILOT_DEVICE_TOKEN_URL,
+	};
 }
 
 /**
@@ -146,29 +195,32 @@ export function copilotDeviceFlow(): DeviceFlowSpec {
  * @param vscodeVersion - Editor-Version value from {@link latestVsCodeVersion}.
  * @returns headers to merge into Copilot API requests.
  */
-export function copilotHeaders(hasVision = false, vscodeVersion = FALLBACK_VSCODE_VERSION): Record<string, string> {
-  return {
-    'user-agent': 'GitHubCopilotChat/0.35.0',
-    'editor-version': `vscode/${vscodeVersion}`,
-    'editor-plugin-version': 'copilot-chat/0.35.0',
-    'copilot-integration-id': 'vscode-chat',
-    'openai-intent': 'conversation-edits',
-    'x-github-api-version': '2026-06-01',
-    ...hasVision ? { 'copilot-vision-request': 'true' } : {},
-  }
+export function copilotHeaders(
+	hasVision = false,
+	vscodeVersion = FALLBACK_VSCODE_VERSION,
+): Record<string, string> {
+	return {
+		"user-agent": "GitHubCopilotChat/0.35.0",
+		"editor-version": `vscode/${vscodeVersion}`,
+		"editor-plugin-version": "copilot-chat/0.35.0",
+		"copilot-integration-id": "vscode-chat",
+		"openai-intent": "conversation-edits",
+		"x-github-api-version": "2026-06-01",
+		...(hasVision ? { "copilot-vision-request": "true" } : {}),
+	};
 }
 
 /** Copilot token-exchange response shape (subset). */
 interface CopilotTokenWire {
-  token?: string
-  /** Epoch SECONDS at which the Copilot API token expires. */
-  expires_at?: number
+	token?: string;
+	/** Epoch SECONDS at which the Copilot API token expires. */
+	expires_at?: number;
 }
 
 /** The freshly exchanged Copilot API token half of a session. */
 interface CopilotTokenPair {
-  accessToken: string
-  expiresAt: number
+	accessToken: string;
+	expiresAt: number;
 }
 
 /**
@@ -180,35 +232,40 @@ interface CopilotTokenPair {
  * @returns the Copilot API token and its expiry.
  */
 export async function exchangeCopilotToken(
-  githubToken: string,
-  fetchFn: FetchFn = proxiedFetch,
+	githubToken: string,
+	fetchFn: FetchFn = proxiedFetch,
 ): Promise<CopilotTokenPair> {
-  const response = await fetchFn(COPILOT_TOKEN_URL, {
-    headers: {
-      'authorization': `Bearer ${githubToken}`,
-      'accept': 'application/json',
-      ...copilotHeaders(false, await latestVsCodeVersion(fetchFn)),
-    },
-  })
-  if (!response.ok) throw await oauthEndpointError(response, 'copilot')
-  const body: unknown = await response.json()
-  const wire: CopilotTokenWire = isRecord(body)
-    ? {
-        ...typeof body.token === 'string' ? { token: body.token } : {},
-        ...typeof body.expires_at === 'number' ? { expires_at: body.expires_at } : {},
-      }
-    : {}
-  if (wire.token === undefined || wire.token.length === 0) {
-    throw new Error('copilot token endpoint returned no token')
-  }
-  return {
-    accessToken: wire.token,
-    // A missing expiry falls back to a conservative 25 minutes (the tokens
-    // typically live ~30).
-    expiresAt: typeof wire.expires_at === 'number' && wire.expires_at > 0
-      ? wire.expires_at * 1000
-      : Date.now() + 25 * 60_000,
-  }
+	const response = await fetchFn(COPILOT_TOKEN_URL, {
+		headers: {
+			authorization: `Bearer ${githubToken}`,
+			accept: "application/json",
+			...copilotHeaders(false, await latestVsCodeVersion(fetchFn)),
+		},
+	});
+	if (!response.ok) {
+		throw await oauthEndpointError(response, "copilot");
+	}
+	const body: unknown = await response.json();
+	const wire: CopilotTokenWire = isRecord(body)
+		? {
+				...(typeof body.token === "string" ? { token: body.token } : {}),
+				...(typeof body.expires_at === "number"
+					? { expires_at: body.expires_at }
+					: {}),
+			}
+		: {};
+	if (wire.token === undefined || wire.token.length === 0) {
+		throw new Error("copilot token endpoint returned no token");
+	}
+	return {
+		accessToken: wire.token,
+		// A missing expiry falls back to a conservative 25 minutes (the tokens
+		// typically live ~30).
+		expiresAt:
+			typeof wire.expires_at === "number" && wire.expires_at > 0
+				? wire.expires_at * 1000
+				: Date.now() + 25 * 60_000,
+	};
 }
 
 /**
@@ -219,33 +276,39 @@ export async function exchangeCopilotToken(
  * @returns the session to store.
  */
 export async function completeCopilotLogin(
-  githubToken: string,
-  fetchFn: FetchFn = proxiedFetch,
+	githubToken: string,
+	fetchFn: FetchFn = proxiedFetch,
 ): Promise<CopilotSession> {
-  const pair = await exchangeCopilotToken(githubToken, fetchFn)
-  let account: string | undefined
-  try {
-    const response = await fetchFn(GITHUB_USER_URL, {
-      headers: {
-        'authorization': `Bearer ${githubToken}`,
-        'accept': 'application/json',
-        // api.github.com only demands a user agent; no editor disguise needed.
-        'user-agent': 'GitHubCopilotChat/0.35.0',
-      },
-    })
-    if (response.ok) {
-      const profile: unknown = await response.json()
-      if (isRecord(profile) && typeof profile.login === 'string' && profile.login.length > 0) account = profile.login
-    }
-  } catch {
-    // A profile lookup failure must not fail the login; the session works without a display name.
-  }
-  return {
-    accessToken: pair.accessToken,
-    refreshToken: githubToken,
-    expiresAt: pair.expiresAt,
-    ...account === undefined ? {} : { account },
-  }
+	const pair = await exchangeCopilotToken(githubToken, fetchFn);
+	let account: string | undefined;
+	try {
+		const response = await fetchFn(GITHUB_USER_URL, {
+			headers: {
+				authorization: `Bearer ${githubToken}`,
+				accept: "application/json",
+				// api.github.com only demands a user agent; no editor disguise needed.
+				"user-agent": "GitHubCopilotChat/0.35.0",
+			},
+		});
+		if (response.ok) {
+			const profile: unknown = await response.json();
+			if (
+				isRecord(profile) &&
+				typeof profile.login === "string" &&
+				profile.login.length > 0
+			) {
+				account = profile.login;
+			}
+		}
+	} catch {
+		// A profile lookup failure must not fail the login; the session works without a display name.
+	}
+	return {
+		accessToken: pair.accessToken,
+		refreshToken: githubToken,
+		expiresAt: pair.expiresAt,
+		...(account === undefined ? {} : { account }),
+	};
 }
 
 /**
@@ -255,14 +318,17 @@ export async function completeCopilotLogin(
  * @param fetchFn - fetch implementation (injectable for tests).
  * @returns the fresh session to store.
  */
-export async function refreshCopilot(session: CopilotSession, fetchFn: FetchFn = proxiedFetch): Promise<CopilotSession> {
-  const pair = await exchangeCopilotToken(session.refreshToken, fetchFn)
-  return {
-    accessToken: pair.accessToken,
-    refreshToken: session.refreshToken,
-    expiresAt: pair.expiresAt,
-    ...session.account === undefined ? {} : { account: session.account },
-  }
+export async function refreshCopilot(
+	session: CopilotSession,
+	fetchFn: FetchFn = proxiedFetch,
+): Promise<CopilotSession> {
+	const pair = await exchangeCopilotToken(session.refreshToken, fetchFn);
+	return {
+		accessToken: pair.accessToken,
+		refreshToken: session.refreshToken,
+		expiresAt: pair.expiresAt,
+		...(session.account === undefined ? {} : { account: session.account }),
+	};
 }
 
 /**
@@ -271,66 +337,89 @@ export async function refreshCopilot(session: CopilotSession, fetchFn: FetchFn =
  * @returns true when re-login is the only fix (GitHub token revoked or the subscription lost).
  */
 export function isCopilotPermanentRefreshError(error: unknown): boolean {
-  return error instanceof OAuthEndpointError && (error.status === 401 || error.status === 403)
+	return (
+		error instanceof OAuthEndpointError &&
+		(error.status === 401 || error.status === 403)
+	);
 }
 
 /** The /models catalog entry subset this plugin reads. */
 interface CopilotWireModel {
-  id?: string | undefined
-  name?: string | undefined
-  model_picker_enabled?: boolean | undefined
-  policy?: { state?: string | undefined }
-  supported_endpoints?: unknown[] | undefined
-  capabilities?: {
-    supports?: {
-      vision?: boolean | undefined
-      /** Supported reasoning efforts, present only on models that reason. */
-      reasoning_effort?: unknown[] | null | undefined
-    }
-    limits?: {
-      max_context_window_tokens?: number | undefined
-      max_output_tokens?: number | undefined
-    }
-  }
+	id?: string | undefined;
+	name?: string | undefined;
+	model_picker_enabled?: boolean | undefined;
+	policy?: { state?: string | undefined };
+	supported_endpoints?: unknown[] | undefined;
+	capabilities?: {
+		supports?: {
+			vision?: boolean | undefined;
+			/** Supported reasoning efforts, present only on models that reason. */
+			reasoning_effort?: unknown[] | null | undefined;
+		};
+		limits?: {
+			max_context_window_tokens?: number | undefined;
+			max_output_tokens?: number | undefined;
+		};
+	};
 }
 
 function stringField(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
+	return typeof value === "string" ? value : undefined;
 }
 
 function numberField(value: unknown): number | undefined {
-  return typeof value === 'number' ? value : undefined
+	return typeof value === "number" ? value : undefined;
 }
 
 function parseWireModel(value: unknown): CopilotWireModel | undefined {
-  if (!isRecord(value)) return undefined
-  const policy = isRecord(value.policy) ? value.policy : undefined
-  const capabilities = isRecord(value.capabilities) ? value.capabilities : undefined
-  const supports = isRecord(capabilities?.supports) ? capabilities.supports : undefined
-  const limits = isRecord(capabilities?.limits) ? capabilities.limits : undefined
-  const reasoningEffort = supports?.reasoning_effort
-  return {
-    id: stringField(value.id),
-    name: stringField(value.name),
-    model_picker_enabled: typeof value.model_picker_enabled === 'boolean' ? value.model_picker_enabled : undefined,
-    policy: { state: stringField(policy?.state) },
-    supported_endpoints: Array.isArray(value.supported_endpoints) ? value.supported_endpoints : undefined,
-    capabilities: {
-      supports: {
-        vision: typeof supports?.vision === 'boolean' ? supports.vision : undefined,
-        reasoning_effort: Array.isArray(reasoningEffort) ? reasoningEffort : undefined,
-      },
-      limits: {
-        max_context_window_tokens: numberField(limits?.max_context_window_tokens),
-        max_output_tokens: numberField(limits?.max_output_tokens),
-      },
-    },
-  }
+	if (!isRecord(value)) {
+		return undefined;
+	}
+	const policy = isRecord(value.policy) ? value.policy : undefined;
+	const capabilities = isRecord(value.capabilities)
+		? value.capabilities
+		: undefined;
+	const supports = isRecord(capabilities?.supports)
+		? capabilities.supports
+		: undefined;
+	const limits = isRecord(capabilities?.limits)
+		? capabilities.limits
+		: undefined;
+	const reasoningEffort = supports?.reasoning_effort;
+	return {
+		id: stringField(value.id),
+		name: stringField(value.name),
+		model_picker_enabled:
+			typeof value.model_picker_enabled === "boolean"
+				? value.model_picker_enabled
+				: undefined,
+		policy: { state: stringField(policy?.state) },
+		supported_endpoints: Array.isArray(value.supported_endpoints)
+			? value.supported_endpoints
+			: undefined,
+		capabilities: {
+			supports: {
+				vision:
+					typeof supports?.vision === "boolean" ? supports.vision : undefined,
+				reasoning_effort: Array.isArray(reasoningEffort)
+					? reasoningEffort
+					: undefined,
+			},
+			limits: {
+				max_context_window_tokens: numberField(
+					limits?.max_context_window_tokens,
+				),
+				max_output_tokens: numberField(limits?.max_output_tokens),
+			},
+		},
+	};
 }
 
 /** Display name for one Copilot wire reasoning-effort value. */
 function copilotEffortName(effort: string): string {
-  return effort === 'xhigh' ? 'Extra High' : effort.charAt(0).toUpperCase() + effort.slice(1)
+	return effort === "xhigh"
+		? "Extra High"
+		: effort.charAt(0).toUpperCase() + effort.slice(1);
 }
 
 /**
@@ -339,17 +428,26 @@ function copilotEffortName(effort: string): string {
  * (absence preserves the provider's own default). Duplicates and non-string
  * entries are dropped: the harness rejects duplicate effort ids outright.
  */
-function copilotReasoning(entry: CopilotWireModel): { efforts: { id: ReasoningEffortId; name: string }[] } | undefined {
-  const wire = entry.capabilities?.supports?.reasoning_effort
-  if (!Array.isArray(wire)) return undefined
-  const seen = new Set<string>()
-  const efforts: { id: ReasoningEffortId; name: string }[] = []
-  for (const value of wire) {
-    if (typeof value !== 'string' || value.length === 0 || seen.has(value)) continue
-    seen.add(value)
-    efforts.push({ id: ReasoningEffortId(value), name: copilotEffortName(value) })
-  }
-  return efforts.length > 0 ? { efforts } : undefined
+function copilotReasoning(
+	entry: CopilotWireModel,
+): { efforts: { id: ReasoningEffortId; name: string }[] } | undefined {
+	const wire = entry.capabilities?.supports?.reasoning_effort;
+	if (!Array.isArray(wire)) {
+		return undefined;
+	}
+	const seen = new Set<string>();
+	const efforts: { id: ReasoningEffortId; name: string }[] = [];
+	for (const value of wire) {
+		if (typeof value !== "string" || value.length === 0 || seen.has(value)) {
+			continue;
+		}
+		seen.add(value);
+		efforts.push({
+			id: ReasoningEffortId(value),
+			name: copilotEffortName(value),
+		});
+	}
+	return efforts.length > 0 ? { efforts } : undefined;
 }
 
 /**
@@ -370,66 +468,95 @@ function copilotReasoning(entry: CopilotWireModel): { efforts: { id: ReasoningEf
  * @returns discovered chat models in endpoint order.
  */
 export async function fetchCopilotModels(
-  session: CopilotSession,
-  fetchFn: FetchFn = proxiedFetch,
-  signal?: AbortSignal,
+	session: CopilotSession,
+	fetchFn: FetchFn = proxiedFetch,
+	signal?: AbortSignal,
 ): Promise<DiscoveredModel[]> {
-  const response = await fetchFn(COPILOT_MODELS_URL, {
-    headers: {
-      'authorization': `Bearer ${session.accessToken}`,
-      'accept': 'application/json',
-      ...copilotHeaders(false, await latestVsCodeVersion(fetchFn)),
-    },
-    ...signal === undefined ? {} : { signal },
-  })
-  if (!response.ok) throw await oauthEndpointError(response, 'copilot models')
-  const payload: unknown = await response.json()
-  if (!isRecord(payload) || !Array.isArray(payload.data)) throw new Error('copilot models endpoint returned no data array')
-  const seen = new Set<string>()
-  const discovered: DiscoveredModel[] = []
-  for (const raw of payload.data) {
-    const entry = parseWireModel(raw)
-    if (entry === undefined) continue
-    if (typeof entry.id !== 'string' || entry.id.length === 0 || seen.has(entry.id)) continue
-    if (entry.model_picker_enabled !== true || entry.policy?.state === 'disabled') continue
-    let wire: 'chat-completions' | 'responses' | undefined
-    let responsesSupported = false
-    if (Array.isArray(entry.supported_endpoints)) {
-      responsesSupported = entry.supported_endpoints.includes('/responses')
-      if (entry.supported_endpoints.includes('/chat/completions')) wire = 'chat-completions'
-      else if (responsesSupported) wire = 'responses'
-      else continue
-    }
-    seen.add(entry.id)
-    const reasoning = copilotReasoning(entry)
-    const maxOutputTokens = entry.capabilities?.limits?.max_output_tokens
-    discovered.push({
-      id: entry.id,
-      name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : entry.id,
-      ...typeof entry.capabilities?.limits?.max_context_window_tokens === 'number'
-        && entry.capabilities.limits.max_context_window_tokens > 0
-        ? { contextWindow: entry.capabilities.limits.max_context_window_tokens }
-        : {},
-      ...typeof maxOutputTokens === 'number'
-        && Number.isSafeInteger(maxOutputTokens)
-        && maxOutputTokens > 0
-        ? { maxOutputTokens }
-        : {},
-      inputModalities: entry.capabilities?.supports?.vision === true ? ['text', 'image'] : ['text'],
-      ...reasoning === undefined ? {} : { reasoning },
-      ...wire === undefined ? {} : { copilotWire: wire },
-      ...responsesSupported ? { copilotResponses: true } : {},
-    })
-  }
-  // An empty catalog from a 200 response is treated as a discovery failure so
-  // the adapter falls back to the static catalog instead of vanishing from
-  // the picker.
-  if (discovered.length === 0) throw new Error('copilot models endpoint returned an empty catalog')
-  return discovered
+	const response = await fetchFn(COPILOT_MODELS_URL, {
+		headers: {
+			authorization: `Bearer ${session.accessToken}`,
+			accept: "application/json",
+			...copilotHeaders(false, await latestVsCodeVersion(fetchFn)),
+		},
+		...(signal === undefined ? {} : { signal }),
+	});
+	if (!response.ok) {
+		throw await oauthEndpointError(response, "copilot models");
+	}
+	const payload: unknown = await response.json();
+	if (!isRecord(payload) || !Array.isArray(payload.data)) {
+		throw new Error("copilot models endpoint returned no data array");
+	}
+	const seen = new Set<string>();
+	const discovered: DiscoveredModel[] = [];
+	for (const raw of payload.data) {
+		const entry = parseWireModel(raw);
+		if (entry === undefined) {
+			continue;
+		}
+		if (
+			typeof entry.id !== "string" ||
+			entry.id.length === 0 ||
+			seen.has(entry.id)
+		) {
+			continue;
+		}
+		if (
+			entry.model_picker_enabled !== true ||
+			entry.policy?.state === "disabled"
+		) {
+			continue;
+		}
+		let wire: "chat-completions" | "responses" | undefined;
+		let responsesSupported = false;
+		if (Array.isArray(entry.supported_endpoints)) {
+			responsesSupported = entry.supported_endpoints.includes("/responses");
+			if (entry.supported_endpoints.includes("/chat/completions")) {
+				wire = "chat-completions";
+			} else if (responsesSupported) {
+				wire = "responses";
+			} else {
+				continue;
+			}
+		}
+		seen.add(entry.id);
+		const reasoning = copilotReasoning(entry);
+		const maxOutputTokens = entry.capabilities?.limits?.max_output_tokens;
+		discovered.push({
+			id: entry.id,
+			name:
+				typeof entry.name === "string" && entry.name.length > 0
+					? entry.name
+					: entry.id,
+			...(typeof entry.capabilities?.limits?.max_context_window_tokens ===
+				"number" && entry.capabilities.limits.max_context_window_tokens > 0
+				? { contextWindow: entry.capabilities.limits.max_context_window_tokens }
+				: {}),
+			...(typeof maxOutputTokens === "number" &&
+			Number.isSafeInteger(maxOutputTokens) &&
+			maxOutputTokens > 0
+				? { maxOutputTokens }
+				: {}),
+			inputModalities:
+				entry.capabilities?.supports?.vision === true
+					? ["text", "image"]
+					: ["text"],
+			...(reasoning === undefined ? {} : { reasoning }),
+			...(wire === undefined ? {} : { copilotWire: wire }),
+			...(responsesSupported ? { copilotResponses: true } : {}),
+		});
+	}
+	// An empty catalog from a 200 response is treated as a discovery failure so
+	// the adapter falls back to the static catalog instead of vanishing from
+	// the picker.
+	if (discovered.length === 0) {
+		throw new Error("copilot models endpoint returned an empty catalog");
+	}
+	return discovered;
 }
 
 /** Which upstream protocol one Copilot model speaks. */
-export type CopilotWire = 'chat-completions' | 'responses'
+export type CopilotWire = "chat-completions" | "responses";
 
 /**
  * The wire protocol for one model: the discovered catalog entry's recorded
@@ -438,8 +565,10 @@ export type CopilotWire = 'chat-completions' | 'responses'
  * @param entry - the discovered catalog entry, when known.
  * @returns the protocol the request for this model must speak.
  */
-export function copilotWireFor(entry: DiscoveredModel | undefined): CopilotWire {
-  return entry?.copilotWire === 'responses' ? 'responses' : 'chat-completions'
+export function copilotWireFor(
+	entry: DiscoveredModel | undefined,
+): CopilotWire {
+	return entry?.copilotWire === "responses" ? "responses" : "chat-completions";
 }
 
 /**
@@ -457,24 +586,36 @@ export function copilotWireFor(entry: DiscoveredModel | undefined): CopilotWire 
  * @returns the protocol the request for this model must speak.
  */
 export function copilotRequestWire(
-  entry: DiscoveredModel | undefined,
-  options: Pick<GenerateOptions, 'tools' | 'reasoningEffort'>,
+	entry: DiscoveredModel | undefined,
+	options: Pick<GenerateOptions, "tools" | "reasoningEffort">,
 ): CopilotWire {
-  const wire = copilotWireFor(entry)
-  if (wire !== 'chat-completions') return wire
-  if (entry?.copilotResponses !== true) return wire
-  if (options.tools === undefined || options.tools.length === 0) return wire
-  if (options.reasoningEffort === undefined || options.reasoningEffort === 'none') return wire
-  return 'responses'
+	const wire = copilotWireFor(entry);
+	if (wire !== "chat-completions") {
+		return wire;
+	}
+	if (entry?.copilotResponses !== true) {
+		return wire;
+	}
+	if (options.tools === undefined || options.tools.length === 0) {
+		return wire;
+	}
+	if (
+		options.reasoningEffort === undefined ||
+		options.reasoningEffort === "none"
+	) {
+		return wire;
+	}
+	return "responses";
 }
 
-const COPILOT_CHAT_CALL_ID_MAX_LENGTH = 40
-const COPILOT_RESPONSES_CALL_ID_MAX_LENGTH = 64
-const COPILOT_CALL_ID_PREFIX = 'call_'
-const COPILOT_CALL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
+const COPILOT_CHAT_CALL_ID_MAX_LENGTH = 40;
+const COPILOT_RESPONSES_CALL_ID_MAX_LENGTH = 64;
+const COPILOT_CALL_ID_PREFIX = "call_";
+const COPILOT_CALL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 /** Text marking a repaired tool output as an unknown outcome; the model must verify before retrying. */
-export const COPILOT_UNKNOWN_TOOL_OUTCOME = 'The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.'
+export const COPILOT_UNKNOWN_TOOL_OUTCOME =
+	"The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.";
 
 /**
  * The output cap for one Copilot model: configuration may lower the default,
@@ -482,23 +623,29 @@ export const COPILOT_UNKNOWN_TOOL_OUTCOME = 'The tool call has no recorded resul
  * built-in constant is the last resort.
  */
 function copilotMaxTokens(
-  configured: ModelEntry | undefined,
-  discovered: DiscoveredModel | undefined,
+	configured: ModelEntry | undefined,
+	discovered: DiscoveredModel | undefined,
 ): number {
-  const outputLimit = discovered?.maxOutputTokens
-  const preferred = configured?.maxTokens ?? outputLimit ?? COPILOT_DEFAULT_MAX_TOKENS
-  return outputLimit === undefined ? preferred : Math.min(preferred, outputLimit)
+	const outputLimit = discovered?.maxOutputTokens;
+	const preferred =
+		configured?.maxTokens ?? outputLimit ?? COPILOT_DEFAULT_MAX_TOKENS;
+	return outputLimit === undefined
+		? preferred
+		: Math.min(preferred, outputLimit);
 }
 
 /** Whether any block (including nested legacy `tool-result` blocks) carries an image. */
 function hasImageBlock(blocks: readonly TranslatableBlock[]): boolean {
-  return blocks.some(block => block.type === 'image'
-    || (block.type === 'tool-result' && hasImageBlock(block.content)))
+	return blocks.some(
+		(block) =>
+			block.type === "image" ||
+			(block.type === "tool-result" && hasImageBlock(block.content)),
+	);
 }
 
 /** Whether any message in the request carries image input (top-level or inside tool results). */
 function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
-  return messages.some(message => hasImageBlock(message.content))
+	return messages.some((message) => hasImageBlock(message.content));
 }
 
 /**
@@ -508,36 +655,42 @@ function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
  * histories). Invalid, empty, overlong, or colliding IDs receive deterministic
  * SHA-256-derived wire IDs without altering any earlier assignment.
  */
-function createCopilotCallIdNormalizer(maxLength: number): (rawId: string) => string {
-  const mapping = new Map<string, string>()
-  const used = new Set<string>()
-  const hashLength = maxLength - COPILOT_CALL_ID_PREFIX.length
-  return (rawId: string): string => {
-    const existing = mapping.get(rawId)
-    if (existing !== undefined) return existing
-    if (
-      rawId.length > 0
-      && rawId.length <= maxLength
-      && COPILOT_CALL_ID_PATTERN.test(rawId)
-      && !used.has(rawId)
-    ) {
-      mapping.set(rawId, rawId)
-      used.add(rawId)
-      return rawId
-    }
-    let attempt = 0
-    let candidate: string
-    do {
-      const hash = createHash('sha256')
-      if (attempt > 0) hash.update(String(attempt)).update('\0')
-      const digest = hash.update(rawId).digest('hex')
-      candidate = `${COPILOT_CALL_ID_PREFIX}${digest.slice(0, hashLength)}`
-      attempt += 1
-    } while (used.has(candidate))
-    mapping.set(rawId, candidate)
-    used.add(candidate)
-    return candidate
-  }
+function createCopilotCallIdNormalizer(
+	maxLength: number,
+): (rawId: string) => string {
+	const mapping = new Map<string, string>();
+	const used = new Set<string>();
+	const hashLength = maxLength - COPILOT_CALL_ID_PREFIX.length;
+	return (rawId: string): string => {
+		const existing = mapping.get(rawId);
+		if (existing !== undefined) {
+			return existing;
+		}
+		if (
+			rawId.length > 0 &&
+			rawId.length <= maxLength &&
+			COPILOT_CALL_ID_PATTERN.test(rawId) &&
+			!used.has(rawId)
+		) {
+			mapping.set(rawId, rawId);
+			used.add(rawId);
+			return rawId;
+		}
+		let attempt = 0;
+		let candidate: string;
+		do {
+			const hash = createHash("sha256");
+			if (attempt > 0) {
+				hash.update(String(attempt)).update("\0");
+			}
+			const digest = hash.update(rawId).digest("hex");
+			candidate = `${COPILOT_CALL_ID_PREFIX}${digest.slice(0, hashLength)}`;
+			attempt += 1;
+		} while (used.has(candidate));
+		mapping.set(rawId, candidate);
+		used.add(candidate);
+		return candidate;
+	};
 }
 
 /**
@@ -547,29 +700,39 @@ function createCopilotCallIdNormalizer(maxLength: number): (rawId: string) => st
  * degrade to `'{}'` so Copilot's Gemini/Claude bridges never fail JSON parsing.
  */
 function normalizeChatToolArguments(raw: unknown): string {
-  if (typeof raw !== 'string') return '{}'
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) return '{}'
-  try {
-    const parsed: unknown = JSON.parse(trimmed)
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      return raw
-    }
-  } catch {
-    // Malformed JSON falls back to an empty JSON object string.
-  }
-  return '{}'
+	if (typeof raw !== "string") {
+		return "{}";
+	}
+	const trimmed = raw.trim();
+	if (trimmed.length === 0) {
+		return "{}";
+	}
+	try {
+		const parsed: unknown = JSON.parse(trimmed);
+		if (
+			typeof parsed === "object" &&
+			parsed !== null &&
+			!Array.isArray(parsed)
+		) {
+			return raw;
+		}
+	} catch {
+		// Malformed JSON falls back to an empty JSON object string.
+	}
+	return "{}";
 }
 
 /** Drop empty/whitespace-only text parts from a content-part array without mutating it. */
 function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
-  return parts.filter((part) => {
-    if (!isRecord(part)) return false
-    if (part.type === 'text') {
-      return typeof part.text === 'string' && part.text.trim().length > 0
-    }
-    return true
-  })
+	return parts.filter((part) => {
+		if (!isRecord(part)) {
+			return false;
+		}
+		if (part.type === "text") {
+			return typeof part.text === "string" && part.text.trim().length > 0;
+		}
+		return true;
+	});
 }
 
 /**
@@ -594,136 +757,167 @@ function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
  * @returns sanitized wire messages ready for Copilot `/chat/completions`.
  */
 export function sanitizeCopilotChatMessages(
-  messages: readonly Record<string, unknown>[],
+	messages: readonly Record<string, unknown>[],
 ): Record<string, unknown>[] {
-  const normalizeId = createCopilotCallIdNormalizer(COPILOT_CHAT_CALL_ID_MAX_LENGTH)
-  const cleaned: Record<string, unknown>[] = []
-  for (const message of messages) {
-    const role = message.role
-    if (role === 'system') {
-      cleaned.push(message)
-      continue
-    }
-    if (role === 'user' || role === 'developer') {
-      const content = message.content
-      let nextContent: unknown
-      if (typeof content === 'string') {
-        if (content.trim().length === 0) continue
-        nextContent = content
-      } else if (Array.isArray(content)) {
-        const filtered = filterNonEmptyContentParts(content)
-        if (filtered.length === 0) continue
-        nextContent = filtered.length === content.length ? content : filtered
-      } else {
-        continue
-      }
-      if (role === 'user' && nextContent === content) {
-        cleaned.push(message)
-      } else {
-        cleaned.push({ ...message, role: 'user', content: nextContent })
-      }
-      continue
-    }
-    if (role === 'tool') {
-      if (typeof message.tool_call_id !== 'string') continue
-      const nextId = normalizeId(message.tool_call_id)
-      cleaned.push(nextId === message.tool_call_id ? message : { ...message, tool_call_id: nextId })
-      continue
-    }
-    if (role === 'assistant') {
-      const rawCalls = Array.isArray(message.tool_calls)
-        ? (message.tool_calls as Record<string, unknown>[])
-        : undefined
-      if (rawCalls === undefined || rawCalls.length === 0) {
-        const content = message.content
-        if (typeof content === 'string') {
-          if (content.trim().length === 0) continue
-          cleaned.push(message)
-        } else if (Array.isArray(content)) {
-          const filtered = filterNonEmptyContentParts(content)
-          if (filtered.length === 0) continue
-          cleaned.push(filtered.length === content.length ? message : { ...message, content: filtered })
-        }
-        continue
-      }
-      let callsChanged = false
-      const normalizedCalls = rawCalls.map((call) => {
-        const rawId = typeof call.id === 'string' ? call.id : ''
-        const nextId = normalizeId(rawId)
-        const fn = isRecord(call.function) ? call.function : undefined
-        const nextArgs = fn === undefined ? undefined : normalizeChatToolArguments(fn.arguments)
-        const idChanged = nextId !== call.id
-        const argsChanged = fn !== undefined && nextArgs !== fn.arguments
-        if (!idChanged && !argsChanged) return call
-        callsChanged = true
-        return {
-          ...call,
-          id: nextId,
-          ...fn === undefined ? {} : { function: argsChanged ? { ...fn, arguments: nextArgs } : fn },
-        }
-      })
-      cleaned.push(callsChanged ? { ...message, tool_calls: normalizedCalls } : message)
-      continue
-    }
-    cleaned.push(message)
-  }
+	const normalizeId = createCopilotCallIdNormalizer(
+		COPILOT_CHAT_CALL_ID_MAX_LENGTH,
+	);
+	const cleaned: Record<string, unknown>[] = [];
+	for (const message of messages) {
+		const role = message.role;
+		if (role === "system") {
+			cleaned.push(message);
+			continue;
+		}
+		if (role === "user" || role === "developer") {
+			const content = message.content;
+			let nextContent: unknown;
+			if (typeof content === "string") {
+				if (content.trim().length === 0) {
+					continue;
+				}
+				nextContent = content;
+			} else if (Array.isArray(content)) {
+				const filtered = filterNonEmptyContentParts(content);
+				if (filtered.length === 0) {
+					continue;
+				}
+				nextContent = filtered.length === content.length ? content : filtered;
+			} else {
+				continue;
+			}
+			if (role === "user" && nextContent === content) {
+				cleaned.push(message);
+			} else {
+				cleaned.push({ ...message, role: "user", content: nextContent });
+			}
+			continue;
+		}
+		if (role === "tool") {
+			if (typeof message.tool_call_id !== "string") {
+				continue;
+			}
+			const nextId = normalizeId(message.tool_call_id);
+			cleaned.push(
+				nextId === message.tool_call_id
+					? message
+					: { ...message, tool_call_id: nextId },
+			);
+			continue;
+		}
+		if (role === "assistant") {
+			const rawCalls = Array.isArray(message.tool_calls)
+				? (message.tool_calls as Record<string, unknown>[])
+				: undefined;
+			if (rawCalls === undefined || rawCalls.length === 0) {
+				const content = message.content;
+				if (typeof content === "string") {
+					if (content.trim().length === 0) {
+						continue;
+					}
+					cleaned.push(message);
+				} else if (Array.isArray(content)) {
+					const filtered = filterNonEmptyContentParts(content);
+					if (filtered.length === 0) {
+						continue;
+					}
+					cleaned.push(
+						filtered.length === content.length
+							? message
+							: { ...message, content: filtered },
+					);
+				}
+				continue;
+			}
+			let callsChanged = false;
+			const normalizedCalls = rawCalls.map((call) => {
+				const rawId = typeof call.id === "string" ? call.id : "";
+				const nextId = normalizeId(rawId);
+				const fn = isRecord(call.function) ? call.function : undefined;
+				const nextArgs =
+					fn === undefined
+						? undefined
+						: normalizeChatToolArguments(fn.arguments);
+				const idChanged = nextId !== call.id;
+				const argsChanged = fn !== undefined && nextArgs !== fn.arguments;
+				if (!idChanged && !argsChanged) {
+					return call;
+				}
+				callsChanged = true;
+				return {
+					...call,
+					id: nextId,
+					...(fn === undefined
+						? {}
+						: { function: argsChanged ? { ...fn, arguments: nextArgs } : fn }),
+				};
+			});
+			cleaned.push(
+				callsChanged ? { ...message, tool_calls: normalizedCalls } : message,
+			);
+			continue;
+		}
+		cleaned.push(message);
+	}
 
-  const out: Record<string, unknown>[] = []
-  let index = 0
-  while (index < cleaned.length) {
-    const current = cleaned[index]!
-    if (current.role === 'tool') {
-      // Orphan tool result with no preceding assistant tool_calls batch.
-      index += 1
-      continue
-    }
-    const toolCalls = current.role === 'assistant' && Array.isArray(current.tool_calls)
-      ? (current.tool_calls as Record<string, unknown>[])
-      : undefined
-    if (toolCalls === undefined || toolCalls.length === 0) {
-      out.push(current)
-      index += 1
-      continue
-    }
-    out.push(current)
-    const expectedOrder: string[] = []
-    const expectedSet = new Set<string>()
-    for (const call of toolCalls) {
-      if (typeof call.id === 'string' && !expectedSet.has(call.id)) {
-        expectedSet.add(call.id)
-        expectedOrder.push(call.id)
-      }
-    }
-    const matchedTools: Record<string, unknown>[] = []
-    const answered = new Set<string>()
-    const deferred: Record<string, unknown>[] = []
-    index += 1
-    while (index < cleaned.length && cleaned[index]!.role !== 'assistant') {
-      const next = cleaned[index]!
-      if (next.role === 'tool') {
-        const id = typeof next.tool_call_id === 'string' ? next.tool_call_id : undefined
-        if (id !== undefined && expectedSet.has(id) && !answered.has(id)) {
-          answered.add(id)
-          matchedTools.push(next)
-        }
-      } else {
-        deferred.push(next)
-      }
-      index += 1
-    }
-    out.push(...matchedTools)
-    for (const id of expectedOrder) {
-      if (!answered.has(id)) {
-        out.push({
-          role: 'tool',
-          tool_call_id: id,
-          content: COPILOT_UNKNOWN_TOOL_OUTCOME,
-        })
-      }
-    }
-    out.push(...deferred)
-  }
-  return out
+	const out: Record<string, unknown>[] = [];
+	let index = 0;
+	while (index < cleaned.length) {
+		const current = cleaned[index]!;
+		if (current.role === "tool") {
+			// Orphan tool result with no preceding assistant tool_calls batch.
+			index += 1;
+			continue;
+		}
+		const toolCalls =
+			current.role === "assistant" && Array.isArray(current.tool_calls)
+				? (current.tool_calls as Record<string, unknown>[])
+				: undefined;
+		if (toolCalls === undefined || toolCalls.length === 0) {
+			out.push(current);
+			index += 1;
+			continue;
+		}
+		out.push(current);
+		const expectedOrder: string[] = [];
+		const expectedSet = new Set<string>();
+		for (const call of toolCalls) {
+			if (typeof call.id === "string" && !expectedSet.has(call.id)) {
+				expectedSet.add(call.id);
+				expectedOrder.push(call.id);
+			}
+		}
+		const matchedTools: Record<string, unknown>[] = [];
+		const answered = new Set<string>();
+		const deferred: Record<string, unknown>[] = [];
+		index += 1;
+		while (index < cleaned.length && cleaned[index]?.role !== "assistant") {
+			const next = cleaned[index]!;
+			if (next.role === "tool") {
+				const id =
+					typeof next.tool_call_id === "string" ? next.tool_call_id : undefined;
+				if (id !== undefined && expectedSet.has(id) && !answered.has(id)) {
+					answered.add(id);
+					matchedTools.push(next);
+				}
+			} else {
+				deferred.push(next);
+			}
+			index += 1;
+		}
+		out.push(...matchedTools);
+		for (const id of expectedOrder) {
+			if (!answered.has(id)) {
+				out.push({
+					role: "tool",
+					tool_call_id: id,
+					content: COPILOT_UNKNOWN_TOOL_OUTCOME,
+				});
+			}
+		}
+		out.push(...deferred);
+	}
+	return out;
 }
 
 /**
@@ -736,54 +930,75 @@ export function sanitizeCopilotChatMessages(
  * @returns sanitized and balanced Responses input items.
  */
 export function sanitizeCopilotResponsesInput(
-  input: ResponsesRequestInput['input'],
-): ResponsesRequestInput['input'] {
-  const normalizeId = createCopilotCallIdNormalizer(COPILOT_RESPONSES_CALL_ID_MAX_LENGTH)
-  const normalized = input.map((item) => {
-    if ((item.type === 'function_call' || item.type === 'function_call_output')
-      && typeof item.call_id === 'string') {
-      const nextId = normalizeId(item.call_id)
-      return nextId === item.call_id ? item : { ...item, call_id: nextId }
-    }
-    return item
-  })
-  const calls = new Set<string>()
-  const outputs = new Set<string>()
-  let hasDuplicateOutput = false
-  for (const item of normalized) {
-    if (item.type === 'function_call' && typeof item.call_id === 'string') {
-      calls.add(item.call_id)
-    } else if (item.type === 'function_call_output' && typeof item.call_id === 'string') {
-      if (outputs.has(item.call_id)) hasDuplicateOutput = true
-      outputs.add(item.call_id)
-    }
-  }
-  const missing = new Set([...calls].filter(callId => !outputs.has(callId)))
-  if (missing.size === 0 && !hasDuplicateOutput && [...outputs].every(callId => calls.has(callId))) {
-    return normalized
-  }
-  const balanced: ResponsesRequestInput['input'] = []
-  const emittedOutputs = new Set<string>()
-  for (const item of normalized) {
-    if (item.type === 'function_call_output') {
-      if (typeof item.call_id !== 'string' || !calls.has(item.call_id) || emittedOutputs.has(item.call_id)) {
-        continue
-      }
-      emittedOutputs.add(item.call_id)
-      balanced.push(item)
-      continue
-    }
-    balanced.push(item)
-    if (item.type === 'function_call' && typeof item.call_id === 'string' && missing.delete(item.call_id)) {
-      emittedOutputs.add(item.call_id)
-      balanced.push({
-        type: 'function_call_output',
-        call_id: item.call_id,
-        output: COPILOT_UNKNOWN_TOOL_OUTCOME,
-      })
-    }
-  }
-  return balanced
+	input: ResponsesRequestInput["input"],
+): ResponsesRequestInput["input"] {
+	const normalizeId = createCopilotCallIdNormalizer(
+		COPILOT_RESPONSES_CALL_ID_MAX_LENGTH,
+	);
+	const normalized = input.map((item) => {
+		if (
+			(item.type === "function_call" || item.type === "function_call_output") &&
+			typeof item.call_id === "string"
+		) {
+			const nextId = normalizeId(item.call_id);
+			return nextId === item.call_id ? item : { ...item, call_id: nextId };
+		}
+		return item;
+	});
+	const calls = new Set<string>();
+	const outputs = new Set<string>();
+	let hasDuplicateOutput = false;
+	for (const item of normalized) {
+		if (item.type === "function_call" && typeof item.call_id === "string") {
+			calls.add(item.call_id);
+		} else if (
+			item.type === "function_call_output" &&
+			typeof item.call_id === "string"
+		) {
+			if (outputs.has(item.call_id)) {
+				hasDuplicateOutput = true;
+			}
+			outputs.add(item.call_id);
+		}
+	}
+	const missing = new Set([...calls].filter((callId) => !outputs.has(callId)));
+	if (
+		missing.size === 0 &&
+		!hasDuplicateOutput &&
+		[...outputs].every((callId) => calls.has(callId))
+	) {
+		return normalized;
+	}
+	const balanced: ResponsesRequestInput["input"] = [];
+	const emittedOutputs = new Set<string>();
+	for (const item of normalized) {
+		if (item.type === "function_call_output") {
+			if (
+				typeof item.call_id !== "string" ||
+				!calls.has(item.call_id) ||
+				emittedOutputs.has(item.call_id)
+			) {
+				continue;
+			}
+			emittedOutputs.add(item.call_id);
+			balanced.push(item);
+			continue;
+		}
+		balanced.push(item);
+		if (
+			item.type === "function_call" &&
+			typeof item.call_id === "string" &&
+			missing.delete(item.call_id)
+		) {
+			emittedOutputs.add(item.call_id);
+			balanced.push({
+				type: "function_call_output",
+				call_id: item.call_id,
+				output: COPILOT_UNKNOWN_TOOL_OUTCOME,
+			});
+		}
+	}
+	return balanced;
 }
 
 /**
@@ -796,31 +1011,34 @@ export function sanitizeCopilotResponsesInput(
  * @returns the JSON body.
  */
 export function copilotChatRequestBody(
-  options: GenerateOptions,
-  messages: Record<string, unknown>[],
+	options: GenerateOptions,
+	messages: Record<string, unknown>[],
 ): Record<string, unknown> {
-  const tools = options.tools !== undefined && options.tools.length > 0
-    ? (isCopilotGeminiModel(options.model)
-        ? sanitizeCopilotGeminiChatTools(toChatTools(options.tools))
-        : toChatTools(options.tools))
-    : undefined
-  return {
-    model: options.model,
-    messages: sanitizeCopilotChatMessages(messages),
-    ...tools !== undefined && tools.length > 0
-      ? { tools, tool_choice: 'auto' }
-      : {},
-    ...options.maxTokens !== undefined ? { max_completion_tokens: options.maxTokens } : {},
-    // The harness only passes an effort the resolved model advertised (the
-    // catalog's reasoning_effort array), and copilotRequestWire keeps the
-    // tools+effort combination off this wire for models that reject it.
-    ...options.reasoningEffort !== undefined
-      ? { reasoning_effort: String(options.reasoningEffort) }
-      : {},
-    // The upstream is stream-only; usage arrives on the terminal chunk.
-    stream: true,
-    stream_options: { include_usage: true },
-  }
+	const tools =
+		options.tools !== undefined && options.tools.length > 0
+			? isCopilotGeminiModel(options.model)
+				? sanitizeCopilotGeminiChatTools(toChatTools(options.tools))
+				: toChatTools(options.tools)
+			: undefined;
+	return {
+		model: options.model,
+		messages: sanitizeCopilotChatMessages(messages),
+		...(tools !== undefined && tools.length > 0
+			? { tools, tool_choice: "auto" }
+			: {}),
+		...(options.maxTokens !== undefined
+			? { max_completion_tokens: options.maxTokens }
+			: {}),
+		// The harness only passes an effort the resolved model advertised (the
+		// catalog's reasoning_effort array), and copilotRequestWire keeps the
+		// tools+effort combination off this wire for models that reject it.
+		...(options.reasoningEffort !== undefined
+			? { reasoning_effort: String(options.reasoningEffort) }
+			: {}),
+		// The upstream is stream-only; usage arrives on the terminal chunk.
+		stream: true,
+		stream_options: { include_usage: true },
+	};
 }
 
 /**
@@ -831,28 +1049,35 @@ export function copilotChatRequestBody(
  * @returns the JSON body.
  */
 export function copilotResponsesRequestBody(
-  options: GenerateOptions,
-  resolved: ResponsesRequestInput,
+	options: GenerateOptions,
+	resolved: ResponsesRequestInput,
 ): Record<string, unknown> {
-  return {
-    model: options.model,
-    ...resolved.instructions !== undefined ? { instructions: resolved.instructions } : {},
-    input: sanitizeCopilotResponsesInput(resolved.input),
-    ...options.tools !== undefined && options.tools.length > 0
-      ? { tools: toResponsesTools(options.tools, { strict: false }), tool_choice: 'auto' }
-      : {},
-    ...options.maxTokens !== undefined ? { max_output_tokens: options.maxTokens } : {},
-    // The Responses wire spells the effort nested; only advertised efforts
-    // ever reach this branch (see copilotChatRequestBody).
-    ...options.reasoningEffort !== undefined
-      ? { reasoning: { effort: String(options.reasoningEffort) } }
-      : {},
-    // [2026-08-23]-[a reasoning model continuing a tool chain must replay its
-    // encrypted reasoning on the next request, and the blobs only arrive when
-    // asked for; for non-reasoning models the include is a no-op]
-    include: ['reasoning.encrypted_content'],
-    stream: true,
-  }
+	return {
+		model: options.model,
+		...(resolved.instructions !== undefined
+			? { instructions: resolved.instructions }
+			: {}),
+		input: sanitizeCopilotResponsesInput(resolved.input),
+		...(options.tools !== undefined && options.tools.length > 0
+			? {
+					tools: toResponsesTools(options.tools, { strict: false }),
+					tool_choice: "auto",
+				}
+			: {}),
+		...(options.maxTokens !== undefined
+			? { max_output_tokens: options.maxTokens }
+			: {}),
+		// The Responses wire spells the effort nested; only advertised efforts
+		// ever reach this branch (see copilotChatRequestBody).
+		...(options.reasoningEffort !== undefined
+			? { reasoning: { effort: String(options.reasoningEffort) } }
+			: {}),
+		// [2026-08-23]-[a reasoning model continuing a tool chain must replay its
+		// encrypted reasoning on the next request, and the blobs only arrive when
+		// asked for; for non-reasoning models the include is a no-op]
+		include: ["reasoning.encrypted_content"],
+		stream: true,
+	};
 }
 
 /**
@@ -864,16 +1089,27 @@ export function copilotResponsesRequestBody(
  * not replayable and degrades to the no-replay path instead of risking an
  * invalid input item.
  */
-function completedReasoningItem(item: NonNullable<ResponsesStreamEvent['item']>): ReasoningReplayItem | undefined {
-  if (typeof item.encrypted_content !== 'string' || item.encrypted_content.length === 0) return undefined
-  if (typeof item.id !== 'string' || item.id.length === 0) return undefined
-  return {
-    type: 'reasoning',
-    id: item.id,
-    ...Array.isArray(item.summary) ? { summary: item.summary } : {},
-    ...typeof item.status === 'string' && item.status.length > 0 ? { status: item.status } : {},
-    encrypted_content: item.encrypted_content,
-  }
+function completedReasoningItem(
+	item: NonNullable<ResponsesStreamEvent["item"]>,
+): ReasoningReplayItem | undefined {
+	if (
+		typeof item.encrypted_content !== "string" ||
+		item.encrypted_content.length === 0
+	) {
+		return undefined;
+	}
+	if (typeof item.id !== "string" || item.id.length === 0) {
+		return undefined;
+	}
+	return {
+		type: "reasoning",
+		id: item.id,
+		...(Array.isArray(item.summary) ? { summary: item.summary } : {}),
+		...(typeof item.status === "string" && item.status.length > 0
+			? { status: item.status }
+			: {}),
+		encrypted_content: item.encrypted_content,
+	};
 }
 
 /**
@@ -895,533 +1131,724 @@ function completedReasoningItem(item: NonNullable<ResponsesStreamEvent['item']>)
  * identity additionally rides the gateway-stable `call_id`.
  */
 export class CopilotResponsesItemNormalizer {
-  private adds = 0
-  private lastKey = 'copilot-item-0'
-  /** Call ids and completed reasoning items collected for the open response. */
-  private capturedCallIds: string[] = []
-  private capturedReasoning: ReasoningReplayItem[] = []
+	private adds = 0;
+	private lastKey = "copilot-item-0";
+	/** Call ids and completed reasoning items collected for the open response. */
+	private capturedCallIds: string[] = [];
+	private capturedReasoning: ReasoningReplayItem[] = [];
 
-  /**
-   * @param onCaptured - fired at each `response.completed` that produced BOTH
-   *   function calls and completed reasoning items, receiving the response's
-   *   call ids and replayable reasoning items so the adapter can replay them
-   *   on the next request.
-   */
-  constructor(private readonly onCaptured?: (callIds: string[], items: ReasoningReplayItem[]) => void) {}
+	/**
+	 * @param onCaptured - fired at each `response.completed` that produced BOTH
+	 *   function calls and completed reasoning items, receiving the response's
+	 *   call ids and replayable reasoning items so the adapter can replay them
+	 *   on the next request.
+	 */
+	constructor(
+		private readonly onCaptured?: (
+			callIds: string[],
+			items: ReasoningReplayItem[],
+		) => void,
+	) {}
 
-  /**
-   * [2026-08-23]-[a single arrival-order ordinal mis-buckets every event after
-   * a second item's `added`, mangling interleaved parallel tool calls;
-   * output_index is the only correlator the gateway keeps stable]-[changes
-   * keys only for streams that carry output_index; no-index streams keep the
-   * old last-added-key behavior byte for byte]
-   */
-  private keyFor(event: ResponsesStreamEvent): string {
-    return event.output_index !== undefined
-      ? `copilot-item-${String(event.output_index)}`
-      : this.lastKey
-  }
+	/**
+	 * [2026-08-23]-[a single arrival-order ordinal mis-buckets every event after
+	 * a second item's `added`, mangling interleaved parallel tool calls;
+	 * output_index is the only correlator the gateway keeps stable]-[changes
+	 * keys only for streams that carry output_index; no-index streams keep the
+	 * old last-added-key behavior byte for byte]
+	 */
+	private keyFor(event: ResponsesStreamEvent): string {
+		return event.output_index !== undefined
+			? `copilot-item-${String(event.output_index)}`
+			: this.lastKey;
+	}
 
-  /**
-   * Rewrite one parsed Responses event.
-   * @param event - the event as parsed off the wire.
-   * @returns the event with a stable item key.
-   */
-  push(event: ResponsesStreamEvent): ResponsesStreamEvent {
-    if (event.type === 'response.output_item.added') {
-      this.adds += 1
-      const key = event.output_index !== undefined
-        ? `copilot-item-${String(event.output_index)}`
-        : `copilot-item-${String(this.adds)}`
-      this.lastKey = key
-      const item = event.item
-      if (item?.type === 'function_call' && typeof item.call_id === 'string' && item.call_id.length > 0) {
-        this.capturedCallIds.push(item.call_id)
-      }
-      return item === undefined
-        ? event
-        : { ...event, item: { ...item, id: key } }
-    }
-    if (event.type === 'response.output_item.done') {
-      const item = event.item
-      if (item?.type === 'reasoning') {
-        // Capture runs BEFORE the stable-key rewrite: the replay item must
-        // carry the item's original gateway id, not the translator key.
-        const captured = completedReasoningItem(item)
-        if (captured !== undefined) this.capturedReasoning.push(captured)
-      }
-      return item === undefined
-        ? event
-        : { ...event, item: { ...item, id: this.keyFor(event) } }
-    }
-    if (event.type === 'response.completed') {
-      // Both sides present is the only replayable response; clear either way —
-      // one SSE stream may carry multiple responses.
-      if (this.capturedCallIds.length > 0 && this.capturedReasoning.length > 0) {
-        this.onCaptured?.(this.capturedCallIds, this.capturedReasoning)
-      }
-      this.capturedCallIds = []
-      this.capturedReasoning = []
-      return event
-    }
-    if (event.item_id === undefined) return event
-    return { ...event, item_id: this.keyFor(event) }
-  }
+	/**
+	 * Rewrite one parsed Responses event.
+	 * @param event - the event as parsed off the wire.
+	 * @returns the event with a stable item key.
+	 */
+	push(event: ResponsesStreamEvent): ResponsesStreamEvent {
+		if (event.type === "response.output_item.added") {
+			this.adds += 1;
+			const key =
+				event.output_index !== undefined
+					? `copilot-item-${String(event.output_index)}`
+					: `copilot-item-${String(this.adds)}`;
+			this.lastKey = key;
+			const item = event.item;
+			if (
+				item?.type === "function_call" &&
+				typeof item.call_id === "string" &&
+				item.call_id.length > 0
+			) {
+				this.capturedCallIds.push(item.call_id);
+			}
+			return item === undefined
+				? event
+				: { ...event, item: { ...item, id: key } };
+		}
+		if (event.type === "response.output_item.done") {
+			const item = event.item;
+			if (item?.type === "reasoning") {
+				// Capture runs BEFORE the stable-key rewrite: the replay item must
+				// carry the item's original gateway id, not the translator key.
+				const captured = completedReasoningItem(item);
+				if (captured !== undefined) {
+					this.capturedReasoning.push(captured);
+				}
+			}
+			return item === undefined
+				? event
+				: { ...event, item: { ...item, id: this.keyFor(event) } };
+		}
+		if (event.type === "response.completed") {
+			// Both sides present is the only replayable response; clear either way —
+			// one SSE stream may carry multiple responses.
+			if (
+				this.capturedCallIds.length > 0 &&
+				this.capturedReasoning.length > 0
+			) {
+				this.onCaptured?.(this.capturedCallIds, this.capturedReasoning);
+			}
+			this.capturedCallIds = [];
+			this.capturedReasoning = [];
+			return event;
+		}
+		if (event.item_id === undefined) {
+			return event;
+		}
+		return { ...event, item_id: this.keyFor(event) };
+	}
 }
 
 /** Constructor dependencies for {@link CopilotAdapter}. */
 export interface CopilotAdapterOptions {
-  models: readonly ModelEntry[]
-  streamIdleTimeoutMs: number
-  tokens: AccountTokenManager<CopilotSession>
-  /** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
-  pool?: () => PoolAdapter | undefined
-  /** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
-  discovery: boolean
-  /** Warning sink for discovery failures that fall back to the static catalog. */
-  onWarn?: (message: string) => void
-  /** Fetch implementation for discovery (defaults to the proxy-aware fetch). */
-  fetchFn?: FetchFn
-  /** Resolve the attachment service per request; absent means image requests fail loudly. */
-  resolveAttachments?: () => AttachmentStore | undefined
-  /** Durable catalog store seeding capability metadata across restarts. */
-  catalogStore?: CatalogPersistence
-  onCatalogChanged?: () => void
-  accountCatalogStore?: (account: string) => CatalogPersistence
-  /** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
-  rateLimit?: RateLimitWait
-  /**
-   * Per-model default reasoning effort override (the Settings page's picker).
-   * Returns the user-configured default for one model, or undefined to follow
-   * the provider's own default.
-   */
-  defaultEffortOf?: (model: string) => string | undefined
+	models: readonly ModelEntry[];
+	streamIdleTimeoutMs: number;
+	tokens: AccountTokenManager<CopilotSession>;
+	/** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
+	pool?: () => PoolAdapter | undefined;
+	/** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
+	discovery: boolean;
+	/** Warning sink for discovery failures that fall back to the static catalog. */
+	onWarn?: (message: string) => void;
+	/** Fetch implementation for discovery (defaults to the proxy-aware fetch). */
+	fetchFn?: FetchFn;
+	/** Resolve the attachment service per request; absent means image requests fail loudly. */
+	resolveAttachments?: () => AttachmentStore | undefined;
+	/** Durable catalog store seeding capability metadata across restarts. */
+	catalogStore?: CatalogPersistence;
+	onCatalogChanged?: () => void;
+	accountCatalogStore?: (account: string) => CatalogPersistence;
+	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
+	rateLimit?: RateLimitWait;
+	/**
+	 * Per-model default reasoning effort override (the Settings page's picker).
+	 * Returns the user-configured default for one model, or undefined to follow
+	 * the provider's own default.
+	 */
+	defaultEffortOf?: (model: string) => string | undefined;
 }
 
 /** One captured replay bundle: a response's completed reasoning items. */
 interface ReasoningReplayEntry {
-  /** Completed reasoning items in output order, replayed ahead of the response's first function call. */
-  items: ReasoningReplayItem[]
-  /** Capture time (epoch ms); entries older than the TTL answer as misses. */
-  at: number
+	/** Completed reasoning items in output order, replayed ahead of the response's first function call. */
+	items: ReasoningReplayItem[];
+	/** Capture time (epoch ms); entries older than the TTL answer as misses. */
+	at: number;
 }
 
 /** Copilot wire adapter: one instance serves the `copilot` provider route. */
 export class CopilotAdapter extends LlmAdapter {
-  private readonly catalog: ModelCatalogCache
-  /** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
-  private readonly accountCatalogs = new Map<string, ModelCatalogCache>()
-  private accountCatalogsInvalidated = false
-  private readonly invalidatedAccounts = new Set<string>()
-  /** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
-  private catalogOwner: string | undefined
-  /**
-   * [2026-08-23]-[a reasoning model continuing a tool chain must get its
-   * reasoning back or it restarts from scratch every tool round trip; the
-   * items live in ADAPTER memory because dsh-llm's reasoning ContentBlock is
-   * a closed shape that cannot carry them through the harness]-[entries are
-   * namespaced per ACCOUNT × CONVERSATION × MODEL, idle out via a sliding
-   * TTL, and the whole store is dropped on auth transitions, so replay
-   * degrades to the old behavior instead of leaking across contexts]
-   */
-  private readonly replayByScope = new Map<string, Map<string, ReasoningReplayEntry>>()
-  /** Call-id entries kept per scope; see {@link captureReasoning}. */
-  private static readonly REPLAY_CALL_LIMIT = 64
-  /** Conversation scopes kept at once; bounds memory when many sessions interleave. */
-  private static readonly REPLAY_SCOPE_LIMIT = 32
-  /** How long a captured entry stays replayable; tool round trips take minutes, not hours. */
-  private static readonly REPLAY_TTL_MS = 30 * 60_000
+	private readonly catalog: ModelCatalogCache;
+	/** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
+	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
+	private accountCatalogsInvalidated = false;
+	private readonly invalidatedAccounts = new Set<string>();
+	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
+	private catalogOwner: string | undefined;
+	/**
+	 * [2026-08-23]-[a reasoning model continuing a tool chain must get its
+	 * reasoning back or it restarts from scratch every tool round trip; the
+	 * items live in ADAPTER memory because dsh-llm's reasoning ContentBlock is
+	 * a closed shape that cannot carry them through the harness]-[entries are
+	 * namespaced per ACCOUNT × CONVERSATION × MODEL, idle out via a sliding
+	 * TTL, and the whole store is dropped on auth transitions, so replay
+	 * degrades to the old behavior instead of leaking across contexts]
+	 */
+	private readonly replayByScope = new Map<
+		string,
+		Map<string, ReasoningReplayEntry>
+	>();
+	/** Call-id entries kept per scope; see {@link captureReasoning}. */
+	private static readonly REPLAY_CALL_LIMIT = 64;
+	/** Conversation scopes kept at once; bounds memory when many sessions interleave. */
+	private static readonly REPLAY_SCOPE_LIMIT = 32;
+	/** How long a captured entry stays replayable; tool round trips take minutes, not hours. */
+	private static readonly REPLAY_TTL_MS = 30 * 60_000;
 
-  constructor(private readonly options: CopilotAdapterOptions) {
-    super()
-    this.catalog = new ModelCatalogCache(options.catalogStore, undefined, options.onCatalogChanged)
-  }
+	constructor(private readonly options: CopilotAdapterOptions) {
+		super();
+		this.catalog = new ModelCatalogCache(
+			options.catalogStore,
+			undefined,
+			options.onCatalogChanged,
+		);
+	}
 
-  /** Discovery fetcher: resolves the session through the refresh-aware path. */
-  private async fetchCatalog(account?: string, signal?: AbortSignal): Promise<DiscoveredModel[]> {
-    return fetchCopilotModels(await this.options.tokens.session(account), this.options.fetchFn, signal)
-  }
+	/** Discovery fetcher: resolves the session through the refresh-aware path. */
+	private async fetchCatalog(
+		account?: string,
+		signal?: AbortSignal,
+	): Promise<DiscoveredModel[]> {
+		return fetchCopilotModels(
+			await this.options.tokens.session(account),
+			this.options.fetchFn,
+			signal,
+		);
+	}
 
-  /** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
-  clearAccountCatalog(account?: string): void {
-    if (account === undefined) { this.accountCatalogsInvalidated = true; this.invalidatedAccounts.clear() }
-    else this.invalidatedAccounts.add(account)
-    if (account === undefined) {
-      for (const cache of this.accountCatalogs.values()) cache.invalidate()
-      this.accountCatalogs.clear()
-    } else {
-      this.accountCatalogs.get(account)?.invalidate()
-      this.accountCatalogs.delete(account)
-    }
-    if (account === undefined || this.catalogOwner === account || this.catalogOwner === undefined) {
-      this.catalogOwner = undefined
-      this.catalog.invalidate()
-    }
-  }
+	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	clearAccountCatalog(account?: string): void {
+		if (account === undefined) {
+			this.accountCatalogsInvalidated = true;
+			this.invalidatedAccounts.clear();
+		} else {
+			this.invalidatedAccounts.add(account);
+		}
+		if (account === undefined) {
+			for (const cache of this.accountCatalogs.values()) {
+				cache.invalidate();
+			}
+			this.accountCatalogs.clear();
+		} else {
+			this.accountCatalogs.get(account)?.invalidate();
+			this.accountCatalogs.delete(account);
+		}
+		if (
+			account === undefined ||
+			this.catalogOwner === account ||
+			this.catalogOwner === undefined
+		) {
+			this.catalogOwner = undefined;
+			this.catalog.invalidate();
+		}
+	}
 
-  /** Default and secondary accounts each seed their own persisted catalog. */
-  private async catalogFor(account?: string): Promise<ModelCatalogCache> {
-    const defaultKey = await this.options.tokens.defaultAccount()
-    const key = account ?? defaultKey
-    if (key === undefined || key === defaultKey) {
-      if (this.catalogOwner !== undefined && this.catalogOwner !== defaultKey) {
-        this.catalog.invalidate()
-      }
-      this.catalogOwner = defaultKey
-      return this.catalog
-    }
-    let cache = this.accountCatalogs.get(key)
-    if (cache === undefined) {
-      cache = new ModelCatalogCache(this.options.accountCatalogStore?.(key), undefined, this.options.onCatalogChanged)
-      const invalidated = this.invalidatedAccounts.delete(key)
-      if (this.accountCatalogsInvalidated || invalidated) cache.invalidate()
-      this.accountCatalogs.set(key, cache)
-    }
-    return cache
-  }
+	/** Default and secondary accounts each seed their own persisted catalog. */
+	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
+		const defaultKey = await this.options.tokens.defaultAccount();
+		const key = account ?? defaultKey;
+		if (key === undefined || key === defaultKey) {
+			if (this.catalogOwner !== undefined && this.catalogOwner !== defaultKey) {
+				this.catalog.invalidate();
+			}
+			this.catalogOwner = defaultKey;
+			return this.catalog;
+		}
+		let cache = this.accountCatalogs.get(key);
+		if (cache === undefined) {
+			cache = new ModelCatalogCache(
+				this.options.accountCatalogStore?.(key),
+				undefined,
+				this.options.onCatalogChanged,
+			);
+			const invalidated = this.invalidatedAccounts.delete(key);
+			if (this.accountCatalogsInvalidated || invalidated) {
+				cache.invalidate();
+			}
+			this.accountCatalogs.set(key, cache);
+		}
+		return cache;
+	}
 
-  override providerInfo(provider: string): LlmProviderInfo {
-    return { id: provider, name: 'GitHub Copilot' }
-  }
+	override providerInfo(provider: string): LlmProviderInfo {
+		return { id: provider, name: "GitHub Copilot" };
+	}
 
-  override providerRetryPolicy(provider: string) {
-    return subscriptionRetryPolicy(
-      DEFAULT_RETRY,
-      this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
-      `copilot: provider "${provider}" retryPolicy`,
-    )
-  }
+	override providerRetryPolicy(provider: string) {
+		return subscriptionRetryPolicy(
+			DEFAULT_RETRY,
+			this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
+			`copilot: provider "${provider}" retryPolicy`,
+		);
+	}
 
-  private staticModels(provider: string): LlmModelInfo[] {
-    return this.options.models.map(model => ({
-      provider,
-      id: model.id,
-      name: model.name ?? model.id,
-      inputModalities: model.inputModalities ?? ['text'],
-    }))
-  }
+	private staticModels(provider: string): LlmModelInfo[] {
+		return this.options.models.map((model) => ({
+			provider,
+			id: model.id,
+			name: model.name ?? model.id,
+			inputModalities: model.inputModalities ?? ["text"],
+		}));
+	}
 
-  override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
-    const own = await this.listOwnModels(provider, undefined, undefined, true)
-    const pool = this.options.pool?.()
-    if (pool === undefined) return own
-    const extra = await pool.modelsForProvider(provider as ProviderId)
-    const seen = new Set(own.map(model => model.id))
-    // Account pools reuse the catalog row; only configured tiers are extra.
-    return [...own, ...extra.filter(model => !seen.has(model.id))]
-  }
+	override async listModels(
+		provider: string,
+	): Promise<readonly LlmModelInfo[]> {
+		const own = await this.listOwnModels(provider, undefined, undefined, true);
+		const pool = this.options.pool?.();
+		if (pool === undefined) {
+			return own;
+		}
+		const extra = await pool.modelsForProvider(provider as ProviderId);
+		const seen = new Set(own.map((model) => model.id));
+		// Account pools reuse the catalog row; only configured tiers are extra.
+		return [...own, ...extra.filter((model) => !seen.has(model.id))];
+	}
 
-  /** The provider's own catalog: union of every account, or one account when named. */
-  async listOwnModels(provider: string, account?: string, signal?: AbortSignal, preferCached = false): Promise<readonly LlmModelInfo[]> {
-    if (account === undefined) {
-      const accounts = (await this.options.tokens.list()).map(entry => entry.key)
-      if (accounts.length === 0) return []
-      return unionAccountCatalogs(
-        accounts,
-        (key, accountSignal) => this.listOwnModels(provider, key, accountSignal, preferCached),
-        { timeoutMs: DISCOVERY_TIMEOUT_MS, ...signal === undefined ? {} : { signal } },
-      )
-    }
-    if (!await this.options.tokens.hasSession(account)) {
-      return []
-    }
-    if (!this.options.discovery) return this.staticModels(provider)
-    const catalog = await this.catalogFor(account)
-    try {
-      // The fetcher runs only on a cache miss, and resolves the session
-      // through the refresh-aware path so an expired access token renews here
-      // instead of failing discovery into the static fallback.
-      const discovered = await catalog.get(() => discoverOrRetryAuth(
-        force => this.options.tokens.session(account, force),
-        catalog,
-        () => this.fetchCatalog(account, signal),
-      ), preferCached)
-      return discovered.map(model => ({
-        provider,
-        id: model.id,
-        name: model.name,
-        ...model.description === undefined ? {} : { description: model.description },
-        ...model.inputModalities === undefined ? {} : { inputModalities: model.inputModalities },
-      }))
-    } catch (error: unknown) {
-      if (isDiscoveryAborted(error, signal)) throw error
-      // A permanent refresh failure deletes the stored session: the provider
-      // is logged out, so hide it instead of showing a stale static catalog.
-      if (isMissingOrInvalidCredential(error)) return []
-      this.options.onWarn?.(
-        `copilot model discovery failed; using the built-in catalog (${errorChain(error)})`,
-      )
-      return this.staticModels(provider)
-    }
-  }
+	/** The provider's own catalog: union of every account, or one account when named. */
+	async listOwnModels(
+		provider: string,
+		account?: string,
+		signal?: AbortSignal,
+		preferCached = false,
+	): Promise<readonly LlmModelInfo[]> {
+		if (account === undefined) {
+			const accounts = (await this.options.tokens.list()).map(
+				(entry) => entry.key,
+			);
+			if (accounts.length === 0) {
+				return [];
+			}
+			return unionAccountCatalogs(
+				accounts,
+				(key, accountSignal) =>
+					this.listOwnModels(provider, key, accountSignal, preferCached),
+				{
+					timeoutMs: DISCOVERY_TIMEOUT_MS,
+					...(signal === undefined ? {} : { signal }),
+				},
+			);
+		}
+		if (!(await this.options.tokens.hasSession(account))) {
+			return [];
+		}
+		if (!this.options.discovery) {
+			return this.staticModels(provider);
+		}
+		const catalog = await this.catalogFor(account);
+		try {
+			// The fetcher runs only on a cache miss, and resolves the session
+			// through the refresh-aware path so an expired access token renews here
+			// instead of failing discovery into the static fallback.
+			const discovered = await catalog.get(
+				() =>
+					discoverOrRetryAuth(
+						(force) => this.options.tokens.session(account, force),
+						catalog,
+						() => this.fetchCatalog(account, signal),
+					),
+				preferCached,
+			);
+			return discovered.map((model) => ({
+				provider,
+				id: model.id,
+				name: model.name,
+				...(model.description === undefined
+					? {}
+					: { description: model.description }),
+				...(model.inputModalities === undefined
+					? {}
+					: { inputModalities: model.inputModalities }),
+			}));
+		} catch (error: unknown) {
+			if (isDiscoveryAborted(error, signal)) {
+				throw error;
+			}
+			// A permanent refresh failure deletes the stored session: the provider
+			// is logged out, so hide it instead of showing a stale static catalog.
+			if (isMissingOrInvalidCredential(error)) {
+				return [];
+			}
+			this.options.onWarn?.(
+				`copilot model discovery failed; using the built-in catalog (${errorChain(error)})`,
+			);
+			return this.staticModels(provider);
+		}
+	}
 
-  /**
-   * The discovered entry for one model. Resolved through the cache's
-   * stale-while-revalidate path: capability metadata must stay stable across
-   * a long conversation — a mid-turn refetch must neither block nor fail the
-   * call before provider I/O.
-   */
-  private async discovered(model: string): Promise<DiscoveredModel | undefined> {
-    if (!this.options.discovery) return undefined
-    const accounts = (await this.options.tokens.list()).map(entry => entry.key)
-    return discoverAcrossAccounts(accounts, async account => {
-      const catalog = await this.catalogFor(account)
-      const models = await catalog.resolve(() => this.fetchCatalog(account))
-      return models?.find(entry => entry.id === model)
-    })
-  }
+	/**
+	 * The discovered entry for one model. Resolved through the cache's
+	 * stale-while-revalidate path: capability metadata must stay stable across
+	 * a long conversation — a mid-turn refetch must neither block nor fail the
+	 * call before provider I/O.
+	 */
+	private async discovered(
+		model: string,
+	): Promise<DiscoveredModel | undefined> {
+		if (!this.options.discovery) {
+			return undefined;
+		}
+		const accounts = (await this.options.tokens.list()).map(
+			(entry) => entry.key,
+		);
+		return discoverAcrossAccounts(accounts, async (account) => {
+			const catalog = await this.catalogFor(account);
+			const models = await catalog.resolve(() => this.fetchCatalog(account));
+			return models?.find((entry) => entry.id === model);
+		});
+	}
 
-  /**
-   * [2026-08-23]-[a manually configured responses-only model combined with
-   * `discovery:false` left discovered() undefined, so copilotRequestWire
-   * silently defaulted to /chat/completions and the request 404/400'd at the
-   * gateway; an explicit config wire must win over catalog inference]-[config
-   * `models[].wire` now routes the request even without discovery]
-   */
-  private configuredWireEntry(model: string): DiscoveredModel | undefined {
-    const configured = this.options.models.find(entry => entry.id === model)
-    return configured?.wire === undefined
-      ? undefined
-      : { id: configured.id, name: configured.name ?? configured.id, copilotWire: configured.wire }
-  }
+	/**
+	 * [2026-08-23]-[a manually configured responses-only model combined with
+	 * `discovery:false` left discovered() undefined, so copilotRequestWire
+	 * silently defaulted to /chat/completions and the request 404/400'd at the
+	 * gateway; an explicit config wire must win over catalog inference]-[config
+	 * `models[].wire` now routes the request even without discovery]
+	 */
+	private configuredWireEntry(model: string): DiscoveredModel | undefined {
+		const configured = this.options.models.find((entry) => entry.id === model);
+		return configured?.wire === undefined
+			? undefined
+			: {
+					id: configured.id,
+					name: configured.name ?? configured.id,
+					copilotWire: configured.wire,
+				};
+	}
 
-  /**
-   * The replay scope isolating one ACCOUNT × CONVERSATION × MODEL. The
-   * account identity is the session's long-lived GitHub token (stable across
-   * Copilot-token refreshes, different per GitHub login); the conversation is
-   * the loop-stamped `sessionId`, falling back to the first message's id
-   * when a hand-built request carries no session stamp. Identity-free
-   * requests have no replay scope; the model separates
-   * wire families. A call id captured in one scope is invisible to every
-   * other scope, so reused ids cannot leak reasoning across accounts,
-   * conversations, or models.
-   */
-  private replayScope(tokenKey: string, options: GenerateOptions): string | undefined {
-    const conversation = options.sessionId !== undefined
-      ? `session:${String(options.sessionId)}`
-      : options.messages[0]?.id !== undefined
-        ? `anchor:${String(options.messages[0].id)}`
-        : undefined
-    if (conversation === undefined) return undefined
-    return `${tokenKey}\u0000${conversation}\u0000${options.model}`
-  }
+	/**
+	 * The replay scope isolating one ACCOUNT × CONVERSATION × MODEL. The
+	 * account identity is the session's long-lived GitHub token (stable across
+	 * Copilot-token refreshes, different per GitHub login); the conversation is
+	 * the loop-stamped `sessionId`, falling back to the first message's id
+	 * when a hand-built request carries no session stamp. Identity-free
+	 * requests have no replay scope; the model separates
+	 * wire families. A call id captured in one scope is invisible to every
+	 * other scope, so reused ids cannot leak reasoning across accounts,
+	 * conversations, or models.
+	 */
+	private replayScope(
+		tokenKey: string,
+		options: GenerateOptions,
+	): string | undefined {
+		const conversation =
+			options.sessionId !== undefined
+				? `session:${String(options.sessionId)}`
+				: options.messages[0]?.id !== undefined
+					? `anchor:${String(options.messages[0].id)}`
+					: undefined;
+		if (conversation === undefined) {
+			return undefined;
+		}
+		return `${tokenKey}\u0000${conversation}\u0000${options.model}`;
+	}
 
-  /**
-   * Store one response's completed reasoning items behind every call id it
-   * produced, inside one replay scope. Retention: a CONSUMED entry is kept —
-   * every later round of the same conversation replays ALL its earlier
-   * function_calls — until it idles out of the TTL (see {@link replayFor})
-   * or the per-scope entry cap evicts it oldest-first. All calls of one
-   * response share ONE entry object: toResponsesInput dedupes replays by
-   * array reference, so parallel calls replay the items once instead of once
-   * per call.
-   */
-  private captureReasoning(
-    scope: string | undefined,
-    callIds: readonly string[],
-    items: readonly ReasoningReplayItem[],
-  ): void {
-    if (scope === undefined) return
-    let entries = this.replayByScope.get(scope)
-    if (entries === undefined) {
-      entries = new Map<string, ReasoningReplayEntry>()
-      this.replayByScope.set(scope, entries)
-    } else {
-      // Refresh the scope's recency so an active conversation is never the
-      // scope-cap eviction victim.
-      this.replayByScope.delete(scope)
-      this.replayByScope.set(scope, entries)
-    }
-    const now = Date.now()
-    for (const [callId, entry] of entries) {
-      if (now - entry.at >= CopilotAdapter.REPLAY_TTL_MS) entries.delete(callId)
-    }
-    const entry: ReasoningReplayEntry = { items: [...items], at: now }
-    for (const callId of callIds) entries.set(callId, entry)
-    // Blobs reach tens of kilobytes; cap the ENTRY count and evict the oldest
-    // by insertion order rather than tracking bytes — eviction merely degrades
-    // ancient calls to the pre-capture behavior.
-    while (entries.size > CopilotAdapter.REPLAY_CALL_LIMIT) {
-      const oldest = entries.keys().next().value
-      if (oldest === undefined) break
-      entries.delete(oldest)
-    }
-    while (this.replayByScope.size > CopilotAdapter.REPLAY_SCOPE_LIMIT) {
-      const oldest = this.replayByScope.keys().next().value
-      if (oldest === undefined) break
-      this.replayByScope.delete(oldest)
-    }
-  }
+	/**
+	 * Store one response's completed reasoning items behind every call id it
+	 * produced, inside one replay scope. Retention: a CONSUMED entry is kept —
+	 * every later round of the same conversation replays ALL its earlier
+	 * function_calls — until it idles out of the TTL (see {@link replayFor})
+	 * or the per-scope entry cap evicts it oldest-first. All calls of one
+	 * response share ONE entry object: toResponsesInput dedupes replays by
+	 * array reference, so parallel calls replay the items once instead of once
+	 * per call.
+	 */
+	private captureReasoning(
+		scope: string | undefined,
+		callIds: readonly string[],
+		items: readonly ReasoningReplayItem[],
+	): void {
+		if (scope === undefined) {
+			return;
+		}
+		let entries = this.replayByScope.get(scope);
+		if (entries === undefined) {
+			entries = new Map<string, ReasoningReplayEntry>();
+			this.replayByScope.set(scope, entries);
+		} else {
+			// Refresh the scope's recency so an active conversation is never the
+			// scope-cap eviction victim.
+			this.replayByScope.delete(scope);
+			this.replayByScope.set(scope, entries);
+		}
+		const now = Date.now();
+		for (const [callId, entry] of entries) {
+			if (now - entry.at >= CopilotAdapter.REPLAY_TTL_MS) {
+				entries.delete(callId);
+			}
+		}
+		const entry: ReasoningReplayEntry = { items: [...items], at: now };
+		for (const callId of callIds) {
+			entries.set(callId, entry);
+		}
+		// Blobs reach tens of kilobytes; cap the ENTRY count and evict the oldest
+		// by insertion order rather than tracking bytes — eviction merely degrades
+		// ancient calls to the pre-capture behavior.
+		while (entries.size > CopilotAdapter.REPLAY_CALL_LIMIT) {
+			const oldest = entries.keys().next().value;
+			if (oldest === undefined) {
+				break;
+			}
+			entries.delete(oldest);
+		}
+		while (this.replayByScope.size > CopilotAdapter.REPLAY_SCOPE_LIMIT) {
+			const oldest = this.replayByScope.keys().next().value;
+			if (oldest === undefined) {
+				break;
+			}
+			this.replayByScope.delete(oldest);
+		}
+	}
 
-  /**
-   * The replay items for one call id in one scope, when still fresh. The TTL
-   * bounds IDLE time, not total age: a hit refreshes the entry (and its
-   * eviction recency), so an ongoing conversation keeps its chain alive
-   * while a conversation that stopped asking forgets within the TTL. An
-   * absent or aged-out entry answers `undefined` — the no-replay
-   * degradation, never an error.
-   */
-  private replayFor(scope: string | undefined, callId: string): readonly ReasoningReplayItem[] | undefined {
-    if (scope === undefined) return undefined
-    const entries = this.replayByScope.get(scope)
-    const entry = entries?.get(callId)
-    if (entries === undefined || entry === undefined) return undefined
-    const now = Date.now()
-    if (now - entry.at >= CopilotAdapter.REPLAY_TTL_MS) return undefined
-    entry.at = now
-    entries.delete(callId)
-    entries.set(callId, entry)
-    this.replayByScope.delete(scope)
-    this.replayByScope.set(scope, entries)
-    return entry.items
-  }
+	/**
+	 * The replay items for one call id in one scope, when still fresh. The TTL
+	 * bounds IDLE time, not total age: a hit refreshes the entry (and its
+	 * eviction recency), so an ongoing conversation keeps its chain alive
+	 * while a conversation that stopped asking forgets within the TTL. An
+	 * absent or aged-out entry answers `undefined` — the no-replay
+	 * degradation, never an error.
+	 */
+	private replayFor(
+		scope: string | undefined,
+		callId: string,
+	): readonly ReasoningReplayItem[] | undefined {
+		if (scope === undefined) {
+			return undefined;
+		}
+		const entries = this.replayByScope.get(scope);
+		const entry = entries?.get(callId);
+		if (entries === undefined || entry === undefined) {
+			return undefined;
+		}
+		const now = Date.now();
+		if (now - entry.at >= CopilotAdapter.REPLAY_TTL_MS) {
+			return undefined;
+		}
+		entry.at = now;
+		entries.delete(callId);
+		entries.set(callId, entry);
+		this.replayByScope.delete(scope);
+		this.replayByScope.set(scope, entries);
+		return entry.items;
+	}
 
-  /**
-   * Drop every captured replay entry. Lookup correctness never depends on
-   * the call — the scope already carries the account identity — but the host
-   * wiring invokes this on every copilot auth transition (login, logout,
-   * credential death) so a switched account's memory never holds the
-   * previous account's encrypted reasoning at all; conversation teardown is
-   * bounded by the TTL and the caps.
-   */
-  clearReplayState(): void {
-    this.replayByScope.clear()
-  }
+	/**
+	 * Drop every captured replay entry. Lookup correctness never depends on
+	 * the call — the scope already carries the account identity — but the host
+	 * wiring invokes this on every copilot auth transition (login, logout,
+	 * credential death) so a switched account's memory never holds the
+	 * previous account's encrypted reasoning at all; conversation teardown is
+	 * bounded by the TTL and the caps.
+	 */
+	clearReplayState(): void {
+		this.replayByScope.clear();
+	}
 
-  override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    const pool = this.options.pool?.()
-    if (pool !== undefined && await pool.owns(provider as ProviderId, model)) {
-      return pool.resolveModel(provider, model)
-    }
-    return this.resolveOwnModel(provider, model)
-  }
+	override async resolveModel(
+		provider: string,
+		model: string,
+	): Promise<LlmResolvedModelInfo> {
+		const pool = this.options.pool?.();
+		if (
+			pool !== undefined &&
+			(await pool.owns(provider as ProviderId, model))
+		) {
+			return pool.resolveModel(provider, model);
+		}
+		return this.resolveOwnModel(provider, model);
+	}
 
-  /** Capability resolution of the provider's own models (the pool resolves members here). */
-  async resolveOwnModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    const discovered = await this.discovered(model)
-    const configured = this.options.models.find(entry => entry.id === model)
-    // Efforts come from the discovered catalog's reasoning_effort array; a
-    // model that did not advertise one exposes none, so the harness rejects
-    // an explicit effort before provider I/O instead of the API 400ing
-    // (Copilot returns invalid_request_body for models that cannot reason).
-    // A configured default effort still merges in: the picker then
-    // preselects it even for models the catalog does not cover.
-    const reasoning = mergeReasoning(this.options.defaultEffortOf?.(model), discovered?.reasoning)
-    return {
-      provider,
-      id: model,
-      name: discovered?.name ?? configured?.name ?? model,
-      ...discovered?.description === undefined ? {} : { description: discovered.description },
-      inputModalities: discovered?.inputModalities ?? configured?.inputModalities ?? ['text'],
-      context: { contextWindow: discovered?.contextWindow ?? configured?.contextWindow ?? COPILOT_CONTEXT_WINDOW },
-      defaultMaxTokens: copilotMaxTokens(configured, discovered),
-      ...reasoning === undefined ? {} : { reasoning },
-    }
-  }
+	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	async resolveOwnModel(
+		provider: string,
+		model: string,
+	): Promise<LlmResolvedModelInfo> {
+		const discovered = await this.discovered(model);
+		const configured = this.options.models.find((entry) => entry.id === model);
+		// Efforts come from the discovered catalog's reasoning_effort array; a
+		// model that did not advertise one exposes none, so the harness rejects
+		// an explicit effort before provider I/O instead of the API 400ing
+		// (Copilot returns invalid_request_body for models that cannot reason).
+		// A configured default effort still merges in: the picker then
+		// preselects it even for models the catalog does not cover.
+		const reasoning = mergeReasoning(
+			this.options.defaultEffortOf?.(model),
+			discovered?.reasoning,
+		);
+		return {
+			provider,
+			id: model,
+			name: discovered?.name ?? configured?.name ?? model,
+			...(discovered?.description === undefined
+				? {}
+				: { description: discovered.description }),
+			inputModalities: discovered?.inputModalities ??
+				configured?.inputModalities ?? ["text"],
+			context: {
+				contextWindow:
+					discovered?.contextWindow ??
+					configured?.contextWindow ??
+					COPILOT_CONTEXT_WINDOW,
+			},
+			defaultMaxTokens: copilotMaxTokens(configured, discovered),
+			...(reasoning === undefined ? {} : { reasoning }),
+		};
+	}
 
-  async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-    const pool = this.options.pool?.()
-    if (pool !== undefined && await pool.owns(options.provider as ProviderId, options.model)) {
-      yield* pool.stream(options)
-      return
-    }
-    yield* this.streamCore(options)
-  }
+	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+		const pool = this.options.pool?.();
+		if (
+			pool !== undefined &&
+			(await pool.owns(options.provider as ProviderId, options.model))
+		) {
+			yield* pool.stream(options);
+			return;
+		}
+		yield* this.streamCore(options);
+	}
 
-  /** Pool seam: stream through one specific account instead of the default. */
-  streamAccount(options: GenerateOptions, account: string): AsyncIterable<StreamChunk> {
-    return this.streamCore(options, account)
-  }
+	/** Pool seam: stream through one specific account instead of the default. */
+	streamAccount(
+		options: GenerateOptions,
+		account: string,
+	): AsyncIterable<StreamChunk> {
+		return this.streamCore(options, account);
+	}
 
-  private async *streamCore(options: GenerateOptions, account?: string): AsyncIterable<StreamChunk> {
-    const watchdog = idleWatchdog(options.signal, this.options.streamIdleTimeoutMs)
-    try {
-      // The discovered catalog decides the protocol: `/responses`-only model
-      // families (gpt-5.5/5.6, …) reject /chat/completions outright, and
-      // dual-protocol models reroute there once the request combines function
-      // tools with a reasoning effort (gpt-5.4 400s on the chat wire then).
-      // A configured `wire` outranks the catalog (see configuredWireEntry).
-      const configuredWire = this.configuredWireEntry(options.model)
-      const discovered = configuredWire === undefined ? await this.discovered(options.model) : undefined
-      const wire = copilotRequestWire(configuredWire ?? discovered, options)
-      const maxOutputTokens = discovered?.maxOutputTokens
-      let session = await this.options.tokens.session(account)
-      // Replay scope: account identity × conversation × model (see
-      // replayScope); a Copilot-token refresh preserves the GitHub token, so
-      // the 401 retry below reuses it too.
-      const scope = this.replayScope(session.refreshToken, options)
-      let response = await this.request(options, session, watchdog.signal, wire, scope, maxOutputTokens)
-      if (response.status === 401) {
-        // One forced refresh + retry on an unexpired-but-rejected token. The
-        // editor version is force-refreshed too: a 401 `IDE token expired`
-        // means GitHub raised its minimum VS Code version, and only a fresh
-        // Editor-Version header fixes that (a new token does not).
-        await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch, true)
-        session = await this.options.tokens.session(account, true)
-        response = await this.request(options, session, watchdog.signal, wire, scope, maxOutputTokens)
-      }
-      if (!response.ok) {
-        throw await httpLlmError(response, 'copilot API', {
-          // Copilot has no provider-specific reset reader yet. The shared
-          // mapper still honors its generic retry-after header and warns with
-          // rate-limit-shaped headers/body when GitHub sends another signal.
-          ...this.options.onWarn === undefined ? {} : { onWarn: this.options.onWarn },
-          requestIdHeader: 'x-github-request-id',
-        })
-      }
-      if (response.body === null) {
-        throw new LlmError('copilot API returned no response body', EMPTY_RESPONSE_CODE)
-      }
-      const pulse = (): void => { watchdog.pulse() }
-      if (wire === 'responses') {
-        // The normalizer doubles as the capture point for completed reasoning.
-        const normalizer = new CopilotResponsesItemNormalizer((callIds, items) => {
-          this.captureReasoning(scope, callIds, items)
-        })
-        yield* streamResponses(response.body, pulse, event => normalizer.push(event))
-      } else {
-        yield* streamChatCompletions(response.body, pulse)
-      }
-    } catch (error: unknown) {
-      throw mapFetchFailure('copilot API', error, watchdog, options.signal)
-    } finally {
-      watchdog.stop()
-    }
-  }
+	private async *streamCore(
+		options: GenerateOptions,
+		account?: string,
+	): AsyncIterable<StreamChunk> {
+		const watchdog = idleWatchdog(
+			options.signal,
+			this.options.streamIdleTimeoutMs,
+		);
+		try {
+			// The discovered catalog decides the protocol: `/responses`-only model
+			// families (gpt-5.5/5.6, …) reject /chat/completions outright, and
+			// dual-protocol models reroute there once the request combines function
+			// tools with a reasoning effort (gpt-5.4 400s on the chat wire then).
+			// A configured `wire` outranks the catalog (see configuredWireEntry).
+			const configuredWire = this.configuredWireEntry(options.model);
+			const discovered =
+				configuredWire === undefined
+					? await this.discovered(options.model)
+					: undefined;
+			const wire = copilotRequestWire(configuredWire ?? discovered, options);
+			const maxOutputTokens = discovered?.maxOutputTokens;
+			let session = await this.options.tokens.session(account);
+			// Replay scope: account identity × conversation × model (see
+			// replayScope); a Copilot-token refresh preserves the GitHub token, so
+			// the 401 retry below reuses it too.
+			const scope = this.replayScope(session.refreshToken, options);
+			let response = await this.request(
+				options,
+				session,
+				watchdog.signal,
+				wire,
+				scope,
+				maxOutputTokens,
+			);
+			if (response.status === 401) {
+				// One forced refresh + retry on an unexpired-but-rejected token. The
+				// editor version is force-refreshed too: a 401 `IDE token expired`
+				// means GitHub raised its minimum VS Code version, and only a fresh
+				// Editor-Version header fixes that (a new token does not).
+				await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch, true);
+				session = await this.options.tokens.session(account, true);
+				response = await this.request(
+					options,
+					session,
+					watchdog.signal,
+					wire,
+					scope,
+					maxOutputTokens,
+				);
+			}
+			if (!response.ok) {
+				throw await httpLlmError(response, "copilot API", {
+					// Copilot has no provider-specific reset reader yet. The shared
+					// mapper still honors its generic retry-after header and warns with
+					// rate-limit-shaped headers/body when GitHub sends another signal.
+					...(this.options.onWarn === undefined
+						? {}
+						: { onWarn: this.options.onWarn }),
+					requestIdHeader: "x-github-request-id",
+				});
+			}
+			if (response.body === null) {
+				throw new LlmError(
+					"copilot API returned no response body",
+					EMPTY_RESPONSE_CODE,
+				);
+			}
+			const pulse = (): void => {
+				watchdog.pulse();
+			};
+			if (wire === "responses") {
+				// The normalizer doubles as the capture point for completed reasoning.
+				const normalizer = new CopilotResponsesItemNormalizer(
+					(callIds, items) => {
+						this.captureReasoning(scope, callIds, items);
+					},
+				);
+				yield* streamResponses(response.body, pulse, (event) =>
+					normalizer.push(event),
+				);
+			} else {
+				yield* streamChatCompletions(response.body, pulse);
+			}
+		} catch (error: unknown) {
+			throw mapFetchFailure("copilot API", error, watchdog, options.signal);
+		} finally {
+			watchdog.stop();
+		}
+	}
 
-  private async request(
-    options: GenerateOptions,
-    session: CopilotSession,
-    signal: AbortSignal,
-    wire: CopilotWire,
-    replayScopeKey: string | undefined,
-    maxOutputTokens?: number,
-  ): Promise<Response> {
-    const messages = await resolveImages(options.messages, this.options.resolveAttachments?.(), signal)
-    const hasVision = hasVisionBlocks(messages)
-    const effectiveOptions = maxOutputTokens !== undefined
-      && options.maxTokens !== undefined
-      && options.maxTokens > maxOutputTokens
-      ? { ...options, maxTokens: maxOutputTokens }
-      : options
-    const body = wire === 'responses'
-      ? copilotResponsesRequestBody(effectiveOptions, toResponsesInput(
-        messages,
-        effectiveOptions.system,
-        // Captured completed reasoning replays ahead of its tool call.
-        callId => this.replayFor(replayScopeKey, callId),
-      ))
-      : copilotChatRequestBody(effectiveOptions, toChatMessages(messages, effectiveOptions.system))
-    return proxiedFetch(wire === 'responses' ? COPILOT_RESPONSES_URL : COPILOT_API_URL, {
-      method: 'POST',
-      headers: {
-        'authorization': `Bearer ${session.accessToken}`,
-        'accept': 'text/event-stream',
-        'content-type': 'application/json',
-        ...copilotHeaders(hasVision, await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch)),
-      },
-      body: JSON.stringify(body),
-      signal,
-    })
-  }
+	private async request(
+		options: GenerateOptions,
+		session: CopilotSession,
+		signal: AbortSignal,
+		wire: CopilotWire,
+		replayScopeKey: string | undefined,
+		maxOutputTokens?: number,
+	): Promise<Response> {
+		const messages = await resolveImages(
+			options.messages,
+			this.options.resolveAttachments?.(),
+			signal,
+		);
+		const hasVision = hasVisionBlocks(messages);
+		const effectiveOptions =
+			maxOutputTokens !== undefined &&
+			options.maxTokens !== undefined &&
+			options.maxTokens > maxOutputTokens
+				? { ...options, maxTokens: maxOutputTokens }
+				: options;
+		const body =
+			wire === "responses"
+				? copilotResponsesRequestBody(
+						effectiveOptions,
+						toResponsesInput(
+							messages,
+							effectiveOptions.system,
+							// Captured completed reasoning replays ahead of its tool call.
+							(callId) => this.replayFor(replayScopeKey, callId),
+						),
+					)
+				: copilotChatRequestBody(
+						effectiveOptions,
+						toChatMessages(messages, effectiveOptions.system),
+					);
+		return proxiedFetch(
+			wire === "responses" ? COPILOT_RESPONSES_URL : COPILOT_API_URL,
+			{
+				method: "POST",
+				headers: {
+					authorization: `Bearer ${session.accessToken}`,
+					accept: "text/event-stream",
+					"content-type": "application/json",
+					...copilotHeaders(
+						hasVision,
+						await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch),
+					),
+				},
+				body: JSON.stringify(body),
+				signal,
+			},
+		);
+	}
 }

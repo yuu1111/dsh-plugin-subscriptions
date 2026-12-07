@@ -4,77 +4,117 @@
  * the Anthropic Messages API with the Claude Code identity headers.
  */
 
-import { execFileSync } from 'node:child_process'
-import { EMPTY_RESPONSE_CODE, errorChain, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { execFileSync } from "node:child_process";
+import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type {
-  GenerateOptions,
-  LlmModelInfo,
-  LlmProviderInfo,
-  LlmResolvedModelInfo,
-  StreamChunk,
-} from '@deepseek-ai/dsh-llm'
-import type { FlowSpec } from '../../auth/oauth-flow.js'
-import type { ClaudeSession } from '../../auth/store.js'
-import type { ProviderId } from '../../core/provider-id.js'
-import type { PoolAdapter } from '../pool/adapter.js'
-import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { hostSupportsImageOffload, IMAGE_OFFLOAD_REQUIRED, requiredImageOffloadCount, resolveImages } from '../../translate/resolved.js'
-import type { HostPathMapper, ImageRequestLimit, TranslatableMessage } from '../../translate/resolved.js'
+	GenerateOptions,
+	LlmModelInfo,
+	LlmProviderInfo,
+	LlmResolvedModelInfo,
+	StreamChunk,
+} from "@deepseek-ai/dsh-llm";
 import {
-  assembleAnthropicMessages,
-  isRefusedThinkingError,
-  markMessageCache,
-  requestBaseDigest,
-  streamAnthropic,
-  toAnthropicSystem,
-  toAnthropicTools,
-  toAnthropicToolsDeferred,
-} from '../../translate/anthropic.js'
-import type { PromptCacheTtl, ThinkingBinding } from '../../translate/anthropic.js'
-import { httpLlmError, mapFetchFailure } from '../../core/errors.js'
-import { idleWatchdog } from '../../core/async.js'
-import { mergeReasoning, discoverAcrossAccounts } from '../base/models.js'
-import { ModelCatalogCache, discoverOrRetryAuth, isDiscoveryAborted, isMissingOrInvalidCredential } from '../base/catalog-cache.js'
-import { oauthEndpointError, OAuthEndpointError } from '../../core/oauth-error.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
-import type { CatalogPersistence } from '../base/catalog-cache.js'
-import type { DiscoveredModel, ModelEntry } from '../base/models.js'
-import type { FetchFn } from '../../core/async.js'
-import type { ProviderUsage, UsageWindow } from '../../core/usage-types.js'
-import { proxiedFetch } from '../../core/http.js'
-import { compareVersions } from '../base/npm-cli-version.js'
-import type { CliVersion } from '../base/npm-cli-version.js'
+	EMPTY_RESPONSE_CODE,
+	errorChain,
+	LlmAdapter,
+	LlmError,
+	ReasoningEffortId,
+} from "@deepseek-ai/dsh-llm";
+import type { FlowSpec } from "../../auth/oauth-flow.js";
+import type { ClaudeSession } from "../../auth/store.js";
+import type { FetchFn } from "../../core/async.js";
+import { idleWatchdog } from "../../core/async.js";
+import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
+import { proxiedFetch } from "../../core/http.js";
+import { isRecord } from "../../core/is-record.js";
 import {
-  DEFAULT_RATE_LIMIT_WAIT,
-  DEFAULT_RETRY,
-  earliestReset,
-  jsonBody,
-  resetFromFields,
-  resetInstantFromHeader,
-  subscriptionRetryPolicy,
-} from '../../core/rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from '../../core/rate-limit.js'
-import { isRecord } from '../../core/is-record.js'
+	OAuthEndpointError,
+	oauthEndpointError,
+} from "../../core/oauth-error.js";
+import type { ProviderId } from "../../core/provider-id.js";
+import type {
+	RateLimitResetReader,
+	RateLimitWait,
+} from "../../core/rate-limit.js";
+import {
+	DEFAULT_RATE_LIMIT_WAIT,
+	DEFAULT_RETRY,
+	earliestReset,
+	jsonBody,
+	resetFromFields,
+	resetInstantFromHeader,
+	subscriptionRetryPolicy,
+} from "../../core/rate-limit.js";
+import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";
+import type {
+	PromptCacheTtl,
+	ThinkingBinding,
+} from "../../translate/anthropic.js";
+import {
+	assembleAnthropicMessages,
+	isRefusedThinkingError,
+	markMessageCache,
+	requestBaseDigest,
+	streamAnthropic,
+	toAnthropicSystem,
+	toAnthropicTools,
+	toAnthropicToolsDeferred,
+} from "../../translate/anthropic.js";
+import type {
+	HostPathMapper,
+	ImageRequestLimit,
+	TranslatableMessage,
+} from "../../translate/resolved.js";
+import {
+	hostSupportsImageOffload,
+	IMAGE_OFFLOAD_REQUIRED,
+	requiredImageOffloadCount,
+	resolveImages,
+} from "../../translate/resolved.js";
+import {
+	type AccountTokenManager,
+	DISCOVERY_TIMEOUT_MS,
+	unionAccountCatalogs,
+} from "../base/accounts.js";
+import type { CatalogPersistence } from "../base/catalog-cache.js";
+import {
+	discoverOrRetryAuth,
+	isDiscoveryAborted,
+	isMissingOrInvalidCredential,
+	ModelCatalogCache,
+} from "../base/catalog-cache.js";
+import type { DiscoveredModel, ModelEntry } from "../base/models.js";
+import { discoverAcrossAccounts, mergeReasoning } from "../base/models.js";
+import type { CliVersion } from "../base/npm-cli-version.js";
+import { compareVersions } from "../base/npm-cli-version.js";
+import type { PoolAdapter } from "../pool/adapter.js";
 
-export const CLAUDE_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
-export const CLAUDE_AUTHORIZE_URL = 'https://claude.ai/oauth/authorize'
-export const CLAUDE_TOKEN_URL = 'https://claude.ai/v1/oauth/token'
-export const CLAUDE_API_URL = 'https://api.anthropic.com/v1/messages?beta=true'
-export const CLAUDE_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
-export const CLAUDE_MODELS_URL = 'https://api.anthropic.com/v1/models?beta=true'
-export const CLAUDE_SCOPE = 'org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload'
-export const CLAUDE_CALLBACK_PATH = '/callback'
+export const CLAUDE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+export const CLAUDE_AUTHORIZE_URL = "https://claude.ai/oauth/authorize";
+export const CLAUDE_TOKEN_URL = "https://claude.ai/v1/oauth/token";
+export const CLAUDE_API_URL = "https://api.anthropic.com/v1/messages?beta=true";
+export const CLAUDE_PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
+export const CLAUDE_MODELS_URL =
+	"https://api.anthropic.com/v1/models?beta=true";
+export const CLAUDE_SCOPE =
+	"org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload";
+export const CLAUDE_CALLBACK_PATH = "/callback";
 // Fallbacks only when discovery is unavailable or the model omits its limits.
-const CLAUDE_CONTEXT_WINDOW = 200_000
-const CLAUDE_DEFAULT_MAX_TOKENS = 32_000
+const CLAUDE_CONTEXT_WINDOW = 200_000;
+const CLAUDE_DEFAULT_MAX_TOKENS = 32_000;
 /** Refresh when the access token has less than this much life left. */
-export const CLAUDE_PREEMPT_MS = 5 * 60_000
+export const CLAUDE_PREEMPT_MS = 5 * 60_000;
 
 /**
  * Body fields Anthropic uses to name a reset instant, read when the unified
  * headers are absent.
  */
-const CLAUDE_RESET_FIELDS = ['resets_at', 'resetsAt', 'reset_at', 'retry_after'] as const
+const CLAUDE_RESET_FIELDS = [
+	"resets_at",
+	"resetsAt",
+	"reset_at",
+	"retry_after",
+] as const;
 
 /**
  * Reads the reset instant of the Anthropic window that rejected a request.
@@ -89,14 +129,24 @@ const CLAUDE_RESET_FIELDS = ['resets_at', 'resetsAt', 'reset_at', 'retry_after']
  * lands straight back in the closed window. They reach the operator through
  * `rateLimitDiagnostics` instead.
  */
-export const claudeRateLimitReset: RateLimitResetReader = (response, body, now) => {
-  const unified = earliestReset(
-    resetInstantFromHeader(response, 'anthropic-ratelimit-unified-reset', now),
-    resetInstantFromHeader(response, 'anthropic-ratelimit-unified-fallback-reset', now),
-  )
-  if (unified !== undefined) return unified
-  return resetFromFields(jsonBody(body), CLAUDE_RESET_FIELDS, now)
-}
+export const claudeRateLimitReset: RateLimitResetReader = (
+	response,
+	body,
+	now,
+) => {
+	const unified = earliestReset(
+		resetInstantFromHeader(response, "anthropic-ratelimit-unified-reset", now),
+		resetInstantFromHeader(
+			response,
+			"anthropic-ratelimit-unified-fallback-reset",
+			now,
+		),
+	);
+	if (unified !== undefined) {
+		return unified;
+	}
+	return resetFromFields(jsonBody(body), CLAUDE_RESET_FIELDS, now);
+};
 
 /**
  * The subscription endpoint only serves requests presenting as Claude Code,
@@ -105,36 +155,42 @@ export const claudeRateLimitReset: RateLimitResetReader = (response, body, now) 
  * also gates new models on the CLI version, so the version normally comes
  * from npm (`ClaudeCliVersionCache`); this is only the offline floor.
  */
-export const CLAUDE_CLI_FALLBACK_VERSION = '2.1.283'
+export const CLAUDE_CLI_FALLBACK_VERSION = "2.1.283";
 
 /**
  * Candidate invocations, in order of preference. Windows npm installs expose
  * Claude Code as a `.cmd` shim, which must run through a shell.
  */
-const CLAUDE_VERSION_PROBES: readonly (readonly [string, readonly string[], { shell?: boolean }])[] =
-  process.platform === 'win32'
-    ? [
-        ['claude --version', [], { shell: true }],
-        ['claude.cmd --version', [], { shell: true }],
-      ]
-    : [['claude', ['--version'], {}]]
+const CLAUDE_VERSION_PROBES: readonly (readonly [
+	string,
+	readonly string[],
+	{ shell?: boolean },
+])[] =
+	process.platform === "win32"
+		? [
+				["claude --version", [], { shell: true }],
+				["claude.cmd --version", [], { shell: true }],
+			]
+		: [["claude", ["--version"], {}]];
 
 export function detectClaudeVersion(): string {
-  for (const [command, args, options] of CLAUDE_VERSION_PROBES) {
-    try {
-      const raw = execFileSync(command, [...args], {
-        timeout: 10_000,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        ...options,
-      })
-      const version = raw.match(/(\d+\.\d+\.\d+)/)?.[1]
-      if (version !== undefined) return version
-    } catch {
-      // Expected when Claude Code is absent; silently fall back to the floor.
-    }
-  }
-  return CLAUDE_CLI_FALLBACK_VERSION
+	for (const [command, args, options] of CLAUDE_VERSION_PROBES) {
+		try {
+			const raw = execFileSync(command, [...args], {
+				timeout: 10_000,
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+				...options,
+			});
+			const version = raw.match(/(\d+\.\d+\.\d+)/)?.[1];
+			if (version !== undefined) {
+				return version;
+			}
+		} catch {
+			// Expected when Claude Code is absent; silently fall back to the floor.
+		}
+	}
+	return CLAUDE_CLI_FALLBACK_VERSION;
 }
 
 /**
@@ -143,122 +199,156 @@ export function detectClaudeVersion(): string {
  * version the endpoint already rejects for new models.
  * @param detect - local CLI probe (injectable for tests).
  */
-export function claudeCliVersionFloor(detect: () => string = detectClaudeVersion): CliVersion {
-  const local = detect()
-  return compareVersions(local, CLAUDE_CLI_FALLBACK_VERSION) > 0
-    ? { version: local, source: 'local' }
-    : { version: CLAUDE_CLI_FALLBACK_VERSION, source: 'fallback' }
+export function claudeCliVersionFloor(
+	detect: () => string = detectClaudeVersion,
+): CliVersion {
+	const local = detect();
+	return compareVersions(local, CLAUDE_CLI_FALLBACK_VERSION) > 0
+		? { version: local, source: "local" }
+		: { version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" };
 }
 
 /** The User-Agent Claude Code sends at `version`. */
 export function claudeCliUserAgent(version: string): string {
-  return `claude-cli/${version} (external, cli)`
+	return `claude-cli/${version} (external, cli)`;
 }
 
 // Lazy + memoized: the floor shells out to `claude --version`, so this must
 // not run at module-evaluation time (it would fire for every consumer of this
 // module regardless of whether Claude is a configured provider). Used when no
 // npm-backed resolver is wired in.
-let localCliVersion: string | undefined
+let localCliVersion: string | undefined;
 async function localClaudeCliVersion(): Promise<string> {
-  localCliVersion ??= claudeCliVersionFloor().version
-  return localCliVersion
+	localCliVersion ??= claudeCliVersionFloor().version;
+	return localCliVersion;
 }
 export const CLAUDE_BETA_FALLBACK = [
-  'claude-code-20250219',
-  'oauth-2025-04-20',
-  'interleaved-thinking-2025-05-14',
-  'context-management-2025-06-27',
-  'effort-2025-11-24',
-  'compact-2026-01-12',
-  'files-api-2025-04-14',
-].join(',')
+	"claude-code-20250219",
+	"oauth-2025-04-20",
+	"interleaved-thinking-2025-05-14",
+	"context-management-2025-06-27",
+	"effort-2025-11-24",
+	"compact-2026-01-12",
+	"files-api-2025-04-14",
+].join(",");
 
-const CLAUDE_BETA_FLAGS = CLAUDE_BETA_FALLBACK
+const CLAUDE_BETA_FLAGS = CLAUDE_BETA_FALLBACK;
 
 /** Static claude flow facts for the OAuth flow engine. */
 export const claudeFlow: FlowSpec = {
-  callbackPath: CLAUDE_CALLBACK_PATH,
-  // The redirect URI embeds the port, so it must be an ephemeral one.
-  listen: { host: 'localhost', ports: [0] },
-  buildAuthorizeUrl({ redirectUri, state, pkce }) {
-    const params = new URLSearchParams({
-      code: 'true',
-      client_id: CLAUDE_CLIENT_ID,
-      response_type: 'code',
-      redirect_uri: redirectUri,
-      scope: CLAUDE_SCOPE,
-      code_challenge: pkce.challenge,
-      code_challenge_method: 'S256',
-      state,
-    })
-    return `${CLAUDE_AUTHORIZE_URL}?${params.toString()}`
-  },
-}
+	callbackPath: CLAUDE_CALLBACK_PATH,
+	// The redirect URI embeds the port, so it must be an ephemeral one.
+	listen: { host: "localhost", ports: [0] },
+	buildAuthorizeUrl({ redirectUri, state, pkce }) {
+		const params = new URLSearchParams({
+			code: "true",
+			client_id: CLAUDE_CLIENT_ID,
+			response_type: "code",
+			redirect_uri: redirectUri,
+			scope: CLAUDE_SCOPE,
+			code_challenge: pkce.challenge,
+			code_challenge_method: "S256",
+			state,
+		});
+		return `${CLAUDE_AUTHORIZE_URL}?${params.toString()}`;
+	},
+};
 
 /** Token endpoint response shape (subset). */
 interface ClaudeTokenResponse {
-  access_token?: string
-  refresh_token?: string
-  expires_in?: number
-  scope?: string
+	access_token?: string;
+	refresh_token?: string;
+	expires_in?: number;
+	scope?: string;
 }
 
 /** Keep only the token fields that arrived with their expected type. */
 function parseTokenResponse(value: unknown): ClaudeTokenResponse {
-  if (!isRecord(value)) return {}
-  return {
-    ...typeof value.access_token === 'string' ? { access_token: value.access_token } : {},
-    ...typeof value.refresh_token === 'string' ? { refresh_token: value.refresh_token } : {},
-    ...typeof value.expires_in === 'number' ? { expires_in: value.expires_in } : {},
-    ...typeof value.scope === 'string' ? { scope: value.scope } : {},
-  }
+	if (!isRecord(value)) {
+		return {};
+	}
+	return {
+		...(typeof value.access_token === "string"
+			? { access_token: value.access_token }
+			: {}),
+		...(typeof value.refresh_token === "string"
+			? { refresh_token: value.refresh_token }
+			: {}),
+		...(typeof value.expires_in === "number"
+			? { expires_in: value.expires_in }
+			: {}),
+		...(typeof value.scope === "string" ? { scope: value.scope } : {}),
+	};
 }
 
 /** Best-effort account profile; login must not fail when this does. */
-async function fetchClaudeProfile(accessToken: string): Promise<Pick<ClaudeSession, 'emailAddress' | 'subscriptionType'>> {
-  try {
-    const response = await proxiedFetch(CLAUDE_PROFILE_URL, {
-      headers: { authorization: `Bearer ${accessToken}` },
-    })
-    if (!response.ok) return {}
-    const profile: unknown = await response.json()
-    if (!isRecord(profile)) return {}
-    const account = isRecord(profile.account) ? profile.account : {}
-    const email = profile.emailAddress ?? profile.email ?? account.email_address ?? account.email
-    const subscription = profile.subscriptionType ?? profile.subscription_type ?? account.subscription_type
-    return {
-      ...typeof email === 'string' && email.length > 0 ? { emailAddress: email } : {},
-      ...typeof subscription === 'string' && subscription.length > 0 ? { subscriptionType: subscription } : {},
-    }
-  } catch {
-    // Profile lookup is decorative; only the token exchange owns login success.
-    return {}
-  }
+async function fetchClaudeProfile(
+	accessToken: string,
+): Promise<Pick<ClaudeSession, "emailAddress" | "subscriptionType">> {
+	try {
+		const response = await proxiedFetch(CLAUDE_PROFILE_URL, {
+			headers: { authorization: `Bearer ${accessToken}` },
+		});
+		if (!response.ok) {
+			return {};
+		}
+		const profile: unknown = await response.json();
+		if (!isRecord(profile)) {
+			return {};
+		}
+		const account = isRecord(profile.account) ? profile.account : {};
+		const email =
+			profile.emailAddress ??
+			profile.email ??
+			account.email_address ??
+			account.email;
+		const subscription =
+			profile.subscriptionType ??
+			profile.subscription_type ??
+			account.subscription_type;
+		return {
+			...(typeof email === "string" && email.length > 0
+				? { emailAddress: email }
+				: {}),
+			...(typeof subscription === "string" && subscription.length > 0
+				? { subscriptionType: subscription }
+				: {}),
+		};
+	} catch {
+		// Profile lookup is decorative; only the token exchange owns login success.
+		return {};
+	}
 }
 
 /** Build a session from a token response. */
 async function claudeSession(
-  tokens: ClaudeTokenResponse,
-  fallbackRefreshToken: string | undefined,
-  withProfile: boolean,
+	tokens: ClaudeTokenResponse,
+	fallbackRefreshToken: string | undefined,
+	withProfile: boolean,
 ): Promise<ClaudeSession> {
-  if (typeof tokens.access_token !== 'string' || tokens.access_token.length === 0) {
-    throw new Error('claude token endpoint returned no access token')
-  }
-  const refreshToken = tokens.refresh_token ?? fallbackRefreshToken
-  if (refreshToken === undefined) throw new Error('claude token endpoint returned no refresh token')
-  if (typeof tokens.expires_in !== 'number' || tokens.expires_in <= 0) {
-    throw new Error('claude token endpoint returned no usable expiry')
-  }
-  const profile = withProfile ? await fetchClaudeProfile(tokens.access_token) : {}
-  return {
-    accessToken: tokens.access_token,
-    refreshToken,
-    expiresAt: Date.now() + tokens.expires_in * 1000,
-    scopes: tokens.scope ?? CLAUDE_SCOPE,
-    ...profile,
-  }
+	if (
+		typeof tokens.access_token !== "string" ||
+		tokens.access_token.length === 0
+	) {
+		throw new Error("claude token endpoint returned no access token");
+	}
+	const refreshToken = tokens.refresh_token ?? fallbackRefreshToken;
+	if (refreshToken === undefined) {
+		throw new Error("claude token endpoint returned no refresh token");
+	}
+	if (typeof tokens.expires_in !== "number" || tokens.expires_in <= 0) {
+		throw new Error("claude token endpoint returned no usable expiry");
+	}
+	const profile = withProfile
+		? await fetchClaudeProfile(tokens.access_token)
+		: {};
+	return {
+		accessToken: tokens.access_token,
+		refreshToken,
+		expiresAt: Date.now() + tokens.expires_in * 1000,
+		scopes: tokens.scope ?? CLAUDE_SCOPE,
+		...profile,
+	};
 }
 
 /**
@@ -270,25 +360,31 @@ async function claudeSession(
  * @returns the session to store.
  */
 export async function exchangeClaudeCode(
-  code: string,
-  verifier: string,
-  redirectUri: string,
-  state: string,
+	code: string,
+	verifier: string,
+	redirectUri: string,
+	state: string,
 ): Promise<ClaudeSession> {
-  const response = await proxiedFetch(CLAUDE_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: redirectUri,
-      client_id: CLAUDE_CLIENT_ID,
-      code_verifier: verifier,
-      state,
-    }),
-  })
-  if (!response.ok) throw await oauthEndpointError(response, 'claude')
-  return claudeSession(parseTokenResponse(await response.json()), undefined, true)
+	const response = await proxiedFetch(CLAUDE_TOKEN_URL, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			grant_type: "authorization_code",
+			code,
+			redirect_uri: redirectUri,
+			client_id: CLAUDE_CLIENT_ID,
+			code_verifier: verifier,
+			state,
+		}),
+	});
+	if (!response.ok) {
+		throw await oauthEndpointError(response, "claude");
+	}
+	return claudeSession(
+		parseTokenResponse(await response.json()),
+		undefined,
+		true,
+	);
 }
 
 /**
@@ -296,24 +392,36 @@ export async function exchangeClaudeCode(
  * @param session - the stored session.
  * @returns the fresh session to store.
  */
-export async function refreshClaude(session: ClaudeSession): Promise<ClaudeSession> {
-  const response = await proxiedFetch(CLAUDE_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      grant_type: 'refresh_token',
-      refresh_token: session.refreshToken,
-      client_id: CLAUDE_CLIENT_ID,
-      scope: session.scopes,
-    }),
-  })
-  if (!response.ok) throw await oauthEndpointError(response, 'claude')
-  const next = await claudeSession(parseTokenResponse(await response.json()), session.refreshToken, false)
-  return {
-    ...next,
-    ...session.emailAddress === undefined ? {} : { emailAddress: session.emailAddress },
-    ...session.subscriptionType === undefined ? {} : { subscriptionType: session.subscriptionType },
-  }
+export async function refreshClaude(
+	session: ClaudeSession,
+): Promise<ClaudeSession> {
+	const response = await proxiedFetch(CLAUDE_TOKEN_URL, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			grant_type: "refresh_token",
+			refresh_token: session.refreshToken,
+			client_id: CLAUDE_CLIENT_ID,
+			scope: session.scopes,
+		}),
+	});
+	if (!response.ok) {
+		throw await oauthEndpointError(response, "claude");
+	}
+	const next = await claudeSession(
+		parseTokenResponse(await response.json()),
+		session.refreshToken,
+		false,
+	);
+	return {
+		...next,
+		...(session.emailAddress === undefined
+			? {}
+			: { emailAddress: session.emailAddress }),
+		...(session.subscriptionType === undefined
+			? {}
+			: { subscriptionType: session.subscriptionType }),
+	};
 }
 
 /**
@@ -322,64 +430,88 @@ export async function refreshClaude(session: ClaudeSession): Promise<ClaudeSessi
  * @returns true when re-login is the only fix.
  */
 export function isClaudePermanentRefreshError(error: unknown): boolean {
-  return error instanceof OAuthEndpointError
-    && (error.oauthCode === 'invalid_grant' || error.oauthCode === 'invalid_token')
+	return (
+		error instanceof OAuthEndpointError &&
+		(error.oauthCode === "invalid_grant" || error.oauthCode === "invalid_token")
+	);
 }
 
-export const CLAUDE_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
+export const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 
 /** RFC3339 `resets_at` value → epoch ms, or undefined when absent/unparsable. */
 function claudeResetsAt(value: unknown): number | undefined {
-  if (typeof value !== 'string' || value.length === 0) return undefined
-  const parsed = Date.parse(value)
-  return Number.isFinite(parsed) ? parsed : undefined
+	if (typeof value !== "string" || value.length === 0) {
+		return undefined;
+	}
+	const parsed = Date.parse(value);
+	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 /** Map one legacy `{utilization, resets_at}` bucket; undefined when null or unusable. */
-function claudeLegacyWindow(value: unknown, kind: 'session' | 'weekly', scope?: string): UsageWindow | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const bucket = value as { utilization?: number; resets_at?: string }
-  if (typeof bucket.utilization !== 'number' || !Number.isFinite(bucket.utilization)) return undefined
-  const resetsAt = claudeResetsAt(bucket.resets_at)
-  return {
-    kind,
-    ...scope === undefined ? {} : { scope },
-    usedPercent: bucket.utilization,
-    durationMs: kind === 'session' ? 5 * 3600_000 : 7 * 24 * 3600_000,
-    ...resetsAt === undefined ? {} : { resetsAt },
-  }
+function claudeLegacyWindow(
+	value: unknown,
+	kind: "session" | "weekly",
+	scope?: string,
+): UsageWindow | undefined {
+	if (typeof value !== "object" || value === null) {
+		return undefined;
+	}
+	const bucket = value as { utilization?: number; resets_at?: string };
+	if (
+		typeof bucket.utilization !== "number" ||
+		!Number.isFinite(bucket.utilization)
+	) {
+		return undefined;
+	}
+	const resetsAt = claudeResetsAt(bucket.resets_at);
+	return {
+		kind,
+		...(scope === undefined ? {} : { scope }),
+		usedPercent: bucket.utilization,
+		durationMs: kind === "session" ? 5 * 3600_000 : 7 * 24 * 3600_000,
+		...(resetsAt === undefined ? {} : { resetsAt }),
+	};
 }
 
 /** One entry of the modern `limits` array (subset). */
 interface ClaudeLimitEntry {
-  kind?: string
-  percent?: number
-  resets_at?: string
-  scope?: { model?: { display_name?: string } }
+	kind?: string;
+	percent?: number;
+	resets_at?: string;
+	scope?: { model?: { display_name?: string } };
 }
 
 /** Map the modern `limits` array; empty when absent or carrying nothing usable. */
 function claudeLimitsWindows(value: unknown): UsageWindow[] {
-  if (!Array.isArray(value)) return []
-  const windows: UsageWindow[] = []
-  for (const raw of value) {
-    if (typeof raw !== 'object' || raw === null) continue
-    const entry = raw as ClaudeLimitEntry
-    if (typeof entry.percent !== 'number' || !Number.isFinite(entry.percent)) continue
-    const kind: UsageWindow['kind'] = entry.kind === 'session'
-      ? 'session'
-      : entry.kind === 'weekly_all' || entry.kind === 'weekly_scoped' ? 'weekly' : 'other'
-    const scope = entry.scope?.model?.display_name
-    const resetsAt = claudeResetsAt(entry.resets_at)
-    windows.push({
-      kind,
-      ...typeof scope === 'string' && scope.length > 0 ? { scope } : {},
-      usedPercent: entry.percent,
-      ...kind === 'weekly' ? { durationMs: 7 * 24 * 3600_000 } : {},
-      ...resetsAt === undefined ? {} : { resetsAt },
-    })
-  }
-  return windows
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	const windows: UsageWindow[] = [];
+	for (const raw of value) {
+		if (typeof raw !== "object" || raw === null) {
+			continue;
+		}
+		const entry = raw as ClaudeLimitEntry;
+		if (typeof entry.percent !== "number" || !Number.isFinite(entry.percent)) {
+			continue;
+		}
+		const kind: UsageWindow["kind"] =
+			entry.kind === "session"
+				? "session"
+				: entry.kind === "weekly_all" || entry.kind === "weekly_scoped"
+					? "weekly"
+					: "other";
+		const scope = entry.scope?.model?.display_name;
+		const resetsAt = claudeResetsAt(entry.resets_at);
+		windows.push({
+			kind,
+			...(typeof scope === "string" && scope.length > 0 ? { scope } : {}),
+			usedPercent: entry.percent,
+			...(kind === "weekly" ? { durationMs: 7 * 24 * 3600_000 } : {}),
+			...(resetsAt === undefined ? {} : { resetsAt }),
+		});
+	}
+	return windows;
 }
 
 /**
@@ -394,71 +526,98 @@ function claudeLimitsWindows(value: unknown): UsageWindow[] {
  * @returns the mapped usage snapshot.
  */
 export async function fetchClaudeUsage(
-  session: ClaudeSession,
-  fetchFn: FetchFn = proxiedFetch,
-  signal?: AbortSignal,
-  cliVersion: () => Promise<string> = localClaudeCliVersion,
+	session: ClaudeSession,
+	fetchFn: FetchFn = proxiedFetch,
+	signal?: AbortSignal,
+	cliVersion: () => Promise<string> = localClaudeCliVersion,
 ): Promise<ProviderUsage> {
-  const userAgent = claudeCliUserAgent(await cliVersion())
-  const response = await fetchFn(CLAUDE_USAGE_URL, {
-    headers: {
-      'authorization': `Bearer ${session.accessToken}`,
-      'anthropic-beta': 'oauth-2025-04-20',
-      // Unrecognized clients are aggressively rate-limited on this endpoint,
-      // so it presents as the CLI like every other subscription request.
-      'user-agent': userAgent,
-      'accept': 'application/json',
-    },
-    ...signal === undefined ? {} : { signal },
-  })
-  if (!response.ok) throw await oauthEndpointError(response, 'claude usage')
-  const payload: unknown = await response.json()
-  if (!isRecord(payload)) throw new Error('claude usage endpoint returned an invalid payload')
-  const modern = claudeLimitsWindows(payload.limits)
-  if (modern.length > 0) return { supported: true, windows: modern }
-  const windows: UsageWindow[] = []
-  const legacy = [
-    claudeLegacyWindow(payload.five_hour, 'session'),
-    claudeLegacyWindow(payload.seven_day, 'weekly'),
-    claudeLegacyWindow(payload.seven_day_opus, 'weekly', 'Opus'),
-    claudeLegacyWindow(payload.seven_day_sonnet, 'weekly', 'Sonnet'),
-  ]
-  for (const window of legacy) {
-    if (window !== undefined) windows.push(window)
-  }
-  return { supported: true, windows }
+	const userAgent = claudeCliUserAgent(await cliVersion());
+	const response = await fetchFn(CLAUDE_USAGE_URL, {
+		headers: {
+			authorization: `Bearer ${session.accessToken}`,
+			"anthropic-beta": "oauth-2025-04-20",
+			// Unrecognized clients are aggressively rate-limited on this endpoint,
+			// so it presents as the CLI like every other subscription request.
+			"user-agent": userAgent,
+			accept: "application/json",
+		},
+		...(signal === undefined ? {} : { signal }),
+	});
+	if (!response.ok) {
+		throw await oauthEndpointError(response, "claude usage");
+	}
+	const payload: unknown = await response.json();
+	if (!isRecord(payload)) {
+		throw new Error("claude usage endpoint returned an invalid payload");
+	}
+	const modern = claudeLimitsWindows(payload.limits);
+	if (modern.length > 0) {
+		return { supported: true, windows: modern };
+	}
+	const windows: UsageWindow[] = [];
+	const legacy = [
+		claudeLegacyWindow(payload.five_hour, "session"),
+		claudeLegacyWindow(payload.seven_day, "weekly"),
+		claudeLegacyWindow(payload.seven_day_opus, "weekly", "Opus"),
+		claudeLegacyWindow(payload.seven_day_sonnet, "weekly", "Sonnet"),
+	];
+	for (const window of legacy) {
+		if (window !== undefined) {
+			windows.push(window);
+		}
+	}
+	return { supported: true, windows };
 }
 
 /** Walk `path` through nested objects of an untrusted payload; undefined when any step is not an object. */
 function nested(value: unknown, ...path: string[]): unknown {
-  let current = value
-  for (const key of path) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+	let current = value;
+	for (const key of path) {
+		if (!isRecord(current)) {
+			return undefined;
+		}
+		current = current[key];
+	}
+	return current;
 }
 
-function claudeThinkingType(capabilities: unknown): 'enabled' | 'adaptive' | undefined {
-  if (nested(capabilities, 'thinking', 'types', 'enabled', 'supported') === true) return 'enabled'
-  if (nested(capabilities, 'thinking', 'types', 'adaptive', 'supported') === true) return 'adaptive'
-  return undefined
+function claudeThinkingType(
+	capabilities: unknown,
+): "enabled" | "adaptive" | undefined {
+	if (
+		nested(capabilities, "thinking", "types", "enabled", "supported") === true
+	) {
+		return "enabled";
+	}
+	if (
+		nested(capabilities, "thinking", "types", "adaptive", "supported") === true
+	) {
+		return "adaptive";
+	}
+	return undefined;
 }
 
 /** Effort levels in display order; a model exposes only the ones it advertises as supported. */
-const CLAUDE_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
-function claudeReasoning(capabilities: unknown): DiscoveredModel['reasoning'] {
-  if (nested(capabilities, 'effort', 'supported') !== true) return undefined
-  const efforts = CLAUDE_EFFORT_LEVELS
-    .filter(level => nested(capabilities, 'effort', level, 'supported') === true)
-    .map(level => ({ id: ReasoningEffortId(level), name: level.charAt(0).toUpperCase() + level.slice(1) }))
-  return efforts.length > 0 ? { efforts } : undefined
+function claudeReasoning(capabilities: unknown): DiscoveredModel["reasoning"] {
+	if (nested(capabilities, "effort", "supported") !== true) {
+		return undefined;
+	}
+	const efforts = CLAUDE_EFFORT_LEVELS.filter(
+		(level) => nested(capabilities, "effort", level, "supported") === true,
+	).map((level) => ({
+		id: ReasoningEffortId(level),
+		name: level.charAt(0).toUpperCase() + level.slice(1),
+	}));
+	return efforts.length > 0 ? { efforts } : undefined;
 }
 
 /** A token limit the endpoint disclosed, or undefined when absent or malformed. */
 function positiveTokenCount(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+		? value
+		: undefined;
 }
 
 /**
@@ -467,105 +626,115 @@ function positiveTokenCount(value: unknown): number | undefined {
  * present (defaults to the local floor).
  */
 export async function fetchClaudeModels(
-  session: ClaudeSession,
-  fetchFn: FetchFn = proxiedFetch,
-  signal?: AbortSignal,
-  cliVersion: () => Promise<string> = localClaudeCliVersion,
+	session: ClaudeSession,
+	fetchFn: FetchFn = proxiedFetch,
+	signal?: AbortSignal,
+	cliVersion: () => Promise<string> = localClaudeCliVersion,
 ): Promise<DiscoveredModel[]> {
-  const userAgent = claudeCliUserAgent(await cliVersion())
-  const response = await fetchFn(CLAUDE_MODELS_URL, {
-    headers: {
-      'authorization': `Bearer ${session.accessToken}`,
-      'anthropic-version': '2023-06-01',
-      'user-agent': userAgent,
-      'anthropic-dangerous-direct-browser-access': 'true',
-      'accept': 'application/json',
-    },
-    ...signal === undefined ? {} : { signal },
-  })
-  if (!response.ok) throw await httpLlmError(response, 'claude models API')
-  const payload: unknown = await response.json()
-  const data = isRecord(payload) ? payload.data : undefined
-  if (!Array.isArray(data)) {
-    throw new Error('claude models API returned an invalid catalog')
-  }
-  const models: DiscoveredModel[] = []
-  for (const m of data) {
-    if (!isRecord(m) || typeof m.id !== 'string') continue
-    const thinkingType = claudeThinkingType(m.capabilities)
-    const reasoning = claudeReasoning(m.capabilities)
-    // The endpoint advertises each model's limits; carrying them through keeps
-    // the route current for models newer than the bundled catalog (#101).
-    const contextWindow = positiveTokenCount(m.max_input_tokens)
-    const maxOutputTokens = positiveTokenCount(m.max_tokens)
-    models.push({
-      id: m.id,
-      name: typeof m.display_name === 'string' ? m.display_name : m.id,
-      ...contextWindow === undefined ? {} : { contextWindow },
-      ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
-      ...thinkingType === undefined ? {} : { thinkingType },
-      ...reasoning === undefined ? {} : { reasoning },
-    })
-  }
-  if (models.length === 0) {
-    throw new Error('claude models API returned an empty catalog')
-  }
-  return models
+	const userAgent = claudeCliUserAgent(await cliVersion());
+	const response = await fetchFn(CLAUDE_MODELS_URL, {
+		headers: {
+			authorization: `Bearer ${session.accessToken}`,
+			"anthropic-version": "2023-06-01",
+			"user-agent": userAgent,
+			"anthropic-dangerous-direct-browser-access": "true",
+			accept: "application/json",
+		},
+		...(signal === undefined ? {} : { signal }),
+	});
+	if (!response.ok) {
+		throw await httpLlmError(response, "claude models API");
+	}
+	const payload: unknown = await response.json();
+	const data = isRecord(payload) ? payload.data : undefined;
+	if (!Array.isArray(data)) {
+		throw new Error("claude models API returned an invalid catalog");
+	}
+	const models: DiscoveredModel[] = [];
+	for (const m of data) {
+		if (!isRecord(m) || typeof m.id !== "string") {
+			continue;
+		}
+		const thinkingType = claudeThinkingType(m.capabilities);
+		const reasoning = claudeReasoning(m.capabilities);
+		// The endpoint advertises each model's limits; carrying them through keeps
+		// the route current for models newer than the bundled catalog (#101).
+		const contextWindow = positiveTokenCount(m.max_input_tokens);
+		const maxOutputTokens = positiveTokenCount(m.max_tokens);
+		models.push({
+			id: m.id,
+			name: typeof m.display_name === "string" ? m.display_name : m.id,
+			...(contextWindow === undefined ? {} : { contextWindow }),
+			...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+			...(thinkingType === undefined ? {} : { thinkingType }),
+			...(reasoning === undefined ? {} : { reasoning }),
+		});
+	}
+	if (models.length === 0) {
+		throw new Error("claude models API returned an empty catalog");
+	}
+	return models;
 }
 
 /**
  * The output cap for one model: configuration may lower the default, but never
  * exceeds a server-advertised ceiling; the built-in constant is the last resort.
  */
-function claudeMaxTokens(configured: ModelEntry | undefined, disc: DiscoveredModel | undefined): number {
-  const outputLimit = disc?.maxOutputTokens
-  const preferred = configured?.maxTokens ?? outputLimit ?? CLAUDE_DEFAULT_MAX_TOKENS
-  return outputLimit === undefined ? preferred : Math.min(preferred, outputLimit)
+function claudeMaxTokens(
+	configured: ModelEntry | undefined,
+	disc: DiscoveredModel | undefined,
+): number {
+	const outputLimit = disc?.maxOutputTokens;
+	const preferred =
+		configured?.maxTokens ?? outputLimit ?? CLAUDE_DEFAULT_MAX_TOKENS;
+	return outputLimit === undefined
+		? preferred
+		: Math.min(preferred, outputLimit);
 }
 
 /** Constructor dependencies for {@link ClaudeAdapter}. */
 export interface ClaudeAdapterOptions {
-  models: readonly ModelEntry[]
-  streamIdleTimeoutMs: number
-  tokens: AccountTokenManager<ClaudeSession>
-  /** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
-  pool?: () => PoolAdapter | undefined
-  /** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
-  discovery: boolean
-  fetchFn?: FetchFn
-  onWarn?: (message: string) => void
-  /** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
-  rateLimit?: RateLimitWait
-  /** Resolve the attachment service per request; absent means image requests fail loudly. */
-  resolveAttachments?: () => AttachmentStore | undefined
-  /** Resolve the filesystem's host-path mapping per request, so offloaded images keep a readable path. */
-  resolveHostPathMapper?: () => HostPathMapper | undefined
-  /** Durable catalog store seeding capability metadata across restarts. */
-  catalogStore?: CatalogPersistence
-  onCatalogChanged?: () => void
-  accountCatalogStore?: (account: string) => CatalogPersistence
-  /**
-   * Per-model default reasoning effort override (the Settings page's picker).
-   * Returns the user-configured default for one model, or undefined to follow
-   * the provider's own default.
-   */
-  defaultEffortOf?: (model: string) => string | undefined
-  /** Resolves the Claude Code version to present (npm-backed); absent means the local floor. */
-  resolveCliVersion?: () => Promise<string>
-  /** Lifetime of the request's cache breakpoints; absent means Anthropic's five-minute default. */
-  promptCacheTtl?: PromptCacheTtl
-  /**
-   * The user's Settings-page choice, read per request so a save applies to
-   * the next turn without a restart; undefined falls back to `promptCacheTtl`.
-   */
-  promptCacheTtlOverride?: () => PromptCacheTtl | undefined
-  /**
-   * Tool-name patterns sent with `defer_loading: true`, with the server-side
-   * tool search tool added. Empty or absent keeps the request body exactly as
-   * it was before this option existed. A function so a caller may supply a live
-   * value; `apply` passes the configured list, which changes with a config reload.
-   */
-  deferToolPatterns?: () => readonly string[]
+	models: readonly ModelEntry[];
+	streamIdleTimeoutMs: number;
+	tokens: AccountTokenManager<ClaudeSession>;
+	/** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
+	pool?: () => PoolAdapter | undefined;
+	/** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
+	discovery: boolean;
+	fetchFn?: FetchFn;
+	onWarn?: (message: string) => void;
+	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
+	rateLimit?: RateLimitWait;
+	/** Resolve the attachment service per request; absent means image requests fail loudly. */
+	resolveAttachments?: () => AttachmentStore | undefined;
+	/** Resolve the filesystem's host-path mapping per request, so offloaded images keep a readable path. */
+	resolveHostPathMapper?: () => HostPathMapper | undefined;
+	/** Durable catalog store seeding capability metadata across restarts. */
+	catalogStore?: CatalogPersistence;
+	onCatalogChanged?: () => void;
+	accountCatalogStore?: (account: string) => CatalogPersistence;
+	/**
+	 * Per-model default reasoning effort override (the Settings page's picker).
+	 * Returns the user-configured default for one model, or undefined to follow
+	 * the provider's own default.
+	 */
+	defaultEffortOf?: (model: string) => string | undefined;
+	/** Resolves the Claude Code version to present (npm-backed); absent means the local floor. */
+	resolveCliVersion?: () => Promise<string>;
+	/** Lifetime of the request's cache breakpoints; absent means Anthropic's five-minute default. */
+	promptCacheTtl?: PromptCacheTtl;
+	/**
+	 * The user's Settings-page choice, read per request so a save applies to
+	 * the next turn without a restart; undefined falls back to `promptCacheTtl`.
+	 */
+	promptCacheTtlOverride?: () => PromptCacheTtl | undefined;
+	/**
+	 * Tool-name patterns sent with `defer_loading: true`, with the server-side
+	 * tool search tool added. Empty or absent keeps the request body exactly as
+	 * it was before this option existed. A function so a caller may supply a live
+	 * value; `apply` passes the configured list, which changes with a config reload.
+	 */
+	deferToolPatterns?: () => readonly string[];
 }
 
 /**
@@ -577,7 +746,11 @@ export interface ClaudeAdapterOptions {
  * screenshot would otherwise let only five or six images fit the request
  * image budget below before older ones are offloaded.
  */
-export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = { maxEdge: 2000, maxBytes: 3_750_000, softBytes: 1_000_000 }
+export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = {
+	maxEdge: 2000,
+	maxBytes: 3_750_000,
+	softBytes: 1_000_000,
+};
 
 /**
  * Inline image data a Claude request may carry, in base64 bytes. Every turn
@@ -586,10 +759,10 @@ export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = { maxEdge: 2000, maxBytes: 
  * 413 `request_too_large`. Past this budget the host offloads the oldest
  * images to text and retries; the remaining 12MB holds prompts, tools, and text.
  */
-export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024
+export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
 
 /** The Claude 4.5 family accepts image input. */
-const CLAUDE_MODALITIES: readonly ('text' | 'image')[] = ['text', 'image']
+const CLAUDE_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**
  * Beta that lets a request choose what happens to a replayed thinking block
@@ -597,7 +770,8 @@ const CLAUDE_MODALITIES: readonly ('text' | 'image')[] = ['text', 'image']
  * block in `input_transformations`. Claude Code sends it.
  * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#preserved-thinking-controls
  */
-export const CLAUDE_THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
+export const CLAUDE_THINKING_BINDING_BETA =
+	"thinking-binding-controls-2026-08-01";
 
 /**
  * Whether a model checks a replayed thinking block's prefix: Claude 5.1 and
@@ -605,11 +779,13 @@ export const CLAUDE_THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-0
  * `claude-fable-5-1`); a bare major (`claude-opus-5`) or a date suffix is x.0.
  */
 export function checksThinkingPrefix(model: string): boolean {
-  const match = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(model)
-  if (match === null) return false
-  const major = Number(match[1])
-  const minor = match[2] === undefined ? 0 : Number(match[2])
-  return major > 5 || (major === 5 && minor >= 1)
+	const match = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(model);
+	if (match === null) {
+		return false;
+	}
+	const major = Number(match[1]);
+	const minor = match[2] === undefined ? 0 : Number(match[2]);
+	return major > 5 || (major === 5 && minor >= 1);
 }
 
 /**
@@ -627,9 +803,17 @@ export function checksThinkingPrefix(model: string): boolean {
  * @param thinking - the thinking parameter the model takes, if any.
  * @returns the parameter to send.
  */
-export function withThinkingBinding(model: string, thinking: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  if (thinking?.type !== 'adaptive' || !checksThinkingPrefix(model)) return thinking
-  return { ...thinking, block_binding: { prefix_mismatch_behavior: 'drop_block' } }
+export function withThinkingBinding(
+	model: string,
+	thinking: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+	if (thinking?.type !== "adaptive" || !checksThinkingPrefix(model)) {
+		return thinking;
+	}
+	return {
+		...thinking,
+		block_binding: { prefix_mismatch_behavior: "drop_block" },
+	};
 }
 
 /**
@@ -653,15 +837,24 @@ export function withThinkingBinding(model: string, thinking: Record<string, unkn
  * @returns the JSON body to POST.
  */
 export function claudeRequestBody(
-  options: GenerateOptions<string>,
-  messages: readonly TranslatableMessage[],
-  maxTokens: number,
-  thinking?: Record<string, unknown>,
-  effort?: string,
-  cacheTtl?: PromptCacheTtl,
-  deferToolPatterns: readonly string[] = [],
+	options: GenerateOptions<string>,
+	messages: readonly TranslatableMessage[],
+	maxTokens: number,
+	thinking?: Record<string, unknown>,
+	effort?: string,
+	cacheTtl?: PromptCacheTtl,
+	deferToolPatterns: readonly string[] = [],
 ): Record<string, unknown> {
-  return claudeRequest(options, messages, maxTokens, thinking, effort, cacheTtl, true, deferToolPatterns).body
+	return claudeRequest(
+		options,
+		messages,
+		maxTokens,
+		thinking,
+		effort,
+		cacheTtl,
+		true,
+		deferToolPatterns,
+	).body;
 }
 
 /**
@@ -671,336 +864,496 @@ export function claudeRequestBody(
  * @param deferToolPatterns - tool-name patterns to send deferred (see {@link toAnthropicToolsDeferred}); empty keeps the body unchanged.
  */
 export function claudeRequest(
-  options: GenerateOptions<string>,
-  messages: readonly TranslatableMessage[],
-  maxTokens: number,
-  thinking?: Record<string, unknown>,
-  effort?: string,
-  cacheTtl?: PromptCacheTtl,
-  replayThinking = true,
-  deferToolPatterns: readonly string[] = [],
-): { body: Record<string, unknown>; binding: ThinkingBinding; replayedThinking: number } {
-  const ttl = options.purpose === undefined ? cacheTtl : undefined
-  const system = toAnthropicSystem(options.system, messages, ttl)
-  const tools = options.tools !== undefined && options.tools.length > 0
-    ? (deferToolPatterns.length === 0 && !options.tools.some(tool => tool.deferLoading === true)
-      ? toAnthropicTools(options.tools)
-      : toAnthropicToolsDeferred(options.tools, { deferPatterns: deferToolPatterns }))
-    : undefined
-  // Signed thinking goes back only to the route and model that produced it,
-  // and only while its prefix is unchanged; the account pool has already
-  // narrowed replay to the same account.
-  const assembled = assembleAnthropicMessages(messages, {
-    provider: options.provider,
-    model: options.model,
-    base: requestBaseDigest(system, tools),
-    ...replayThinking ? {} : { disabled: true },
-  })
-  markMessageCache(assembled.messages, ttl)
-  const bound = withThinkingBinding(options.model, thinking)
-  return {
-    body: {
-      model: options.model,
-      max_tokens: maxTokens,
-      system,
-      messages: assembled.messages,
-      ...tools === undefined ? {} : { tools },
-      ...bound === undefined ? {} : { thinking: bound },
-      ...effort === undefined ? {} : { output_config: { effort } },
-      stream: true,
-      ...options.sessionId !== undefined ? { metadata: { user_id: String(options.sessionId) } } : {},
-    },
-    binding: assembled.binding,
-    replayedThinking: assembled.replayedThinking,
-  }
+	options: GenerateOptions<string>,
+	messages: readonly TranslatableMessage[],
+	maxTokens: number,
+	thinking?: Record<string, unknown>,
+	effort?: string,
+	cacheTtl?: PromptCacheTtl,
+	replayThinking = true,
+	deferToolPatterns: readonly string[] = [],
+): {
+	body: Record<string, unknown>;
+	binding: ThinkingBinding;
+	replayedThinking: number;
+} {
+	const ttl = options.purpose === undefined ? cacheTtl : undefined;
+	const system = toAnthropicSystem(options.system, messages, ttl);
+	const tools =
+		options.tools !== undefined && options.tools.length > 0
+			? deferToolPatterns.length === 0 &&
+				!options.tools.some((tool) => tool.deferLoading === true)
+				? toAnthropicTools(options.tools)
+				: toAnthropicToolsDeferred(options.tools, {
+						deferPatterns: deferToolPatterns,
+					})
+			: undefined;
+	// Signed thinking goes back only to the route and model that produced it,
+	// and only while its prefix is unchanged; the account pool has already
+	// narrowed replay to the same account.
+	const assembled = assembleAnthropicMessages(messages, {
+		provider: options.provider,
+		model: options.model,
+		base: requestBaseDigest(system, tools),
+		...(replayThinking ? {} : { disabled: true }),
+	});
+	markMessageCache(assembled.messages, ttl);
+	const bound = withThinkingBinding(options.model, thinking);
+	return {
+		body: {
+			model: options.model,
+			max_tokens: maxTokens,
+			system,
+			messages: assembled.messages,
+			...(tools === undefined ? {} : { tools }),
+			...(bound === undefined ? {} : { thinking: bound }),
+			...(effort === undefined ? {} : { output_config: { effort } }),
+			stream: true,
+			...(options.sessionId !== undefined
+				? { metadata: { user_id: String(options.sessionId) } }
+				: {}),
+		},
+		binding: assembled.binding,
+		replayedThinking: assembled.replayedThinking,
+	};
 }
 
 /** Claude wire adapter: one instance serves the `claude` provider route. */
 export class ClaudeAdapter extends LlmAdapter {
-  private readonly catalog: ModelCatalogCache
-  /** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
-  private readonly accountCatalogs = new Map<string, ModelCatalogCache>()
-  private accountCatalogsInvalidated = false
-  private readonly invalidatedAccounts = new Set<string>()
-  /** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
-  private catalogOwner: string | undefined
+	private readonly catalog: ModelCatalogCache;
+	/** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
+	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
+	private accountCatalogsInvalidated = false;
+	private readonly invalidatedAccounts = new Set<string>();
+	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
+	private catalogOwner: string | undefined;
 
-  constructor(private readonly options: ClaudeAdapterOptions) {
-    super()
-    this.catalog = new ModelCatalogCache(options.catalogStore, undefined, options.onCatalogChanged)
-  }
+	constructor(private readonly options: ClaudeAdapterOptions) {
+		super();
+		this.catalog = new ModelCatalogCache(
+			options.catalogStore,
+			undefined,
+			options.onCatalogChanged,
+		);
+	}
 
-  private async fetchCatalog(account?: string, signal?: AbortSignal): Promise<DiscoveredModel[]> {
-    return fetchClaudeModels(
-      await this.options.tokens.session(account),
-      this.options.fetchFn,
-      signal,
-      this.options.resolveCliVersion,
-    )
-  }
+	private async fetchCatalog(
+		account?: string,
+		signal?: AbortSignal,
+	): Promise<DiscoveredModel[]> {
+		return fetchClaudeModels(
+			await this.options.tokens.session(account),
+			this.options.fetchFn,
+			signal,
+			this.options.resolveCliVersion,
+		);
+	}
 
-  /** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
-  clearAccountCatalog(account?: string): void {
-    if (account === undefined) { this.accountCatalogsInvalidated = true; this.invalidatedAccounts.clear() }
-    else this.invalidatedAccounts.add(account)
-    if (account === undefined) {
-      for (const cache of this.accountCatalogs.values()) cache.invalidate()
-      this.accountCatalogs.clear()
-    } else {
-      this.accountCatalogs.get(account)?.invalidate()
-      this.accountCatalogs.delete(account)
-    }
-    if (account === undefined || this.catalogOwner === account || this.catalogOwner === undefined) {
-      this.catalogOwner = undefined
-      this.catalog.invalidate()
-    }
-  }
+	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	clearAccountCatalog(account?: string): void {
+		if (account === undefined) {
+			this.accountCatalogsInvalidated = true;
+			this.invalidatedAccounts.clear();
+		} else {
+			this.invalidatedAccounts.add(account);
+		}
+		if (account === undefined) {
+			for (const cache of this.accountCatalogs.values()) {
+				cache.invalidate();
+			}
+			this.accountCatalogs.clear();
+		} else {
+			this.accountCatalogs.get(account)?.invalidate();
+			this.accountCatalogs.delete(account);
+		}
+		if (
+			account === undefined ||
+			this.catalogOwner === account ||
+			this.catalogOwner === undefined
+		) {
+			this.catalogOwner = undefined;
+			this.catalog.invalidate();
+		}
+	}
 
-  /** Default and secondary accounts each seed their own persisted catalog. */
-  private async catalogFor(account?: string): Promise<ModelCatalogCache> {
-    const defaultKey = await this.options.tokens.defaultAccount()
-    const key = account ?? defaultKey
-    if (key === undefined || key === defaultKey) {
-      if (this.catalogOwner !== undefined && this.catalogOwner !== defaultKey) {
-        this.catalog.invalidate()
-      }
-      this.catalogOwner = defaultKey
-      return this.catalog
-    }
-    let cache = this.accountCatalogs.get(key)
-    if (cache === undefined) {
-      cache = new ModelCatalogCache(this.options.accountCatalogStore?.(key), undefined, this.options.onCatalogChanged)
-      const invalidated = this.invalidatedAccounts.delete(key)
-      if (this.accountCatalogsInvalidated || invalidated) cache.invalidate()
-      this.accountCatalogs.set(key, cache)
-    }
-    return cache
-  }
+	/** Default and secondary accounts each seed their own persisted catalog. */
+	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
+		const defaultKey = await this.options.tokens.defaultAccount();
+		const key = account ?? defaultKey;
+		if (key === undefined || key === defaultKey) {
+			if (this.catalogOwner !== undefined && this.catalogOwner !== defaultKey) {
+				this.catalog.invalidate();
+			}
+			this.catalogOwner = defaultKey;
+			return this.catalog;
+		}
+		let cache = this.accountCatalogs.get(key);
+		if (cache === undefined) {
+			cache = new ModelCatalogCache(
+				this.options.accountCatalogStore?.(key),
+				undefined,
+				this.options.onCatalogChanged,
+			);
+			const invalidated = this.invalidatedAccounts.delete(key);
+			if (this.accountCatalogsInvalidated || invalidated) {
+				cache.invalidate();
+			}
+			this.accountCatalogs.set(key, cache);
+		}
+		return cache;
+	}
 
-  private async discovered(model: string): Promise<DiscoveredModel | undefined> {
-    if (!this.options.discovery) return undefined
-    const accounts = (await this.options.tokens.list()).map(entry => entry.key)
-    return discoverAcrossAccounts(accounts, async account => {
-      const catalog = await this.catalogFor(account)
-      const models = await catalog.resolve(() => this.fetchCatalog(account))
-      return models?.find(entry => entry.id === model)
-    })
-  }
+	private async discovered(
+		model: string,
+	): Promise<DiscoveredModel | undefined> {
+		if (!this.options.discovery) {
+			return undefined;
+		}
+		const accounts = (await this.options.tokens.list()).map(
+			(entry) => entry.key,
+		);
+		return discoverAcrossAccounts(accounts, async (account) => {
+			const catalog = await this.catalogFor(account);
+			const models = await catalog.resolve(() => this.fetchCatalog(account));
+			return models?.find((entry) => entry.id === model);
+		});
+	}
 
-  private staticModels(provider: string): LlmModelInfo[] {
-    return this.options.models.map(model => ({
-      provider,
-      id: model.id,
-      name: model.name ?? model.id,
-      inputModalities: model.inputModalities ?? CLAUDE_MODALITIES,
-    }))
-  }
+	private staticModels(provider: string): LlmModelInfo[] {
+		return this.options.models.map((model) => ({
+			provider,
+			id: model.id,
+			name: model.name ?? model.id,
+			inputModalities: model.inputModalities ?? CLAUDE_MODALITIES,
+		}));
+	}
 
-  override providerInfo(provider: string): LlmProviderInfo {
-    return { id: provider, name: 'Claude (Subscription)' }
-  }
+	override providerInfo(provider: string): LlmProviderInfo {
+		return { id: provider, name: "Claude (Subscription)" };
+	}
 
-  override providerRetryPolicy(provider: string) {
-    return subscriptionRetryPolicy(
-      DEFAULT_RETRY,
-      this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
-      `claude: provider "${provider}" retryPolicy`,
-    )
-  }
+	override providerRetryPolicy(provider: string) {
+		return subscriptionRetryPolicy(
+			DEFAULT_RETRY,
+			this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
+			`claude: provider "${provider}" retryPolicy`,
+		);
+	}
 
-  override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
-    const own = await this.listOwnModels(provider, undefined, undefined, true)
-    const pool = this.options.pool?.()
-    if (pool === undefined) return own
-    const extra = await pool.modelsForProvider(provider as ProviderId)
-    const seen = new Set(own.map(model => model.id))
-    // Account pools reuse the catalog row; only configured tiers are extra.
-    return [...own, ...extra.filter(model => !seen.has(model.id))]
-  }
+	override async listModels(
+		provider: string,
+	): Promise<readonly LlmModelInfo[]> {
+		const own = await this.listOwnModels(provider, undefined, undefined, true);
+		const pool = this.options.pool?.();
+		if (pool === undefined) {
+			return own;
+		}
+		const extra = await pool.modelsForProvider(provider as ProviderId);
+		const seen = new Set(own.map((model) => model.id));
+		// Account pools reuse the catalog row; only configured tiers are extra.
+		return [...own, ...extra.filter((model) => !seen.has(model.id))];
+	}
 
-  /** The provider's own catalog: union of every account, or one account when named. */
-  async listOwnModels(provider: string, account?: string, signal?: AbortSignal, preferCached = false): Promise<readonly LlmModelInfo[]> {
-    if (account === undefined) {
-      const accounts = (await this.options.tokens.list()).map(entry => entry.key)
-      if (accounts.length === 0) return []
-      return unionAccountCatalogs(
-        accounts,
-        (key, accountSignal) => this.listOwnModels(provider, key, accountSignal, preferCached),
-        { timeoutMs: DISCOVERY_TIMEOUT_MS, ...signal === undefined ? {} : { signal } },
-      )
-    }
-    if (!await this.options.tokens.hasSession(account)) {
-      return []
-    }
-    if (!this.options.discovery) return this.staticModels(provider)
-    const catalog = await this.catalogFor(account)
-    try {
-      const models = await catalog.get(() => discoverOrRetryAuth(
-        force => this.options.tokens.session(account, force),
-        catalog,
-        () => this.fetchCatalog(account, signal),
-      ), preferCached)
-      return models.map(model => ({
-        provider,
-        id: model.id,
-        name: model.name,
-        inputModalities: CLAUDE_MODALITIES,
-      }))
-    } catch (error: unknown) {
-      if (isDiscoveryAborted(error, signal)) throw error
-      if (isMissingOrInvalidCredential(error)) return []
-      this.options.onWarn?.(
-        `claude model discovery failed; using the built-in catalog (${errorChain(error)})`,
-      )
-      return this.staticModels(provider)
-    }
-  }
+	/** The provider's own catalog: union of every account, or one account when named. */
+	async listOwnModels(
+		provider: string,
+		account?: string,
+		signal?: AbortSignal,
+		preferCached = false,
+	): Promise<readonly LlmModelInfo[]> {
+		if (account === undefined) {
+			const accounts = (await this.options.tokens.list()).map(
+				(entry) => entry.key,
+			);
+			if (accounts.length === 0) {
+				return [];
+			}
+			return unionAccountCatalogs(
+				accounts,
+				(key, accountSignal) =>
+					this.listOwnModels(provider, key, accountSignal, preferCached),
+				{
+					timeoutMs: DISCOVERY_TIMEOUT_MS,
+					...(signal === undefined ? {} : { signal }),
+				},
+			);
+		}
+		if (!(await this.options.tokens.hasSession(account))) {
+			return [];
+		}
+		if (!this.options.discovery) {
+			return this.staticModels(provider);
+		}
+		const catalog = await this.catalogFor(account);
+		try {
+			const models = await catalog.get(
+				() =>
+					discoverOrRetryAuth(
+						(force) => this.options.tokens.session(account, force),
+						catalog,
+						() => this.fetchCatalog(account, signal),
+					),
+				preferCached,
+			);
+			return models.map((model) => ({
+				provider,
+				id: model.id,
+				name: model.name,
+				inputModalities: CLAUDE_MODALITIES,
+			}));
+		} catch (error: unknown) {
+			if (isDiscoveryAborted(error, signal)) {
+				throw error;
+			}
+			if (isMissingOrInvalidCredential(error)) {
+				return [];
+			}
+			this.options.onWarn?.(
+				`claude model discovery failed; using the built-in catalog (${errorChain(error)})`,
+			);
+			return this.staticModels(provider);
+		}
+	}
 
-  override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    const pool = this.options.pool?.()
-    if (pool !== undefined && await pool.owns(provider as ProviderId, model)) {
-      return pool.resolveModel(provider, model)
-    }
-    return this.resolveOwnModel(provider, model)
-  }
+	override async resolveModel(
+		provider: string,
+		model: string,
+	): Promise<LlmResolvedModelInfo> {
+		const pool = this.options.pool?.();
+		if (
+			pool !== undefined &&
+			(await pool.owns(provider as ProviderId, model))
+		) {
+			return pool.resolveModel(provider, model);
+		}
+		return this.resolveOwnModel(provider, model);
+	}
 
-  /** Capability resolution of the provider's own models (the pool resolves members here). */
-  async resolveOwnModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    const disc = await this.discovered(model)
-    const configured = this.options.models.find(entry => entry.id === model)
-    const reasoning = mergeReasoning(this.options.defaultEffortOf?.(model), disc?.reasoning)
-    return {
-      provider,
-      id: model,
-      name: disc?.name ?? configured?.name ?? model,
-      inputModalities: configured?.inputModalities ?? CLAUDE_MODALITIES,
-      context: {
-        contextWindow: disc?.contextWindow ?? configured?.contextWindow ?? CLAUDE_CONTEXT_WINDOW,
-      },
-      defaultMaxTokens: claudeMaxTokens(configured, disc),
-      ...(reasoning === undefined ? {} : { reasoning }),
-    }
-  }
+	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	async resolveOwnModel(
+		provider: string,
+		model: string,
+	): Promise<LlmResolvedModelInfo> {
+		const disc = await this.discovered(model);
+		const configured = this.options.models.find((entry) => entry.id === model);
+		const reasoning = mergeReasoning(
+			this.options.defaultEffortOf?.(model),
+			disc?.reasoning,
+		);
+		return {
+			provider,
+			id: model,
+			name: disc?.name ?? configured?.name ?? model,
+			inputModalities: configured?.inputModalities ?? CLAUDE_MODALITIES,
+			context: {
+				contextWindow:
+					disc?.contextWindow ??
+					configured?.contextWindow ??
+					CLAUDE_CONTEXT_WINDOW,
+			},
+			defaultMaxTokens: claudeMaxTokens(configured, disc),
+			...(reasoning === undefined ? {} : { reasoning }),
+		};
+	}
 
-  async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-    const pool = this.options.pool?.()
-    if (pool !== undefined && await pool.owns(options.provider as ProviderId, options.model)) {
-      yield* pool.stream(options)
-      return
-    }
-    yield* this.streamCore(options)
-  }
+	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+		const pool = this.options.pool?.();
+		if (
+			pool !== undefined &&
+			(await pool.owns(options.provider as ProviderId, options.model))
+		) {
+			yield* pool.stream(options);
+			return;
+		}
+		yield* this.streamCore(options);
+	}
 
-  /** Pool seam: stream through one specific account instead of the default. */
-  streamAccount(options: GenerateOptions, account: string): AsyncIterable<StreamChunk> {
-    return this.streamCore(options, account)
-  }
+	/** Pool seam: stream through one specific account instead of the default. */
+	streamAccount(
+		options: GenerateOptions,
+		account: string,
+	): AsyncIterable<StreamChunk> {
+		return this.streamCore(options, account);
+	}
 
-  private async *streamCore(options: GenerateOptions, account?: string): AsyncIterable<StreamChunk> {
-    const watchdog = idleWatchdog(options.signal, this.options.streamIdleTimeoutMs)
-    try {
-      let session = await this.options.tokens.session(account)
-      let sent = await this.request(options, session, watchdog.signal)
-      if (sent.response.status === 401) {
-        session = await this.options.tokens.session(account, true)
-        sent = await this.request(options, session, watchdog.signal)
-      }
-      let failure = sent.response.ok ? undefined : await this.failure(sent.response)
-      if (failure !== undefined && sent.replayedThinking > 0 && isRefusedThinkingError(failure)) {
-        // The API refused a replayed thinking block (an invalid signature, or a
-        // prefix it no longer matches). Resending the same body fails the same
-        // way, so send the turn once without replayed thinking; the response
-        // records the refusal, so no thinking from before it is sent again.
-        this.options.onWarn?.(`claude: replayed thinking was refused; retrying without it (${failure.message.slice(0, 200)})`)
-        sent = await this.request(options, session, watchdog.signal, false)
-        failure = sent.response.ok ? undefined : await this.failure(sent.response)
-      }
-      if (failure !== undefined) throw failure
-      if (sent.response.body === null) {
-        throw new LlmError('claude API returned no response body', EMPTY_RESPONSE_CODE)
-      }
-      yield* streamAnthropic(sent.response.body, () => { watchdog.pulse() }, sent.binding)
-    } catch (error: unknown) {
-      throw mapFetchFailure('claude API', error, watchdog, options.signal)
-    } finally {
-      watchdog.stop()
-    }
-  }
+	private async *streamCore(
+		options: GenerateOptions,
+		account?: string,
+	): AsyncIterable<StreamChunk> {
+		const watchdog = idleWatchdog(
+			options.signal,
+			this.options.streamIdleTimeoutMs,
+		);
+		try {
+			let session = await this.options.tokens.session(account);
+			let sent = await this.request(options, session, watchdog.signal);
+			if (sent.response.status === 401) {
+				session = await this.options.tokens.session(account, true);
+				sent = await this.request(options, session, watchdog.signal);
+			}
+			let failure = sent.response.ok
+				? undefined
+				: await this.failure(sent.response);
+			if (
+				failure !== undefined &&
+				sent.replayedThinking > 0 &&
+				isRefusedThinkingError(failure)
+			) {
+				// The API refused a replayed thinking block (an invalid signature, or a
+				// prefix it no longer matches). Resending the same body fails the same
+				// way, so send the turn once without replayed thinking; the response
+				// records the refusal, so no thinking from before it is sent again.
+				this.options.onWarn?.(
+					`claude: replayed thinking was refused; retrying without it (${failure.message.slice(0, 200)})`,
+				);
+				sent = await this.request(options, session, watchdog.signal, false);
+				failure = sent.response.ok
+					? undefined
+					: await this.failure(sent.response);
+			}
+			if (failure !== undefined) {
+				throw failure;
+			}
+			if (sent.response.body === null) {
+				throw new LlmError(
+					"claude API returned no response body",
+					EMPTY_RESPONSE_CODE,
+				);
+			}
+			yield* streamAnthropic(
+				sent.response.body,
+				() => {
+					watchdog.pulse();
+				},
+				sent.binding,
+			);
+		} catch (error: unknown) {
+			throw mapFetchFailure("claude API", error, watchdog, options.signal);
+		} finally {
+			watchdog.stop();
+		}
+	}
 
-  /**
-   * `display: 'summarized'` is set explicitly on both shapes: `adaptive`-type
-   * models default to `display: 'omitted'`, which returns thinking blocks with
-   * an empty `thinking` field — without this override the "Think" panel would
-   * always render empty even though real reasoning (and billed thinking_tokens)
-   * ran.
-   */
-  private thinkingParam(thinkingType: 'enabled' | 'adaptive' | undefined, maxTokens: number): Record<string, unknown> | undefined {
-    if (thinkingType === 'adaptive') return { type: 'adaptive', display: 'summarized' }
-    if (thinkingType === 'enabled') {
-      const budget = Math.min(Math.max(1_024, Math.floor(maxTokens * 0.5)), maxTokens - 100)
-      if (budget < 1_024) return undefined
-      return { type: 'enabled', budget_tokens: budget, display: 'summarized' }
-    }
-    return undefined
-  }
+	/**
+	 * `display: 'summarized'` is set explicitly on both shapes: `adaptive`-type
+	 * models default to `display: 'omitted'`, which returns thinking blocks with
+	 * an empty `thinking` field — without this override the "Think" panel would
+	 * always render empty even though real reasoning (and billed thinking_tokens)
+	 * ran.
+	 */
+	private thinkingParam(
+		thinkingType: "enabled" | "adaptive" | undefined,
+		maxTokens: number,
+	): Record<string, unknown> | undefined {
+		if (thinkingType === "adaptive") {
+			return { type: "adaptive", display: "summarized" };
+		}
+		if (thinkingType === "enabled") {
+			const budget = Math.min(
+				Math.max(1_024, Math.floor(maxTokens * 0.5)),
+				maxTokens - 100,
+			);
+			if (budget < 1_024) {
+				return undefined;
+			}
+			return { type: "enabled", budget_tokens: budget, display: "summarized" };
+		}
+		return undefined;
+	}
 
-  private failure(response: Response): Promise<LlmError> {
-    return httpLlmError(response, 'claude API', {
-      rateLimitReset: claudeRateLimitReset,
-      ...this.options.onWarn === undefined ? {} : { onWarn: this.options.onWarn },
-    })
-  }
+	private failure(response: Response): Promise<LlmError> {
+		return httpLlmError(response, "claude API", {
+			rateLimitReset: claudeRateLimitReset,
+			...(this.options.onWarn === undefined
+				? {}
+				: { onWarn: this.options.onWarn }),
+		});
+	}
 
-  private async request(
-    options: GenerateOptions,
-    session: ClaudeSession,
-    signal: AbortSignal,
-    replayThinking = true,
-  ): Promise<{ response: Response; binding: ThinkingBinding; replayedThinking: number }> {
-    const messages = await resolveImages(
-      options.messages, this.options.resolveAttachments?.(), signal, CLAUDE_IMAGE_LIMIT, this.options.resolveHostPathMapper?.(),
-    )
-    if (hostSupportsImageOffload()) {
-      const offloadImages = requiredImageOffloadCount(messages, CLAUDE_REQUEST_IMAGE_BUDGET)
-      if (offloadImages > 0) {
-        // Older dsh-llm option types lack `offloadImages`; 0.2+ hosts read it.
-        throw new LlmError(
-          `claude request images exceed the ${CLAUDE_REQUEST_IMAGE_BUDGET}-byte base64 budget; `
-          + `${offloadImages} more oldest image(s) must be offloaded`,
-          IMAGE_OFFLOAD_REQUIRED,
-          { offloadImages } as ErrorOptions,
-        )
-      }
-    }
-    const disc = await this.discovered(options.model)
-    const maxTokens = options.maxTokens
-      ?? claudeMaxTokens(this.options.models.find(entry => entry.id === options.model), disc)
-    const thinking = this.thinkingParam(disc?.thinkingType, maxTokens)
-    const effort = options.reasoningEffort !== undefined && disc?.reasoning !== undefined
-      ? String(options.reasoningEffort)
-      : undefined
-    const cacheTtl = this.options.promptCacheTtlOverride?.() ?? this.options.promptCacheTtl
-    const built = claudeRequest(
-      options, messages, maxTokens, thinking, effort, cacheTtl, replayThinking, this.options.deferToolPatterns?.() ?? [],
-    )
-    const bound = (built.body.thinking as Record<string, unknown> | undefined)?.block_binding !== undefined
-    const cliVersion = await (this.options.resolveCliVersion ?? localClaudeCliVersion)()
-    const response = await proxiedFetch(CLAUDE_API_URL, {
-      method: 'POST',
-      headers: {
-        'authorization': `Bearer ${session.accessToken}`,
-        'anthropic-version': '2023-06-01',
-        // `block_binding` is only accepted alongside its beta.
-        'anthropic-beta': bound ? `${CLAUDE_BETA_FLAGS},${CLAUDE_THINKING_BINDING_BETA}` : CLAUDE_BETA_FLAGS,
-        'user-agent': claudeCliUserAgent(cliVersion),
-        'x-app': 'cli',
-        'anthropic-dangerous-direct-browser-access': 'true',
-        'accept': 'text/event-stream',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(built.body),
-      signal,
-    })
-    return { response, binding: built.binding, replayedThinking: built.replayedThinking }
-  }
+	private async request(
+		options: GenerateOptions,
+		session: ClaudeSession,
+		signal: AbortSignal,
+		replayThinking = true,
+	): Promise<{
+		response: Response;
+		binding: ThinkingBinding;
+		replayedThinking: number;
+	}> {
+		const messages = await resolveImages(
+			options.messages,
+			this.options.resolveAttachments?.(),
+			signal,
+			CLAUDE_IMAGE_LIMIT,
+			this.options.resolveHostPathMapper?.(),
+		);
+		if (hostSupportsImageOffload()) {
+			const offloadImages = requiredImageOffloadCount(
+				messages,
+				CLAUDE_REQUEST_IMAGE_BUDGET,
+			);
+			if (offloadImages > 0) {
+				// Older dsh-llm option types lack `offloadImages`; 0.2+ hosts read it.
+				throw new LlmError(
+					`claude request images exceed the ${CLAUDE_REQUEST_IMAGE_BUDGET}-byte base64 budget; ` +
+						`${offloadImages} more oldest image(s) must be offloaded`,
+					IMAGE_OFFLOAD_REQUIRED,
+					{ offloadImages } as ErrorOptions,
+				);
+			}
+		}
+		const disc = await this.discovered(options.model);
+		const maxTokens =
+			options.maxTokens ??
+			claudeMaxTokens(
+				this.options.models.find((entry) => entry.id === options.model),
+				disc,
+			);
+		const thinking = this.thinkingParam(disc?.thinkingType, maxTokens);
+		const effort =
+			options.reasoningEffort !== undefined && disc?.reasoning !== undefined
+				? String(options.reasoningEffort)
+				: undefined;
+		const cacheTtl =
+			this.options.promptCacheTtlOverride?.() ?? this.options.promptCacheTtl;
+		const built = claudeRequest(
+			options,
+			messages,
+			maxTokens,
+			thinking,
+			effort,
+			cacheTtl,
+			replayThinking,
+			this.options.deferToolPatterns?.() ?? [],
+		);
+		const bound =
+			(built.body.thinking as Record<string, unknown> | undefined)
+				?.block_binding !== undefined;
+		const cliVersion = await (
+			this.options.resolveCliVersion ?? localClaudeCliVersion
+		)();
+		const response = await proxiedFetch(CLAUDE_API_URL, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${session.accessToken}`,
+				"anthropic-version": "2023-06-01",
+				// `block_binding` is only accepted alongside its beta.
+				"anthropic-beta": bound
+					? `${CLAUDE_BETA_FLAGS},${CLAUDE_THINKING_BINDING_BETA}`
+					: CLAUDE_BETA_FLAGS,
+				"user-agent": claudeCliUserAgent(cliVersion),
+				"x-app": "cli",
+				"anthropic-dangerous-direct-browser-access": "true",
+				accept: "text/event-stream",
+				"content-type": "application/json",
+			},
+			body: JSON.stringify(built.body),
+			signal,
+		});
+		return {
+			response,
+			binding: built.binding,
+			replayedThinking: built.replayedThinking,
+		};
+	}
 }

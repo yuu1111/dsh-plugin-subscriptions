@@ -13,12 +13,23 @@
  * The OAuth authorize step opens in the user's browser, which uses the
  * browser/system proxy and is outside this module's reach.
  */
-import { ProxyAgent, fetch as undiciFetch } from 'undici'
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
-import { dirname } from 'node:path'
-import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import { parseJsonText } from './json-text.js'
+
+import {
+	chmod,
+	mkdir,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
+import {
+	getDefaultAutoSelectFamilyAttemptTimeout,
+	setDefaultAutoSelectFamilyAttemptTimeout,
+} from "node:net";
+import { dirname } from "node:path";
+import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
+import { ProxyAgent, fetch as undiciFetch } from "undici";
+import { parseJsonText } from "./json-text.js";
 
 /**
  * undici's own fetch, typed to the DOM fetch signature: its bundled types are
@@ -26,69 +37,69 @@ import { parseJsonText } from './json-text.js'
  * incompatible with the DOM shapes the provider code passes. The runtime
  * object is the same Web-fetch implementation Node uses.
  */
-const dispatchFetch = undiciFetch as typeof fetch
+const dispatchFetch = undiciFetch as typeof fetch;
 
 /** Stored proxy configuration (the proxy.json shape). */
 export interface ProxyConfig {
-  /** Whether outbound subscription requests route through {@link url}. */
-  enabled: boolean
-  /** Proxy origin: `http://host:port` or `https://host:port`. */
-  url: string
-  /** Optional proxy user for basic auth. */
-  username?: string
-  /** Optional proxy password for basic auth; never sent back to the client. */
-  password?: string
-  /** Hostnames (exact, suffix, or `*.example.com`) that use host routing instead. */
-  bypass: string[]
+	/** Whether outbound subscription requests route through {@link url}. */
+	enabled: boolean;
+	/** Proxy origin: `http://host:port` or `https://host:port`. */
+	url: string;
+	/** Optional proxy user for basic auth. */
+	username?: string;
+	/** Optional proxy password for basic auth; never sent back to the client. */
+	password?: string;
+	/** Hostnames (exact, suffix, or `*.example.com`) that use host routing instead. */
+	bypass: string[];
 }
 
 /** The proxy config as served to the client: secrets replaced by a flag. */
 export interface ProxyConfigView {
-  enabled: boolean
-  url: string
-  username?: string
-  /** Whether a password is stored (the password itself never leaves the host). */
-  passwordSet: boolean
-  bypass: string[]
-  /** Last load/apply failure, when the stored config is unusable. */
-  error?: string
+	enabled: boolean;
+	url: string;
+	username?: string;
+	/** Whether a password is stored (the password itself never leaves the host). */
+	passwordSet: boolean;
+	bypass: string[];
+	/** Last load/apply failure, when the stored config is unusable. */
+	error?: string;
 }
 
 /** One `proxySet` payload. */
 export interface ProxyInput {
-  enabled: boolean
-  url: string
-  username?: string
-  /** `undefined` keeps the stored password, `null`/`''` clears it. */
-  password?: string | null
-  bypass?: string[]
+	enabled: boolean;
+	url: string;
+	username?: string;
+	/** `undefined` keeps the stored password, `null`/`''` clears it. */
+	password?: string | null;
+	bypass?: string[];
 }
 
 /** One `proxyTest` result. */
 export interface ProxyTestResult {
-  /** Whether the destination answered with an HTTP status. */
-  ok: boolean
-  /** Whether the plugin proxy was used; false means host routing, not necessarily direct. */
-  viaProxy: boolean
-  /** Status of the answered request, when one was received. */
-  status?: number
-  /** Round-trip latency in milliseconds. */
-  latencyMs?: number
-  /** Failure message, when no response was received. */
-  error?: string
+	/** Whether the destination answered with an HTTP status. */
+	ok: boolean;
+	/** Whether the plugin proxy was used; false means host routing, not necessarily direct. */
+	viaProxy: boolean;
+	/** Status of the answered request, when one was received. */
+	status?: number;
+	/** Round-trip latency in milliseconds. */
+	latencyMs?: number;
+	/** Failure message, when no response was received. */
+	error?: string;
 }
 
 /** A draft proxy for one test probe (never persisted). */
 export interface ProxyDraft {
-  url: string
-  username?: string
-  password?: string
+	url: string;
+	username?: string;
+	password?: string;
 }
 
 /** Destination the `proxyTest` endpoint probes when none is given. */
-export const DEFAULT_PROXY_TEST_URL = 'https://api.x.ai/v1/models'
+export const DEFAULT_PROXY_TEST_URL = "https://api.x.ai/v1/models";
 /** Probe deadline; a hung proxy must not pin the Settings dialog forever. */
-export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000
+export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000;
 
 /**
  * Minimum per-address connect attempt budget for Node's Happy Eyeballs
@@ -97,7 +108,7 @@ export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000
  * chatgpt.com) on a high-latency link: every address then fails with
  * ETIMEDOUT and the whole fetch dies even though curl succeeds.
  */
-export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500
+export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500;
 
 /**
  * Raise the process-wide Happy Eyeballs attempt timeout to at least `minMs`.
@@ -107,37 +118,41 @@ export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500
  * @param minMs - the floor to enforce.
  * @returns the value in effect before the call.
  */
-export function ensureConnectAttemptTimeout(minMs = MIN_CONNECT_ATTEMPT_TIMEOUT_MS): number {
-  const previous = getDefaultAutoSelectFamilyAttemptTimeout()
-  if (previous < minMs) setDefaultAutoSelectFamilyAttemptTimeout(minMs)
-  return previous
+export function ensureConnectAttemptTimeout(
+	minMs = MIN_CONNECT_ATTEMPT_TIMEOUT_MS,
+): number {
+	const previous = getDefaultAutoSelectFamilyAttemptTimeout();
+	if (previous < minMs) {
+		setDefaultAutoSelectFamilyAttemptTimeout(minMs);
+	}
+	return previous;
 }
 
 /** Restore a value captured by {@link ensureConnectAttemptTimeout}. */
 export function restoreConnectAttemptTimeout(previous: number): void {
-  setDefaultAutoSelectFamilyAttemptTimeout(previous)
+	setDefaultAutoSelectFamilyAttemptTimeout(previous);
 }
 
 /** Disabled configuration: the module state before the first load. */
-const DISABLED: ProxyConfig = { enabled: false, url: '', bypass: [] }
+const DISABLED: ProxyConfig = { enabled: false, url: "", bypass: [] };
 
 /** Current config; updated by every load/apply/save. */
-let current: ProxyConfig = DISABLED
+let current: ProxyConfig = DISABLED;
 /** The live dispatcher, or undefined when proxies are off/errored. */
-let agent: ProxyAgent | undefined
+let agent: ProxyAgent | undefined;
 /** Last load/apply failure, surfaced by the config view. */
-let configError: string | undefined
+let configError: string | undefined;
 /** One lazy load of the on-disk config (module-import cheap; file read once). */
-let ready: Promise<ProxyConfig> | undefined
+let ready: Promise<ProxyConfig> | undefined;
 
 /** Absolute path of the proxy config file. */
 export function proxyFilePath(): string {
-  return dshHomePath('plugins', 'subscriptions', 'proxy.json')
+	return dshHomePath("plugins", "subscriptions", "proxy.json");
 }
 
 /** The message of a thrown value, for warnings and error results. */
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+	return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -149,32 +164,53 @@ export function errorMessage(error: unknown): string {
  * per-address `errors` entries are folded in too.
  */
 export function describeFetchError(error: unknown): string {
-  const parts: string[] = []
-  let node: unknown = error
-  for (let depth = 0; depth < 4 && node !== undefined && node !== null; depth += 1) {
-    const layer = node as { errors?: unknown[]; code?: unknown; cause?: unknown; message?: unknown }
-    if (Array.isArray(layer.errors)) {
-      for (const child of layer.errors) {
-        const childText = child instanceof Error && child.message !== '' ? child.message : String(child)
-        if (childText !== '' && !parts.includes(childText)) parts.push(childText)
-      }
-    }
-    let text = layer instanceof Error ? layer.message : String(node)
-    const code = layer.code
-    if (typeof code === 'string' && code !== '') {
-      if (text === '') text = code
-      else if (!text.includes(code)) text = `${text} (${code})`
-    }
-    if (text !== '' && !parts.includes(text)) parts.push(text)
-    const next = layer.cause
-    if (next === undefined || next === null || next === node) break
-    node = next
-  }
-  return parts.join(' → ')
+	const parts: string[] = [];
+	let node: unknown = error;
+	for (
+		let depth = 0;
+		depth < 4 && node !== undefined && node !== null;
+		depth += 1
+	) {
+		const layer = node as {
+			errors?: unknown[];
+			code?: unknown;
+			cause?: unknown;
+			message?: unknown;
+		};
+		if (Array.isArray(layer.errors)) {
+			for (const child of layer.errors) {
+				const childText =
+					child instanceof Error && child.message !== ""
+						? child.message
+						: String(child);
+				if (childText !== "" && !parts.includes(childText)) {
+					parts.push(childText);
+				}
+			}
+		}
+		let text = layer instanceof Error ? layer.message : String(node);
+		const code = layer.code;
+		if (typeof code === "string" && code !== "") {
+			if (text === "") {
+				text = code;
+			} else if (!text.includes(code)) {
+				text = `${text} (${code})`;
+			}
+		}
+		if (text !== "" && !parts.includes(text)) {
+			parts.push(text);
+		}
+		const next = layer.cause;
+		if (next === undefined || next === null || next === node) {
+			break;
+		}
+		node = next;
+	}
+	return parts.join(" → ");
 }
 
 function withError(error: unknown): void {
-  configError = errorMessage(error)
+	configError = errorMessage(error);
 }
 
 /**
@@ -184,17 +220,21 @@ function withError(error: unknown): void {
  * @returns the parsed URL (credentials attached by the caller).
  */
 export function parseProxyUrl(raw: string): URL {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    throw new Error(`proxy URL "${raw}" is not a valid URL`)
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(`proxy URL must use the http:// or https:// scheme (got "${raw}")`)
-  }
-  if (url.hostname === '') throw new Error('proxy URL must include a host')
-  return url
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		throw new Error(`proxy URL "${raw}" is not a valid URL`);
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") {
+		throw new Error(
+			`proxy URL must use the http:// or https:// scheme (got "${raw}")`,
+		);
+	}
+	if (url.hostname === "") {
+		throw new Error("proxy URL must include a host");
+	}
+	return url;
 }
 
 /**
@@ -203,135 +243,175 @@ export function parseProxyUrl(raw: string): URL {
  * @param entries - configured bypass entries: exact host, plain suffix
  *   (`example.com` also matches `api.example.com`), or `*.example.com`.
  */
-export function matchesBypass(hostname: string, entries: readonly string[]): boolean {
-  const host = hostname.toLowerCase()
-  for (const raw of entries) {
-    let entry = raw.trim().toLowerCase()
-    if (entry === '') continue
-    if (entry.includes('://')) {
-      try {
-        entry = new URL(entry).hostname
-      } catch {
-        continue
-      }
-    }
-    entry = entry.replace(/:\d+$/, '')
-    if (entry === '' || entry === '*') continue
-    if (entry.startsWith('*.')) {
-      if (host.endsWith(entry.slice(1))) return true
-    } else if (host === entry || host.endsWith(`.${entry}`)) {
-      return true
-    }
-  }
-  return false
+export function matchesBypass(
+	hostname: string,
+	entries: readonly string[],
+): boolean {
+	const host = hostname.toLowerCase();
+	for (const raw of entries) {
+		let entry = raw.trim().toLowerCase();
+		if (entry === "") {
+			continue;
+		}
+		if (entry.includes("://")) {
+			try {
+				entry = new URL(entry).hostname;
+			} catch {
+				continue;
+			}
+		}
+		entry = entry.replace(/:\d+$/, "");
+		if (entry === "" || entry === "*") {
+			continue;
+		}
+		if (entry.startsWith("*.")) {
+			if (host.endsWith(entry.slice(1))) {
+				return true;
+			}
+		} else if (host === entry || host.endsWith(`.${entry}`)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /** Validate and normalize one config (throws with a user-facing message). */
 function normalizeConfig(input: ProxyInput): ProxyConfig {
-  const url = input.url.trim()
-  if (input.enabled && url === '') {
-    throw new Error('a proxy URL is required when the proxy is enabled')
-  }
-  if (url !== '') parseProxyUrl(url)
-  const bypass = Array.from(new Set((input.bypass ?? [])
-    .map(entry => entry.trim())
-    .filter(entry => entry !== '')))
-  return {
-    enabled: input.enabled,
-    url,
-    ...input.username !== undefined && input.username !== '' ? { username: input.username.trim() } : {},
-    ...input.password !== undefined && input.password !== '' && input.password !== null ? { password: input.password } : {},
-    bypass,
-  }
+	const url = input.url.trim();
+	if (input.enabled && url === "") {
+		throw new Error("a proxy URL is required when the proxy is enabled");
+	}
+	if (url !== "") {
+		parseProxyUrl(url);
+	}
+	const bypass = Array.from(
+		new Set(
+			(input.bypass ?? [])
+				.map((entry) => entry.trim())
+				.filter((entry) => entry !== ""),
+		),
+	);
+	return {
+		enabled: input.enabled,
+		url,
+		...(input.username !== undefined && input.username !== ""
+			? { username: input.username.trim() }
+			: {}),
+		...(input.password !== undefined &&
+		input.password !== "" &&
+		input.password !== null
+			? { password: input.password }
+			: {}),
+		bypass,
+	};
 }
 
 /** Build the undici agent for a config (throws on an unusable URL). */
 function buildAgent(cfg: ProxyConfig): ProxyAgent | undefined {
-  if (!cfg.enabled || cfg.url === '') return undefined
-  const url = parseProxyUrl(cfg.url)
-  if (cfg.username !== undefined) url.username = cfg.username
-  if (cfg.password !== undefined) url.password = cfg.password
-  return new ProxyAgent(url.toString())
+	if (!cfg.enabled || cfg.url === "") {
+		return undefined;
+	}
+	const url = parseProxyUrl(cfg.url);
+	if (cfg.username !== undefined) {
+		url.username = cfg.username;
+	}
+	if (cfg.password !== undefined) {
+		url.password = cfg.password;
+	}
+	return new ProxyAgent(url.toString());
 }
 
 /** Swap in a config and its agent; a failed agent falls back to host routing. */
 async function applyConfig(cfg: ProxyConfig | undefined): Promise<void> {
-  let next: ProxyAgent | undefined
-  if (cfg !== undefined) {
-    configError = undefined
-    try {
-      next = buildAgent(cfg)
-    } catch (error) {
-      withError(error)
-      next = undefined
-    }
-    current = cfg
-  }
-  const previous = agent
-  agent = next
-  if (previous !== undefined) void previous.close().catch(() => undefined)
+	let next: ProxyAgent | undefined;
+	if (cfg !== undefined) {
+		configError = undefined;
+		try {
+			next = buildAgent(cfg);
+		} catch (error) {
+			withError(error);
+			next = undefined;
+		}
+		current = cfg;
+	}
+	const previous = agent;
+	agent = next;
+	if (previous !== undefined) {
+		void previous.close().catch(() => undefined);
+	}
 }
 
 /** Read the on-disk config. A missing file is the disabled default. */
 async function loadConfigFile(path: string): Promise<ProxyConfig> {
-  let text: string
-  try {
-    text = await readFile(path, 'utf8')
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { ...DISABLED, bypass: [] }
-    throw error
-  }
-  let parsed: unknown
-  try {
-    parsed = parseJsonText(text)
-  } catch {
-    throw new Error(`subscriptions proxy config at ${path} is not valid JSON; fix or delete the file`)
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error('subscriptions proxy config must be a JSON object')
-  }
-  const record: Record<string, unknown> = { ...parsed }
-  const enabled = record.enabled === true
-  const url = typeof record.url === 'string' ? record.url : ''
-  const username = typeof record.username === 'string' ? record.username : undefined
-  const password = typeof record.password === 'string' ? record.password : undefined
-  const bypass = Array.isArray(record.bypass)
-    ? record.bypass.filter((entry): entry is string => typeof entry === 'string')
-    : []
-  return normalizeConfig({
-    enabled,
-    url,
-    ...username === undefined ? {} : { username },
-    ...password === undefined ? {} : { password },
-    bypass,
-  })
+	let text: string;
+	try {
+		text = await readFile(path, "utf8");
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+			return { ...DISABLED, bypass: [] };
+		}
+		throw error;
+	}
+	let parsed: unknown;
+	try {
+		parsed = parseJsonText(text);
+	} catch {
+		throw new Error(
+			`subscriptions proxy config at ${path} is not valid JSON; fix or delete the file`,
+		);
+	}
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		throw new Error("subscriptions proxy config must be a JSON object");
+	}
+	const record: Record<string, unknown> = { ...parsed };
+	const enabled = record.enabled === true;
+	const url = typeof record.url === "string" ? record.url : "";
+	const username =
+		typeof record.username === "string" ? record.username : undefined;
+	const password =
+		typeof record.password === "string" ? record.password : undefined;
+	const bypass = Array.isArray(record.bypass)
+		? record.bypass.filter(
+				(entry): entry is string => typeof entry === "string",
+			)
+		: [];
+	return normalizeConfig({
+		enabled,
+		url,
+		...(username === undefined ? {} : { username }),
+		...(password === undefined ? {} : { password }),
+		bypass,
+	});
 }
 
 /** Resolve the module state once from disk; failures disable the proxy. */
 async function ensureReady(): Promise<ProxyConfig> {
-  ready ??= loadConfigFile(proxyFilePath()).then(async (cfg) => {
-    await applyConfig(cfg)
-    return current
-  }, async (error) => {
-    withError(error)
-    await applyConfig(undefined)
-    return current
-  })
-  return ready
+	ready ??= loadConfigFile(proxyFilePath()).then(
+		async (cfg) => {
+			await applyConfig(cfg);
+			return current;
+		},
+		async (error) => {
+			withError(error);
+			await applyConfig(undefined);
+			return current;
+		},
+	);
+	return ready;
 }
 
 /** Persist a config atomically with owner-only permissions, then apply it. */
 async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`
-  try {
-    await writeFile(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 })
-    await chmod(tmp, 0o600)
-    await rename(tmp, path)
-  } catch (error) {
-    await rm(tmp, { force: true })
-    throw error
-  }
+	await mkdir(dirname(path), { recursive: true });
+	const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+	try {
+		await writeFile(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+		await chmod(tmp, 0o600);
+		await rename(tmp, path);
+	} catch (error) {
+		await rm(tmp, { force: true });
+		throw error;
+	}
 }
 
 /**
@@ -340,12 +420,14 @@ async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
  * @internal Exported for tests only; not part of the plugin's public surface.
  */
 export async function resetProxyForTests(): Promise<void> {
-  const previous = agent
-  agent = undefined
-  current = { ...DISABLED, bypass: [] }
-  ready = undefined
-  configError = undefined
-  if (previous !== undefined) await previous.close().catch(() => undefined)
+	const previous = agent;
+	agent = undefined;
+	current = { ...DISABLED, bypass: [] };
+	ready = undefined;
+	configError = undefined;
+	if (previous !== undefined) {
+		await previous.close().catch(() => undefined);
+	}
 }
 
 /**
@@ -354,15 +436,15 @@ export async function resetProxyForTests(): Promise<void> {
  *   load/apply failure when the stored config is unusable.
  */
 export async function proxyGetConfig(): Promise<ProxyConfigView> {
-  await ensureReady()
-  return {
-    enabled: current.enabled,
-    url: current.url,
-    ...current.username === undefined ? {} : { username: current.username },
-    passwordSet: current.password !== undefined && current.password !== '',
-    bypass: [...current.bypass],
-    ...configError === undefined ? {} : { error: configError },
-  }
+	await ensureReady();
+	return {
+		enabled: current.enabled,
+		url: current.url,
+		...(current.username === undefined ? {} : { username: current.username }),
+		passwordSet: current.password !== undefined && current.password !== "",
+		bypass: [...current.bypass],
+		...(configError === undefined ? {} : { error: configError }),
+	};
 }
 
 /**
@@ -371,23 +453,26 @@ export async function proxyGetConfig(): Promise<ProxyConfigView> {
  * @param input - the client's payload.
  * @returns the resulting view (secrets omitted).
  */
-export async function proxySetConfig(input: ProxyInput): Promise<ProxyConfigView> {
-  await ensureReady()
-  const password = input.password === undefined
-    ? current.password
-    : input.password === null || input.password === ''
-      ? undefined
-      : input.password
-  const next = normalizeConfig({
-    enabled: input.enabled,
-    url: input.url,
-    ...input.username === undefined ? {} : { username: input.username },
-    ...password === undefined ? {} : { password },
-    bypass: input.bypass ?? current.bypass,
-  })
-  await persistConfig(next, proxyFilePath())
-  await applyConfig(next)
-  return proxyGetConfig()
+export async function proxySetConfig(
+	input: ProxyInput,
+): Promise<ProxyConfigView> {
+	await ensureReady();
+	const password =
+		input.password === undefined
+			? current.password
+			: input.password === null || input.password === ""
+				? undefined
+				: input.password;
+	const next = normalizeConfig({
+		enabled: input.enabled,
+		url: input.url,
+		...(input.username === undefined ? {} : { username: input.username }),
+		...(password === undefined ? {} : { password }),
+		bypass: input.bypass ?? current.bypass,
+	});
+	await persistConfig(next, proxyFilePath());
+	await applyConfig(next);
+	return proxyGetConfig();
 }
 
 /**
@@ -400,22 +485,34 @@ export async function proxySetConfig(input: ProxyInput): Promise<ProxyConfigView
  * is issued with — a mismatched dispatcher can be silently ignored by the
  * host's global fetch.
  */
-export async function proxiedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  await ensureReady()
-  let dispatcher: ProxyAgent | undefined
-  if (current.enabled && agent !== undefined) {
-    let hostname = ''
-    try {
-      const url = typeof input === 'string' ? new URL(input) : input instanceof URL ? input : new URL(input.url)
-      hostname = url.hostname
-    } catch {
-      hostname = ''
-    }
-    if (!matchesBypass(hostname, current.bypass)) dispatcher = agent
-  }
-  if (dispatcher === undefined) return fetch(input, init)
-  const proxied = { ...init, dispatcher } as RequestInit
-  return dispatchFetch(input, proxied)
+export async function proxiedFetch(
+	input: RequestInfo | URL,
+	init: RequestInit = {},
+): Promise<Response> {
+	await ensureReady();
+	let dispatcher: ProxyAgent | undefined;
+	if (current.enabled && agent !== undefined) {
+		let hostname = "";
+		try {
+			const url =
+				typeof input === "string"
+					? new URL(input)
+					: input instanceof URL
+						? input
+						: new URL(input.url);
+			hostname = url.hostname;
+		} catch {
+			hostname = "";
+		}
+		if (!matchesBypass(hostname, current.bypass)) {
+			dispatcher = agent;
+		}
+	}
+	if (dispatcher === undefined) {
+		return fetch(input, init);
+	}
+	const proxied = { ...init, dispatcher } as RequestInit;
+	return dispatchFetch(input, proxied);
 }
 
 /**
@@ -427,55 +524,90 @@ export async function proxiedFetch(input: RequestInfo | URL, init: RequestInit =
  * @returns the result; any HTTP status counts as a successful connection,
  *   only a transport failure is an error.
  */
-export async function proxyTestConnection(target = DEFAULT_PROXY_TEST_URL, draft?: ProxyDraft): Promise<ProxyTestResult> {
-  let parsed: URL
-  try {
-    parsed = new URL(target)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { ok: false, viaProxy: false, error: `test destination must be http or https (got "${parsed.protocol}//")` }
-    }
-  } catch (error) {
-    return { ok: false, viaProxy: false, error: errorMessage(error) }
-  }
-  await ensureReady()
-  let probeAgent: ProxyAgent | undefined
-  let viaProxy: boolean
-  let closeProbe = false
-  if (draft !== undefined) {
-    // Test the typed values: a throw here is a config problem, not a route one.
-    try {
-      probeAgent = buildAgent(normalizeConfig({
-        enabled: true,
-        url: draft.url,
-        ...draft.username === undefined || draft.username === '' ? {} : { username: draft.username },
-        ...draft.password === undefined || draft.password === '' ? {} : { password: draft.password },
-        bypass: [],
-      }))
-      viaProxy = probeAgent !== undefined
-      closeProbe = true
-    } catch (error) {
-      return { ok: false, viaProxy: false, error: errorMessage(error) }
-    }
-  } else {
-    viaProxy = current.enabled && agent !== undefined && !matchesBypass(parsed.hostname, current.bypass)
-    probeAgent = viaProxy ? agent : undefined
-  }
-  const started = Date.now()
-  try {
-    const init = probeAgent !== undefined
-      ? { method: 'GET', dispatcher: probeAgent, signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS) }
-      : { method: 'GET', signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS) }
-    const response = probeAgent !== undefined
-      ? await dispatchFetch(parsed.toString(), init as RequestInit)
-      : await fetch(parsed.toString(), init)
-    // Drain so the connection can be released; the body is irrelevant.
-    void response.arrayBuffer().catch(() => undefined)
-    return { ok: true, viaProxy, status: response.status, latencyMs: Date.now() - started }
-  } catch (error) {
-    return { ok: false, viaProxy, latencyMs: Date.now() - started, error: describeFetchError(error) }
-  } finally {
-    if (closeProbe && probeAgent !== undefined) {
-      await probeAgent.close().catch(() => undefined)
-    }
-  }
+export async function proxyTestConnection(
+	target = DEFAULT_PROXY_TEST_URL,
+	draft?: ProxyDraft,
+): Promise<ProxyTestResult> {
+	let parsed: URL;
+	try {
+		parsed = new URL(target);
+		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+			return {
+				ok: false,
+				viaProxy: false,
+				error: `test destination must be http or https (got "${parsed.protocol}//")`,
+			};
+		}
+	} catch (error) {
+		return { ok: false, viaProxy: false, error: errorMessage(error) };
+	}
+	await ensureReady();
+	let probeAgent: ProxyAgent | undefined;
+	let viaProxy: boolean;
+	let closeProbe = false;
+	if (draft !== undefined) {
+		// Test the typed values: a throw here is a config problem, not a route one.
+		try {
+			probeAgent = buildAgent(
+				normalizeConfig({
+					enabled: true,
+					url: draft.url,
+					...(draft.username === undefined || draft.username === ""
+						? {}
+						: { username: draft.username }),
+					...(draft.password === undefined || draft.password === ""
+						? {}
+						: { password: draft.password }),
+					bypass: [],
+				}),
+			);
+			viaProxy = probeAgent !== undefined;
+			closeProbe = true;
+		} catch (error) {
+			return { ok: false, viaProxy: false, error: errorMessage(error) };
+		}
+	} else {
+		viaProxy =
+			current.enabled &&
+			agent !== undefined &&
+			!matchesBypass(parsed.hostname, current.bypass);
+		probeAgent = viaProxy ? agent : undefined;
+	}
+	const started = Date.now();
+	try {
+		const init =
+			probeAgent !== undefined
+				? {
+						method: "GET",
+						dispatcher: probeAgent,
+						signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS),
+					}
+				: {
+						method: "GET",
+						signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS),
+					};
+		const response =
+			probeAgent !== undefined
+				? await dispatchFetch(parsed.toString(), init as RequestInit)
+				: await fetch(parsed.toString(), init);
+		// Drain so the connection can be released; the body is irrelevant.
+		void response.arrayBuffer().catch(() => undefined);
+		return {
+			ok: true,
+			viaProxy,
+			status: response.status,
+			latencyMs: Date.now() - started,
+		};
+	} catch (error) {
+		return {
+			ok: false,
+			viaProxy,
+			latencyMs: Date.now() - started,
+			error: describeFetchError(error),
+		};
+	} finally {
+		if (closeProbe && probeAgent !== undefined) {
+			await probeAgent.close().catch(() => undefined);
+		}
+	}
 }

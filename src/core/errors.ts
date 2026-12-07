@@ -2,24 +2,49 @@
  * Mapping of failed HTTP and fetch responses onto the harness LlmError vocabulary.
  */
 
-import { CONTEXT_WINDOW_EXCEEDED_CODE, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
-import type { ProviderRequestId } from '@deepseek-ai/dsh-llm'
-import { durationMs, rateLimitDiagnostics, retryAfterInstant, waitFromReset } from './rate-limit.js'
-import type { RateLimitResetReader } from './rate-limit.js'
-import type { IdleWatchdog } from './async.js'
+import type { ProviderRequestId } from "@deepseek-ai/dsh-llm";
+import {
+	CONTEXT_WINDOW_EXCEEDED_CODE,
+	isContextWindowExceededError,
+	isQuotaExceededError,
+	LlmError,
+	QUOTA_EXCEEDED_CODE,
+} from "@deepseek-ai/dsh-llm";
+import type { IdleWatchdog } from "./async.js";
+import type { RateLimitResetReader } from "./rate-limit.js";
+import {
+	durationMs,
+	rateLimitDiagnostics,
+	retryAfterInstant,
+	waitFromReset,
+} from "./rate-limit.js";
 
 /** Re-raise an external or plugin-specific failure without losing its code or facts.
  * DSH 0.2.2 narrows the constructor to built-in codes and adds fromFailure;
  * earlier supported hosts accept arbitrary codes in the constructor instead.
  */
-export function llmErrorFromFailure(failure: LlmError['failure'], options?: ErrorOptions): LlmError {
-  const constructor = LlmError as typeof LlmError & {
-    fromFailure?: (failure: LlmError['failure'], options?: ErrorOptions) => LlmError
-  }
-  if (typeof constructor.fromFailure === 'function') return constructor.fromFailure(failure, options)
-  const legacy: unknown = Reflect.construct(LlmError, [failure.message, failure.code, { ...failure, ...options }])
-  if (!(legacy instanceof LlmError)) throw new TypeError('LlmError construction did not produce an LlmError')
-  return legacy
+export function llmErrorFromFailure(
+	failure: LlmError["failure"],
+	options?: ErrorOptions,
+): LlmError {
+	const constructor = LlmError as typeof LlmError & {
+		fromFailure?: (
+			failure: LlmError["failure"],
+			options?: ErrorOptions,
+		) => LlmError;
+	};
+	if (typeof constructor.fromFailure === "function") {
+		return constructor.fromFailure(failure, options);
+	}
+	const legacy: unknown = Reflect.construct(LlmError, [
+		failure.message,
+		failure.code,
+		{ ...failure, ...options },
+	]);
+	if (!(legacy instanceof LlmError)) {
+		throw new TypeError("LlmError construction did not produce an LlmError");
+	}
+	return legacy;
 }
 
 /**
@@ -33,26 +58,27 @@ export function llmErrorFromFailure(failure: LlmError['failure'], options?: Erro
  * rendering previously showed every `AUTH` as an invalid API key and hid the
  * real reason the account was rejected.
  */
-export const ACCOUNT_SUSPENDED_CODE = 'ACCOUNT_SUSPENDED' as ConstructorParameters<typeof LlmError>[1]
+export const ACCOUNT_SUSPENDED_CODE =
+	"ACCOUNT_SUSPENDED" as ConstructorParameters<typeof LlmError>[1];
 
 /** Optional per-call hooks {@link httpLlmError} uses to read a rate-limit window or diagnostic headers. */
 export interface HttpLlmErrorOptions {
-  /**
-   * The calling provider's reader for the instant its rate-limit window
-   * reopens. Consulted on a 429 only, and there ahead of the generic
-   * `retry-after` header, because a provider's own field names the window while
-   * `retry-after` often names a short backoff.
-   */
-  rateLimitReset?: RateLimitResetReader
-  /** Diagnostic sink for a 429 that disclosed no reset instant this code recognizes. */
-  onWarn?: (message: string) => void
-  /**
-   * Non-secret response header carrying a provider-issued request id (e.g.
-   * `x-github-request-id` for Copilot). When present and non-empty, attached
-   * to `LlmError.failure.requestId` and included in the error message for
-   * diagnostics.
-   */
-  requestIdHeader?: string
+	/**
+	 * The calling provider's reader for the instant its rate-limit window
+	 * reopens. Consulted on a 429 only, and there ahead of the generic
+	 * `retry-after` header, because a provider's own field names the window while
+	 * `retry-after` often names a short backoff.
+	 */
+	rateLimitReset?: RateLimitResetReader;
+	/** Diagnostic sink for a 429 that disclosed no reset instant this code recognizes. */
+	onWarn?: (message: string) => void;
+	/**
+	 * Non-secret response header carrying a provider-issued request id (e.g.
+	 * `x-github-request-id` for Copilot). When present and non-empty, attached
+	 * to `LlmError.failure.requestId` and included in the error message for
+	 * diagnostics.
+	 */
+	requestIdHeader?: string;
 }
 
 /**
@@ -71,7 +97,7 @@ export interface HttpLlmErrorOptions {
  * @returns whether the body carries the ToS-violation reason.
  */
 function googleAccountSuspended(body: string): boolean {
-  return body.includes('TOS_VIOLATION')
+	return body.includes("TOS_VIOLATION");
 }
 
 /**
@@ -90,67 +116,88 @@ function googleAccountSuspended(body: string): boolean {
  * @returns the classified error.
  */
 export async function httpLlmError(
-  response: Response,
-  label: string,
-  options: HttpLlmErrorOptions = {},
+	response: Response,
+	label: string,
+	options: HttpLlmErrorOptions = {},
 ): Promise<LlmError> {
-  let body = ''
-  try {
-    body = await response.text()
-  } catch {
-    // Only swallow error-body reading: the HTTP status still identifies the failure.
-  }
-  // Truncated for display only; the readers below need the whole body to parse it.
-  const shown = body.slice(0, 500)
-  const rawRequestId = options.requestIdHeader === undefined
-    ? undefined
-    : response.headers.get(options.requestIdHeader)?.trim()
-  const requestId = rawRequestId !== undefined && rawRequestId.length > 0 ? rawRequestId : undefined
-  const requestTag = requestId === undefined || options.requestIdHeader === undefined
-    ? ''
-    : ` [${options.requestIdHeader}: ${requestId}]`
-  const message = shown.length > 0
-    ? `${label} error (HTTP ${String(response.status)})${requestTag}: ${shown}`
-    : `${label} error (HTTP ${String(response.status)})${requestTag}`
-  let code: ConstructorParameters<typeof LlmError>[1]
-  // A 403 covers two unrelated failures: a credential this route will not
-  // accept, and an account Google has permanently disabled. Only the former is
-  // an authentication problem; classifying the ban as `AUTH` showed it to the
-  // user as an invalid API key, so the real reason never reached the surface.
-  // A 401 is always about the credential itself and is never a ToS ban.
-  if (response.status === 401) code = 'AUTH'
-  else if (response.status === 403) code = googleAccountSuspended(body) ? ACCOUNT_SUSPENDED_CODE : 'AUTH'
-  else if (response.status === 429) code = 'RATE_LIMIT'
-  else if (isQuotaExceededError(shown)) code = QUOTA_EXCEEDED_CODE
-  else if (response.status === 400 && isContextWindowExceededError(shown)) code = CONTEXT_WINDOW_EXCEEDED_CODE
-  else if (response.status === 408 || response.status === 504) code = 'TIMEOUT'
-  else if (response.status >= 500) code = 'SERVER'
-  else code = `HTTP_${String(response.status)}` as `HTTP_${number}`
-  const now = Date.now()
-  // The provider's reader runs on a 429 and nowhere else. Providers attach
-  // their rate-limit headers to every response, so reading them on a transient
-  // 500 would report the current window's rollover — hours out — as the delay
-  // before retrying a failure that has nothing to do with the window, and the
-  // retry plugin honours `providerRetryAfterMs` for every retryable code.
-  // `retry-after` stays readable on any status: there it is a real backoff the
-  // provider asked for (a 503 shedding load), not a window snapshot.
-  //
-  // On a 429 the provider's own field wins outright rather than being raced
-  // against `retry-after`: a rejected window often carries both, and the
-  // generic header then names a short backoff that would burn the retry budget
-  // re-hitting the same closed window.
-  const rateLimited = response.status === 429
-  const reset = rateLimited
-    ? options.rateLimitReset?.(response, body, now) ?? googleQuotaReset(body, now) ?? retryAfterInstant(response, now)
-    : retryAfterInstant(response, now)
-  if (reset === undefined && rateLimited) {
-    options.onWarn?.(`${label}: ${rateLimitDiagnostics(response, body)}`)
-  }
-  return new LlmError(message, code, {
-    status: response.status,
-    ...reset === undefined ? {} : { providerRetryAfterMs: waitFromReset(reset, now) },
-    ...requestId === undefined ? {} : { requestId: requestId as ProviderRequestId },
-  })
+	let body = "";
+	try {
+		body = await response.text();
+	} catch {
+		// Only swallow error-body reading: the HTTP status still identifies the failure.
+	}
+	// Truncated for display only; the readers below need the whole body to parse it.
+	const shown = body.slice(0, 500);
+	const rawRequestId =
+		options.requestIdHeader === undefined
+			? undefined
+			: response.headers.get(options.requestIdHeader)?.trim();
+	const requestId =
+		rawRequestId !== undefined && rawRequestId.length > 0
+			? rawRequestId
+			: undefined;
+	const requestTag =
+		requestId === undefined || options.requestIdHeader === undefined
+			? ""
+			: ` [${options.requestIdHeader}: ${requestId}]`;
+	const message =
+		shown.length > 0
+			? `${label} error (HTTP ${String(response.status)})${requestTag}: ${shown}`
+			: `${label} error (HTTP ${String(response.status)})${requestTag}`;
+	let code: ConstructorParameters<typeof LlmError>[1];
+	// A 403 covers two unrelated failures: a credential this route will not
+	// accept, and an account Google has permanently disabled. Only the former is
+	// an authentication problem; classifying the ban as `AUTH` showed it to the
+	// user as an invalid API key, so the real reason never reached the surface.
+	// A 401 is always about the credential itself and is never a ToS ban.
+	if (response.status === 401) {
+		code = "AUTH";
+	} else if (response.status === 403) {
+		code = googleAccountSuspended(body) ? ACCOUNT_SUSPENDED_CODE : "AUTH";
+	} else if (response.status === 429) {
+		code = "RATE_LIMIT";
+	} else if (isQuotaExceededError(shown)) {
+		code = QUOTA_EXCEEDED_CODE;
+	} else if (response.status === 400 && isContextWindowExceededError(shown)) {
+		code = CONTEXT_WINDOW_EXCEEDED_CODE;
+	} else if (response.status === 408 || response.status === 504) {
+		code = "TIMEOUT";
+	} else if (response.status >= 500) {
+		code = "SERVER";
+	} else {
+		code = `HTTP_${String(response.status)}` as `HTTP_${number}`;
+	}
+	const now = Date.now();
+	// The provider's reader runs on a 429 and nowhere else. Providers attach
+	// their rate-limit headers to every response, so reading them on a transient
+	// 500 would report the current window's rollover — hours out — as the delay
+	// before retrying a failure that has nothing to do with the window, and the
+	// retry plugin honours `providerRetryAfterMs` for every retryable code.
+	// `retry-after` stays readable on any status: there it is a real backoff the
+	// provider asked for (a 503 shedding load), not a window snapshot.
+	//
+	// On a 429 the provider's own field wins outright rather than being raced
+	// against `retry-after`: a rejected window often carries both, and the
+	// generic header then names a short backoff that would burn the retry budget
+	// re-hitting the same closed window.
+	const rateLimited = response.status === 429;
+	const reset = rateLimited
+		? (options.rateLimitReset?.(response, body, now) ??
+			googleQuotaReset(body, now) ??
+			retryAfterInstant(response, now))
+		: retryAfterInstant(response, now);
+	if (reset === undefined && rateLimited) {
+		options.onWarn?.(`${label}: ${rateLimitDiagnostics(response, body)}`);
+	}
+	return new LlmError(message, code, {
+		status: response.status,
+		...(reset === undefined
+			? {}
+			: { providerRetryAfterMs: waitFromReset(reset, now) }),
+		...(requestId === undefined
+			? {}
+			: { requestId: requestId as ProviderRequestId }),
+	});
 }
 
 /**
@@ -167,15 +214,19 @@ export async function httpLlmError(
  * @returns the reset instant, or undefined when the body does not name one.
  */
 function googleQuotaReset(body: string, now: number): number | undefined {
-  const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(body)?.[1]
-  if (delay !== undefined) {
-    const ms = durationMs(delay)
-    if (ms !== undefined && ms > 0) return now + ms
-  }
-  const stamp = /"quotaResetTimeStamp"\s*:\s*"([^"]+)"/.exec(body)?.[1]
-  if (stamp === undefined) return undefined
-  const instant = Date.parse(stamp)
-  return Number.isFinite(instant) && instant > now ? instant : undefined
+	const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(body)?.[1];
+	if (delay !== undefined) {
+		const ms = durationMs(delay);
+		if (ms !== undefined && ms > 0) {
+			return now + ms;
+		}
+	}
+	const stamp = /"quotaResetTimeStamp"\s*:\s*"([^"]+)"/.exec(body)?.[1];
+	if (stamp === undefined) {
+		return undefined;
+	}
+	const instant = Date.parse(stamp);
+	return Number.isFinite(instant) && instant > now ? instant : undefined;
 }
 
 /**
@@ -184,10 +235,12 @@ function googleQuotaReset(body: string, now: number): number | undefined {
  * @returns the delay in ms, or undefined when absent/unusable.
  */
 export function parseRetryAfterMs(response: Response): number | undefined {
-  const retryAfter = response.headers.get('retry-after')
-  if (retryAfter === null) return undefined
-  const seconds = Number(retryAfter)
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined
+	const retryAfter = response.headers.get("retry-after");
+	if (retryAfter === null) {
+		return undefined;
+	}
+	const seconds = Number(retryAfter);
+	return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
 /**
@@ -201,13 +254,23 @@ export function parseRetryAfterMs(response: Response): number | undefined {
  * @returns the classified error.
  */
 export function mapFetchFailure(
-  label: string,
-  error: unknown,
-  watchdog: IdleWatchdog,
-  caller: AbortSignal | undefined,
+	label: string,
+	error: unknown,
+	watchdog: IdleWatchdog,
+	caller: AbortSignal | undefined,
 ): LlmError {
-  if (watchdog.timedOut()) return new LlmError(`${label} stream idle timeout`, 'TIMEOUT', { cause: error })
-  if (caller?.aborted === true) return new LlmError(`${label} request aborted by caller`, 'ABORTED', { cause: error })
-  if (error instanceof LlmError) return error
-  return new LlmError(`${label} request failed`, 'TRANSPORT', { cause: error })
+	if (watchdog.timedOut()) {
+		return new LlmError(`${label} stream idle timeout`, "TIMEOUT", {
+			cause: error,
+		});
+	}
+	if (caller?.aborted === true) {
+		return new LlmError(`${label} request aborted by caller`, "ABORTED", {
+			cause: error,
+		});
+	}
+	if (error instanceof LlmError) {
+		return error;
+	}
+	return new LlmError(`${label} request failed`, "TRANSPORT", { cause: error });
 }
