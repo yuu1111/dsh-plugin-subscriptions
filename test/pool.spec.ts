@@ -15,6 +15,7 @@ import type {
 	StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import { LlmAdapter, LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
+import { noop } from "../src/core/noop.js";
 import { OAuthEndpointError } from "../src/core/oauth-error.js";
 import type { ProviderId } from "../src/core/provider-id.js";
 import type { ProviderUsage } from "../src/core/usage-types.js";
@@ -154,7 +155,7 @@ void test("pool canonicalizes legacy aliases before deduplication", async () => 
 				],
 			]),
 		tiers: {},
-		onWarn: () => {},
+		onWarn: noop,
 	});
 	await collect(pool.stream(OPTIONS));
 	assert.deepEqual(adapter.accounts, ["canonical"]);
@@ -183,7 +184,7 @@ void test("pool context intersects each account and each model, including same-p
 		strategy: "priority",
 		switchMargin: 2,
 		defaultAccount: async () => "large",
-		onWarn: () => {},
+		onWarn: noop,
 		families: async () =>
 			new Map([
 				[
@@ -246,7 +247,7 @@ class FakeAdapter extends LlmAdapter implements AccountAwareAdapter {
 		return Promise.resolve([]);
 	}
 
-	clearAccountCatalog(): void {}
+	clearAccountCatalog = noop;
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
 		yield* this.streamCore(options, "default");

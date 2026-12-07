@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { interpolate } from "./interpolate.js";
-
 import { AntigravityQuotaSummary } from "../src/client/AntigravityQuotaSummary.js";
 import { en, zh } from "../src/client/locales.js";
 import { parseAntigravityQuotaSummary } from "../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "./fixtures/antigravity-quota-summary.js";
+import { interpolate } from "./interpolate.js";
 
 void test("quota bars use the same horizontal track and follow used/remaining display mode and warning colors", () => {
 	const windows = [

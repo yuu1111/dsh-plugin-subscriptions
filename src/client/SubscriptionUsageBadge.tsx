@@ -63,10 +63,8 @@ import type {
 	SubscriptionProvider,
 	UsageWindow,
 } from "./SubscriptionsSection.js";
-import {
-	callSubscriptionsAuth,
-	usageBarColor,
-} from "./SubscriptionsSection.js";
+import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
+import { usageBarColor } from "./SubscriptionsSection.js";
 import {
 	type QuotaDisplayMode,
 	useQuotaDisplayMode,

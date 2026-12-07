@@ -15,6 +15,7 @@ import {
 	subscribeSidebarEntry,
 	subscribeUsageBadgeMode,
 } from "../src/client/usage-badge-preferences.js";
+import { noop } from "../src/core/noop.js";
 
 const key = "dsh.subscriptions.usageBadgeMode";
 
@@ -78,7 +79,7 @@ void test("display preference defaults safely without a browser and renders bili
 		const html = renderToStaticMarkup(
 			createElement(UsageBadgeDisplaySetting, {
 				t: (key) => dictionary[key],
-				onOpenUsageDashboard: () => {},
+				onOpenUsageDashboard: noop,
 			}),
 		);
 		assert.ok(html.includes(dictionary.openUsageDashboard));

@@ -11,6 +11,7 @@ import AgentRegistry from "@deepseek-ai/dsh-agent";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../src/auth/store.js";
 import { accountModelId } from "../src/core/account-model-id.js";
+import { noop } from "../src/core/noop.js";
 import * as plugin from "../src/index.js";
 import type { AccountAwareAdapter } from "../src/providers/base/accounts.js";
 import { drain as drainStream } from "./drain.js";
@@ -60,7 +61,7 @@ void test("main speed and per-model subagent defaults stay independent through R
 				for (const route of routes) {
 					adapterMap.set(route, adapter);
 				}
-				return Object.assign(() => {}, { replace: () => {} });
+				return Object.assign(noop, { replace: noop });
 			},
 		});
 		const connection = createFakeConnection();

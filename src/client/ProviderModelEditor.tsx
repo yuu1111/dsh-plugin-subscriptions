@@ -185,29 +185,32 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 			setDirty(false);
 		}, []);
 
-		const load = useCallback(async (force = false) => {
-			const request = ++generation.current;
-			setBusy(true);
-			setError("");
-			try {
-				const data = await callSubscriptionsAuth<Catalog>(
-					rpc,
-					"providerSettings",
-					{ provider, force },
-				);
-				if (generation.current === request) {
-					reset(data);
+		const load = useCallback(
+			async (force = false) => {
+				const request = ++generation.current;
+				setBusy(true);
+				setError("");
+				try {
+					const data = await callSubscriptionsAuth<Catalog>(
+						rpc,
+						"providerSettings",
+						{ provider, force },
+					);
+					if (generation.current === request) {
+						reset(data);
+					}
+				} catch (error) {
+					if (generation.current === request) {
+						setError(String(error instanceof Error ? error.message : error));
+					}
+				} finally {
+					if (generation.current === request) {
+						setBusy(false);
+					}
 				}
-			} catch (error) {
-				if (generation.current === request) {
-					setError(String(error instanceof Error ? error.message : error));
-				}
-			} finally {
-				if (generation.current === request) {
-					setBusy(false);
-				}
-			}
-		}, [provider, rpc, reset]);
+			},
+			[provider, rpc, reset],
+		);
 
 		function edit(next: ProviderPreferences) {
 			setDraft(next);

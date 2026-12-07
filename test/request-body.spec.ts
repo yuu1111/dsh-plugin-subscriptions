@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
+import { noopAsync } from "../src/core/noop.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import {
 	CODEX_API_URL,
@@ -181,8 +182,8 @@ for (const provider of ["codex", "grok"] as const) {
 			io: {
 				list: async () => [{ key: "acct", session }],
 				get: async () => session,
-				save: async () => {},
-				remove: async () => {},
+				save: noopAsync,
+				remove: noopAsync,
 			},
 		});
 		const settings = {

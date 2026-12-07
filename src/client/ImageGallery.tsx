@@ -192,11 +192,7 @@ function ImageLightbox({
 		};
 	}, [onClose]);
 	return (
-		<div
-			role="dialog"
-			aria-label={labels.dialog}
-			style={styles.overlay}
-		>
+		<div role="dialog" aria-label={labels.dialog} style={styles.overlay}>
 			<button
 				type="button"
 				tabIndex={-1}

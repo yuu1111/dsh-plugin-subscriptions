@@ -24,6 +24,7 @@ import {
 	heatmapLevel,
 	quotaProgressTone,
 } from "../src/client/usage-format.js";
+import { noop } from "../src/core/noop.js";
 import type { UsageDashboardResponse } from "../src/usage/usage-dashboard.js";
 import { interpolate } from "./interpolate.js";
 
@@ -450,8 +451,8 @@ void test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakd
 		createElement(UsageDashboardView, {
 			state: loaded,
 			t: tEn,
-			onAction() {},
-			onOpenClear() {},
+			onAction: noop,
+			onOpenClear: noop,
 		}),
 	);
 	assert.match(htmlEn, /Subscription Usage/);
@@ -470,8 +471,8 @@ void test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakd
 		createElement(UsageDashboardView, {
 			state: loaded,
 			t: tZh,
-			onAction() {},
-			onOpenClear() {},
+			onAction: noop,
+			onOpenClear: noop,
 		}),
 	);
 	assert.match(htmlZh, /订阅用量/);
@@ -518,8 +519,8 @@ void test("UsageDashboardView renders empty, cleared, and RPC error states clean
 		createElement(UsageDashboardView, {
 			state: clearedState,
 			t: tEn,
-			onAction() {},
-			onOpenClear() {},
+			onAction: noop,
+			onOpenClear: noop,
 		}),
 	);
 	assert.match(clearedHtml, /Usage history was cleared/);
@@ -533,8 +534,8 @@ void test("UsageDashboardView renders empty, cleared, and RPC error states clean
 		createElement(UsageDashboardView, {
 			state: errState,
 			t: tEn,
-			onAction() {},
-			onOpenClear() {},
+			onAction: noop,
+			onOpenClear: noop,
 		}),
 	);
 	assert.match(errHtml, /Could not load usage: timeout/);
@@ -591,8 +592,8 @@ void test("SubscriptionsPage renders unified top tabs (default usage, switchable
 		createElement(SubscriptionsSection, {
 			rpc: fakeRpc,
 			t: tZh,
-			openUsageDashboard() {},
-			close() {},
+			openUsageDashboard: noop,
+			close: noop,
 		}),
 	);
 	assert.match(openableHtml, /打开用量看板/);
@@ -606,9 +607,9 @@ void test("ClearUsageHistoryDialog renders scope selector and Cancel button clea
 			clearInfo: res.clearInfo,
 			state: CLEAR_CONFIRM_OPEN,
 			t: tEn,
-			onTargetChange() {},
-			onCancel() {},
-			onConfirm() {},
+			onTargetChange: noop,
+			onCancel: noop,
+			onConfirm: noop,
 		}),
 	);
 	assert.match(html, /Clear All providers usage history\?/);

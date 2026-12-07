@@ -25,8 +25,9 @@ import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../src/aut
 import type { ClaudeSession, StoredSession } from "../src/auth/store.js";
 import { accountKeyOf, authFilePath, listAccounts } from "../src/auth/store.js";
 import type { RpcResult } from "../src/core/compat.js";
+import { noop } from "../src/core/noop.js";
 import * as plugin from "../src/index.js";
-import { SubscriptionsAuthController } from "../src/index.js";
+import { SubscriptionsAuthController } from "../src/auth/controller.js";
 import {
 	CLAUDE_AUTHORIZE_URL,
 	CLAUDE_CALLBACK_PATH,
@@ -138,7 +139,7 @@ function makeController(
 	return new SubscriptionsAuthController(
 		flows,
 		new DeviceFlowManager(),
-		() => {},
+		noop,
 		() => undefined,
 		{},
 		readClaudeCreds,
@@ -159,7 +160,7 @@ void test("status reports the CLI version a route presents, only where one is wi
 		const controller = new SubscriptionsAuthController(
 			new OAuthFlowManager(),
 			new DeviceFlowManager(),
-			() => {},
+			noop,
 			() => undefined,
 			{},
 			() => undefined,
@@ -339,7 +340,7 @@ void test(
 				const controller = new SubscriptionsAuthController(
 					new OAuthFlowManager(),
 					new DeviceFlowManager(),
-					() => {},
+					noop,
 					() => undefined,
 				);
 				const { authorizeUrl } = await controller.login("claude");
@@ -776,7 +777,7 @@ void test("claude: an import and a logout fired together settle in call order", 
 async function mountPlugin(t: TestContext): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {
-		registerAdapter: () => Object.assign(() => {}, { replace: () => {} }),
+		registerAdapter: () => Object.assign(noop, { replace: noop }),
 	});
 	const fake = createFakeConnection();
 	ctx.provide("connection", fake.connection);

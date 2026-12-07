@@ -4,6 +4,7 @@ import {
 	getSession,
 	saveSession,
 } from "../../src/auth/store.ts";
+import { noop, noopAsync } from "../../src/core/noop.js";
 import { catalogStore } from "../../src/providers/base/catalog-store.ts";
 import { TokenManager } from "../../src/providers/base/token-manager.ts";
 
@@ -170,7 +171,7 @@ const tokens = new TokenManager({
 	remove: () => deleteSession("copilot"),
 	refresh: refreshCopilot,
 	isPermanent: isCopilotPermanentRefreshError,
-	onRemoved: () => {},
+	onRemoved: noop,
 });
 
 // ---------------------------------------------------------------- discovery
@@ -229,8 +230,8 @@ if (process.env.PROBE_EFFORT !== undefined && effort === undefined) {
 const seededAt = Date.now();
 const seedStore = {
 	load: async () => ({ at: seededAt, models }),
-	save: async () => {},
-	clear: async () => {},
+	save: noopAsync,
+	clear: noopAsync,
 };
 const warns = [];
 const adapter = new CopilotAdapter({

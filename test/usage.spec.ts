@@ -18,6 +18,7 @@ import type {
 	GrokSession,
 } from "../src/auth/store.js";
 import type { FetchFn } from "../src/core/async.js";
+import { noop } from "../src/core/noop.js";
 import { OAuthEndpointError } from "../src/core/oauth-error.js";
 import type { ProviderUsage } from "../src/core/usage-types.js";
 import { createFakeConnection } from "./fake-connection.js";
@@ -34,7 +35,7 @@ const { fetchGrokUsage, grokTierName } = await import(
 	"../src/providers/grok/adapter.js"
 );
 const plugin = await import("../src/index.js");
-const { SubscriptionsAuthController } = plugin;
+const { SubscriptionsAuthController } = await import("../src/auth/controller.js");
 const { OAuthFlowManager } = await import("../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../src/auth/device-flow.js");
 const { PoolUsageTracker } = await import("../src/providers/pool/usage.js");
@@ -516,7 +517,7 @@ void test("fetchGrokUsage extracts reset window when creditUsagePercent is absen
 async function mount(): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {
-		registerAdapter: () => Object.assign(() => {}, { replace: () => {} }),
+		registerAdapter: () => Object.assign(noop, { replace: noop }),
 	});
 	const fake = createFakeConnection();
 	ctx.provide("connection", fake.connection);
@@ -611,7 +612,7 @@ void test("usage(): delegates to the pool usage cache, which withholds retries t
 	const controller = new SubscriptionsAuthController(
 		new OAuthFlowManager(),
 		new DeviceFlowManager(),
-		() => {},
+		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
 		undefined,
@@ -647,7 +648,7 @@ void test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, 
 	const controller = new SubscriptionsAuthController(
 		new OAuthFlowManager(),
 		new DeviceFlowManager(),
-		() => {},
+		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
 		undefined,
@@ -668,7 +669,7 @@ void test('usage(): a manual (forced) refresh is the "retry now" that clears the
 	const controller = new SubscriptionsAuthController(
 		new OAuthFlowManager(),
 		new DeviceFlowManager(),
-		() => {},
+		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
 		undefined,
@@ -700,7 +701,7 @@ void test("usage(): pool cache and RPC preserve reset credits and optional error
 	const controller = new SubscriptionsAuthController(
 		new OAuthFlowManager(),
 		new DeviceFlowManager(),
-		() => {},
+		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
 		undefined,
@@ -731,7 +732,7 @@ void test("usage(): with no pool tracker (pool disabled), every call hits the ra
 	const controller = new SubscriptionsAuthController(
 		new OAuthFlowManager(),
 		new DeviceFlowManager(),
-		() => {},
+		noop,
 		() => undefined,
 		{
 			codex: async () => {

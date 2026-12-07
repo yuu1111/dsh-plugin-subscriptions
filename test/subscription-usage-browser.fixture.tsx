@@ -7,6 +7,7 @@ import type { SubscriptionUsageBadgeInjected } from "../src/client/SubscriptionU
 import { SubscriptionUsageBadge } from "../src/client/SubscriptionUsageBadge.js";
 import { callSubscriptionsAuth } from "../src/client/subscriptions-rpc.js";
 import { UsageBadgeDisplaySetting } from "../src/client/UsageBadgeDisplaySetting.js";
+import { noop } from "../src/core/noop.js";
 import { interpolate } from "./interpolate.js";
 
 const selections = {
@@ -130,7 +131,7 @@ function App() {
 		void callSubscriptionsAuth(rpc, "usage", {
 			provider: "codex",
 			account: "codex-test",
-		}).catch(() => {});
+		}).catch(noop);
 	};
 	const [locale, setLocale] = useState<"en" | "zh">("en");
 	const dictionary = locale === "en" ? en : zh;

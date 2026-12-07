@@ -95,6 +95,9 @@ export function ProviderAccountManager({
 	const alive = useRef(true);
 	const saveLock = useRef(false);
 	const editor = useRef<ProviderModelEditorHandle>(null);
+	const refetchKey = `${attempt}:${accountsVersion ?? ""}`;
+	const translate = useRef(t);
+	translate.current = t;
 	useEffect(() => {
 		alive.current = true;
 		const element = dialog.current!;
@@ -110,6 +113,7 @@ export function ProviderAccountManager({
 	}, []);
 	useEffect(() => {
 		let current = true;
+		void refetchKey;
 		setLoading(true);
 		setError("");
 		void callSubscriptionsAuth<Catalog>(rpc, "providerSettings", { provider })
@@ -146,7 +150,7 @@ export function ProviderAccountManager({
 			.catch((error) => {
 				if (current) {
 					setError(
-						t("accountsLoadFailed", {
+						translate.current("accountsLoadFailed", {
 							message: error instanceof Error ? error.message : String(error),
 						}),
 					);
@@ -160,9 +164,9 @@ export function ProviderAccountManager({
 		return () => {
 			current = false;
 		};
-	}, [provider, rpc, attempt, accountsVersion]);
+	}, [provider, rpc, refetchKey]);
 	useLayoutEffect(() => {
-		if (!restoreAccountFocus.current) {
+		if (catalog === undefined || !restoreAccountFocus.current) {
 			return;
 		}
 		restoreAccountFocus.current = false;

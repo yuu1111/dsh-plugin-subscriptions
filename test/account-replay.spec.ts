@@ -11,6 +11,7 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 import { LlmAdapter, LlmRuntime, MessageId } from "@deepseek-ai/dsh-llm";
 import { accountModelId } from "../src/core/account-model-id.js";
+import { noop } from "../src/core/noop.js";
 import { AccountPreferencesAdapter } from "../src/providers/pool/account-preferences.js";
 import { PoolAdapter } from "../src/providers/pool/adapter.js";
 import { poolKey } from "../src/providers/pool/family.js";
@@ -38,7 +39,7 @@ for (const mode of ["independent", "pool"] as const) {
 				name: id,
 			});
 
-			clearAccountCatalog() {}
+			clearAccountCatalog = noop;
 
 			stream(): AsyncIterable<StreamChunk> {
 				return {
@@ -100,7 +101,7 @@ for (const mode of ["independent", "pool"] as const) {
 					],
 				]),
 			tiers: {},
-			onWarn: () => {},
+			onWarn: noop,
 		});
 		const route = new AccountPreferencesAdapter({
 			provider: "antigravity",

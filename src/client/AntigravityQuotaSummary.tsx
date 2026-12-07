@@ -4,8 +4,8 @@ import {
 } from "../core/antigravity-model-id.js";
 import type { SubscriptionsKey } from "./locales.js";
 import { quotaPercent, quotaText } from "./quota-display.js";
-import { withOccurrenceKeys } from "./stable-keys.js";
 import { type UsageWindow, usageBarColor } from "./SubscriptionsSection.js";
+import { withOccurrenceKeys } from "./stable-keys.js";
 import {
 	type QuotaDisplayMode,
 	useQuotaDisplayMode,
@@ -105,55 +105,59 @@ export function AntigravityQuotaSummary({
 							{title}
 						</h4>
 						<div style={{ display: "grid", gap: 14 }}>
-							{withOccurrenceKeys(rows, (row) => row.kind).map(({ item: window, key }) => {
-								const percent = quotaPercent(window.usedPercent, quotaMode);
-								const color = usageBarColor(window.usedPercent);
-								const label = t(
-									window.kind === "weekly"
-										? "usageWeeklyLimit"
-										: "usageFiveHourLimit",
-								);
-								return (
-									<div key={key} style={{ display: "grid", gap: 4 }}>
-										<div
-											style={{
-												display: "flex",
-												justifyContent: "space-between",
-												alignItems: "baseline",
-												gap: 16,
-												fontSize: 12,
-											}}
-										>
-											<span
-												style={{ color: "var(--dsw-alias-label-secondary)" }}
-											>
-												{label}
-											</span>
-											<span
+							{withOccurrenceKeys(rows, (row) => row.kind).map(
+								({ item: window, key }) => {
+									const percent = quotaPercent(window.usedPercent, quotaMode);
+									const color = usageBarColor(window.usedPercent);
+									const label = t(
+										window.kind === "weekly"
+											? "usageWeeklyLimit"
+											: "usageFiveHourLimit",
+									);
+									return (
+										<div key={key} style={{ display: "grid", gap: 4 }}>
+											<div
 												style={{
-													textAlign: "right",
-													fontVariantNumeric: "tabular-nums",
-													color,
+													display: "flex",
+													justifyContent: "space-between",
+													alignItems: "baseline",
+													gap: 16,
+													fontSize: 12,
 												}}
 											>
-												{quotaText(window.usedPercent, quotaMode, t)}
-												{window.resetsAt !== undefined && (
-													<span
-														style={{ color: "var(--dsw-alias-label-tertiary)" }}
-													>
-														{` · ${window.resetsAt <= Date.now() ? t("quotaExpiredWindow") : resetDuration(window.resetsAt)}`}
-													</span>
-												)}
-											</span>
+												<span
+													style={{ color: "var(--dsw-alias-label-secondary)" }}
+												>
+													{label}
+												</span>
+												<span
+													style={{
+														textAlign: "right",
+														fontVariantNumeric: "tabular-nums",
+														color,
+													}}
+												>
+													{quotaText(window.usedPercent, quotaMode, t)}
+													{window.resetsAt !== undefined && (
+														<span
+															style={{
+																color: "var(--dsw-alias-label-tertiary)",
+															}}
+														>
+															{` · ${window.resetsAt <= Date.now() ? t("quotaExpiredWindow") : resetDuration(window.resetsAt)}`}
+														</span>
+													)}
+												</span>
+											</div>
+											<QuotaBar
+												label={`${title} · ${label}`}
+												percent={percent}
+												color={color}
+											/>
 										</div>
-										<QuotaBar
-											label={`${title} · ${label}`}
-											percent={percent}
-											color={color}
-										/>
-									</div>
-								);
-							})}
+									);
+								},
+							)}
 						</div>
 					</section>
 				);
@@ -162,62 +166,59 @@ export function AntigravityQuotaSummary({
 				windows.filter((window) => !antigravityQuotaScope(window.scope)),
 				(window) => `${window.scope ?? ""}:${window.kind}`,
 			).map(({ item: window, key }) => {
-					const percent = quotaPercent(window.usedPercent, quotaMode);
-					const color = usageBarColor(window.usedPercent);
-					const label = t(
-						window.kind === "weekly"
-							? "usageWeeklyLimit"
-							: window.kind === "session"
-								? "usageFiveHourLimit"
-								: "usageWindow",
-					);
-					return (
-						<section
-							key={key}
-							aria-label={`${window.scope ?? ""} · ${label}`}
+				const percent = quotaPercent(window.usedPercent, quotaMode);
+				const color = usageBarColor(window.usedPercent);
+				const label = t(
+					window.kind === "weekly"
+						? "usageWeeklyLimit"
+						: window.kind === "session"
+							? "usageFiveHourLimit"
+							: "usageWindow",
+				);
+				return (
+					<section key={key} aria-label={`${window.scope ?? ""} · ${label}`}>
+						<h4 style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600 }}>
+							{window.scope}
+						</h4>
+						<div
+							style={{
+								display: "flex",
+								justifyContent: "space-between",
+								gap: 16,
+								fontSize: 12,
+							}}
 						>
-							<h4 style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600 }}>
-								{window.scope}
-							</h4>
+							<span>{label}</span>
+							<span style={{ color }}>
+								{quotaText(window.usedPercent, quotaMode, t)}
+							</span>
+						</div>
+						<div style={{ marginTop: 4 }}>
+							<QuotaBar
+								label={`${window.scope ?? ""} · ${label}`}
+								percent={percent}
+								color={color}
+							/>
+						</div>
+						{window.resetsAt !== undefined && (
 							<div
 								style={{
-									display: "flex",
-									justifyContent: "space-between",
-									gap: 16,
+									marginTop: 4,
+									textAlign: "right",
 									fontSize: 12,
+									color: "var(--dsw-alias-label-tertiary)",
 								}}
 							>
-								<span>{label}</span>
-								<span style={{ color }}>
-									{quotaText(window.usedPercent, quotaMode, t)}
-								</span>
+								{window.resetsAt <= Date.now()
+									? t("quotaExpiredWindow")
+									: t("usageResetsIn", {
+											time: resetDuration(window.resetsAt),
+										})}
 							</div>
-							<div style={{ marginTop: 4 }}>
-								<QuotaBar
-									label={`${window.scope ?? ""} · ${label}`}
-									percent={percent}
-									color={color}
-								/>
-							</div>
-							{window.resetsAt !== undefined && (
-								<div
-									style={{
-										marginTop: 4,
-										textAlign: "right",
-										fontSize: 12,
-										color: "var(--dsw-alias-label-tertiary)",
-									}}
-								>
-									{window.resetsAt <= Date.now()
-										? t("quotaExpiredWindow")
-										: t("usageResetsIn", {
-												time: resetDuration(window.resetsAt),
-											})}
-								</div>
-							)}
-						</section>
-					);
-				})}
+						)}
+					</section>
+				);
+			})}
 		</div>
 	);
 }

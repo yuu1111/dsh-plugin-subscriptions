@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { registerAuthRpc } from "../src/auth/rpc.js";
+import { noopAsync } from "../src/core/noop.js";
 import { summarizeStored, UsageService } from "../src/usage/service.js";
 import { buildUsageDashboard } from "../src/usage/usage-dashboard.js";
 import { createUsageHistoryController } from "../src/usage/usage-rpc.js";
@@ -509,10 +510,10 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		{
 			status: async () => ({ busy: false, accounts: [] }),
 			login: async () => ({ authorizeUrl: "https://example.invalid" }),
-			manual: async () => {},
-			cancel: async () => {},
-			logout: async () => {},
-			setDefault: async () => {},
+			manual: noopAsync,
+			cancel: noopAsync,
+			logout: noopAsync,
+			setDefault: noopAsync,
 			usage: async () => ({ supported: false }),
 			readImage: async () => {
 				throw new Error("unused");
@@ -523,7 +524,7 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		},
 		{
 			speed: async () => ({ tier: "standard", fastModels: [] }),
-			setSpeed: async () => {},
+			setSpeed: noopAsync,
 		},
 		undefined,
 		undefined,

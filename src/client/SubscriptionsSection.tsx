@@ -49,8 +49,6 @@ import { useQuotaDisplayMode } from "./usage-badge-preferences.js";
 import { readUsageCache, subscribeUsage } from "./usage-cache.js";
 import { visibleUsageWindows } from "./usage-window-filter.js";
 
-export { callSubscriptionsAuth } from "./subscriptions-rpc.js";
-
 /** Poll cadence while a provider login attempt is busy. */
 const POLL_INTERVAL_MS = 2000;
 
@@ -1912,39 +1910,45 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 													mode={quotaMode}
 												/>
 											) : (
-												keyedUsageWindows(shownWindows).map(({ window, key }) => {
-													const percent = quotaPercent(
-														window.usedPercent,
-														quotaMode,
-													);
-													return (
-														<div key={key} style={styles.usageRow}>
-															<div style={styles.usageMeta}>
-																<span>{usageWindowLabel(t, window)}</span>
-																<span
-																	style={{
-																		color: usageBarColor(window.usedPercent),
-																	}}
-																>
-																	{quotaText(window.usedPercent, quotaMode, t)}
-																	{window.resetsAt !== undefined &&
-																		` · ${t("usageResets", { date: new Date(window.resetsAt).toLocaleString() })}${window.resetsAt <= quotaNow ? ` · ${t("quotaExpiredWindow")}` : ""}`}
-																</span>
-															</div>
-															<div style={styles.usageTrack} aria-hidden>
-																<div
-																	style={{
-																		...styles.usageFill,
-																		width: `${percent ?? 0}%`,
-																		background: usageBarColor(
+												keyedUsageWindows(shownWindows).map(
+													({ window, key }) => {
+														const percent = quotaPercent(
+															window.usedPercent,
+															quotaMode,
+														);
+														return (
+															<div key={key} style={styles.usageRow}>
+																<div style={styles.usageMeta}>
+																	<span>{usageWindowLabel(t, window)}</span>
+																	<span
+																		style={{
+																			color: usageBarColor(window.usedPercent),
+																		}}
+																	>
+																		{quotaText(
 																			window.usedPercent,
-																		),
-																	}}
-																/>
+																			quotaMode,
+																			t,
+																		)}
+																		{window.resetsAt !== undefined &&
+																			` · ${t("usageResets", { date: new Date(window.resetsAt).toLocaleString() })}${window.resetsAt <= quotaNow ? ` · ${t("quotaExpiredWindow")}` : ""}`}
+																	</span>
+																</div>
+																<div style={styles.usageTrack} aria-hidden>
+																	<div
+																		style={{
+																			...styles.usageFill,
+																			width: `${percent ?? 0}%`,
+																			background: usageBarColor(
+																				window.usedPercent,
+																			),
+																		}}
+																	/>
+																</div>
 															</div>
-														</div>
-													);
-												})
+														);
+													},
+												)
 											)}
 											{id === "codex" &&
 												(balance !== undefined ||

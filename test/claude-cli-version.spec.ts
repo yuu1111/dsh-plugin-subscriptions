@@ -4,7 +4,8 @@ import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../src/auth/store.js";
 import type { FetchFn } from "../src/core/async.js";
-import { presentedVersion } from "../src/index.js";
+import { noop } from "../src/core/noop.js";
+import { presentedVersion } from "../src/providers/base/presented-version.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import {
 	CLAUDE_CLI_FALLBACK_VERSION,
@@ -193,7 +194,7 @@ void test("Settings waits out the first version lookup, but not a stalled refres
 							50,
 						),
 					)
-				: new Promise(() => {});
+				: new Promise(noop);
 		},
 		undefined,
 		200,
@@ -213,7 +214,7 @@ void test("Settings waits out the first version lookup, but not a stalled refres
 	assert.ok(Date.now() - started < 150);
 	// A registry that never answers is bounded by the lookup deadline, then reported as the fallback.
 	const offline = new ClaudeCliVersionCache(
-		() => new Promise(() => {}),
+		() => new Promise(noop),
 		undefined,
 		30,
 		() => OLD_LOCAL,

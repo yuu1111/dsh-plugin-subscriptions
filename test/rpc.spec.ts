@@ -14,6 +14,7 @@ import { type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../src/auth/rpc.js";
 import type { RpcResult } from "../src/core/compat.js";
+import { noop } from "../src/core/noop.js";
 import { createFakeConnection } from "./fake-connection.js";
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), "router-rpc-test-"));
@@ -35,7 +36,7 @@ async function mount(
 ): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {
-		registerAdapter: () => Object.assign(() => {}, { replace: () => {} }),
+		registerAdapter: () => Object.assign(noop, { replace: noop }),
 	});
 	const fake = createFakeConnection();
 	ctx.provide("connection", fake.connection);

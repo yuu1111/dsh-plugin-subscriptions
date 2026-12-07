@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import { PartialArguments } from "@deepseek-ai/dsh-util-values";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { interpolate } from "./interpolate.js";
-
-import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import { ImageGenerateToolview } from "../src/client/ImageGenerateToolview.js";
 import { en, zh } from "../src/client/locales.js";
 import type { UsageWindow } from "../src/client/SubscriptionsSection.js";
+import type { ProviderUsageDisplay } from "../src/client/SubscriptionUsageBadge.js";
 import {
 	AccountWindows,
 	CodexExhaustionNotice,
@@ -21,9 +20,9 @@ import {
 	retainSubscriptionSelection,
 	usageBadgeIcon,
 } from "../src/client/SubscriptionUsageBadge.js";
-import type { ProviderUsageDisplay } from "../src/client/SubscriptionUsageBadge.js";
 import { visibleUsageWindows } from "../src/client/usage-window-filter.js";
 import { VideoGenerateToolview } from "../src/client/VideoGenerateToolview.js";
+import { interpolate } from "./interpolate.js";
 
 void test("media tool views render the preparing phase before arguments are available", () => {
 	for (const [Component, name] of [

@@ -13,6 +13,7 @@ import { AttachmentId, AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../src/auth/store.js";
+import { noopAsync } from "../src/core/noop.js";
 import { AntigravityAdapter } from "../src/providers/antigravity/adapter.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import { PoolAdapter } from "../src/providers/pool/adapter.js";
@@ -183,8 +184,8 @@ function adapter(
 				expiresAt: Date.now() + 3600000,
 				projectId: "fixture",
 			}),
-			save: async () => {},
-			remove: async () => {},
+			save: noopAsync,
+			remove: noopAsync,
 		},
 	});
 	return new AntigravityAdapter({

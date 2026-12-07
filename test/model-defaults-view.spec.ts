@@ -9,16 +9,15 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
-import {
-	deriveModelDefaultsView,
-	modelDefaultsSignature,
-	shouldFetchModelDefaults,
-} from "../src/client/SubscriptionsSection.js";
 import type {
 	ModelDefaultsFetchInput,
 	ModelDefaultView,
 	ProviderStatus,
+} from "../src/client/SubscriptionsSection.js";
+import {
+	deriveModelDefaultsView,
+	modelDefaultsSignature,
+	shouldFetchModelDefaults,
 } from "../src/client/SubscriptionsSection.js";
 
 /** One catalog entry; `configured` present only when an override is set. */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { noop } from "../src/core/noop.js";
 import type { ProviderUsage } from "../src/core/usage-types.js";
 import { consumeCodexResetCredit } from "../src/providers/codex/adapter.js";
 import { ResetRedemption } from "../src/providers/codex/reset-redemption.js";
@@ -28,7 +29,7 @@ void test("manual reset blocks low/missing usage and selects earliest expiry", a
 		async (_, id) => {
 			calls.push(id);
 		},
-		() => {},
+		noop,
 	);
 	await assert.rejects(service.prepare("a", signal), /80%/);
 	snapshot = usage();
@@ -52,7 +53,7 @@ void test("manual reset rechecks usage, binds account and parks uncertain submis
 			calls++;
 			throw new Error("timeout");
 		},
-		() => {},
+		noop,
 	);
 	let confirmation = await service.prepare("a", signal);
 	await assert.rejects(
@@ -81,7 +82,7 @@ void test("expired confirmation and removed credit never submit a reset", async 
 		async () => {
 			calls++;
 		},
-		() => {},
+		noop,
 	);
 	t.mock.timers.enable({ apis: ["Date"], now: 1000 });
 	snapshot = usage();

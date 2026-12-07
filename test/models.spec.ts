@@ -19,6 +19,7 @@ import type {
 import type { FetchFn } from "../src/core/async.js";
 import { withTimeout } from "../src/core/async.js";
 import { ToolCallId } from "../src/core/compat.js";
+import { noop } from "../src/core/noop.js";
 import { oauthEndpointError } from "../src/core/oauth-error.js";
 import { Config } from "../src/index.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
@@ -264,7 +265,7 @@ void test("Codex pool budgets intersect per-account limits and mixed-provider me
 		switchMargin: 2,
 		defaultAccount: async () => "pro",
 		tiers: {},
-		onWarn: () => {},
+		onWarn: noop,
 		families: async () =>
 			new Map([
 				[

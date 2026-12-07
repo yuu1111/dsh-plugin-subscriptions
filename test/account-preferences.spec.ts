@@ -16,6 +16,7 @@ import {
 	accountModelId,
 	parseAccountModelId,
 } from "../src/core/account-model-id.js";
+import { noop } from "../src/core/noop.js";
 import { groupAntigravityModels } from "../src/providers/antigravity/models.js";
 import {
 	AccountPreferencesAdapter,
@@ -53,7 +54,7 @@ class Raw extends LlmAdapter {
 		};
 	}
 
-	clearAccountCatalog() {}
+	clearAccountCatalog = noop;
 
 	stream(): AsyncIterable<StreamChunk> {
 		return {
@@ -570,7 +571,7 @@ void test("saved Antigravity variant allowlists survive grouped discovery across
 			defaultAccount: async () => "primary",
 			families,
 			tiers: {},
-			onWarn: () => {},
+			onWarn: noop,
 		});
 		const pooled = await route.prepareCall("antigravity", family);
 		for await (const _ of pooled.stream(request)) {
@@ -774,7 +775,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 					],
 				]),
 			tiers: { tier: [{ provider: "codex", model: "m:/模型" }] },
-			onWarn: () => {},
+			onWarn: noop,
 		});
 		for (const id of ["m:/模型", "tier"]) {
 			await assert.rejects(consume(route, id));
@@ -803,7 +804,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 					{ provider: "codex", account: "b", model: "m:/模型" },
 				],
 			},
-			onWarn: () => {},
+			onWarn: noop,
 		});
 		assert.equal(
 			(await route.resolveModel("codex", "mixed")).context?.contextWindow,

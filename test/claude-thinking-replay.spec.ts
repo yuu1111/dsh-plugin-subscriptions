@@ -30,6 +30,7 @@ import {
 import { accountModelId } from "../src/core/account-model-id.js";
 import { ToolCallId } from "../src/core/compat.js";
 import { isRecord } from "../src/core/is-record.js";
+import { noop } from "../src/core/noop.js";
 import {
 	checksThinkingPrefix,
 	claudeRequest,
@@ -884,7 +885,7 @@ for (const mode of ["independent", "pool"] as const) {
 				name: id,
 			});
 
-			clearAccountCatalog() {}
+			clearAccountCatalog = noop;
 
 			stream(): AsyncIterable<StreamChunk> {
 				throw new Error("use account seam");
@@ -940,7 +941,7 @@ for (const mode of ["independent", "pool"] as const) {
 					],
 				]),
 			tiers: {},
-			onWarn: () => {},
+			onWarn: noop,
 		});
 		const route = new AccountPreferencesAdapter({
 			provider: "claude",

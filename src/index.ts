@@ -42,7 +42,6 @@ import { loadModelDefaults } from "./settings/model-defaults.js";
 import { ProviderSettingsStore } from "./settings/provider-settings.js";
 import { createUsageHistoryController } from "./usage/usage-rpc.js";
 
-export { SubscriptionsAuthController } from "./auth/controller.js";
 export type { ProviderStatus } from "./auth/rpc.js";
 export type {
 	AntigravitySession,
@@ -56,7 +55,6 @@ export type { ProviderId } from "./core/provider-id.js";
 export type { RateLimitConfig, RateLimitWait } from "./core/rate-limit.js";
 export type { ProviderUsage, UsageWindow } from "./core/usage-types.js";
 export type { ModelEntry } from "./providers/base/models.js";
-export { presentedVersion } from "./providers/base/presented-version.js";
 export type {
 	AccountPreferences,
 	ProviderPreferences,

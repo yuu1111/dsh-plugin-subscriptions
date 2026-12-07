@@ -129,11 +129,7 @@ function DailyTrendChart({
 					{t("usageTrendEmpty")}
 				</p>
 			) : (
-				<div
-					className="dsh-usage-chart-wrap"
-					role="presentation"
-					onMouseLeave={() => setHoveredIdx(undefined)}
-				>
+				<div className="dsh-usage-chart-wrap">
 					<svg
 						className="dsh-usage-chart-svg"
 						viewBox={`0 0 ${CHART_W} ${CHART_H}`}
@@ -197,23 +193,7 @@ function DailyTrendChart({
 							let yCursor = PAD_TOP + PLOT_H;
 							const isHovered = hoveredIdx === index;
 							return (
-								<g
-									key={day.date}
-									role="button"
-									tabIndex={0}
-									aria-label={`${day.date}: ${formatTokens(day.totalTokens)}`}
-									style={{ cursor: onSelectDate ? "pointer" : "default" }}
-									onMouseEnter={() => setHoveredIdx(index)}
-									onFocus={() => setHoveredIdx(index)}
-									onBlur={() => setHoveredIdx(undefined)}
-									onClick={() => onSelectDate?.(day.date)}
-									onKeyDown={(event) => {
-										if (event.key === "Enter" || event.key === " ") {
-											event.preventDefault();
-											onSelectDate?.(day.date);
-										}
-									}}
-								>
+								<g key={day.date}>
 									{isHovered && (
 										<rect
 											x={slotX}
@@ -224,14 +204,6 @@ function DailyTrendChart({
 											fill="var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,0.08))"
 										/>
 									)}
-									{/* Transparent hit target across full column height for effortless hover */}
-									<rect
-										x={slotX}
-										y={PAD_TOP}
-										width={step}
-										height={PLOT_H}
-										fill="transparent"
-									/>
 									{segments.map((seg) => {
 										if (seg.value <= 0) {
 											return null;
@@ -284,6 +256,38 @@ function DailyTrendChart({
 							);
 						})}
 					</svg>
+
+					{daily.map((day, index) => (
+						<button
+							key={day.date}
+							type="button"
+							aria-label={`${day.date}: ${formatTokens(day.totalTokens)}`}
+							style={{
+								position: "absolute",
+								left: `${((PAD_LEFT + index * step) / CHART_W) * 100}%`,
+								top: `${(PAD_TOP / CHART_H) * 100}%`,
+								width: `${(step / CHART_W) * 100}%`,
+								height: `${(PLOT_H / CHART_H) * 100}%`,
+								padding: 0,
+								border: 0,
+								background: "transparent",
+								cursor: onSelectDate ? "pointer" : "default",
+							}}
+							onMouseEnter={() => setHoveredIdx(index)}
+							onMouseLeave={() =>
+								setHoveredIdx((current) =>
+									current === index ? undefined : current,
+								)
+							}
+							onFocus={() => setHoveredIdx(index)}
+							onBlur={() =>
+								setHoveredIdx((current) =>
+									current === index ? undefined : current,
+								)
+							}
+							onClick={() => onSelectDate?.(day.date)}
+						/>
+					))}
 
 					{hovered !== undefined && hoveredIdx !== undefined && (
 						<div

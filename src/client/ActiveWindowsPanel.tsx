@@ -317,7 +317,7 @@ export function ActiveWindowsPanel({
 						{activePills.length > 0 ? (
 							<fieldset
 								className="dsh-usage-active-strip"
-								style={{ margin: 0, minInlineSize: 0 }}
+								style={{ margin: 0, padding: 0, border: 0, minInlineSize: 0 }}
 								aria-label={t("usageCyclesActiveStripLabel")}
 							>
 								<span className="dsh-usage-active-strip-label">
@@ -395,11 +395,7 @@ export function ActiveWindowsPanel({
 					</div>
 
 					{/* Pure-SVG Dual-Axis Combo Chart */}
-					<div
-						className="dsh-usage-combo-wrap"
-						role="presentation"
-						onMouseLeave={() => setHoveredIdx(undefined)}
-					>
+					<div className="dsh-usage-combo-wrap">
 						<svg
 							className="dsh-usage-combo-svg"
 							viewBox={`0 0 ${CHART_W} ${CHART_H}`}
@@ -509,24 +505,7 @@ export function ActiveWindowsPanel({
 								const providerColor = providerAccentColor(win.provider);
 
 								return (
-									<g
-										key={id}
-										role="button"
-										tabIndex={0}
-										aria-pressed={isSelected}
-										aria-label={cycleAriaLabel(win, t)}
-										style={{ cursor: "pointer" }}
-										onMouseEnter={() => setHoveredIdx(index)}
-										onFocus={() => setHoveredIdx(index)}
-										onBlur={() => setHoveredIdx(undefined)}
-										onClick={() => toggleSelect(id)}
-										onKeyDown={(event) => {
-											if (event.key === "Enter" || event.key === " ") {
-												event.preventDefault();
-												toggleSelect(id);
-											}
-										}}
-									>
+									<g key={id}>
 										{(isHovered || isSelected) && (
 											<rect
 												x={slotX + 1}
@@ -541,15 +520,6 @@ export function ActiveWindowsPanel({
 												}
 											/>
 										)}
-										{/* Full-column transparent hit area */}
-										<rect
-											x={slotX}
-											y={PAD_TOP}
-											width={step}
-											height={PLOT_H + 22}
-											fill="transparent"
-										/>
-
 										{/* Token usage bar */}
 										{barH > 0 && (
 											<rect
@@ -739,6 +709,42 @@ export function ActiveWindowsPanel({
 								);
 							})}
 						</svg>
+
+						{chartCycles.map((win, index) => {
+							const id = cycleKey(win, index);
+							return (
+								<button
+									key={id}
+									type="button"
+									aria-pressed={selectedId === id}
+									aria-label={cycleAriaLabel(win, t)}
+									style={{
+										position: "absolute",
+										left: `${((PAD_LEFT + index * step) / CHART_W) * 100}%`,
+										top: `${(PAD_TOP / CHART_H) * 100}%`,
+										width: `${(step / CHART_W) * 100}%`,
+										height: `${((PLOT_H + 22) / CHART_H) * 100}%`,
+										padding: 0,
+										border: 0,
+										background: "transparent",
+										cursor: "pointer",
+									}}
+									onMouseEnter={() => setHoveredIdx(index)}
+									onMouseLeave={() =>
+										setHoveredIdx((current) =>
+											current === index ? undefined : current,
+										)
+									}
+									onFocus={() => setHoveredIdx(index)}
+									onBlur={() =>
+										setHoveredIdx((current) =>
+											current === index ? undefined : current,
+										)
+									}
+									onClick={() => toggleSelect(id)}
+								/>
+							);
+						})}
 
 						{/* Interactive Auto-Flipping Hover Tooltip */}
 						{hoveredCycle !== undefined &&
@@ -1020,13 +1026,11 @@ export function ActiveWindowsPanel({
 															"aria-valuenow": usedPct,
 															"aria-valuemin": 0,
 															"aria-valuemax": 100,
+															"aria-label": t("usageCycleQuotaUsed", {
+																percent: usedPct,
+															}),
 														}
-													: {})}
-												aria-label={
-													usedPct !== undefined
-														? t("usageCycleQuotaUsed", { percent: usedPct })
-														: t("usageCycleQuotaNa")
-												}
+													: { "aria-hidden": true })}
 											>
 												{usedPct !== undefined && (
 													<div

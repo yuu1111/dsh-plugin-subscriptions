@@ -15,6 +15,7 @@ import type {
 	CompatibleContentBlock as ContentBlock,
 } from "../src/core/compat.js";
 import { ToolCallId } from "../src/core/compat.js";
+import { noop, noopAsync } from "../src/core/noop.js";
 import {
 	ANTIGRAVITY_AUTHORIZE_URL,
 	ANTIGRAVITY_TOKEN_URL,
@@ -30,13 +31,13 @@ import {
 } from "../src/providers/antigravity/adapter.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import type { CatalogSnapshot } from "../src/providers/base/catalog-cache.js";
-
 import {
 	AntigravityStreamTranslator,
 	streamAntigravity,
 	toAntigravityRequest,
 } from "../src/translate/antigravity/translate.js";
 import type { TranslatableMessage } from "../src/translate/resolved.js";
+import { drain as drainStream } from "./drain.js";
 import { requestBody, requestUrl } from "./request-info.js";
 
 const oauth = {
@@ -905,8 +906,8 @@ void test("Antigravity falls back for legacy caches, absent caps, failed discove
 								at: Date.now(),
 								models: [{ id: model, name: model }],
 							}),
-							save: async () => {},
-							clear: async () => {},
+							save: noopAsync,
+							clear: noopAsync,
 						},
 					}
 				: {}),
@@ -1128,7 +1129,7 @@ void test("Antigravity fails over between accounts through the shared pool befor
 		strategy: "priority",
 		switchMargin: 2,
 		defaultAccount: () => tokens.defaultAccount(),
-		onWarn: () => {},
+		onWarn: noop,
 		tiers: {},
 		families: async () =>
 			new Map([
@@ -2073,16 +2074,16 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 		runtime,
 		catalogStore: {
 			load: async () => snapshot,
-			save: async () => {},
-			clear: async () => {},
+			save: noopAsync,
+			clear: noopAsync,
 		},
 		accountCatalogStore: () => ({
 			load: async () => ({
 				...snapshot,
 				models: snapshot.models.filter((model) => !model.id.endsWith("-low")),
 			}),
-			save: async () => {},
-			clear: async () => {},
+			save: noopAsync,
+			clear: noopAsync,
 		}),
 		fetchFn: async () => {
 			generated++;
@@ -2101,15 +2102,16 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 		["medium", "high"],
 	);
 	const consume = async () => {
-		for await (const _ of adapter.streamAccount(
-			{
-				...options([]),
-				model: "claude-opus-5-5",
-				reasoningEffort: ReasoningEffortId("low"),
-			},
-			"bob",
-		)) {
-		}
+		await drainStream(
+			adapter.streamAccount(
+				{
+					...options([]),
+					model: "claude-opus-5-5",
+					reasoningEffort: ReasoningEffortId("low"),
+				},
+				"bob",
+			),
+		);
 	};
 	await assert.rejects(consume(), /does not support/);
 	assert.equal(generated, 0);
@@ -2243,8 +2245,8 @@ void test("failed catalog refresh retains the last verified roster instead of st
 				at: 0,
 				models: [{ id: "claude-opus-5-5-high", name: "Claude Opus 5.5 High" }],
 			}),
-			save: async () => {},
-			clear: async () => {},
+			save: noopAsync,
+			clear: noopAsync,
 		},
 		fetchFn: async () => {
 			throw new Error("offline");

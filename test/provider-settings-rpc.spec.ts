@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../src/auth/store.js";
+import { noop } from "../src/core/noop.js";
 import * as plugin from "../src/index.js";
 import type { AccountAwareAdapter } from "../src/providers/base/accounts.js";
 import { CodexAdapter } from "../src/providers/codex/adapter.js";
@@ -36,7 +37,7 @@ void test("provider settings RPC edits picker visibility without losing the edit
 	ctx.provide("tools", {
 		register: (definition: { name: string }) => {
 			tools.add(definition.name);
-			return () => {};
+			return noop;
 		},
 	});
 	const resolveDescriptor = Object.getOwnPropertyDescriptor(
@@ -338,7 +339,7 @@ void test("Codex RPC saves live global budgets and rejects invalid values", asyn
 	};
 	const connection = createFakeConnection();
 	ctx.provide("connection", connection.connection);
-	ctx.provide("tools", { register: () => () => {} });
+	ctx.provide("tools", { register: () => noop });
 	const runtime = ctx.plugin(plugin, {
 		providers: ["codex"],
 		pool: { enabled: false },
@@ -782,7 +783,7 @@ void test("Grok RPC exposes catalog context tiers and applies saved contextWindo
 	};
 	const connection = createFakeConnection();
 	ctx.provide("connection", connection.connection);
-	ctx.provide("tools", { register: () => () => {} });
+	ctx.provide("tools", { register: () => noop });
 	let runtime: ReturnType<typeof ctx.plugin> | undefined;
 	try {
 		await saveAccountSession("grok", "grok-user", {

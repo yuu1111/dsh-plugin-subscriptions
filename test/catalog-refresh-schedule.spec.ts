@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../src/auth/store.js";
+import { noopAsync } from "../src/core/noop.js";
 import * as plugin from "../src/index.js";
 import { ModelCatalogCache } from "../src/providers/base/catalog-cache.js";
 import {
@@ -39,8 +40,8 @@ function saved(ageMs: number) {
 	const models = [{ id: "cached", name: "Cached" }];
 	return new ModelCatalogCache({
 		load: async () => ({ at: now - ageMs, models }),
-		save: async () => {},
-		clear: async () => {},
+		save: noopAsync,
+		clear: noopAsync,
 	});
 }
 
@@ -48,8 +49,8 @@ void test("opening and resolving stale cached models does not trigger automatic 
 	const models = [{ id: "cached", name: "Cached" }];
 	const cache = new ModelCatalogCache({
 		load: async () => ({ at: 1, models }),
-		save: async () => {},
-		clear: async () => {},
+		save: noopAsync,
+		clear: noopAsync,
 	});
 	let requests = 0;
 	const fetcher = async () => {

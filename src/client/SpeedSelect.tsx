@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SubscriptionsKey } from "./locales.js";
 import { en } from "./locales.js";
 import { subscriptionChromeCss } from "./provider-settings-styles.js";
-import { callSubscriptionsAuth } from "./SubscriptionsSection.js";
+import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
 
 /**
  * One session's speed choice: standard routing or the fast (priority) tier.

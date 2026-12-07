@@ -15,6 +15,7 @@ import { Context } from "@deepseek-ai/cordis";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../src/auth/rpc.js";
 import type { RpcResult } from "../src/core/compat.js";
+import { noop } from "../src/core/noop.js";
 import { CodexAdapter } from "../src/providers/codex/adapter.js";
 import { createFakeConnection } from "./fake-connection.js";
 
@@ -86,7 +87,7 @@ async function mount(
 		}),
 		registerAdapter: (providers: string[]) => {
 			fake.registered.push(...providers);
-			return Object.assign(() => {}, {
+			return Object.assign(noop, {
 				replace: (next: string[]) => {
 					fake.replaced.push(...next);
 				},

@@ -1,3 +1,4 @@
+import { noop } from "../../core/noop.js";
 /**
  * Model catalogs refresh at startup, then one hour after each run completes.
  */
@@ -12,7 +13,7 @@ export const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
  */
 export function startCatalogRefresh(
 	refresh: (signal: AbortSignal) => Promise<unknown>,
-	onError: (error: unknown) => void = () => {},
+	onError: (error: unknown) => void = noop,
 ): () => void {
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
