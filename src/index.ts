@@ -1082,7 +1082,11 @@ export function apply(ctx: Context, config: Config): void {
 					adapter.clearAccountCatalog();
 					poolAdapter?.invalidate();
 				}
-				const models = await fullCatalogs.get(provider)?.(provider);
+				const listFull = fullCatalogs.get(provider);
+				if (listFull === undefined) {
+					throw new BadRequest(`provider ${provider} is not configured`);
+				}
+				const models = await listFull(provider);
 				// Enumerate each account once, with the same bounds used by pool discovery.
 				const accounts = (await accountTokens.get(provider)?.list()) ?? [];
 				const accountCatalogs = await Promise.all(

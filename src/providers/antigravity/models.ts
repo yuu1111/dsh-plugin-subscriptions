@@ -105,13 +105,14 @@ export function selectAntigravityVariant(
 	if (group.variants === undefined) {
 		return group;
 	}
-	const selected = effort ?? group.reasoning?.defaultEffort!;
-	const variant = Object.hasOwn(group.variants, selected)
-		? group.variants[selected as Effort]
-		: undefined;
+	const selected = effort ?? group.reasoning?.defaultEffort;
+	const variant =
+		selected !== undefined && Object.hasOwn(group.variants, selected)
+			? group.variants[selected as Effort]
+			: undefined;
 	if (variant === undefined) {
 		throw new LlmError(
-			`Antigravity model ${group.id} does not support reasoning effort ${selected}`,
+			`Antigravity model ${group.id} does not support reasoning effort ${selected ?? "default"}`,
 			"UNSUPPORTED_REASONING_EFFORT",
 		);
 	}

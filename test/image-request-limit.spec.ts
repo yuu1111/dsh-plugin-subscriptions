@@ -43,7 +43,7 @@ const SMALL = {
 	height: 600,
 };
 
-test("offloaded request images remain text without reading attachments or requiring a store", async () => {
+await test("offloaded request images remain text without reading attachments or requiring a store", async () => {
 	const messages: GenerateOptions["messages"] = [
 		{
 			role: "user",
@@ -80,7 +80,7 @@ test("offloaded request images remain text without reading attachments or requir
 	);
 });
 
-test("legacy nested tool images honor offload while retained occurrences still resolve", async () => {
+await test("legacy nested tool images honor offload while retained occurrences still resolve", async () => {
 	const attachment = {
 		...SMALL,
 		mediaType: "image/png" as const,
@@ -170,7 +170,7 @@ function store(
 	};
 }
 
-test("image request targets fit the long edge and carry both host projection shapes", () => {
+await test("image request targets fit the long edge and carry both host projection shapes", () => {
 	// Pre-0.1.7 hosts read maxPixels, 0.1.7+ hosts read width/height, and
 	// 0.2.3+ hosts additionally require maxImageBytes/imageTargetBytes.
 	assert.deepEqual(imageRequestTarget(WIDE, LIMIT), {
@@ -196,7 +196,7 @@ test("image request targets fit the long edge and carry both host projection sha
 	assert.equal(imageRequestTarget(SMALL, LIMIT), undefined);
 });
 
-test("a soft byte target re-encodes heavy images at their own size and caps every target", () => {
+await test("a soft byte target re-encodes heavy images at their own size and caps every target", () => {
 	const soft = { ...LIMIT, softBytes: 1_000_000 };
 	const heavy = { ...SMALL, bytes: 3_000_000 };
 	assert.deepEqual(imageRequestTarget(heavy, soft), {
@@ -238,7 +238,7 @@ test("a soft byte target re-encodes heavy images at their own size and caps ever
 	}
 });
 
-test("Claude re-encodes lossless screenshots over 1MB within the edge limit", async () => {
+await test("Claude re-encodes lossless screenshots over 1MB within the edge limit", async () => {
 	assert.equal(CLAUDE_IMAGE_LIMIT.softBytes, 1_000_000);
 	const { attachments, calls, targets } = store();
 	const heavy = { ...SMALL, attachmentId: "heavy", bytes: 3_000_000 };
@@ -261,7 +261,7 @@ test("Claude re-encodes lossless screenshots over 1MB within the edge limit", as
 	]);
 });
 
-test("offloaded images name a read-only copy when the filesystem maps the host path", async () => {
+await test("offloaded images name a read-only copy when the filesystem maps the host path", async () => {
 	const attachment = {
 		...SMALL,
 		mediaType: "image/png" as const,
@@ -335,7 +335,7 @@ test("offloaded images name a read-only copy when the filesystem maps the host p
 	);
 });
 
-test("a limited route sends oversized images downscaled and leaves the rest as stored", async () => {
+await test("a limited route sends oversized images downscaled and leaves the rest as stored", async () => {
 	const { attachments, calls, targets } = store();
 	const [message] = await resolveImages(
 		withImages(WIDE, SMALL),
@@ -343,26 +343,27 @@ test("a limited route sends oversized images downscaled and leaves the rest as s
 		undefined,
 		LIMIT,
 	);
+	assert.ok(message);
 	assert.deepEqual(calls, ["request:wide", "stored:small"]);
 	assert.deepEqual(targets, [imageRequestTarget(WIDE, LIMIT)]);
-	assert.deepEqual(message?.content[0], {
+	assert.deepEqual(message.content[0], {
 		type: "image",
 		mediaType: "image/jpeg",
 		dataBase64: "cw==",
 	});
 	// The reference the model may reuse still names the stored attachment.
 	assert.match(
-		(message?.content[1] as { text: string }).text,
+		(message.content[1] as { text: string }).text,
 		/"attachmentId":"wide","mediaType":"image\/png","bytes":9,"width":2560/,
 	);
-	assert.deepEqual(message?.content[2], {
+	assert.deepEqual(message.content[2], {
 		type: "image",
 		mediaType: "image/png",
 		dataBase64: "bw==",
 	});
 });
 
-test("without a limit, or on a host that cannot project, images are sent as stored", async () => {
+await test("without a limit, or on a host that cannot project, images are sent as stored", async () => {
 	const unlimited = store();
 	await resolveImages(withImages(WIDE), unlimited.attachments);
 	assert.deepEqual(unlimited.calls, ["stored:wide"]);
@@ -460,7 +461,7 @@ function sizedStore(bytes: number) {
 	};
 }
 
-test("Claude turns send images within the 2000px many-image limit (#110)", async () => {
+await test("Claude turns send images within the 2000px many-image limit (#110)", async () => {
 	const { attachments, calls } = store();
 	const { error } = await claudeTurn(withImages(TALL), attachments);
 	assert.ok(error instanceof Error);
@@ -468,6 +469,14 @@ test("Claude turns send images within the 2000px many-image limit (#110)", async
 });
 
 /** Resolved user turn carrying one inline image per given base64 length. */
+function firstResolvedContent(
+	...lengths: number[]
+): TranslatableMessage["content"] {
+	const [first] = resolvedImages(...lengths);
+	assert.ok(first);
+	return first.content;
+}
+
 function resolvedImages(...lengths: number[]): TranslatableMessage[] {
 	return [
 		{
@@ -481,11 +490,11 @@ function resolvedImages(...lengths: number[]): TranslatableMessage[] {
 	];
 }
 
-test("a request within the image budget needs no offload", () => {
+await test("a request within the image budget needs no offload", () => {
 	assert.equal(requiredImageOffloadCount(resolvedImages(40, 60), 100), 0);
 });
 
-test("the oldest images are offloaded until the rest fit the budget", () => {
+await test("the oldest images are offloaded until the rest fit the budget", () => {
 	assert.equal(
 		requiredImageOffloadCount(resolvedImages(50, 30, 40, 20), 100),
 		1,
@@ -496,16 +505,16 @@ test("the oldest images are offloaded until the rest fit the budget", () => {
 	);
 });
 
-test("tool-result images count toward the budget and assistant images do not", () => {
+await test("tool-result images count toward the budget and assistant images do not", () => {
 	const messages: TranslatableMessage[] = [
-		{ role: "assistant", content: resolvedImages(500)[0]?.content },
+		{ role: "assistant", content: firstResolvedContent(500) },
 		{
 			role: "user",
 			content: [
 				{
 					type: "tool-result",
 					toolCallId: ToolCallId("call"),
-					content: resolvedImages(80)[0]?.content,
+					content: firstResolvedContent(80),
 				},
 			],
 		},
@@ -514,11 +523,11 @@ test("tool-result images count toward the budget and assistant images do not", (
 	assert.equal(requiredImageOffloadCount(messages, 100), 1);
 });
 
-test("this host records image offloads", () => {
+await test("this host records image offloads", () => {
 	assert.equal(hostSupportsImageOffload(), true);
 });
 
-test("Claude asks the host to offload the oldest images instead of sending an oversized request", async () => {
+await test("Claude asks the host to offload the oldest images instead of sending an oversized request", async () => {
 	// 7 images of 3.75MB raw (5MB base64) total 35MB, over the 20MiB budget;
 	// offloading the oldest 3 leaves 4 (20MB), which fits.
 	const raw = 3_750_000;
@@ -545,7 +554,7 @@ test("Claude asks the host to offload the oldest images instead of sending an ov
 	);
 });
 
-test("Claude passes the host-path mapper to offloaded image placeholders", async () => {
+await test("Claude passes the host-path mapper to offloaded image placeholders", async () => {
 	const attachment = {
 		...SMALL,
 		mediaType: "image/png" as const,
@@ -587,7 +596,7 @@ test("Claude passes the host-path mapper to offloaded image placeholders", async
 	assert.match(body, /read-only[^"]*\\"\/work\/host\/small\.png\\"/);
 });
 
-test("Claude sends a request whose images fit the budget", async () => {
+await test("Claude sends a request whose images fit the budget", async () => {
 	const refs = Array.from({ length: 3 }, (_, index) => ({
 		...SMALL,
 		attachmentId: `shot${index}`,

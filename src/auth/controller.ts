@@ -1,4 +1,3 @@
-
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
@@ -7,7 +6,6 @@ import type {
 } from "@deepseek-ai/dsh-attachment";
 import { errorChain } from "@deepseek-ai/dsh-llm";
 import type { Config } from "../config.js";
-import { accountOf, planOf } from "./accounts.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type { ProviderUsage } from "../core/usage-types.js";
 import {
@@ -27,6 +25,7 @@ import { exchangeGrokCode, grokFlow } from "../providers/grok/adapter.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import { videosDirectory } from "../tools/video-generate.js";
 import type { UsageFetchers } from "../usage/snapshot-hook.js";
+import { accountOf, planOf } from "./accounts.js";
 import { readClaudeCodeCredentials } from "./claude-code-creds.js";
 import type { DeviceAttempt, DeviceFlowManager } from "./device-flow.js";
 import type { OAuthAttempt, OAuthFlowManager } from "./oauth-flow.js";

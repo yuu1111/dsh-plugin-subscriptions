@@ -75,7 +75,7 @@ export function ProviderAccountManager({
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
 	const [saveError, setSaveError] = useState("");
-	const [_attempt, setAttempt] = useState(0);
+	const [attempt, setAttempt] = useState(0);
 	const [modelsDirty, setModelsDirty] = useState(false);
 	const [displayName, setDisplayName] = useState("");
 	const [nameDirty, setNameDirty] = useState(false);
@@ -155,7 +155,7 @@ export function ProviderAccountManager({
 		return () => {
 			current = false;
 		};
-	}, [provider, rpc, t]);
+	}, [provider, rpc, attempt, accountsVersion]);
 	useLayoutEffect(() => {
 		if (!restoreAccountFocus.current) {
 			return;
@@ -168,7 +168,7 @@ export function ProviderAccountManager({
 				?.querySelector<HTMLButtonElement>("header button")
 				?.focus();
 		}
-	}, [selectedAccount]);
+	}, [catalog, selectedAccount]);
 
 	// Empty means no override. Reject exponents, decimals, signs and unsafe integers.
 	function parseBudget(value: string): number | undefined {

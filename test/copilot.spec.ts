@@ -110,7 +110,7 @@ function fakeFetch(
 	return { fetchFn, headers: (url) => seen.get(url) ?? [] };
 }
 
-test("latestVsCodeVersion falls back to the pinned version when the feed fails (empty cache)", async () => {
+await test("latestVsCodeVersion falls back to the pinned version when the feed fails (empty cache)", async () => {
 	const failing: FetchFn = () => Promise.reject(new Error("offline"));
 	assert.equal(
 		await latestVsCodeVersion(failing, true),
@@ -118,7 +118,7 @@ test("latestVsCodeVersion falls back to the pinned version when the feed fails (
 	);
 });
 
-test("latestVsCodeVersion serves the latest stable from the feed, then the cache", async () => {
+await test("latestVsCodeVersion serves the latest stable from the feed, then the cache", async () => {
 	const { fetchFn } = fakeFetch({
 		[VSCODE_RELEASES_URL]: { payload: ["3.1.4", "3.1.3"] },
 	});
@@ -129,12 +129,12 @@ test("latestVsCodeVersion serves the latest stable from the feed, then the cache
 	assert.equal(await latestVsCodeVersion(offline), "3.1.4");
 });
 
-test("latestVsCodeVersion serves the stale cache when a forced refresh fails", async () => {
+await test("latestVsCodeVersion serves the stale cache when a forced refresh fails", async () => {
 	const offline: FetchFn = () => Promise.reject(new Error("offline"));
 	assert.equal(await latestVsCodeVersion(offline, true), "3.1.4");
 });
 
-test("exchangeCopilotToken maps the wire response and presents the editor identity", async () => {
+await test("exchangeCopilotToken maps the wire response and presents the editor identity", async () => {
 	const { fetchFn, headers } = fakeFetch({
 		[VSCODE_RELEASES_URL]: { payload: ["1.2.3"] },
 		[COPILOT_TOKEN_URL]: {
@@ -155,7 +155,7 @@ test("exchangeCopilotToken maps the wire response and presents the editor identi
 	assert.equal(sent["copilot-integration-id"], "vscode-chat");
 });
 
-test("exchangeCopilotToken falls back to ~25 minutes when expires_at is absent", async () => {
+await test("exchangeCopilotToken falls back to ~25 minutes when expires_at is absent", async () => {
 	const { fetchFn } = fakeFetch({
 		[COPILOT_TOKEN_URL]: { payload: { token: "copilot-token" } },
 	});
@@ -167,7 +167,7 @@ test("exchangeCopilotToken falls back to ~25 minutes when expires_at is absent",
 	);
 });
 
-test("exchangeCopilotToken: a 401 is a permanent login loss", async () => {
+await test("exchangeCopilotToken: a 401 is a permanent login loss", async () => {
 	const { fetchFn } = fakeFetch({
 		[COPILOT_TOKEN_URL]: { payload: { error: "unauthorized" }, status: 401 },
 	});
@@ -179,7 +179,7 @@ test("exchangeCopilotToken: a 401 is a permanent login loss", async () => {
 	);
 });
 
-test("completeCopilotLogin stores the GitHub token as the refresh token and reads the account", async () => {
+await test("completeCopilotLogin stores the GitHub token as the refresh token and reads the account", async () => {
 	const { fetchFn } = fakeFetch({
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
@@ -195,7 +195,7 @@ test("completeCopilotLogin stores the GitHub token as the refresh token and read
 	});
 });
 
-test("completeCopilotLogin tolerates a profile lookup failure", async () => {
+await test("completeCopilotLogin tolerates a profile lookup failure", async () => {
 	const { fetchFn } = fakeFetch({
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
@@ -207,7 +207,7 @@ test("completeCopilotLogin tolerates a profile lookup failure", async () => {
 	assert.equal(session.accessToken, "copilot-token");
 });
 
-test("refreshCopilot re-exchanges and preserves the account", async () => {
+await test("refreshCopilot re-exchanges and preserves the account", async () => {
 	const stored: CopilotSession = {
 		accessToken: "old",
 		refreshToken: "gh-token",
@@ -245,7 +245,7 @@ const BODY_OPTIONS: GenerateOptions = {
 	maxTokens: 16_000,
 };
 
-test("copilotChatRequestBody sends max_completion_tokens, never max_tokens", () => {
+await test("copilotChatRequestBody sends max_completion_tokens, never max_tokens", () => {
 	// gpt-5.4-and-later on Copilot reject the legacy `max_tokens` outright
 	// (HTTP 400 "Unsupported parameter"); the rest of the catalog accepts the
 	// new spelling.
@@ -259,7 +259,7 @@ test("copilotChatRequestBody sends max_completion_tokens, never max_tokens", () 
 	assert.deepEqual(body.stream_options, { include_usage: true });
 });
 
-test("copilotChatRequestBody maps the selected effort to reasoning_effort", () => {
+await test("copilotChatRequestBody maps the selected effort to reasoning_effort", () => {
 	const options = {
 		...BODY_OPTIONS,
 		reasoningEffort: ReasoningEffortId("high"),
@@ -270,7 +270,7 @@ test("copilotChatRequestBody maps the selected effort to reasoning_effort", () =
 	assert.equal(body.reasoning_effort, "high");
 });
 
-test("copilotResponsesRequestBody maps the selected effort to reasoning.effort", () => {
+await test("copilotResponsesRequestBody maps the selected effort to reasoning.effort", () => {
 	const options = {
 		...BODY_OPTIONS,
 		reasoningEffort: ReasoningEffortId("xhigh"),
@@ -279,7 +279,7 @@ test("copilotResponsesRequestBody maps the selected effort to reasoning.effort",
 	assert.deepEqual(body.reasoning, { effort: "xhigh" });
 });
 
-test("copilotResponsesRequestBody maps the Responses wire shape", () => {
+await test("copilotResponsesRequestBody maps the Responses wire shape", () => {
 	const body = copilotResponsesRequestBody(BODY_OPTIONS, {
 		instructions: "be terse",
 		input: [
@@ -332,7 +332,7 @@ test("copilotResponsesRequestBody maps the Responses wire shape", () => {
 	assert.equal(bare.tool_choice, "auto");
 });
 
-test("copilotWireFor defaults to chat completions unless the catalog says responses", () => {
+await test("copilotWireFor defaults to chat completions unless the catalog says responses", () => {
 	assert.equal(copilotWireFor(undefined), "chat-completions");
 	const chat: DiscoveredModel = {
 		id: "gpt-5-mini",
@@ -353,7 +353,7 @@ test("copilotWireFor defaults to chat completions unless the catalog says respon
 	);
 });
 
-test("copilotRequestWire reroutes dual-protocol models to Responses for tools + effort", () => {
+await test("copilotRequestWire reroutes dual-protocol models to Responses for tools + effort", () => {
 	// gpt-5.4 lists both endpoints: chat by default, but Copilot 400s there
 	// once a request combines function tools with a reasoning effort
 	// ("use /v1/responses or set reasoning_effort to 'none'").
@@ -419,7 +419,7 @@ test("copilotRequestWire reroutes dual-protocol models to Responses for tools + 
 	assert.equal(copilotRequestWire(undefined, {}), "chat-completions");
 });
 
-test("CopilotResponsesItemNormalizer folds per-event item ids into one stable key", () => {
+await test("CopilotResponsesItemNormalizer folds per-event item ids into one stable key", () => {
 	// Raw shape captured from api.githubcopilot.com/responses with gpt-5.6:
 	// every event of one item carries a DIFFERENT opaque id. These captures
 	// carry no output_index, so this test pins the last-added-key fallback and
@@ -457,7 +457,7 @@ test("CopilotResponsesItemNormalizer folds per-event item ids into one stable ke
 	assert.equal(next.item?.id, "copilot-item-2");
 });
 
-test("normalized Copilot Responses events assemble text and whole-done tool arguments", async () => {
+await test("normalized Copilot Responses events assemble text and whole-done tool arguments", async () => {
 	// End-to-end through the shared translator with the normalizer: text
 	// fragments join into one block, and a function call whose argument deltas
 	// are empty (the gateway delivers the arguments whole on done) closes with
@@ -537,7 +537,7 @@ test("normalized Copilot Responses events assemble text and whole-done tool argu
 	assert.equal(finish?.type, "finish");
 });
 
-test("CopilotResponsesItemNormalizer keys interleaved items by output_index, not arrival order", () => {
+await test("CopilotResponsesItemNormalizer keys interleaved items by output_index, not arrival order", () => {
 	// Two items interleaved on the wire (parallel tool calls): every event
 	// carries a fresh gateway id, so output_index is the only correlator.
 	const normalizer = new CopilotResponsesItemNormalizer();
@@ -633,7 +633,7 @@ function sseStream(events: ResponsesStreamEvent[]): ReadableStream<Uint8Array> {
 	});
 }
 
-test("normalized interleaved Copilot tool calls assemble into separate blocks", async () => {
+await test("normalized interleaved Copilot tool calls assemble into separate blocks", async () => {
 	// End-to-end through the shared translator: two function calls interleaved
 	// per-event (fresh ids everywhere, output_index the only correlator), each
 	// call's arguments delivered whole only on its done event.
@@ -738,7 +738,7 @@ test("normalized interleaved Copilot tool calls assemble into separate blocks", 
 	);
 });
 
-test("validateModels passes a configured wire through and rejects unknown values", () => {
+await test("validateModels passes a configured wire through and rejects unknown values", () => {
 	assert.deepEqual(
 		validateModels([{ id: "gpt-5.6-sol", wire: "responses" }], "test: copilot"),
 		[{ id: "gpt-5.6-sol", wire: "responses" }],
@@ -860,7 +860,7 @@ const STREAM_OPTIONS: GenerateOptions = {
 	maxTokens: 1_000,
 };
 
-test("a configured wire routes the request even without discovery", async () => {
+await test("a configured wire routes the request even without discovery", async () => {
 	// Review finding on #26: a manually configured responses-only model with
 	// discovery:false left discovered() undefined, so the request silently
 	// defaulted to /chat/completions and the gateway rejected it.
@@ -885,7 +885,7 @@ test("a configured wire routes the request even without discovery", async () => 
 	}
 });
 
-test("a configured wire outranks a discovered chat-wire catalog entry", async () => {
+await test("a configured wire outranks a discovered chat-wire catalog entry", async () => {
 	// Discovery (were it consulted) reports gpt-4.1 as /chat/completions, but
 	// the config pins it to responses: the explicit config wins, and the
 	// discovery fetch is never needed for the routing decision.
@@ -935,7 +935,7 @@ test("a configured wire outranks a discovered chat-wire catalog entry", async ()
 	}
 });
 
-test("CopilotResponsesItemNormalizer captures call ids and COMPLETED reasoning items", () => {
+await test("CopilotResponsesItemNormalizer captures call ids and COMPLETED reasoning items", () => {
 	const captures: { callIds: string[]; items: ReasoningReplayItem[] }[] = [];
 	const normalizer = new CopilotResponsesItemNormalizer((callIds, items) => {
 		captures.push({ callIds: [...callIds], items: [...items] });
@@ -988,7 +988,7 @@ test("CopilotResponsesItemNormalizer captures call ids and COMPLETED reasoning i
 	assert.equal(captures.length, 1);
 });
 
-test("CopilotResponsesItemNormalizer does not capture without both sides of the pair", () => {
+await test("CopilotResponsesItemNormalizer does not capture without both sides of the pair", () => {
 	const captures: unknown[][] = [];
 	const normalizer = new CopilotResponsesItemNormalizer((callIds, items) => {
 		captures.push([callIds, items]);
@@ -1338,7 +1338,7 @@ function responsesInputViolation(
 	}
 }
 
-test("the strict input validator rejects an id-less reasoning item (validator sanity)", () => {
+await test("the strict input validator rejects an id-less reasoning item (validator sanity)", () => {
 	// The pre-fix replay shape — a bare encrypted blob — must FAIL validation,
 	// proving the round-trip assertions below actually enforce the schema.
 	assert.equal(
@@ -1359,7 +1359,7 @@ test("the strict input validator rejects an id-less reasoning item (validator sa
 	);
 });
 
-test("adapter replays the COMPLETE reasoning item immediately before its tool call", async () => {
+await test("adapter replays the COMPLETE reasoning item immediately before its tool call", async () => {
 	// Two phases through ONE adapter: the first response reasons and calls
 	// call_A; the second request (tool result in hand) must replay the captured
 	// COMPLETED reasoning item — original id, summary, status, and the
@@ -1421,7 +1421,7 @@ test("adapter replays the COMPLETE reasoning item immediately before its tool ca
 	}
 });
 
-test("a response without encrypted reasoning captures nothing to replay", async () => {
+await test("a response without encrypted reasoning captures nothing to replay", async () => {
 	// Degradation: the reasoning item arrives without encrypted_content (model
 	// not reasoning, or the gateway strips the blob) — the follow-up request's
 	// input carries no reasoning items, exactly the pre-capture behavior.
@@ -1453,7 +1453,7 @@ test("a response without encrypted reasoning captures nothing to replay", async 
 	}
 });
 
-test("consumed replay entries persist for later rounds of the same conversation", async () => {
+await test("consumed replay entries persist for later rounds of the same conversation", async () => {
 	// Retention policy: consumption does NOT evict. Round 3 of a tool chain
 	// replays the reasoning of BOTH earlier responses, each ahead of its own
 	// function_call, because every later request re-sends every earlier call.
@@ -1508,7 +1508,7 @@ test("consumed replay entries persist for later rounds of the same conversation"
 	}
 });
 
-test("replay state is isolated per conversation (the loop-stamped session id)", async () => {
+await test("replay state is isolated per conversation (the loop-stamped session id)", async () => {
 	// Conversation 1 captures `call-shared`; a DIFFERENT conversation reusing
 	// the same call id (same account, same model) must not see its reasoning.
 	const { calls, restore } = recordingSseFetch([
@@ -1539,7 +1539,7 @@ test("replay state is isolated per conversation (the loop-stamped session id)", 
 	}
 });
 
-test("replay state is isolated per model", async () => {
+await test("replay state is isolated per model", async () => {
 	const { calls, restore } = recordingSseFetch([
 		reasoningToolCallSse("ENC_SOL", "call-shared"),
 		COMPLETED_SSE,
@@ -1578,7 +1578,7 @@ test("replay state is isolated per model", async () => {
 	}
 });
 
-test("replay state never crosses accounts (logout → relogin as another account)", async () => {
+await test("replay state never crosses accounts (logout → relogin as another account)", async () => {
 	// The review's reproduction: account A captures call-shared →
 	// ENC_ACCOUNT_A; without rebuilding the adapter the store switches to
 	// account B, whose continuation reusing the id must NOT inject A's
@@ -1623,7 +1623,7 @@ test("replay state never crosses accounts (logout → relogin as another account
 	}
 });
 
-test("clearReplayState drops captured entries (the auth-transition hook)", async () => {
+await test("clearReplayState drops captured entries (the auth-transition hook)", async () => {
 	// index.ts invokes this on every copilot auth transition; even with the
 	// SAME account re-logging-in (identical scope), memory holds no replay
 	// entries afterwards.
@@ -1656,7 +1656,7 @@ test("clearReplayState drops captured entries (the auth-transition hook)", async
 	}
 });
 
-test("captured replay entries idle out after the TTL", async () => {
+await test("captured replay entries idle out after the TTL", async () => {
 	const { calls, restore } = recordingSseFetch([
 		reasoningToolCallSse("ENC1"),
 		COMPLETED_SSE,
@@ -1691,7 +1691,7 @@ test("captured replay entries idle out after the TTL", async () => {
 	}
 });
 
-test("the TTL is idle-based: a conversation still using its entries keeps them", async () => {
+await test("the TTL is idle-based: a conversation still using its entries keeps them", async () => {
 	// Sliding expiration: a read at T0+20min refreshes the entry, so a read at
 	// T0+35min (only 15 min after the last use) still replays, where a fixed
 	// TTL from capture would have dropped it.
@@ -1737,7 +1737,7 @@ test("the TTL is idle-based: a conversation still using its entries keeps them",
 	}
 });
 
-test("concurrent call-id collisions stay isolated per conversation", async () => {
+await test("concurrent call-id collisions stay isolated per conversation", async () => {
 	// Two live conversations reuse `call-X` and capture different reasoning;
 	// each continuation replays its OWN payload, never the other's.
 	const { calls, restore } = recordingSseFetch([
@@ -1781,7 +1781,7 @@ test("concurrent call-id collisions stay isolated per conversation", async () =>
 	}
 });
 
-test("identity-free requests cannot replay reasoning from another request", async () => {
+await test("identity-free requests cannot replay reasoning from another request", async () => {
 	const { calls, restore } = recordingSseFetch([
 		reasoningToolCallSse("PRIVATE"),
 		COMPLETED_SSE,
@@ -1818,7 +1818,7 @@ test("identity-free requests cannot replay reasoning from another request", asyn
 	}
 });
 
-test("hand-built requests anchor replay on the first message id", async () => {
+await test("hand-built requests anchor replay on the first message id", async () => {
 	// Without a loop-stamped sessionId, the conversation scope falls back to
 	// the FIRST message's id: a continuation whose history still opens with
 	// the capturing request's first message replays, while a different
@@ -1942,7 +1942,7 @@ function recordingHeaderFetch(
 	};
 }
 
-test("sanitizeCopilotChatMessages preserves already-valid histories byte-identically", () => {
+await test("sanitizeCopilotChatMessages preserves already-valid histories byte-identically", () => {
 	const valid: Record<string, unknown>[] = [
 		{ role: "system", content: "be concise" },
 		{ role: "user", content: "list files" },
@@ -1966,7 +1966,7 @@ test("sanitizeCopilotChatMessages preserves already-valid histories byte-identic
 	assert.deepEqual(valid, snapshot, "input history must not be mutated");
 });
 
-test("sanitizeCopilotChatMessages regroups spliced context injections after contiguous tool results", () => {
+await test("sanitizeCopilotChatMessages regroups spliced context injections after contiguous tool results", () => {
 	const messages = toChatMessages([
 		{ role: "user", content: [{ type: "text", text: "check repo" }] },
 		{
@@ -2062,7 +2062,7 @@ test("sanitizeCopilotChatMessages regroups spliced context injections after cont
 	);
 });
 
-test("sanitizeCopilotChatMessages reconciles missing tool outputs and drops orphans/duplicates", () => {
+await test("sanitizeCopilotChatMessages reconciles missing tool outputs and drops orphans/duplicates", () => {
 	const raw: Record<string, unknown>[] = [
 		{ role: "tool", tool_call_id: "leading-orphan", content: "stale" },
 		{ role: "user", content: "start" },
@@ -2119,7 +2119,7 @@ test("sanitizeCopilotChatMessages reconciles missing tool outputs and drops orph
 	]);
 });
 
-test("sanitizeCopilotChatMessages normalizes empty/malformed tool arguments to JSON objects", () => {
+await test("sanitizeCopilotChatMessages normalizes empty/malformed tool arguments to JSON objects", () => {
 	const raw: Record<string, unknown>[] = [
 		{
 			role: "assistant",
@@ -2173,7 +2173,7 @@ test("sanitizeCopilotChatMessages normalizes empty/malformed tool arguments to J
 	);
 });
 
-test("sanitizeCopilotChatMessages normalizes call IDs collision-safely and prefix-stably (<=40 chars)", () => {
+await test("sanitizeCopilotChatMessages normalizes call IDs collision-safely and prefix-stably (<=40 chars)", () => {
 	const overlongA = `call_${"x".repeat(50)}-a`;
 	const overlongB = `call_${"x".repeat(50)}-b`;
 	const ids = [
@@ -2264,7 +2264,7 @@ test("sanitizeCopilotChatMessages normalizes call IDs collision-safely and prefi
 	);
 });
 
-test("sanitizeCopilotChatMessages drops empty-text messages, cleans multipart text, and maps developer to user", () => {
+await test("sanitizeCopilotChatMessages drops empty-text messages, cleans multipart text, and maps developer to user", () => {
 	const raw: Record<string, unknown>[] = [
 		{ role: "user", content: "" },
 		{ role: "user", content: "   \n\t " },
@@ -2294,7 +2294,7 @@ test("sanitizeCopilotChatMessages drops empty-text messages, cleans multipart te
 	]);
 });
 
-test("sanitizeCopilotResponsesInput reconciles orphaned tool calls and normalizes call_ids (<=64 chars)", () => {
+await test("sanitizeCopilotResponsesInput reconciles orphaned tool calls and normalizes call_ids (<=64 chars)", () => {
 	const overlong = `call_${"z".repeat(70)}`;
 	const body = copilotResponsesRequestBody(
 		{ ...BODY_OPTIONS, model: "gpt-5.6-sol" },
@@ -2341,7 +2341,7 @@ test("sanitizeCopilotResponsesInput reconciles orphaned tool calls and normalize
 	assert.equal(sanitizeCopilotResponsesInput([]).length, 0);
 });
 
-test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot switched sessions for gemini-4-hydrogen and claude-sonnet-5.5", async () => {
+await test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot switched sessions for gemini-4-hydrogen and claude-sonnet-5.5", async () => {
 	const discovery: FetchFn = ((input: RequestInfo | URL) => {
 		const url = String(input);
 		if (url === VSCODE_RELEASES_URL) {
@@ -2532,8 +2532,11 @@ test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot switch
 			const sentTools = sent.body.tools as {
 				function: { parameters: Record<string, unknown> };
 			}[];
-			assert.equal("$schema" in sentTools[0]?.function.parameters, false);
-			assert.equal(sentTools[1]?.function.parameters.type, "object");
+			const [firstTool, secondTool] = sentTools;
+			assert.ok(firstTool);
+			assert.ok(secondTool);
+			assert.equal("$schema" in firstTool.function.parameters, false);
+			assert.equal(secondTool.function.parameters.type, "object");
 		}
 		assert.deepEqual(
 			history,
@@ -2545,7 +2548,7 @@ test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot switch
 	}
 });
 
-test("copilotChatRequestBody applies Gemini tool-schema sanitization only for Gemini models", () => {
+await test("copilotChatRequestBody applies Gemini tool-schema sanitization only for Gemini models", () => {
 	const dshTools: GenerateOptions["tools"] = [
 		{
 			name: "str_replace_editor",
@@ -2625,15 +2628,18 @@ test("copilotChatRequestBody applies Gemini tool-schema sanitization only for Ge
 	const claudeTools = claudeBody.tools as {
 		function: { parameters: Record<string, unknown> };
 	}[];
+	const [claudeFirstTool, claudeSecondTool] = claudeTools;
+	assert.ok(claudeFirstTool);
+	assert.ok(claudeSecondTool);
 	assert.deepEqual(
-		recordField(claudeTools[0]?.function.parameters, "properties").file_text,
+		recordField(claudeFirstTool.function.parameters, "properties").file_text,
 		{
 			oneOf: [{ type: "string" }, { type: "null" }],
 			description: "File text.",
 		},
 	);
 	assert.deepEqual(
-		recordField(claudeTools[1]?.function.parameters, "properties").args,
+		recordField(claudeSecondTool.function.parameters, "properties").args,
 		{
 			type: "object",
 			additionalProperties: true,
@@ -2643,7 +2649,7 @@ test("copilotChatRequestBody applies Gemini tool-schema sanitization only for Ge
 	assert.deepEqual(dshTools, snapshot, "input tools must not be mutated");
 });
 
-test("CopilotAdapter.stream sets copilot-vision-request header for images nested inside legacy tool-result blocks", async () => {
+await test("CopilotAdapter.stream sets copilot-vision-request header for images nested inside legacy tool-result blocks", async () => {
 	const ref = {
 		attachmentId: "img-nested",
 		mediaType: "image/png",
@@ -2705,7 +2711,7 @@ test("CopilotAdapter.stream sets copilot-vision-request header for images nested
 	}
 });
 
-test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for diagnostics", async () => {
+await test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for diagnostics", async () => {
 	const { restore } = recordingHeaderFetch([
 		{
 			status: 400,

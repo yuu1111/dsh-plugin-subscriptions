@@ -971,9 +971,16 @@ export function assembleAnthropicMessages(
 			if (!chosen.has(candidate)) {
 				return [];
 			}
+			const entry = history.candidates[candidate];
+			if (entry === undefined) {
+				throw new LlmError(
+					"thinking replay candidate is missing",
+					"INVALID_REQUEST",
+				);
+			}
 			replayed += 1;
-			prev = history.candidates[candidate]?.digest;
-			return [history.candidates[candidate]?.block];
+			prev = entry.digest;
+			return [entry.block];
 		}),
 	}));
 	return {

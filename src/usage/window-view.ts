@@ -305,12 +305,17 @@ const WINDOW0_MERGE: MergeRule = {
 function mergeAll(groups: Group[], rule: MergeRule): Group[] {
 	const result: Group[] = [];
 	const sweep = groups
-		.filter((group) => rule.interval(group) !== undefined)
-		.sort((a, b) => rule.interval(a)?.[0] - rule.interval(b)?.[0]);
+		.flatMap((group) => {
+			const interval = rule.interval(group);
+			return interval === undefined ? [] : [{ group, interval }];
+		})
+		.sort((a, b) => a.interval[0] - b.interval[0]);
 	let current: Group | undefined;
 	let currentEnd = Number.NEGATIVE_INFINITY;
-	for (const group of sweep) {
-		const [start, end] = rule.interval(group)!;
+	for (const {
+		group,
+		interval: [start, end],
+	} of sweep) {
 		if (current !== undefined && rule.touches(start - currentEnd)) {
 			current = merge(current, group);
 			currentEnd = Math.max(currentEnd, end);
@@ -585,6 +590,8 @@ export function buildUsageView(
 			? groups.length - 1
 			: groups.findLastIndex((group) => contains(group, query.at!));
 	const group = index < 0 ? undefined : groups[index];
+	const previous = index <= 0 ? undefined : groups[index - 1];
+	const next = group === undefined ? undefined : groups[index + 1];
 	const anyWindow = [...byOption.values()].some(
 		(windows) => windows.length > 0,
 	);
@@ -597,12 +604,8 @@ export function buildUsageView(
 		...(group === undefined
 			? {}
 			: { window: presentWindow(group, index, groups, selected!, input) }),
-		...(group === undefined || index === 0
-			? {}
-			: { previousAt: groups[index - 1]?.countedFrom }),
-		...(group === undefined || index === groups.length - 1
-			? {}
-			: { nextAt: groups[index + 1]?.countedFrom }),
+		...(previous === undefined ? {} : { previousAt: previous.countedFrom }),
+		...(next === undefined ? {} : { nextAt: next.countedFrom }),
 		...(empty === undefined ? {} : { empty }),
 		...(input.clearedAt === undefined ? {} : { clearedAt: input.clearedAt }),
 		trackingStartedAt: input.trackingStartedAt,

@@ -11,7 +11,7 @@ import type { AccountAwareAdapter } from "../src/providers/base/accounts.js";
 import { CodexAdapter } from "../src/providers/codex/adapter.js";
 import { createFakeConnection } from "./fake-connection.js";
 
-test("provider settings RPC edits picker visibility without losing the editor catalog or existing sessions", async () => {
+await test("provider settings RPC edits picker visibility without losing the editor catalog or existing sessions", async () => {
 	const home = await mkdtemp(join(tmpdir(), "settings-rpc-"));
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;
@@ -114,9 +114,7 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 			true,
 		);
 		assert.deepEqual(
-			(await adapterOf("codex").listModels("codex")).map(
-				(model) => model.id,
-			),
+			(await adapterOf("codex").listModels("codex")).map((model) => model.id),
 			["m1"],
 		);
 		assert.equal(
@@ -319,7 +317,7 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 	}
 });
 
-test("Codex RPC saves live global budgets and rejects invalid values", async () => {
+await test("Codex RPC saves live global budgets and rejects invalid values", async () => {
 	const home = await mkdtemp(join(tmpdir(), "codex-budget-rpc-"));
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;
@@ -405,7 +403,7 @@ test("Codex RPC saves live global budgets and rejects invalid values", async () 
 	}
 });
 
-test("Antigravity registers the real multi-account adapter with provider settings", async () => {
+await test("Antigravity registers the real multi-account adapter with provider settings", async () => {
 	const { saveAccountSession, authFilePath, accountKeyOf, listAccounts } =
 		await import("../src/auth/store.js");
 	const home = await mkdtemp(join(tmpdir(), "antigravity-rpc-"));
@@ -650,7 +648,7 @@ test("Antigravity registers the real multi-account adapter with provider setting
 	}
 });
 
-test("Antigravity cached roster remains available immediately after clearing and selecting all grouped models", async () => {
+await test("Antigravity cached roster remains available immediately after clearing and selecting all grouped models", async () => {
 	const { catalogStore } = await import(
 		"../src/providers/base/catalog-store.js"
 	);
@@ -669,6 +667,11 @@ test("Antigravity cached roster remains available immediately after clearing and
 		assert.ok(route);
 		adapters.set(route, adapter);
 		return register(routes, adapter);
+	};
+	const adapterOf = (route: string) => {
+		const adapter = adapters.get(route);
+		assert.ok(adapter);
+		return adapter;
 	};
 	const connection = createFakeConnection();
 	ctx.provide("connection", connection.connection);
@@ -750,7 +753,7 @@ test("Antigravity cached roster remains available immediately after clearing and
 	}
 });
 
-test("Grok RPC exposes catalog context tiers and applies saved contextWindows overrides", async () => {
+await test("Grok RPC exposes catalog context tiers and applies saved contextWindows overrides", async () => {
 	const { catalogStore } = await import(
 		"../src/providers/base/catalog-store.js"
 	);

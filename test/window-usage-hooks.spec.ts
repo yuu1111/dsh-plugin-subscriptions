@@ -24,7 +24,7 @@ const chunk = (outputTokens: number): StreamChunk => ({
 	},
 });
 
-test("account capture receives the final token chunk once and does not affect a failed stream", async () => {
+await test("account capture receives the final token chunk once and does not affect a failed stream", async () => {
 	const ended: RequestEnd[] = [];
 	const failure = new Error("synthetic provider failure");
 	const adapter = {
@@ -63,7 +63,7 @@ test("account capture receives the final token chunk once and does not affect a 
 	});
 });
 
-test("quota capture reports successful fetches but adds no extra fetch or failure", async () => {
+await test("quota capture reports successful fetches but adds no extra fetch or failure", async () => {
 	let fetched = 0;
 	const seen: unknown[][] = [];
 	const snapshot = { supported: true } as const;

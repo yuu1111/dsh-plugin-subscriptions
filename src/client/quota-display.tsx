@@ -27,10 +27,10 @@ export function formatCreditBalance(value: string): string {
 		return value;
 	}
 	const negative = amount < 0;
-	const [whole, fraction] = Math.abs(amount).toFixed(2).split(".");
-	const grouped = whole?.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	const [whole = "", fraction = ""] = Math.abs(amount).toFixed(2).split(".");
+	const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 	const text =
-		fraction === "00" ? grouped : `${grouped}.${fraction?.replace(/0$/, "")}`;
+		fraction === "00" ? grouped : `${grouped}.${fraction.replace(/0$/, "")}`;
 	return negative ? `-${text}` : text;
 }
 
