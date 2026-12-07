@@ -457,3 +457,24 @@ void test("normalized ids repeat on every request, so the cached prefix and Clau
 	assertAccepted(after);
 	assertPaired(after);
 });
+
+
+test("a text block with nothing in it never reaches the wire", () => {
+	const id = codexCallId(1);
+	const body = claude([
+		user("run it"),
+		codexTurn([{ type: "text", text: "" }, call(id)]),
+		toolMessage(id, "ok"),
+		codexTurn([{ type: "text", text: "  \n" }]),
+		user("next"),
+	]);
+	const messages = wire(body.body);
+	for (const message of messages) {
+		for (const block of message.content) {
+			if (block.type === "text") {
+				assert.notEqual(String(block.text).trim(), "");
+			}
+		}
+	}
+	assertPaired(messages);
+});

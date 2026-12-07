@@ -818,6 +818,9 @@ export function assembleAnthropicMessages(
 					break;
 				}
 				case "text":
+					if (block.text.trim().length === 0) {
+						break;
+					}
 					blocks.push({
 						type: "text",
 						text:
@@ -827,12 +830,6 @@ export function assembleAnthropicMessages(
 					});
 					break;
 				case "tool-call":
-					// Anthropic accepts `tool_use` only in assistant messages, and only
-					// when a matching `tool_result` follows. A tool call in any other
-					// role is replayed narrative — a settled subagent's closing message
-					// spliced into the parent as a user-role notice carries the calls it
-					// died holding, which no result will ever answer — so it rides as
-					// descriptive text instead of a call the API would reject.
 					blocks.push(
 						role === "assistant"
 							? toolUseWireBlock(block, toolId)
