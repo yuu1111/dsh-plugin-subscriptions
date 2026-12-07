@@ -10,6 +10,16 @@ import type {
 import type {} from "@deepseek-ai/dsh-tools";
 import type {} from "@deepseek-ai/dsh-web";
 import { accountOf } from "./auth/accounts.js";
+import { resolveConfig } from "./plugin/resolve-config.js";
+import {
+	startCatalogRefreshEffect,
+	startClaudeKeychainSync,
+} from "./plugin/background.js";
+import type { Runtime } from "./plugin/runtime.js";
+import {
+	registerCodexWebSearch,
+	registerSubscriptionTools,
+} from "./plugin/tools.js";
 import { refreshClaudeSynced } from "./auth/claude-code-creds.js";
 import { SubscriptionsAuthController } from "./auth/controller.js";
 import { DeviceFlowManager } from "./auth/device-flow.js";
@@ -30,12 +40,7 @@ import type {
 	StoredSession,
 } from "./auth/store.js";
 import { listAccounts } from "./auth/store.js";
-import {
-	type Config,
-	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
-	name,
-	resolveCatalog,
-} from "./config.js";
+import type { Config } from "./config.js";
 import {
 	accountModelId,
 	parseAccountModelId,
@@ -51,7 +56,6 @@ import {
 } from "./core/http.js";
 import type { ProviderId } from "./core/provider-id.js";
 import { PROVIDER_IDS } from "./core/provider-id.js";
-import { resolveRateLimitWait } from "./core/rate-limit.js";
 import type { RequestEnd } from "./core/request-end.js";
 import type { SpeedTier } from "./core/speed-tier.js";
 import type { ProviderUsage } from "./core/usage-types.js";
@@ -65,7 +69,6 @@ import {
 } from "./providers/antigravity/adapter.js";
 import type { AccountAwareAdapter } from "./providers/base/accounts.js";
 import { AccountTokenManager } from "./providers/base/accounts.js";
-import { startCatalogRefresh } from "./providers/base/catalog-refresh.js";
 import {
 	accountCatalogStore,
 	catalogStore,
@@ -90,7 +93,6 @@ import {
 } from "./providers/codex/adapter.js";
 import { CodexClientVersionCache } from "./providers/codex/client-version.js";
 import { ResetRedemption } from "./providers/codex/reset-redemption.js";
-import { CodexWebSearchProvider } from "./providers/codex/search.js";
 import {
 	COPILOT_PREEMPT_MS,
 	CopilotAdapter,
@@ -125,11 +127,6 @@ import {
 	ProviderSettingsStore,
 	validatePreferences,
 } from "./settings/provider-settings.js";
-import { createImageGenerateTool } from "./tools/image-generate.js";
-import { registerWithAlias } from "./tools/registration.js";
-import { createVideoGenerateTool } from "./tools/video-generate.js";
-import { createXSearchTool } from "./tools/x-search.js";
-import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic.js";
 import type { HostPathMapper } from "./translate/resolved.js";
 import type { HostSessionQuery } from "./usage/host-events.js";
 import { PreTracking } from "./usage/pre-tracking.js";
@@ -178,49 +175,7 @@ export function apply(ctx: Context, config: Config): void {
 	const preferences = new ProviderSettingsStore();
 	const codexVersion = new CodexClientVersionCache();
 	const claudeVersion = new ClaudeCliVersionCache();
-	const providers = [...new Set(config.providers ?? [...PROVIDER_IDS])];
-	const streamIdleTimeoutMs =
-		config.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
-	if (!Number.isFinite(streamIdleTimeoutMs) || streamIdleTimeoutMs <= 0) {
-		throw new Error(
-			`${name}: streamIdleTimeoutMs must be a positive finite number`,
-		);
-	}
-	// The schema rejects anything else in the settings UI, but `apply` is also
-	// called with a plain object (tests, `--patch` overlays), so check here too.
-	const claudePromptCacheTtl =
-		config.claudePromptCacheTtl ?? DEFAULT_PROMPT_CACHE_TTL;
-	if (claudePromptCacheTtl !== "5m" && claudePromptCacheTtl !== "1h") {
-		throw new Error(`${name}: claudePromptCacheTtl must be '5m' or '1h'`);
-	}
-	const claudeDeferTools = config.claudeDeferTools ?? [];
-	if (
-		!Array.isArray(claudeDeferTools) ||
-		claudeDeferTools.some(
-			(pattern) =>
-				typeof pattern !== "string" ||
-				pattern.length === 0 ||
-				pattern !== pattern.trim(),
-		)
-	) {
-		// A pattern with surrounding whitespace would silently match nothing, so it is rejected rather than trimmed.
-		throw new Error(
-			`${name}: claudeDeferTools must be an array of non-empty strings without surrounding whitespace`,
-		);
-	}
-	const rateLimit = resolveRateLimitWait(
-		config.rateLimit,
-		`${name}: rateLimit`,
-	);
-	const catalog = resolveCatalog(config.models);
-	// A non-empty configured catalog is an explicit override: it wins over live
-	// discovery entirely (schemastery injects [] for omitted arrays, so only a
-	// non-empty list counts as configured).
-	const overridden = new Set<ProviderId>(
-		PROVIDER_IDS.filter(
-			(provider) => (config.models?.[provider]?.length ?? 0) > 0,
-		),
-	);
+	const resolved = resolveConfig(config);
 	const flows = new OAuthFlowManager();
 	const deviceFlows = new DeviceFlowManager();
 	const onWarn = (message: string): void => {
@@ -243,17 +198,33 @@ export function apply(ctx: Context, config: Config): void {
 		ProviderId,
 		AccountTokenManager<StoredSession>
 	>();
-	let poolHealth: PoolHealthRegistry | undefined;
-	let poolUsage: PoolUsageTracker | undefined;
-	let poolAdapter: PoolAdapter | undefined;
 	const imagePool = new ImageAccountPool({
 		enabled:
 			config.pool?.enabled !== false &&
 			(config.pool?.autoAccounts ?? config.pool?.autoFamilies ?? true),
 		onWarn,
 	});
+	const usageFetchers: UsageFetchers = {};
+	const memberAdapters = new Map<ProviderId, AccountAwareAdapter>();
+	const runtime: Runtime = {
+		ctx,
+		config,
+		resolved,
+		preferences,
+		codexVersion,
+		claudeVersion,
+		onWarn,
+		resolveAttachments,
+		resolveHostPathMapper,
+		handles,
+		adapters,
+		memberAdapters,
+		accountTokens,
+		usageFetchers,
+		imagePool,
+	};
 	const catalogChanged = (): void => {
-		poolAdapter?.invalidate();
+		runtime.poolAdapter?.invalidate();
 		for (const [route, handle] of handles) {
 			handle.replace([route]);
 		}
@@ -263,21 +234,17 @@ export function apply(ctx: Context, config: Config): void {
 			imagePool.clear(provider, account);
 		}
 		if (provider === "copilot") {
-			copilotAdapter?.clearReplayState();
+			runtime.copilotAdapter?.clearReplayState();
 		}
 		adapters.get(provider)?.clearAccountCatalog(account);
-		poolHealth?.clear(provider, account);
-		poolUsage?.invalidate(provider, account);
-		poolAdapter?.invalidate();
+		runtime.poolHealth?.clear(provider, account);
+		runtime.poolUsage?.invalidate(provider, account);
+		runtime.poolAdapter?.invalidate();
 		for (const [route, handle] of handles) {
 			handle.replace([route]);
 		}
 	};
 	void loadModelDefaults();
-	let codexTokens: AccountTokenManager<CodexSession> | undefined;
-	let claudeTokens: AccountTokenManager<ClaudeSession> | undefined;
-	let grokTokens: AccountTokenManager<GrokSession> | undefined;
-	const usageFetchers: UsageFetchers = {};
 	const modelSpeeds = new ModelSpeeds();
 	const speedBySession = new Map<string, SpeedTier>();
 	const speedBySessionModel = new Map<string, Map<string, SpeedTier>>();
@@ -305,10 +272,6 @@ export function apply(ctx: Context, config: Config): void {
 			? "standard"
 			: (modelSpeeds.get(model) ?? "standard");
 	};
-	let codexAdapter: CodexAdapter | undefined;
-	let grokAdapter: GrokAdapter | undefined;
-	let copilotAdapter: CopilotAdapter | undefined;
-	const memberAdapters = new Map<ProviderId, AccountAwareAdapter>();
 	const usageStore = new WindowStore({ onWarn });
 	ctx.effect(
 		() => () => usageStore.dispose(),
@@ -346,7 +309,7 @@ export function apply(ctx: Context, config: Config): void {
 			provider,
 			adapter,
 			settings: preferences,
-			pool: () => poolAdapter,
+			pool: () => runtime.poolAdapter,
 			onRequestEnd,
 			enabled: () => preferences.providerEnabled(provider),
 			accounts: async () =>
@@ -360,7 +323,7 @@ export function apply(ctx: Context, config: Config): void {
 		memberAdapters.set(provider, route.poolMember());
 		return ctx.llm.registerAdapter([provider], route);
 	};
-	for (const provider of providers) {
+	for (const provider of resolved.providers) {
 		switch (provider) {
 			case "codex": {
 				const tokens = new AccountTokenManager<CodexSession>({
@@ -375,7 +338,7 @@ export function apply(ctx: Context, config: Config): void {
 						authChanged("codex", account);
 					},
 				});
-				codexTokens = tokens;
+				runtime.codexTokens = tokens;
 				accountTokens.set(
 					"codex",
 					tokens as AccountTokenManager<StoredSession>,
@@ -403,11 +366,11 @@ export function apply(ctx: Context, config: Config): void {
 						? {}
 						: { clientVersion: config.codexClientVersion }),
 					resolveClientVersion: () => codexVersion.resolve(),
-					models: catalog.codex,
-					streamIdleTimeoutMs,
-					rateLimit,
+					models: resolved.catalog.codex,
+					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
+					rateLimit: resolved.rateLimit,
 					tokens,
-					discovery: !overridden.has("codex"),
+					discovery: !resolved.overridden.has("codex"),
 					onWarn,
 					resolveAttachments,
 					catalogStore: catalogStore("codex"),
@@ -418,7 +381,7 @@ export function apply(ctx: Context, config: Config): void {
 					contextWindowOf: (model) => preferences.contextWindow("codex", model),
 					defaultContextWindow: () => preferences.get("codex").contextWindow,
 					defaultMaxTokens: () => preferences.get("codex").defaultMaxTokens,
-					pool: () => poolAdapter,
+					pool: () => runtime.poolAdapter,
 					speedFor: (
 						sessionId: string | undefined,
 						model: string,
@@ -427,7 +390,7 @@ export function apply(ctx: Context, config: Config): void {
 						selectedSpeed(sessionId, model) === "fast" &&
 						adapter.supportsFastTier(model),
 				});
-				codexAdapter = adapter;
+				runtime.codexAdapter = adapter;
 				adapters.set("codex", adapter);
 				handles.set("codex", register("codex", adapter));
 				break;
@@ -448,7 +411,7 @@ export function apply(ctx: Context, config: Config): void {
 						authChanged("claude", account);
 					},
 				});
-				claudeTokens = tokens;
+				runtime.claudeTokens = tokens;
 				accountTokens.set(
 					"claude",
 					tokens as AccountTokenManager<StoredSession>,
@@ -461,11 +424,11 @@ export function apply(ctx: Context, config: Config): void {
 						() => claudeVersion.resolve(),
 					);
 				const adapter = new ClaudeAdapter({
-					models: catalog.claude,
-					streamIdleTimeoutMs,
-					rateLimit,
+					models: resolved.catalog.claude,
+					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
+					rateLimit: resolved.rateLimit,
 					tokens,
-					discovery: !overridden.has("claude"),
+					discovery: !resolved.overridden.has("claude"),
 					onWarn,
 					resolveAttachments,
 					resolveHostPathMapper,
@@ -475,10 +438,10 @@ export function apply(ctx: Context, config: Config): void {
 						accountCatalogStore("claude", account),
 					defaultEffortOf: (model: string) => defaultEffortOf("claude", model),
 					resolveCliVersion: () => claudeVersion.resolve(),
-					promptCacheTtl: claudePromptCacheTtl,
+					promptCacheTtl: resolved.claudePromptCacheTtl,
 					promptCacheTtlOverride: () => preferences.promptCacheTtl(),
-					deferToolPatterns: () => claudeDeferTools,
-					pool: () => poolAdapter,
+					deferToolPatterns: () => resolved.claudeDeferTools,
+					pool: () => runtime.poolAdapter,
 				});
 				adapters.set("claude", adapter);
 				handles.set("claude", register("claude", adapter));
@@ -497,16 +460,16 @@ export function apply(ctx: Context, config: Config): void {
 						authChanged("grok", account);
 					},
 				});
-				grokTokens = tokens;
+				runtime.grokTokens = tokens;
 				accountTokens.set("grok", tokens as AccountTokenManager<StoredSession>);
 				usageFetchers.grok = async (account, signal) =>
 					fetchGrokUsage(await tokens.session(account), proxiedFetch, signal);
 				const adapter = new GrokAdapter({
-					models: catalog.grok,
-					streamIdleTimeoutMs,
-					rateLimit,
+					models: resolved.catalog.grok,
+					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
+					rateLimit: resolved.rateLimit,
 					tokens,
-					discovery: !overridden.has("grok"),
+					discovery: !resolved.overridden.has("grok"),
 					onWarn,
 					resolveAttachments,
 					// Durable catalog: capability metadata (reasoning efforts) survives
@@ -519,9 +482,9 @@ export function apply(ctx: Context, config: Config): void {
 					// Catalog-driven context tiers (issue #149): the Settings page
 					// offers the window list and the adapter caps the request here.
 					contextWindowOf: (model) => preferences.contextWindow("grok", model),
-					pool: () => poolAdapter,
+					pool: () => runtime.poolAdapter,
 				});
-				grokAdapter = adapter;
+				runtime.grokAdapter = adapter;
 				adapters.set("grok", adapter);
 				handles.set("grok", register("grok", adapter));
 				break;
@@ -543,12 +506,12 @@ export function apply(ctx: Context, config: Config): void {
 					"copilot",
 					tokens as AccountTokenManager<StoredSession>,
 				);
-				copilotAdapter = new CopilotAdapter({
-					models: catalog.copilot,
-					streamIdleTimeoutMs,
-					rateLimit,
+				runtime.copilotAdapter = new CopilotAdapter({
+					models: resolved.catalog.copilot,
+					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
+					rateLimit: resolved.rateLimit,
 					tokens,
-					discovery: !overridden.has("copilot"),
+					discovery: !resolved.overridden.has("copilot"),
 					onWarn,
 					resolveAttachments,
 					// Durable catalog: capability metadata (per-model vision support,
@@ -558,10 +521,10 @@ export function apply(ctx: Context, config: Config): void {
 					accountCatalogStore: (account) =>
 						accountCatalogStore("copilot", account),
 					defaultEffortOf: (model: string) => defaultEffortOf("copilot", model),
-					pool: () => poolAdapter,
+					pool: () => runtime.poolAdapter,
 				});
-				adapters.set("copilot", copilotAdapter);
-				handles.set("copilot", register("copilot", copilotAdapter));
+				adapters.set("copilot", runtime.copilotAdapter);
+				handles.set("copilot", register("copilot", runtime.copilotAdapter));
 				break;
 			}
 			case "antigravity": {
@@ -593,11 +556,11 @@ export function apply(ctx: Context, config: Config): void {
 						signal,
 					);
 				const adapter = new AntigravityAdapter({
-					models: catalog.antigravity,
-					streamIdleTimeoutMs,
-					rateLimit,
+					models: resolved.catalog.antigravity,
+					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
+					rateLimit: resolved.rateLimit,
 					tokens,
-					discovery: !overridden.has("antigravity"),
+					discovery: !resolved.overridden.has("antigravity"),
 					...(config.antigravity === undefined
 						? {}
 						: { runtime: config.antigravity }),
@@ -608,7 +571,7 @@ export function apply(ctx: Context, config: Config): void {
 					accountCatalogStore: (account) =>
 						accountCatalogStore("antigravity", account),
 					defaultEffortOf: (model) => defaultEffortOf("antigravity", model),
-					pool: () => poolAdapter,
+					pool: () => runtime.poolAdapter,
 				});
 				adapters.set("antigravity", adapter);
 				handles.set("antigravity", register("antigravity", adapter));
@@ -654,7 +617,7 @@ export function apply(ctx: Context, config: Config): void {
 								fetcher(account, AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS));
 				}
 				case "claude": {
-					const tokens = claudeTokens;
+					const tokens = runtime.claudeTokens;
 					return tokens === undefined
 						? undefined
 						: async () =>
@@ -666,7 +629,7 @@ export function apply(ctx: Context, config: Config): void {
 								);
 				}
 				case "grok": {
-					const tokens = grokTokens;
+					const tokens = runtime.grokTokens;
 					return tokens === undefined
 						? undefined
 						: async () =>
@@ -708,8 +671,8 @@ export function apply(ctx: Context, config: Config): void {
 				return snapshot;
 			};
 		};
-		poolHealth = new PoolHealthRegistry();
-		poolUsage = new PoolUsageTracker(fetcherFor);
+		runtime.poolHealth = new PoolHealthRegistry();
+		runtime.poolUsage = new PoolUsageTracker(fetcherFor);
 		const families = async (): Promise<Map<string, PoolDefinition>> => {
 			const pools = new Map<string, PoolDefinition>();
 			if (autoAccounts) {
@@ -786,10 +749,10 @@ export function apply(ctx: Context, config: Config): void {
 			}
 			return pools;
 		};
-		poolAdapter = new PoolAdapter({
+		runtime.poolAdapter = new PoolAdapter({
 			adapters: Object.fromEntries(memberAdapters),
-			health: poolHealth,
-			usage: poolUsage,
+			health: runtime.poolHealth,
+			usage: runtime.poolUsage,
 			strategy: poolConfig?.strategy ?? "quota_aware",
 			switchMargin: poolConfig?.switchMargin ?? 2,
 			defaultAccount: (provider) =>
@@ -824,7 +787,7 @@ export function apply(ctx: Context, config: Config): void {
 	): Promise<ReadonlySet<string>> {
 		let tierIds: ReadonlySet<string> = new Set();
 		try {
-			const tiers = await poolAdapter?.modelsForProvider(provider);
+			const tiers = await runtime.poolAdapter?.modelsForProvider(provider);
 			if (tiers !== undefined) {
 				tierIds = new Set(tiers.map((tier) => tier.id));
 			}
@@ -837,9 +800,9 @@ export function apply(ctx: Context, config: Config): void {
 
 	const speed: SpeedController = {
 		async speed(sessionId, model) {
-			const fastModels = (await codexAdapter?.fastCapableModels()) ?? [];
+			const fastModels = (await runtime.codexAdapter?.fastCapableModels()) ?? [];
 			const accountPreferences = preferences.get("codex").accounts;
-			for (const { key } of (await codexTokens?.list()) ?? []) {
+			for (const { key } of (await runtime.codexTokens?.list()) ?? []) {
 				if (
 					!accountPreferences ||
 					!Object.hasOwn(accountPreferences, key) ||
@@ -851,7 +814,7 @@ export function apply(ctx: Context, config: Config): void {
 					if (parseAccountModelId(model)) {
 						continue;
 					}
-					if (await codexAdapter?.supportsFastTier(model, key)) {
+					if (await runtime.codexAdapter?.supportsFastTier(model, key)) {
 						fastModels.push(accountModelId(key, model));
 					}
 				}
@@ -891,7 +854,7 @@ export function apply(ctx: Context, config: Config): void {
 				for (const adapter of adapters.values()) {
 					adapter.clearAccountCatalog();
 				}
-				poolAdapter?.invalidate();
+				runtime.poolAdapter?.invalidate();
 				for (const [route, handle] of handles) {
 					handle.replace([route]);
 				}
@@ -985,18 +948,18 @@ export function apply(ctx: Context, config: Config): void {
 			return usageFetchers.codex(account, signal);
 		},
 		async (account, creditId, requestId, signal) => {
-			if (!codexTokens) {
+			if (!runtime.codexTokens) {
 				throw new BadRequest("Codex unavailable");
 			}
 			await consumeCodexResetCredit(
-				await codexTokens.session(account),
+				await runtime.codexTokens.session(account),
 				creditId,
 				requestId,
 				proxiedFetch,
 				signal,
 			);
 		},
-		(account) => poolUsage?.invalidate("codex", account),
+		(account) => runtime.poolUsage?.invalidate("codex", account),
 		(account, at) => {
 			usageStore.redeem("codex", account, at);
 		},
@@ -1010,10 +973,10 @@ export function apply(ctx: Context, config: Config): void {
 			resolveAttachments,
 			usageFetchers,
 			undefined,
-			poolUsage,
+			runtime.poolUsage,
 			config.antigravity,
 			{
-				...(providers.includes("codex")
+				...(resolved.providers.includes("codex")
 					? {
 							codex:
 								config.codexClientVersion === undefined
@@ -1024,12 +987,12 @@ export function apply(ctx: Context, config: Config): void {
 										}),
 						}
 					: {}),
-				...(providers.includes("claude")
+				...(resolved.providers.includes("claude")
 					? { claude: presentedVersion(claudeVersion) }
 					: {}),
 			},
 			resetRedemption,
-			(provider, account) => poolHealth?.clear(provider, account),
+			(provider, account) => runtime.poolHealth?.clear(provider, account),
 			(provider) => preferences.providerEnabled(provider),
 		),
 		speed,
@@ -1056,7 +1019,7 @@ export function apply(ctx: Context, config: Config): void {
 				if (!enabled) {
 					flows.pending(provider)?.cancel();
 				}
-				poolAdapter?.invalidate();
+				runtime.poolAdapter?.invalidate();
 				for (const [route, handle] of handles) {
 					handle.replace([route]);
 				}
@@ -1080,7 +1043,7 @@ export function apply(ctx: Context, config: Config): void {
 						claudeVersion.invalidate();
 					}
 					adapter.clearAccountCatalog();
-					poolAdapter?.invalidate();
+					runtime.poolAdapter?.invalidate();
 				}
 				const listFull = fullCatalogs.get(provider);
 				if (listFull === undefined) {
@@ -1102,9 +1065,10 @@ export function apply(ctx: Context, config: Config): void {
 				const tierIds = await poolTierIds(provider);
 				const fastModels = new Set(
 					provider === "codex"
-						? ((await codexAdapter?.fastCapableModels()) ?? [])
+						? ((await runtime.codexAdapter?.fastCapableModels()) ?? [])
 						: [],
 				);
+				const { codexAdapter, grokAdapter } = runtime;
 				const rows = await Promise.all(
 					models.map(async (model) => {
 						const contexts: { default: number; max: number }[] = [];
@@ -1223,7 +1187,7 @@ export function apply(ctx: Context, config: Config): void {
 					tools: PROVIDER_TOOLS[provider],
 					// The config value the "follow config" choice resolves to, for the Settings page to label it.
 					...(provider === "claude"
-						? { promptCacheTtlDefault: claudePromptCacheTtl }
+						? { promptCacheTtlDefault: resolved.claudePromptCacheTtl }
 						: {}),
 					accounts: accounts.map(({ key, session }) => {
 						const catalog = accountCatalogs.find(
@@ -1259,7 +1223,7 @@ export function apply(ctx: Context, config: Config): void {
 						? { ...validated, enabled: true }
 						: validated;
 				await preferences.set(provider, next);
-				poolAdapter?.invalidate();
+				runtime.poolAdapter?.invalidate();
 				for (const [route, handle] of handles) {
 					handle.replace([route]);
 				}
@@ -1276,136 +1240,8 @@ export function apply(ctx: Context, config: Config): void {
 		),
 	);
 
-	// OpenCode-style cadence: a startup check (five-minute cache freshness),
-	// then one hour between completed runs. Picker reads never schedule refreshes.
-	ctx.effect(
-		() =>
-			startCatalogRefresh(
-				async (signal) => {
-					await Promise.all(
-						[...adapters].map(async ([provider, adapter]) => {
-							if (
-								signal.aborted ||
-								overridden.has(provider) ||
-								!preferences.providerEnabled(provider)
-							) {
-								return;
-							}
-							// Account unions bound each discovery and omit logged-out accounts.
-							await adapter.listOwnModels(provider, undefined, signal);
-						}),
-					);
-				},
-				() =>
-					onWarn(
-						"background model catalog refresh failed; next automatic attempt is in one hour",
-					),
-			),
-		"dsh-plugin-subscriptions: hourly model catalog refresh",
-	);
-
-	if (claudeTokens !== undefined) {
-		const tokens = claudeTokens;
-		const syncTimer = setInterval(() => {
-			void tokens.list().then(
-				(accounts) => {
-					for (const { key, session } of accounts) {
-						if (session.keychainBound !== true) {
-							continue;
-						}
-						tokens.session(key).catch(() => {
-							// Best-effort: TokenManager already surfaces failures via onRemoved.
-						});
-					}
-				},
-				() => undefined,
-			);
-		}, 5 * 60_000);
-		ctx.effect(
-			() => () => {
-				clearInterval(syncTimer);
-			},
-			"dsh-plugin-subscriptions: claude background sync timer",
-		);
-	}
-
-	if (codexTokens !== undefined) {
-		const tokens = codexTokens;
-		ctx.inject(["web"], (webCtx) => {
-			webCtx.web.registerSearchProvider(
-				new CodexWebSearchProvider({
-					tokens,
-					enabled: () => preferences.toolEnabled("codex", "web_search"),
-					fetchFn: proxiedFetch,
-				}),
-			);
-		});
-	}
-
-	ctx.inject(["tools"], (toolsCtx) => {
-		const registeredNames = new Map<string, string>();
-		if (grokTokens !== undefined) {
-			for (const definition of [
-				createXSearchTool({ tokens: grokTokens }),
-				createVideoGenerateTool({ tokens: grokTokens }),
-			]) {
-				const result = registerWithAlias(toolsCtx.tools, definition);
-				if (result !== undefined) {
-					registeredNames.set(definition.name, result.name);
-				}
-			}
-		}
-		if (codexTokens !== undefined || grokTokens !== undefined) {
-			const result = registerWithAlias(
-				toolsCtx.tools,
-				createImageGenerateTool({
-					imagePool,
-					...(codexTokens === undefined ? {} : { codexTokens }),
-					...(grokTokens === undefined ? {} : { grokTokens }),
-					resolveAttachments,
-					resolveLlm: () => ctx.get("llm"),
-					providerEnabled: (provider, createdAt) =>
-						preferences.toolEnabled(provider, "image_generate", createdAt),
-				}),
-			);
-			if (result !== undefined) {
-				registeredNames.set("image_generate", result.name);
-			}
-		}
-		toolsCtx.on("agent/created", ({ agent }) => {
-			const at = agent.session.header.createdAt;
-			const deny: string[] = [];
-			if (grokTokens !== undefined) {
-				for (const tool of ["x_search", "video_generate"] as const) {
-					const registered = registeredNames.get(tool);
-					if (
-						registered !== undefined &&
-						!preferences.toolEnabled("grok", tool, at)
-					) {
-						deny.push(registered);
-					}
-				}
-			}
-			if (
-				(codexTokens !== undefined || grokTokens !== undefined) &&
-				!(
-					codexTokens !== undefined &&
-					preferences.toolEnabled("codex", "image_generate", at)
-				) &&
-				!(
-					grokTokens !== undefined &&
-					preferences.toolEnabled("grok", "image_generate", at)
-				)
-			) {
-				const registered = registeredNames.get("image_generate");
-				if (registered !== undefined) {
-					deny.push(registered);
-				}
-			}
-			if (deny.length) {
-				agent.ctx.tools.restrict({ deny });
-			}
-			return undefined;
-		});
-	});
+	startCatalogRefreshEffect(runtime);
+	startClaudeKeychainSync(runtime);
+	registerCodexWebSearch(runtime);
+	registerSubscriptionTools(runtime);
 }
