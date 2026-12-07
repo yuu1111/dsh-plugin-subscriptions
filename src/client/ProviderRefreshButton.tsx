@@ -1,5 +1,10 @@
 import { ProviderActionIcon } from "./ProviderActionIcon.js";
 
+/**
+ * プロバイダーのモデルカタログを更新するボタン
+ *
+ * @returns 更新ボタンの要素
+ */
 export function ProviderRefreshButton({
 	label,
 	disabled,

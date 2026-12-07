@@ -24,7 +24,7 @@ import { decodeJwtPayload } from "../../auth/jwt.js";
 import type { FlowSpec } from "../../auth/oauth-flow.js";
 import type { GrokSession } from "../../auth/store.js";
 import type { FetchFn } from "../../core/async.js";
-import { idleWatchdog } from "../../core/async.js";
+import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
@@ -54,7 +54,6 @@ import {
 } from "../../translate/responses.js";
 import {
 	type AccountTokenManager,
-	DISCOVERY_TIMEOUT_MS,
 	unionAccountCatalogs,
 } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
@@ -68,10 +67,22 @@ import type { DiscoveredModel, ModelEntry } from "../base/models.js";
 import { discoverAcrossAccounts, mergeReasoning } from "../base/models.js";
 import type { PoolAdapter } from "../pool/adapter.js";
 
+/**
+ * xAI の OAuth クライアント ID
+ */
 export const GROK_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828";
+
+/**
+ * xAI の OIDC ディスカバリー URL
+ */
 export const GROK_DISCOVERY_URL =
 	"https://auth.x.ai/.well-known/openid-configuration";
+
+/**
+ * xAI の Responses API の URL
+ */
 export const GROK_API_URL = "https://api.x.ai/v1/responses";
+
 const GROK_SCOPE =
 	"openid profile email offline_access grok-cli:access api:access";
 const GROK_CALLBACK_PATH = "/callback";
@@ -100,6 +111,11 @@ const GROK_RESET_FIELDS = [
  * (`0s` for the request bucket while the token bucket is the one exhausted),
  * which would burn the whole retry budget in seconds. They reach the operator
  * through `rateLimitDiagnostics` instead.
+ *
+ * @param _response - 失敗したレスポンス（未使用）
+ * @param body - レスポンス本文
+ * @param now - 現在のエポックミリ秒
+ * @returns リセット時刻のエポックミリ秒、不明なら undefined
  */
 export const grokRateLimitReset: RateLimitResetReader = (
 	_response,
@@ -547,6 +563,9 @@ export async function fetchGrokUsage(
 	};
 }
 
+/**
+ * xAI のモデル一覧エンドポイントの URL
+ */
 export const GROK_MODELS_URL = "https://api.x.ai/v1/models";
 
 /**
@@ -903,6 +922,10 @@ export async function fetchGrokModels(
  * A reported xAI 400 invalid-argument on tool-less calls motivated omitting
  * tool controls when no tools are supplied. Keep this endpoint-specific
  * compatibility measure separate from assumptions about other backends.
+ *
+ * @param options - 生成オプション
+ * @param resolved - 解決済みの Responses 入力
+ * @returns リクエスト本文
  */
 export function grokRequestBody(
 	options: GenerateOptions,

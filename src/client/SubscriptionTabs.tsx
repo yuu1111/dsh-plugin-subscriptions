@@ -1,6 +1,11 @@
 import type { ReactNode, RefObject } from "react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
+/**
+ * サブスクリプションタブ 1 件の定義
+ *
+ * @typeParam T - タブのキーを表す文字列型
+ */
 export interface SubscriptionTab<T extends string> {
 	key: T;
 	// Stable, DOM-safe suffix shared with the corresponding panel.
@@ -57,6 +62,8 @@ function Chevron({ direction }: { direction: -1 | 1 }) {
 
 /**
  * Automatic-activation horizontal tabs, shared by provider and account settings.
+ *
+ * @typeParam T - タブのキーを表す文字列型
  */
 export function SubscriptionTabs<T extends string>({
 	tabs,

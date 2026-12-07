@@ -131,6 +131,7 @@ function DailyTrendChart({
 			) : (
 				<div
 					className="dsh-usage-chart-wrap"
+					role="presentation"
 					onMouseLeave={() => setHoveredIdx(undefined)}
 				>
 					<svg
@@ -198,9 +199,20 @@ function DailyTrendChart({
 							return (
 								<g
 									key={day.date}
+									role="button"
+									tabIndex={0}
+									aria-label={`${day.date}: ${formatTokens(day.totalTokens)}`}
 									style={{ cursor: onSelectDate ? "pointer" : "default" }}
 									onMouseEnter={() => setHoveredIdx(index)}
+									onFocus={() => setHoveredIdx(index)}
+									onBlur={() => setHoveredIdx(undefined)}
 									onClick={() => onSelectDate?.(day.date)}
+									onKeyDown={(event) => {
+										if (event.key === "Enter" || event.key === " ") {
+											event.preventDefault();
+											onSelectDate?.(day.date);
+										}
+									}}
 								>
 									{isHovered && (
 										<rect
@@ -406,9 +418,9 @@ function DistributionChart({
 		>
 			<div className="dsh-usage-card-header">
 				<h2 className="dsh-usage-card-title">{t("usageDistributionTitle")}</h2>
-				<div
+				<fieldset
 					className="dsh-usage-segmented dsh-usage-segmented-compact"
-					role="group"
+					style={{ margin: 0, minInlineSize: 0 }}
 					aria-label={t("usageDistributionTitle")}
 				>
 					<button
@@ -427,7 +439,7 @@ function DistributionChart({
 					>
 						{t("usageByProvider")}
 					</button>
-				</div>
+				</fieldset>
 			</div>
 
 			{rows.length === 0 ? (
@@ -551,6 +563,11 @@ function DistributionChart({
 	);
 }
 
+/**
+ * 使用量の日次推移・モデル別・プロバイダー別のグラフ群
+ *
+ * @returns グラフ群の要素
+ */
 export function UsageCharts({
 	daily,
 	models,

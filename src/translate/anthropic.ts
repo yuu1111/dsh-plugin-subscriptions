@@ -32,6 +32,10 @@ export const CLAUDE_CODE_IDENTITY =
  * Tags wrapping a mid-conversation system message where it sits in the history.
  */
 export const SYSTEM_REMINDER_OPEN = "<system-reminder>";
+
+/**
+ * 履歴中のシステムメッセージを閉じるタグ
+ */
 export const SYSTEM_REMINDER_CLOSE = "</system-reminder>";
 
 /**
@@ -142,6 +146,9 @@ export const REDACTED_THINKING_TEXT = "[Reasoning redacted]";
 
 /**
  * A short, stable identity for one thinking block's signature or redacted payload.
+ *
+ * @param opaque - thinking ブロックの署名または redacted のペイロード
+ * @returns 署名またはペイロードを識別するダイジェスト文字列
  */
 export function replayDigest(opaque: string): string {
 	return createHash("sha256")
@@ -264,6 +271,9 @@ function assistantWireBlock(
  * thinking block that follows text or a tool call of its own response is bound
  * to that content too, so replay also requires the stored response to be
  * unchanged.
+ *
+ * @param blocks - 1 つのアシスタント応答のコンテンツブロック
+ * @returns 非 thinking コンテンツのダイジェスト文字列
  */
 export function responseContentDigest(
 	blocks: readonly (TranslatableBlock | ContentBlock)[],
@@ -527,10 +537,13 @@ function selectThinking(
 
 /**
  * Whether an HTTP failure is the API refusing a replayed thinking block:
- * ``messages.N.content.M: Invalid `signature` in `thinking` block`` (a
+ * "messages.N.content.M: Invalid signature in thinking block" (a
  * signature it cannot verify, or one bound to a different prefix) or an
  * invalid `redacted_thinking` payload. Resending the same body fails the same
  * way; dropping the replayed thinking does not.
+ *
+ * @param error - 判定対象の失敗
+ * @returns 再送した thinking ブロックの拒否なら true
  */
 export function isRefusedThinkingError(error: LlmError): boolean {
 	return (
@@ -595,7 +608,7 @@ function parseToolInput(raw: string): Record<string, unknown> {
 /**
  * The ids the Messages API accepts in `tool_use.id` and
  * `tool_result.tool_use_id`. Any other id is refused with HTTP 400:
- * ``messages.N.content.M.tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'``.
+ * "messages.N.content.M.tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'".
  */
 const ANTHROPIC_TOOL_ID = /^[a-zA-Z0-9_-]+$/;
 
@@ -1281,6 +1294,9 @@ function parseUsage(
 
 /**
  * Narrow one decoded SSE payload to the event fields the translator reads; undefined when it is not an object.
+ *
+ * @param value - デコード済みの SSE ペイロード
+ * @returns 絞り込んだイベント(オブジェクトでなければ undefined)
  */
 export function parseStreamEvent(
 	value: unknown,

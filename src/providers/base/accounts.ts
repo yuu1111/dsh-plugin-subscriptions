@@ -18,8 +18,6 @@ import type { ProviderId } from "../../core/provider-id.js";
 import type { TokenManagerOptions } from "./token-manager.js";
 import { TokenManager } from "./token-manager.js";
 
-export { DISCOVERY_TIMEOUT_MS } from "../../core/async.js";
-
 /** Minimal session shape the token managers need (mirrors common.ts). */
 interface TimedSession {
 	accessToken: string;
@@ -75,6 +73,11 @@ function catalogPriority(model: LlmModelInfo): number {
  * it so a model only the second account lists — e.g. `gpt-5.6-sol` — still
  * sits with its generation instead of being appended after the default
  * account's older ids.
+ *
+ * @param accounts - 対象アカウント
+ * @param listOne - 1 アカウントのカタログを取得する関数
+ * @param options - タイムアウトや中断シグナル
+ * @returns 統合したモデル一覧
  */
 export async function unionAccountCatalogs(
 	accounts: readonly string[],
@@ -128,6 +131,8 @@ export async function unionAccountCatalogs(
 
 /**
  * Store I/O behind {@link AccountTokenManager} (injectable for tests).
+ *
+ * @typeParam S - セッションの型
  */
 export interface AccountStoreIo<S> {
 	list(): Promise<AccountEntry<S>[]>;
@@ -138,6 +143,11 @@ export interface AccountStoreIo<S> {
 	resolve?(account: string): Promise<string>;
 }
 
+/**
+ * アカウント別トークン管理の設定
+ *
+ * @typeParam S - セッションの型
+ */
 export interface AccountTokenManagerOptions<S extends TimedSession> {
 	provider: ProviderId;
 	// Human-readable provider name for error messages.
@@ -155,6 +165,11 @@ export interface AccountTokenManagerOptions<S extends TimedSession> {
 	io?: AccountStoreIo<S>;
 }
 
+/**
+ * アカウントごとにトークンマネージャーを束ねる管理クラス
+ *
+ * @typeParam S - セッションの型
+ */
 export class AccountTokenManager<S extends TimedSession> {
 	private readonly managers = new Map<string, TokenManager<S>>();
 	private readonly io: AccountStoreIo<S>;

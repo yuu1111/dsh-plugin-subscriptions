@@ -23,7 +23,7 @@ import {
 import type { FlowSpec } from "../../auth/oauth-flow.js";
 import type { ClaudeSession } from "../../auth/store.js";
 import type { FetchFn } from "../../core/async.js";
-import { idleWatchdog } from "../../core/async.js";
+import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
@@ -73,7 +73,6 @@ import {
 } from "../../translate/resolved.js";
 import {
 	type AccountTokenManager,
-	DISCOVERY_TIMEOUT_MS,
 	unionAccountCatalogs,
 } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
@@ -89,15 +88,46 @@ import type { CliVersion } from "../base/npm-cli-version.js";
 import { compareVersions } from "../base/npm-cli-version.js";
 import type { PoolAdapter } from "../pool/adapter.js";
 
+/**
+ * OAuth のクライアント ID
+ */
 export const CLAUDE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+
+/**
+ * OAuth の認可エンドポイント
+ */
 export const CLAUDE_AUTHORIZE_URL = "https://claude.ai/oauth/authorize";
+
+/**
+ * OAuth のトークンエンドポイント
+ */
 export const CLAUDE_TOKEN_URL = "https://claude.ai/v1/oauth/token";
+
+/**
+ * メッセージ API のエンドポイント
+ */
 export const CLAUDE_API_URL = "https://api.anthropic.com/v1/messages?beta=true";
+
+/**
+ * プロフィール取得のエンドポイント
+ */
 export const CLAUDE_PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
+
+/**
+ * モデル一覧のエンドポイント
+ */
 export const CLAUDE_MODELS_URL =
 	"https://api.anthropic.com/v1/models?beta=true";
+
+/**
+ * OAuth で要求するスコープ
+ */
 export const CLAUDE_SCOPE =
 	"org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload";
+
+/**
+ * OAuth コールバックのパス
+ */
 export const CLAUDE_CALLBACK_PATH = "/callback";
 // Fallbacks only when discovery is unavailable or the model omits its limits.
 const CLAUDE_CONTEXT_WINDOW = 200_000;
@@ -131,6 +161,10 @@ const CLAUDE_RESET_FIELDS = [
  * earliest of them is typically the bucket that still had room — a wait that
  * lands straight back in the closed window. They reach the operator through
  * `rateLimitDiagnostics` instead.
+ *
+ * @param response - 429 応答
+ * @param body - 応答本文
+ * @param now - 現在時刻(エポックミリ秒)
  */
 export const claudeRateLimitReset: RateLimitResetReader = (
 	response,
@@ -176,6 +210,11 @@ const CLAUDE_VERSION_PROBES: readonly (readonly [
 			]
 		: [["claude", ["--version"], {}]];
 
+/**
+ * ローカルの Claude Code のバージョンを検出する
+ *
+ * @returns 検出したバージョン(見つからなければフォールバック)
+ */
 export function detectClaudeVersion(): string {
 	for (const [command, args, options] of CLAUDE_VERSION_PROBES) {
 		try {
@@ -202,6 +241,7 @@ export function detectClaudeVersion(): string {
  * version the endpoint already rejects for new models.
  *
  * @param detect - local CLI probe (injectable for tests).
+ * @returns 提示するバージョンとその出どころ
  */
 export function claudeCliVersionFloor(
 	detect: () => string = detectClaudeVersion,
@@ -214,6 +254,9 @@ export function claudeCliVersionFloor(
 
 /**
  * The User-Agent Claude Code sends at `version`.
+ *
+ * @param version - Claude Code のバージョン
+ * @returns User-Agent 文字列
  */
 export function claudeCliUserAgent(version: string): string {
 	return `claude-cli/${version} (external, cli)`;
@@ -230,6 +273,9 @@ async function localClaudeCliVersion(): Promise<string> {
 	return localCliVersion;
 }
 
+/**
+ * beta ヘッダーのフォールバック値
+ */
 export const CLAUDE_BETA_FALLBACK = [
 	"claude-code-20250219",
 	"oauth-2025-04-20",
@@ -449,6 +495,9 @@ export function isClaudePermanentRefreshError(error: unknown): boolean {
 	);
 }
 
+/**
+ * 使用量取得のエンドポイント
+ */
 export const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 
 /** RFC3339 `resets_at` value → epoch ms, or undefined when absent/unparsable. */
@@ -638,6 +687,12 @@ function positiveTokenCount(value: unknown): number | undefined {
  * Fetch the live model catalog from the subscription endpoint. `signal`
  * cancels the request; `cliVersion` resolves the Claude Code version to
  * present (defaults to the local floor).
+ *
+ * @param session - Claude のセッション
+ * @param fetchFn - 差し替え可能な fetch
+ * @param signal - リクエストの中断用シグナル
+ * @param cliVersion - 提示する CLI バージョンの解決関数
+ * @returns 発見したモデル一覧
  */
 export async function fetchClaudeModels(
 	session: ClaudeSession,
@@ -790,6 +845,9 @@ export const CLAUDE_THINKING_BINDING_BETA =
  * Whether a model checks a replayed thinking block's prefix: Claude 5.1 and
  * later. Ids spell the version as `-<major>-<minor>` (`claude-opus-5-5`,
  * `claude-fable-5-1`); a bare major (`claude-opus-5`) or a date suffix is x.0.
+ *
+ * @param model - モデル ID
+ * @returns プレフィックスを検査するなら true
  */
 export function checksThinkingPrefix(model: string): boolean {
 	const match = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(model);
@@ -875,9 +933,16 @@ export function claudeRequestBody(
 /**
  * {@link claudeRequestBody} plus the binding the response to it must record.
  *
+ * @param options - 生成オプション
+ * @param messages - 変換済みメッセージ
+ * @param maxTokens - 最大トークン数
+ * @param thinking - thinking 設定
+ * @param effort - 推論強度
+ * @param cacheTtl - プロンプトキャッシュの TTL
  * @param replayThinking - false sends no replayed thinking (the fallback after
  * the API refused a replayed block).
  * @param deferToolPatterns - tool-name patterns to send deferred (see {@link toAnthropicToolsDeferred}); empty keeps the body unchanged.
+ * @returns リクエスト本文・thinking の束縛・再送した thinking 数
  */
 export function claudeRequest(
 	options: GenerateOptions<string>,

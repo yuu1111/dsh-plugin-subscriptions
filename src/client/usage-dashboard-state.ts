@@ -4,16 +4,28 @@ import type {
 } from "../usage/usage-dashboard.js";
 import type { TrackedProvider } from "../usage/usage-schema.js";
 
+/**
+ * プロバイダー絞り込みの選択値
+ */
 export type ProviderFilter = TrackedProvider | "all";
 
+/**
+ * 分布表示の切り替えモード
+ */
 export type DistributionMode = "model" | "provider";
 
+/**
+ * ダッシュボード取得リクエストの絞り込み条件
+ */
 export interface UsageDashboardRequest {
 	provider: ProviderFilter;
 	account: string;
 	range: DashboardRange;
 }
 
+/**
+ * 使用量ダッシュボード画面の状態
+ */
 export interface UsageDashboardState {
 	phase: "loading" | "shown" | "error";
 	request: UsageDashboardRequest;
@@ -27,6 +39,9 @@ export interface UsageDashboardState {
 	clearErrors: string[];
 }
 
+/**
+ * 使用量ダッシュボードのリデューサーが受け取るアクション
+ */
 export type UsageDashboardAction =
 	| { type: "loaded"; response: UsageDashboardResponse }
 	| { type: "failed"; message: string }
@@ -41,6 +56,11 @@ export type UsageDashboardAction =
 	| { type: "retry" }
 	| { type: "cleared"; clearErrors: string[] };
 
+/**
+ * ダッシュボードの初期状態を作る
+ *
+ * @returns 初期状態
+ */
 export function initialUsageDashboardState(): UsageDashboardState {
 	return {
 		phase: "loading",
@@ -59,6 +79,13 @@ function reload(
 	return { ...rest, phase: "loading", request, load: state.load + 1 };
 }
 
+/**
+ * 使用量ダッシュボードの状態遷移を行うリデューサー
+ *
+ * @param state - 現在の状態
+ * @param action - 適用するアクション
+ * @returns 次の状態
+ */
 export function usageDashboardReducer(
 	state: UsageDashboardState,
 	action: UsageDashboardAction,
@@ -146,19 +173,32 @@ export function usageDashboardReducer(
 	}
 }
 
+/**
+ * 履歴削除確認ダイアログの状態
+ */
 export interface ClearConfirmState {
 	phase: "open" | "clearing" | "failed";
 	error?: string;
 }
 
+/**
+ * 履歴削除確認ダイアログのアクション
+ */
 export type ClearConfirmAction =
 	| { type: "confirm" }
 	| { type: "failed"; message: string };
 
+/**
+ * 確認ダイアログを開いた直後の状態
+ */
 export const CLEAR_CONFIRM_OPEN: ClearConfirmState = { phase: "open" };
 
 /**
  * Cancel and success close the confirmation, so they are the caller's, not states here.
+ *
+ * @param state - 現在の状態
+ * @param action - 適用するアクション
+ * @returns 次の状態
  */
 export function clearConfirmReducer(
 	state: ClearConfirmState,

@@ -10,6 +10,10 @@ type Translate = (
 
 /**
  * Never coerce null, missing or non-finite telemetry into a full allowance.
+ *
+ * @param used - 使用済みの割合
+ * @param mode - 使用済みか残量かの表示モード
+ * @returns 0 から 100 の整数、不明なら undefined
  */
 export function quotaPercent(
 	used: unknown,
@@ -24,6 +28,9 @@ export function quotaPercent(
 
 /**
  * Group a reported credit balance without inventing a currency conversion.
+ *
+ * @param value - 報告されたクレジット残高
+ * @returns 桁区切りした文字列
  */
 export function formatCreditBalance(value: string): string {
 	const amount = Number(value);
@@ -40,6 +47,10 @@ export function formatCreditBalance(value: string): string {
 
 /**
  * Display line for a disclosed positive Codex credit balance; undefined when absent or non-positive.
+ *
+ * @param credits - クレジット残高
+ * @param t - 翻訳関数
+ * @returns 表示用の文字列
  */
 export function creditBalanceText(
 	credits: CreditBalance | undefined,
@@ -63,6 +74,14 @@ export function creditBalanceText(
 	return credits.hasCredits ? t("creditsAvailableUnknown") : undefined;
 }
 
+/**
+ * 使用済みの割合を表示用の文字列にする
+ *
+ * @param used - 使用済みの割合
+ * @param mode - 使用済みか残量かの表示モード
+ * @param t - 翻訳関数
+ * @returns 表示用の文字列
+ */
 export function quotaText(
 	used: unknown,
 	mode: QuotaDisplayMode,
@@ -76,6 +95,13 @@ export function quotaText(
 			});
 }
 
+/**
+ * クォータのスナップショットが古いかどうかを判定する
+ *
+ * @param usage - プロバイダーの使用状況
+ * @param now - 現在のエポックミリ秒
+ * @returns 古ければ true
+ */
 export function quotaIsStale(usage: ProviderUsage, now = Date.now()): boolean {
 	return (
 		usage.stale === true ||
@@ -86,6 +112,8 @@ export function quotaIsStale(usage: ProviderUsage, now = Date.now()): boolean {
 
 /**
  * Ticks only the local presentation clock; never fetches usage.
+ *
+ * @returns 現在のエポックミリ秒
  */
 export function useQuotaClock(): number {
 	const [now, setNow] = useState(Date.now);
@@ -98,6 +126,11 @@ export function useQuotaClock(): number {
 
 /**
  * Availability is separate from the age of an existing quota snapshot.
+ *
+ * @param usage - プロバイダーの使用状況
+ * @param failed - 取得に失敗したか
+ * @param t - 翻訳関数
+ * @returns 利用不可の理由、なければ undefined
  */
 export function quotaUnavailableText(
 	usage: ProviderUsage | undefined,
@@ -127,6 +160,12 @@ function validTimestamp(value: unknown): value is number {
 
 /**
  * Receipt time is diagnostic only: a successful RPC can still return an old cache.
+ *
+ * @param usage - プロバイダーの使用状況
+ * @param failed - 取得に失敗したか
+ * @param t - 翻訳関数
+ * @param now - 現在のエポックミリ秒
+ * @returns 鮮度の表示文字列
  */
 export function usageFreshnessText(
 	usage: ProviderUsage | undefined,
@@ -163,6 +202,9 @@ export function usageFreshnessText(
 		.join(" · ");
 }
 
+/**
+ * 使用状況の鮮度を表示するコンポーネント
+ */
 export function UsageFreshness({
 	usage,
 	failed = false,

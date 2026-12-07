@@ -5,6 +5,9 @@ import { PreTracking } from "../usage/pre-tracking.js";
 import { UsageService } from "../usage/service.js";
 import { WindowStore } from "../usage/window-store.js";
 
+/**
+ * 使用量の追跡に使うストア・サービス・リクエスト終了フック
+ */
 export interface UsageTracking {
 	usageStore: WindowStore;
 	usageService: UsageService;
@@ -15,6 +18,10 @@ export interface UsageTracking {
  * The usage window store, the earlier-history scan and the usage service. The
  * effects are registered in this order (store, scan, service), so they are
  * disposed in the reverse order.
+ *
+ * @param ctx - プラグインのコンテキスト
+ * @param onWarn - 警告の通知先
+ * @returns 使用量追跡の一式
  */
 export function createUsageTracking(
 	ctx: Context,

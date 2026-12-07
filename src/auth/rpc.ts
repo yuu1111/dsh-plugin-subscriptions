@@ -17,10 +17,12 @@ import type { CliVersion } from "../providers/base/npm-cli-version.js";
 import type { TrackedProvider } from "../usage/constants.js";
 import { UsageUnavailable } from "../usage/service.js";
 import {
-	type AccountUsagePayload,
 	DASHBOARD_RANGES,
 	type DashboardRange,
 	type UsageDashboardPayload,
+} from "../usage/usage-dashboard.js";
+import {
+	type AccountUsagePayload,
 	type UsageHistoryController,
 	UsageQueryRejected,
 } from "../usage/usage-rpc.js";
@@ -213,6 +215,9 @@ export interface ProviderSettingsController {
 	set(provider: ProviderId, settings: unknown): Promise<void>;
 }
 
+/**
+ * モデルごとの既定 effort を扱う Settings 向けコントローラー
+ */
 export interface ModelDefaultsController {
 	// Per-provider picker state for the Settings page.
 	catalog(force?: boolean): Promise<ModelDefaultsCatalog[]>;
@@ -1023,6 +1028,7 @@ async function dispatch(
  * @param speed - the per-session speed-tier state backing the Speed toggle.
  * @param proxy - optional proxy-config controller backing `proxyGet`/`proxySet`/`proxyTest`.
  * @param modelDefaults - optional per-model default-effort state backing `modelDefaults`/`setModelDefault`.
+ * @param providerSettings - 任意のプロバイダー設定コントローラー
  * @param usageHistory - optional usage reader backing `accountUsage`/`clearUsageHistory`.
  */
 export function registerAuthRpc(

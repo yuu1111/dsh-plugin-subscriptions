@@ -20,8 +20,14 @@ import type {
 	WindowUsageEntry,
 } from "./window-tracker.js";
 
+/**
+ * 表示するウィンドウの種別
+ */
 export type ViewKind = Exclude<WindowKind, "unclassified"> | "pending";
 
+/**
+ * 選択できるウィンドウ種別とスコープ
+ */
 export interface KindOption {
 	kind: ViewKind;
 	scope?: string;
@@ -43,8 +49,14 @@ export const VIEW_MARKERS = [
 	"boundaries-unknown",
 ] as const;
 
+/**
+ * ウィンドウに付く注記の識別子
+ */
 export type ViewMarker = (typeof VIEW_MARKERS)[number];
 
+/**
+ * 表示用に整えた 1 つの使用量ウィンドウ
+ */
 export interface ViewWindow {
 	kind: ViewKind;
 	scope?: string;
@@ -71,10 +83,16 @@ export interface ViewWindow {
 	entryIds: string[];
 }
 
+/**
+ * プロバイダー全体の合計の表示状態
+ */
 export type ProviderTotalView =
 	| { state: "stored"; models: ModelSums }
 	| { state: "cleared" | "not-computed" | "unavailable" };
 
+/**
+ * 使用量の表示を組み立てる入力
+ */
 export interface ViewInput {
 	provider: TrackedProvider;
 	account: string;
@@ -87,6 +105,9 @@ export interface ViewInput {
 	preTracking: PreTrackingStatus;
 }
 
+/**
+ * 表示するウィンドウの問い合わせ条件
+ */
 export interface ViewQuery {
 	kind?: ViewKind;
 	scope?: string;
@@ -94,6 +115,9 @@ export interface ViewQuery {
 	at?: number;
 }
 
+/**
+ * 1 アカウント分の使用量の表示
+ */
 export interface UsageView {
 	provider: TrackedProvider;
 	account: string;
@@ -554,6 +578,10 @@ function emptyState(input: ViewInput): UsageView["empty"] {
  * show, the selected window with markers and token totals, and the navigation
  * facts. Without a query it is the default view: the current window of the
  * first kind that has one.
+ *
+ * @param input - 表示を組み立てる入力
+ * @param query - 表示するウィンドウの条件
+ * @returns 使用量の表示
  */
 export function buildUsageView(
 	input: ViewInput,
@@ -620,6 +648,9 @@ export function buildUsageView(
  * Every merged window (current and historical) for every reported or stored
  * (kind, scope) of one account. Reuses {@link windowsOf} and {@link presentWindow}
  * so each returned cycle has exact deduped totals, markers, and quota %.
+ *
+ * @param input - 表示を組み立てる入力
+ * @returns 全ウィンドウの一覧
  */
 export function allWindowsOf(input: ViewInput): ViewWindow[] {
 	const entries = visibleEntries(input);

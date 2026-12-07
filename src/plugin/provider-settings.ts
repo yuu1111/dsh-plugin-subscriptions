@@ -46,6 +46,13 @@ function aggregateGrokContext(grokContexts: readonly GrokContext[]) {
 	};
 }
 
+/**
+ * プロバイダー設定画面の操作を束ねるコントローラーを作る
+ *
+ * @param runtime - プラグインの実行時状態
+ * @param deps - OAuth フロー・カタログ・プール階層の依存
+ * @returns プロバイダー設定のコントローラー
+ */
 export function createProviderSettingsController(
 	runtime: Runtime,
 	deps: {
@@ -230,7 +237,7 @@ export function createProviderSettingsController(
 			if (!adapters.has(provider)) {
 				throw new BadRequest(`provider ${provider} is not configured`);
 			}
-			let validated;
+			let validated: ReturnType<typeof validatePreferences>;
 			try {
 				validated = validatePreferences(provider, settings);
 			} catch (error) {

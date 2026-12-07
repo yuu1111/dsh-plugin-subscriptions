@@ -33,8 +33,10 @@ export const VIDEO_GENERATE_MODEL = "grok-imagine-video-1.5";
 
 /**
  * Polling endpoint for one generation request.
+ *
+ * @param requestId - 生成リクエスト ID
+ * @returns ポーリング URL
  */
-
 export function videoStatusUrl(requestId: string): string {
 	return `https://api.x.ai/v1/videos/${encodeURIComponent(requestId)}`;
 }
@@ -82,6 +84,9 @@ export interface VideoGenerateRequestBody {
 /**
  * Assemble the request body from tool arguments (hand-checks the non-empty
  * prompt and the duration range the schema DSL cannot express).
+ *
+ * @param args - ツール引数
+ * @returns リクエストボディ
  */
 export function buildVideoGenerateBody(args: {
 	prompt: string;
@@ -122,6 +127,9 @@ export function buildVideoGenerateBody(args: {
 /**
  * Extract the request id from the submit response. Throws when the payload
  * carries none.
+ *
+ * @param payload - 送信レスポンスの本文
+ * @returns リクエスト ID
  */
 export function parseVideoStartResponse(payload: unknown): string {
 	const body = isRecord(payload) ? payload : {};
@@ -143,6 +151,9 @@ export type VideoStatus =
  * Decode one poll response. A `done` payload without a video URL and an
  * unrecognized status both throw (the poll loop cannot make progress on
  * either).
+ *
+ * @param payload - ポーリングレスポンスの本文
+ * @returns 解釈済みの状態
  */
 export function parseVideoStatusResponse(payload: unknown): VideoStatus {
 	const body = isRecord(payload) ? payload : {};
@@ -187,6 +198,8 @@ export function parseVideoStatusResponse(payload: unknown): VideoStatus {
 
 /**
  * Directory the downloaded MP4 files are written to.
+ *
+ * @returns 保存先ディレクトリのパス
  */
 export function videosDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "videos");

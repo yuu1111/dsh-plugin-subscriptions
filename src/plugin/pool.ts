@@ -23,6 +23,9 @@ import type { UsageTracking } from "./usage.js";
 /** Bound on one pool quota poll — member selection must not hang on a usage endpoint. */
 const POOL_USAGE_TIMEOUT_MS = DISCOVERY_TIMEOUT_MS;
 
+/**
+ * プールのカタログとティア解決の集合
+ */
 export interface Pool {
 	fullCatalogs: Map<
 		ProviderId,
@@ -31,6 +34,13 @@ export interface Pool {
 	poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>;
 }
 
+/**
+ * アカウントプールのカタログとティア解決を作る
+ *
+ * @param runtime - プラグインのランタイム
+ * @param usage - 使用量トラッキング
+ * @returns プールの関数群
+ */
 export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 	const {
 		config,

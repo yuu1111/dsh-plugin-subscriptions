@@ -15,6 +15,8 @@ import type { Runtime } from "../runtime.js";
 
 /**
  * Builds the Copilot token manager and adapter, then registers the route.
+ *
+ * @param runtime - プラグインのランタイム
  */
 export function createCopilotProvider(runtime: Runtime): void {
 	const {

@@ -1,3 +1,6 @@
+/**
+ * プロバイダー操作ボタン用のアイコン
+ */
 export function ProviderActionIcon({
 	icon,
 }: {

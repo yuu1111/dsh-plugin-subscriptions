@@ -4,10 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { interpolate } from "./interpolate.js";
 
-const { AntigravityQuotaSummary } = await import(
-	"../src/client/AntigravityQuotaSummary.js"
-);
-
+import { AntigravityQuotaSummary } from "../src/client/AntigravityQuotaSummary.js";
 import { en, zh } from "../src/client/locales.js";
 import { parseAntigravityQuotaSummary } from "../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "./fixtures/antigravity-quota-summary.js";

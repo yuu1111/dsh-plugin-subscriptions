@@ -22,7 +22,7 @@ const now = 1_800_000_000_000;
 /**
  * Wait for a condition that depends on real libuv file I/O (auth/catalog
  * stores) while fake timers mock `Date` and `setTimeout`. A fixed count of
- * `setImmediate` ticks can finish in <2ms on a loaded CI runner before the fs
+ * `setImmediate` ticks can finish in under 2ms on a loaded CI runner before the fs
  * threadpool responds, so bound by real monotonic wall time instead.
  */
 async function waitUntil(

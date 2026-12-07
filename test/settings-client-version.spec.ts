@@ -2,13 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { interpolate } from "./interpolate.js";
-
-const { ClientVersionTag } = await import(
-	"../src/client/SubscriptionsSection.js"
-);
-
 import { en, zh } from "../src/client/locales.js";
+import { ClientVersionTag } from "../src/client/SubscriptionsSection.js";
+import { interpolate } from "./interpolate.js";
 
 const translator =
 	(dictionary: typeof en) =>

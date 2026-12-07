@@ -14,6 +14,9 @@ import type { ResolvedConfig } from "./runtime.js";
  * Validates the plugin config and resolves its defaults. `apply` is also
  * called with a plain object (tests, `--patch` overlays), so the checks the
  * settings schema already makes are repeated here.
+ *
+ * @param config - プラグイン設定
+ * @returns 既定値を解決した設定
  */
 export function resolveConfig(config: Config): ResolvedConfig {
 	const providers = [...new Set(config.providers ?? [...PROVIDER_IDS])];

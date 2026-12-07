@@ -46,6 +46,9 @@ interface XSearchRequest {
  * Validate and assemble the request facts from tool arguments. Throws plain
  * Errors for argument problems the schema DSL cannot express (non-empty
  * query, handle caps, mutually exclusive filters).
+ *
+ * @param args - ツール引数
+ * @returns 検証済みのリクエスト情報
  */
 export function buildXSearchRequest(args: {
 	query: string;
@@ -121,6 +124,9 @@ interface XSearchOutput {
  * Extract the answer text and citation URLs from a Responses payload: the
  * `output_text` shortcut or message output parts for the answer, and both
  * top-level `citations` and inline `url_citation` annotations for sources.
+ *
+ * @param payload - Responses の本文
+ * @returns 回答文と引用 URL
  */
 export function parseXSearchResponse(payload: unknown): XSearchOutput {
 	const body = isRecord(payload) ? payload : {};

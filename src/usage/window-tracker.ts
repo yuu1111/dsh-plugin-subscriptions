@@ -243,6 +243,9 @@ export interface HeldPromotion {
 	entryId: string;
 }
 
+/**
+ * WindowTracker の生成オプション
+ */
 export interface WindowTrackerOptions {
 	// When tracking started; nothing earlier is counted or anchors a window.
 	trackingStartedAt: number;
@@ -269,6 +272,9 @@ interface Start {
 
 /**
  * Whether `provider` is one of the tracked subscription routes.
+ *
+ * @param provider - プロバイダー ID
+ * @returns 追跡対象なら true
  */
 export function isTrackedProvider(
 	provider: string,
@@ -278,6 +284,9 @@ export function isTrackedProvider(
 
 /**
  * Classify a window length (inclusive ranges); anything else is unclassified.
+ *
+ * @param lengthMs - ウィンドウ長のミリ秒
+ * @returns 分類した種別
  */
 export function classifyLength(lengthMs: number): WindowKind {
 	if (matchesWindow(lengthMs, WINDOW_LENGTH_MS.fiveHour)) {
@@ -297,6 +306,9 @@ export function classifyLength(lengthMs: number): WindowKind {
 
 /**
  * Classify one reported window: `session` and `weekly` by name, `other` by its disclosed length.
+ *
+ * @param window - 報告されたウィンドウ
+ * @returns 分類した種別
  */
 export function classifyWindow(window: UsageWindow): WindowKind {
 	if (window.kind !== "other") {
@@ -314,6 +326,9 @@ function validLength(value: number | undefined): number | undefined {
 
 /**
  * Every bucket a non-negative safe integer; exported so the store can validate a usage chunk once.
+ *
+ * @param counts - 検査するトークン集計
+ * @returns すべて妥当なら true
  */
 export function validCounts(counts: TokenCounts): boolean {
 	const values = [
@@ -327,6 +342,9 @@ export function validCounts(counts: TokenCounts): boolean {
 
 /**
  * All buckets zero: such a chunk adds nothing and creates no entry.
+ *
+ * @param counts - 検査するトークン集計
+ * @returns すべて 0 なら true
  */
 export function emptyCounts(counts: TokenCounts): boolean {
 	return (
@@ -343,6 +361,11 @@ function zeroCounts(): TokenCounts {
 
 /**
  * Whether adding `counts` to `models[model]` would pass `MAX_SAFE_INTEGER` in any bucket; exported for the before-tracking fold.
+ *
+ * @param models - モデルごとの集計
+ * @param model - 加算先のモデル
+ * @param counts - 加算する集計
+ * @returns 溢れるなら true
  */
 export function overflows(
 	models: Record<string, TokenCounts>,
@@ -361,6 +384,10 @@ export function overflows(
 
 /**
  * Add `counts` into `models[model]` in place; exported for the before-tracking fold.
+ *
+ * @param models - モデルごとの集計
+ * @param model - 加算先のモデル
+ * @param counts - 加算する集計
  */
 export function addModel(
 	models: Record<string, TokenCounts>,
@@ -382,6 +409,10 @@ export function addModel(
 
 /**
  * Add every model sum of `from` (those `applies` accepts) into `models`, in place.
+ *
+ * @param models - 加算先のモデルごとの集計
+ * @param from - 加算元のモデルごとの集計
+ * @param applies - 加算対象のモデルを選ぶ述語
  */
 export function addModels(
 	models: Record<string, TokenCounts>,
@@ -414,11 +445,18 @@ function addTo(
 ): void {
 	addModel(sum.models, model, counts);
 	if (day !== undefined) {
-		addModel(((sum.days ??= {})[day] ??= {}), model, counts);
+		const days = sum.days ?? {};
+		sum.days = days;
+		const dayModels = days[day] ?? {};
+		days[day] = dayModels;
+		addModel(dayModels, model, counts);
 	}
 	sum.lastAddedAt = at;
 }
 
+/**
+ * アカウントごとの使用量ウィンドウを追跡する
+ */
 export class WindowTracker {
 	private now = Number.NEGATIVE_INFINITY;
 	private readonly accounts = new Map<string, AccountState>();
@@ -1025,7 +1063,9 @@ export class WindowTracker {
 					),
 				);
 				if (Object.keys(applicable).length > 0) {
-					(window0.days ??= {})[day] = structuredClone(applicable);
+					const days = window0.days ?? {};
+					window0.days = days;
+					days[day] = structuredClone(applicable);
 				}
 			}
 			if (pending.lastAddedAt !== undefined) {

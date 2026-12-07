@@ -74,7 +74,6 @@ export type {
 	SubscriptionsPageProps,
 	SubscriptionsPageTab,
 } from "./SubscriptionsPage.js";
-export { SubscriptionsPage } from "./SubscriptionsPage.js";
 export type {
 	SubscriptionsSectionInjected,
 	SubscriptionsSectionProps,
@@ -87,7 +86,6 @@ export type {
 	UsageDashboardInjected,
 	UsageDashboardProps,
 } from "./UsageDashboard.js";
-export { UsageDashboard, UsageDashboardView } from "./UsageDashboard.js";
 export type {
 	VideoGenerateToolviewInjected,
 	VideoGenerateToolviewProps,

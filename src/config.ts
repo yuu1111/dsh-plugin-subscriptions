@@ -9,6 +9,9 @@ import type { PoolMemberRef } from "./providers/pool/family.js";
 import type { PromptCacheTtl } from "./translate/anthropic.js";
 import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic.js";
 
+/**
+ * プラグイン名
+ */
 export const name = "dsh-plugin-subscriptions";
 
 /**
@@ -69,6 +72,9 @@ const poolMemberSchema: z<PoolMemberRef> = z.object({
 	model: z.string().required(),
 });
 
+/**
+ * プラグイン設定のスキーマ
+ */
 export const Config: z<Config> = z.object({
 	providers: z
 		.array(providerIdSchema)
@@ -194,6 +200,9 @@ const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 
 /**
  * Validate and detach the model catalog for every provider.
+ *
+ * @param models - 設定されたモデルカタログ
+ * @returns プロバイダーごとのモデル一覧
  */
 export function resolveCatalog(
 	models: Config["models"],

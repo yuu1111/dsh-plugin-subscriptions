@@ -39,6 +39,9 @@ export interface UsageDashboardInjected {
 	t: Translate;
 }
 
+/**
+ * UsageDashboard のプロパティ
+ */
 export type UsageDashboardProps = Partial<UsageDashboardInjected> & {
 	// Omit outer full-viewport scroll container and padding when hosted inside SubscriptionsPage.
 	embedded?: boolean;
@@ -75,6 +78,9 @@ function formatClockTime(ts: number): string {
 	});
 }
 
+/**
+ * UsageDashboard の表示部が受け取るプロパティ
+ */
 export interface UsageDashboardViewProps {
 	state: UsageDashboardState;
 	t: Translate;
@@ -221,9 +227,9 @@ export function UsageDashboardView({
 
 				{/* Filter Bar */}
 				<nav className="dsh-usage-filters" aria-label={t("providerTabs")}>
-					<div
+					<fieldset
 						className="dsh-usage-segmented dsh-usage-provider-pills"
-						role="group"
+						style={{ margin: 0, minInlineSize: 0 }}
 						aria-label={t("providerTabs")}
 					>
 						<button
@@ -266,7 +272,7 @@ export function UsageDashboardView({
 								</button>
 							);
 						})}
-					</div>
+					</fieldset>
 
 					<div className="dsh-usage-filter-right">
 						<select
@@ -313,9 +319,9 @@ export function UsageDashboardView({
 										))}
 						</select>
 
-						<div
+						<fieldset
 							className="dsh-usage-segmented"
-							role="group"
+							style={{ margin: 0, minInlineSize: 0 }}
 							aria-label={t("usageKind")}
 						>
 							{RANGES.map((item) => (
@@ -330,7 +336,7 @@ export function UsageDashboardView({
 									{t(item.key)}
 								</button>
 							))}
-						</div>
+						</fieldset>
 					</div>
 				</nav>
 
@@ -571,6 +577,8 @@ export function UsageDashboardView({
 
 /**
  * Sidebar plugin home page for Subscription Usage.
+ *
+ * @param props - 注入された依存と埋め込み・更新キーの指定
  */
 export function UsageDashboard(props: UsageDashboardProps) {
 	const { rpc, embedded = false, refreshKey = 0 } = props;

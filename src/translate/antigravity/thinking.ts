@@ -5,6 +5,9 @@ import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
 /**
  * Efforts supported by the known Antigravity runtime families. Unknown models keep upstream defaults.
+ *
+ * @param model - 実行時のモデル名
+ * @returns 対応する推論設定(未知のモデルなら undefined)
  */
 export function antigravityReasoning(
 	model: string,
@@ -34,6 +37,11 @@ export function antigravityReasoning(
 
 /**
  * Build the v1internal thinking config; do not forward arbitrary DSH effort strings.
+ *
+ * @param model - 実行時のモデル名
+ * @param effort - 推論の努力度
+ * @param maxTokens - 出力トークンの上限
+ * @returns thinking 設定
  */
 export function antigravityThinking(
 	model: string,

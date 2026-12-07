@@ -12,6 +12,8 @@ import type { Runtime } from "./runtime.js";
  * `available()` rather than the tool itself: turned off, the seam picks another
  * registered provider, whereas denying the tool per agent would take
  * web_search away from every other provider in the composition.
+ *
+ * @param runtime - プラグインのランタイム
  */
 export function registerCodexWebSearch(runtime: Runtime): void {
 	const tokens = runtime.codexTokens;
@@ -33,6 +35,8 @@ export function registerCodexWebSearch(runtime: Runtime): void {
  * Registers x_search, video_generate and image_generate once the optional
  * `tools` service exists. x_search and video_generate follow the grok provider;
  * image_generate prefers the codex provider and falls back to grok.
+ *
+ * @param runtime - プラグインのランタイム
  */
 export function registerSubscriptionTools(runtime: Runtime): void {
 	const { ctx, preferences } = runtime;

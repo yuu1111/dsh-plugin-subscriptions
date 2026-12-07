@@ -62,8 +62,17 @@ export type {
 	ProviderPreferences,
 } from "./settings/provider-settings.js";
 
+/**
+ * プラグインが必要とするサービス
+ */
 export const inject = ["llm"];
 
+/**
+ * プラグインを登録する
+ *
+ * @param ctx - プラグインのコンテキスト
+ * @param config - プラグインの設定
+ */
 export function apply(ctx: Context, config: Config): void {
 	const previousAttemptTimeout = ensureConnectAttemptTimeout();
 	ctx.effect(

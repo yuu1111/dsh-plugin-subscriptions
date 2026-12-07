@@ -1,5 +1,6 @@
 import type {
 	AttachmentStore,
+	ImageAttachmentRef,
 	ImageMediaType,
 } from "@deepseek-ai/dsh-attachment";
 import type { ImageBlock } from "@deepseek-ai/dsh-llm";
@@ -95,7 +96,7 @@ export class AntigravityOutputImages {
 		}
 		// The store verifies MIME against decoded pixels, dimensions and integrity.
 		// Local admission/storage failures must not penalize a subscription account.
-		let attachment;
+		let attachment: ImageAttachmentRef;
 		try {
 			attachment = await store.saveImage({
 				data: bytes,

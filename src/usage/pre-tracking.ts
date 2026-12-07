@@ -425,7 +425,8 @@ export class PreTrackingFolder {
 		}
 		const model = servedModel(route.model);
 		const models = this.totals[route.provider];
-		const dayModels = this.days[route.provider][day] ?? {};
+		const providerDays = this.days[route.provider];
+		const dayModels = providerDays[day] ?? {};
 		if (
 			overflows(models, model, counts) ||
 			overflows(dayModels, model, counts)
@@ -434,18 +435,18 @@ export class PreTrackingFolder {
 			return REJECTED;
 		}
 		addModel(models, model, counts);
-		addModel((this.days[route.provider][day] ??= {}), model, counts);
+		providerDays[day] = dayModels;
+		addModel(dayModels, model, counts);
 		return { provider: route.provider, model, day, counts };
 	}
 
 	// Put one counted sample back, into its day and into its provider's total.
 	private addCounted(counted: NonNullable<Slot["counted"]>): void {
 		addModel(this.totals[counted.provider], counted.model, counted.counts);
-		addModel(
-			(this.days[counted.provider][counted.day] ??= {}),
-			counted.model,
-			counted.counts,
-		);
+		const providerDays = this.days[counted.provider];
+		const dayModels = providerDays[counted.day] ?? {};
+		providerDays[counted.day] = dayModels;
+		addModel(dayModels, counted.model, counted.counts);
 	}
 
 	// Take one counted sample out again, dropping the day when its last model leaves.
@@ -521,6 +522,10 @@ function negate(counts: TokenCounts): TokenCounts {
 
 /**
  * Fold a whole history at once (see {@link PreTrackingFolder}).
+ *
+ * @param logs - ホストのセッションログ
+ * @param trackingStartedAt - 追跡開始時刻
+ * @returns 畳み込み結果
  */
 export function foldSessions(
 	logs: Iterable<HostSessionLog>,
@@ -546,6 +551,9 @@ export type PreTrackingStatus =
 	// "Earlier history unavailable in this profile": no `sessionQuery` (PRE-HEADLESS).
 	| { state: "unavailable" };
 
+/**
+ * 事前履歴スキャンの依存と設定
+ */
 export interface PreTrackingOptions {
 	// Resolves the tracking start once the window store has loaded; `undefined` when tracking is disabled (no scan).
 	trackingStartedAt: () => Promise<number | undefined>;

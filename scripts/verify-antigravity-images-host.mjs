@@ -234,7 +234,9 @@ try {
 			};
 			const chunks = await run([]);
 			const acc = new AssistantStreamAccumulator();
-			chunks.forEach((chunk, time) => acc.push({ time, chunk }));
+			for (const [time, chunk] of chunks.entries()) {
+				acc.push({ time, chunk });
+			}
 			const assembled = new BlockAssembler();
 			for (const { chunk } of expandAssistantStream(
 				JSON.parse(JSON.stringify(acc.snapshot())),

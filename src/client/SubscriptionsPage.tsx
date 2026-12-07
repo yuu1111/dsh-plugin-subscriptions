@@ -8,6 +8,9 @@ import { UsageNavIcon } from "./UsageNavIcon.js";
 import { usageDashboardCss } from "./usage-dashboard-styles.js";
 import type { Translate } from "./usage-format.js";
 
+/**
+ * Subscriptions ページの上部タブ識別子
+ */
 export type SubscriptionsPageTab = "usage" | "settings";
 
 /**
@@ -18,6 +21,9 @@ export interface SubscriptionsPageInjected {
 	t: Translate;
 }
 
+/**
+ * SubscriptionsPage のプロパティ
+ */
 export type SubscriptionsPageProps = Partial<SubscriptionsPageInjected> & {
 	// Initial active top tab (defaults to `'usage'`).
 	initialTab?: SubscriptionsPageTab;
@@ -71,6 +77,8 @@ function SettingsTabIcon({ size }: { size: number }) {
  * Unified Subscriptions sidebar page with accessible top tabs:
  * - **Usage** (default home): full cross-provider analytics dashboard
  * - **Settings**: OAuth account login, quota limits, account pool & proxy configuration
+ *
+ * @param props - 注入された依存と初期タブ
  */
 export function SubscriptionsPage(props: SubscriptionsPageProps) {
 	const { rpc, initialTab = "usage" } = props;

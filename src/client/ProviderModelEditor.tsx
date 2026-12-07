@@ -2,6 +2,7 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { CSSProperties } from "react";
 import {
 	forwardRef,
+	useCallback,
 	useEffect,
 	useId,
 	useImperativeHandle,
@@ -70,6 +71,9 @@ export interface ModelDraft {
 	efforts: { model: string; effort: string }[];
 }
 
+/**
+ * モデルエディターが親に公開するハンドル
+ */
 export interface ProviderModelEditorHandle {
 	// Validate and collect the draft without mutating it, so a failed submit
 	// keeps every edit. Returns undefined when a value is invalid; the editor
@@ -161,7 +165,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 			onDirtyChange?.(dirty);
 		}, [dirty, onDirtyChange]);
 
-		function reset(data: Catalog) {
+		const reset = useCallback((data: Catalog) => {
 			setCatalog(data);
 			setExpanded(new Set());
 			setRevealedInvalidModel(undefined);
@@ -179,9 +183,9 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 				),
 			);
 			setDirty(false);
-		}
+		}, []);
 
-		async function load(force = false) {
+		const load = useCallback(async (force = false) => {
 			const request = ++generation.current;
 			setBusy(true);
 			setError("");
@@ -203,7 +207,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 					setBusy(false);
 				}
 			}
-		}
+		}, [provider, rpc, reset]);
 
 		function edit(next: ProviderPreferences) {
 			setDraft(next);
@@ -551,6 +555,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 																	: "modelsExpand",
 															)}
 															<svg
+																aria-hidden="true"
 																width="16"
 																height="16"
 																viewBox="0 0 16 16"

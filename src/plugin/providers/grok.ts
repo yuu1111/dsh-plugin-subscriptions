@@ -17,6 +17,8 @@ import type { Runtime } from "../runtime.js";
 
 /**
  * Builds the Grok token manager and adapter, then registers the route.
+ *
+ * @param runtime - 共有ランタイム
  */
 export function createGrokProvider(runtime: Runtime): void {
 	const {

@@ -5,6 +5,8 @@ import type { Runtime } from "./runtime.js";
  * Keeps every enabled provider's model catalog fresh: a startup check
  * (five-minute cache freshness), then one hour between completed runs. Picker
  * reads never schedule refreshes.
+ *
+ * @param runtime - 共有ランタイム
  */
 export function startCatalogRefreshEffect(runtime: Runtime): void {
 	runtime.ctx.effect(
@@ -38,6 +40,8 @@ export function startCatalogRefreshEffect(runtime: Runtime): void {
  * Re-reads keychain-bound Claude accounts every five minutes, so a session left
  * idle between requests does not go stale after a rotation made outside this
  * plugin. OAuth-only accounts refresh on demand and are not touched.
+ *
+ * @param runtime - 共有ランタイム
  */
 export function startClaudeKeychainSync(runtime: Runtime): void {
 	const tokens = runtime.claudeTokens;

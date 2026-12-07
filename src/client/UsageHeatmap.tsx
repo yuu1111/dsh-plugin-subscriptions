@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { DashboardDailyBucket } from "../usage/usage-dashboard.js";
 import type { TrackedProvider } from "../usage/usage-schema.js";
+import { withOccurrenceKeys } from "./stable-keys.js";
 import {
 	buildHeatmapWeeks,
 	formatCompactTokens,
@@ -17,12 +18,36 @@ interface Props {
 	t: Translate;
 }
 
-const WEEKDAY_LABELS: readonly string[] = ["", "Mon", "", "Wed", "", "Fri", ""];
+const WEEKDAY_LABELS: readonly { key: string; label: string }[] = [
+	{ key: "sun", label: "" },
+	{ key: "mon", label: "Mon" },
+	{ key: "tue", label: "" },
+	{ key: "wed", label: "Wed" },
+	{ key: "thu", label: "" },
+	{ key: "fri", label: "Fri" },
+	{ key: "sat", label: "" },
+];
 
+/**
+ * 日別の使用量をヒートマップで表示するコンポーネント
+ */
 export function UsageHeatmap({ days, selectedDate, onSelectDate, t }: Props) {
 	const [hoveredDate, setHoveredDate] = useState<string | undefined>(undefined);
 
 	const grid = useMemo(() => buildHeatmapWeeks(days), [days]);
+
+	const weekColumns = useMemo(
+		() =>
+			withOccurrenceKeys(
+				grid.weeks,
+				(week) => week.find((cell) => cell.date !== undefined)?.date ?? "empty",
+			).map(({ item, key }, col) => ({
+				key,
+				col,
+				cells: withOccurrenceKeys(item, (cell) => cell.date ?? "empty"),
+			})),
+		[grid.weeks],
+	);
 
 	const byDate = useMemo(() => {
 		const map = new Map<string, DashboardDailyBucket>();
@@ -94,33 +119,37 @@ export function UsageHeatmap({ days, selectedDate, onSelectDate, t }: Props) {
 							}}
 							aria-hidden="true"
 						>
-							{grid.weeks.map((_, col) => (
-								<span key={col} className="dsh-usage-heatmap-month-label">
+							{weekColumns.map(({ key, col }) => (
+								<span key={key} className="dsh-usage-heatmap-month-label">
 									{monthByCol.get(col) ?? ""}
 								</span>
 							))}
 						</div>
 						<div className="dsh-usage-heatmap-matrix">
 							<div className="dsh-usage-heatmap-weekdays" aria-hidden="true">
-								{WEEKDAY_LABELS.map((label, idx) => (
-									<span key={idx}>{label}</span>
+								{WEEKDAY_LABELS.map(({ key, label }) => (
+									<span key={key}>{label}</span>
 								))}
 							</div>
-							<div
+							<ul
 								className="dsh-usage-heatmap-weeks"
-								role="grid"
+								style={{ listStyle: "none", margin: 0, padding: 0 }}
 								aria-label={t("usageHeatmapTitle")}
 							>
-								{grid.weeks.map((week, col) => (
-									<div key={col} className="dsh-usage-heatmap-col" role="row">
-										{week.map((cell, row) => {
+								{weekColumns.map(({ key: weekKey, cells }) => (
+									<li
+										key={weekKey}
+										className="dsh-usage-heatmap-col"
+										style={{ margin: 0, padding: 0 }}
+									>
+										{cells.map(({ item: cell, key: cellKey }) => {
 											if (
 												cell.date === undefined ||
 												cell.bucket === undefined
 											) {
 												return (
 													<span
-														key={row}
+														key={cellKey}
 														className="dsh-usage-heat-cell"
 														data-empty="true"
 														aria-hidden="true"
@@ -161,9 +190,9 @@ export function UsageHeatmap({ days, selectedDate, onSelectDate, t }: Props) {
 												/>
 											);
 										})}
-									</div>
+									</li>
 								))}
-							</div>
+							</ul>
 						</div>
 					</div>
 				</div>

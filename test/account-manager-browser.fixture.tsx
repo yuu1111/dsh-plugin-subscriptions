@@ -82,7 +82,9 @@ function App() {
 	const dictionary = state.locale === "zh" ? zh : en;
 	return (
 		<>
-			<button onClick={() => setOpen(true)}>Manage</button>
+			<button type="button" onClick={() => setOpen(true)}>
+				Manage
+			</button>
 			{open && (
 				<ProviderAccountManager
 					provider={state.provider ?? "codex"}

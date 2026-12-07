@@ -3,11 +3,11 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const { AntigravityRiskNotice, sortedSubscriptionProviders } = await import(
-	"../src/client/SubscriptionsSection.js"
-);
-
 import { en, zh } from "../src/client/locales.js";
+import {
+	AntigravityRiskNotice,
+	sortedSubscriptionProviders,
+} from "../src/client/SubscriptionsSection.js";
 import type { ProviderStatus } from "../src/client/SubscriptionsSection.js";
 
 const connected = (displayName?: string): ProviderStatus => ({

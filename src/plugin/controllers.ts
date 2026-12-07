@@ -24,6 +24,13 @@ import type { Runtime } from "./runtime.js";
 import type { SpeedState } from "./speed.js";
 import type { UsageTracking } from "./usage.js";
 
+/**
+ * Speed 設定の取得と更新を担うコントローラーを作る
+ *
+ * @param runtime - プラグインのランタイム
+ * @param speedState - セッションごとの速度状態
+ * @returns Speed コントローラー
+ */
 export function createSpeedController(
 	runtime: Runtime,
 	speedState: SpeedState,
@@ -76,10 +83,16 @@ export function createSpeedController(
 	};
 }
 
-// Per-model default effort overrides (the Settings page's model pickers).
-// The catalog re-reads the live model info per model — same source as the
-// session model picker, so the offered effort levels match the picker
-// exactly, and the configured default merges in through the adapters.
+/**
+ * Per-model default effort overrides (the Settings page's model pickers).
+ * The catalog re-reads the live model info per model — same source as the
+ * session model picker, so the offered effort levels match the picker
+ * exactly, and the configured default merges in through the adapters.
+ *
+ * @param runtime - プラグインのランタイム
+ * @param poolTierIds - プールが扱うティア ID を返す関数
+ * @returns モデル既定値コントローラー
+ */
 export function createModelDefaultsController(
 	runtime: Runtime,
 	poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>,
@@ -183,6 +196,13 @@ export function createModelDefaultsController(
 	};
 }
 
+/**
+ * クォータリセットの償還処理を作る
+ *
+ * @param runtime - プラグインのランタイム
+ * @param usage - 使用量トラッキング
+ * @returns リセット償還オブジェクト
+ */
 export function createResetRedemption(
 	runtime: Runtime,
 	usage: UsageTracking,

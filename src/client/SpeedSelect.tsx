@@ -18,7 +18,7 @@ import type {
 	PropsRuntime,
 } from "@deepseek-ai/dsh-client-ui-slots";
 import type { CSSProperties } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SubscriptionsKey } from "./locales.js";
 import { en } from "./locales.js";
 import { subscriptionChromeCss } from "./provider-settings-styles.js";
@@ -92,6 +92,11 @@ export type SpeedSelectProps = PropsRuntime<"conversation.input.right"> &
  * `models` resolves lazily per call: the ui-model-selection service may
  * register after this plugin applies, and a shell without it (no model seat
  * at all) simply keeps the toggle hidden.
+ *
+ * @param connection - RPC を持つ接続ハンドル
+ * @param models - ホストのモデル選択を遅延解決する関数
+ * @param sessionId - 対象セッションの ID
+ * @returns `loadSpeed` 関数
  */
 export function createSpeedLoader(
 	connection: Pick<ConnectionHandle, "rpc">,
@@ -132,6 +137,11 @@ export function createSpeedLoader(
 
 /**
  * The `setSpeed` half of the inject face: boolean outcome for the component's busy state.
+ *
+ * @param connection - RPC を持つ接続ハンドル
+ * @param sessionId - 対象セッションの ID
+ * @param models - ホストのモデル選択を遅延解決する関数
+ * @returns `setSpeed` 関数
  */
 export function createSpeedSetter(
 	connection: Pick<ConnectionHandle, "rpc">,
@@ -199,7 +209,7 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 
 	const generation = useRef(0);
 	const mounted = useRef(false);
-	const refresh = async (): Promise<void> => {
+	const refresh = useCallback(async (): Promise<void> => {
 		if (!mounted.current) {
 			return;
 		}
@@ -212,7 +222,7 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 		} catch {
 			/* preserve the last confirmed state; a later poll can retry */
 		}
-	};
+	}, []);
 	useEffect(() => {
 		if (loadRef.current === undefined) {
 			return;
@@ -249,9 +259,18 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 				setOpen(false);
 			}
 		};
+		const closeOnEscape = (event: KeyboardEvent): void => {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				setOpen(false);
+			}
+		};
+		const root = rootRef.current;
 		document.addEventListener("mousedown", closeOutside);
+		root?.addEventListener("keydown", closeOnEscape);
 		return () => {
 			document.removeEventListener("mousedown", closeOutside);
+			root?.removeEventListener("keydown", closeOnEscape);
 		};
 	}, [open]);
 
@@ -307,17 +326,7 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 	const triggerLabel = `${translate("speed")} · ${tierName(state.tier)}`;
 
 	return (
-		<div
-			ref={rootRef}
-			className="dsh-subscription-speed"
-			style={styles.root}
-			onKeyDown={(event) => {
-				if (event.key === "Escape" && open) {
-					event.preventDefault();
-					setOpen(false);
-				}
-			}}
-		>
+		<div ref={rootRef} className="dsh-subscription-speed" style={styles.root}>
 			<style>{subscriptionChromeCss}</style>
 			{open && (
 				<div style={styles.menu} role="menu" aria-label={translate("speed")}>

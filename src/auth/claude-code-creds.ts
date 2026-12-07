@@ -107,6 +107,8 @@ function readFileRaw(): string | undefined {
 
 /**
  * Read the current Claude Code session from its source of truth: macOS Keychain, falling back to the credentials file.
+ *
+ * @returns 取得した認証情報、見つからなければ undefined
  */
 export function readClaudeCodeCredentials(): ClaudeSession | undefined {
 	if (process.platform === "darwin") {

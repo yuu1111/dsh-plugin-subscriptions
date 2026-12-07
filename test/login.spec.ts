@@ -616,7 +616,6 @@ function holdTokenEndpoint(
  * token exchange is still running — the window in which the attempt is gone
  * from the flow manager's pending map and nothing can cancel it any more.
  *
- * @param controller - the controller under test, with no Claude credentials yet.
  * @param authorizeUrl - the URL `login('claude')` returned.
  * @param accessToken - the token the delayed exchange will produce.
  * @param outcome - how that exchange ends once the endpoint is released.

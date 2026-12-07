@@ -114,8 +114,11 @@ async function drainSse(branch) {
 				break;
 			}
 			buffer += decoder.decode(value, { stream: true });
-			let index;
-			while ((index = buffer.indexOf("\n\n")) !== -1) {
+			for (
+				let index = buffer.indexOf("\n\n");
+				index !== -1;
+				index = buffer.indexOf("\n\n")
+			) {
 				noteSseBlock(buffer.slice(0, index));
 				buffer = buffer.slice(index + 2);
 			}

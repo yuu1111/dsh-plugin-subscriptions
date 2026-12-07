@@ -37,10 +37,19 @@ import {
 	type ViewWindow,
 } from "./window-view.js";
 
+/**
+ * ダッシュボードで選べる期間の一覧
+ */
 export const DASHBOARD_RANGES = ["7d", "30d", "90d", "all"] as const;
 
+/**
+ * ダッシュボードの集計期間
+ */
 export type DashboardRange = (typeof DASHBOARD_RANGES)[number];
 
+/**
+ * ダッシュボード取得リクエストの本文
+ */
 export interface UsageDashboardPayload {
 	// Provider filter; omitted or 'all' aggregates all tracked providers.
 	provider?: TrackedProvider | "all";
@@ -50,6 +59,9 @@ export interface UsageDashboardPayload {
 	range?: DashboardRange;
 }
 
+/**
+ * トークン種別ごとの合計
+ */
 export interface TokenTotals {
 	// inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens (reasoningTokens is a subset of outputTokens).
 	totalTokens: number;
@@ -60,6 +72,9 @@ export interface TokenTotals {
 	reasoningTokens: number;
 }
 
+/**
+ * プロバイダー配下のアカウント情報
+ */
 export interface DashboardProviderAccount {
 	key: string;
 	// Display identity (email / login) when logged in; omitted for logged-out historical accounts.
@@ -70,6 +85,9 @@ export interface DashboardProviderAccount {
 	totalTokens: number;
 }
 
+/**
+ * プロバイダーごとの概要
+ */
 export interface DashboardProviderInfo {
 	provider: TrackedProvider;
 	// Deduplicated total tokens for this provider in the selected range.
@@ -78,17 +96,26 @@ export interface DashboardProviderInfo {
 	clearedAt?: number;
 }
 
+/**
+ * 期間全体の KPI 集計
+ */
 export interface DashboardSummary extends TokenTotals {
 	activeModels: number;
 	activeDays: number;
 	activeAccounts: number;
 }
 
+/**
+ * 日次バケット内のモデル別集計
+ */
 export interface DashboardDailyModelEntry extends TokenTotals {
 	provider: TrackedProvider;
 	model: string;
 }
 
+/**
+ * UTC 日単位の集計バケット
+ */
 export interface DashboardDailyBucket extends TokenTotals {
 	// UTC date 'YYYY-MM-DD'.
 	date: string;
@@ -96,12 +123,18 @@ export interface DashboardDailyBucket extends TokenTotals {
 	byModel: DashboardDailyModelEntry[];
 }
 
+/**
+ * モデルごとの集計と割合
+ */
 export interface DashboardModelSummary extends TokenTotals {
 	provider: TrackedProvider;
 	model: string;
 	share: number;
 }
 
+/**
+ * プロバイダーごとの集計と割合
+ */
 export interface DashboardProviderBreakdown extends TokenTotals {
 	provider: TrackedProvider;
 	share: number;
@@ -109,12 +142,18 @@ export interface DashboardProviderBreakdown extends TokenTotals {
 	activeAccounts: number;
 }
 
+/**
+ * アクティブな窓内のモデル別集計
+ */
 export interface DashboardActiveWindowModel extends TokenTotals {
 	model: string;
 	// Share of this cycle's totalTokens in [0, 1].
 	share: number;
 }
 
+/**
+ * アクティブな使用量窓の集計
+ */
 export interface DashboardActiveWindow extends TokenTotals {
 	// Stable unique key for React lists (`${provider}:${account}:${kind}:${scope ?? ''}:${countedFrom}`).
 	id: string;
@@ -140,11 +179,17 @@ export interface DashboardActiveWindow extends TokenTotals {
 	models: DashboardActiveWindowModel[];
 }
 
+/**
+ * 履歴削除の対象情報
+ */
 export interface DashboardClearInfo extends StoredSummary {
 	provider: TrackedProvider;
 	clearedAt?: number;
 }
 
+/**
+ * ダッシュボード取得のレスポンス
+ */
 export interface UsageDashboardResponse {
 	generatedAt: number;
 	range: DashboardRange;
@@ -167,6 +212,9 @@ export interface UsageDashboardResponse {
 	errors: string[];
 }
 
+/**
+ * プロバイダー 1 件分の集計入力
+ */
 export interface ProviderDashboardInput {
 	provider: TrackedProvider;
 	entries: readonly WindowUsageEntry[];
@@ -177,6 +225,9 @@ export interface ProviderDashboardInput {
 	errors: readonly string[];
 }
 
+/**
+ * ダッシュボード構築の入力
+ */
 export interface DashboardBuildInput {
 	now: number;
 	trackingStartedAt: number;
@@ -456,6 +507,10 @@ function materializeDailySeries(
 
 /**
  * Build the complete Usage Dashboard response from loaded provider snapshots.
+ *
+ * @param input - 読み込み済みのプロバイダー別データ
+ * @param query - 絞り込み条件
+ * @returns ダッシュボードのレスポンス
  */
 export function buildUsageDashboard(
 	input: DashboardBuildInput,

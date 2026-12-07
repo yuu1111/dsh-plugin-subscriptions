@@ -53,6 +53,9 @@ export type UsageStoreView = Pick<
 	| "clearProvider"
 >;
 
+/**
+ * 使用量サービスの生成オプション
+ */
 export interface UsageServiceOptions {
 	store: UsageStoreView;
 	// The before-tracking totals; absent reads as "unavailable" (PRE-HEADLESS).
@@ -60,11 +63,17 @@ export interface UsageServiceOptions {
 	fs?: UsageFileSystem;
 }
 
+/**
+ * アカウント単位の使用量を問い合わせる条件
+ */
 export interface AccountUsageQuery extends ViewQuery {
 	provider: TrackedProvider;
 	account: string;
 }
 
+/**
+ * アカウント単位の使用量の表示と読み取り時の異常
+ */
 export interface AccountUsageResult {
 	view: UsageView;
 	// Damaged files or lines that were skipped (SVC-ERRORS).
@@ -88,6 +97,9 @@ export interface StoredSummary {
 	earlierHistory: boolean;
 }
 
+/**
+ * 履歴の削除結果
+ */
 export interface ClearResult {
 	clearedAt: number;
 	// A purge that failed after the cut-off was written: the cut-off holds and the purge is retried.
@@ -112,6 +124,11 @@ export interface ProviderUsageSnapshot {
 
 /**
  * Compute clear-confirmation summary from already-loaded entries without spread stack limits.
+ *
+ * @param all - 読み込み済みの全エントリ
+ * @param total - 追跡開始前の合計
+ * @param clearedAt - 直近の削除時刻
+ * @returns 削除確認用の概要
  */
 export function summarizeStored(
 	all: readonly WindowUsageEntry[],
@@ -244,6 +261,9 @@ function parseClosedFile(
 	};
 }
 
+/**
+ * 使用量の履歴を読み取り、表示用に整えて削除も扱うサービス
+ */
 export class UsageService {
 	private readonly store: UsageStoreView;
 	private readonly preTracking: Pick<PreTracking, "status"> | undefined;

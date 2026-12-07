@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { en, zh } from "../src/client/locales.js";
+import { UsageBadgeDisplaySetting } from "../src/client/UsageBadgeDisplaySetting.js";
 import {
 	readQuotaDisplayMode,
 	readSidebarEntry,
@@ -13,12 +15,6 @@ import {
 	subscribeSidebarEntry,
 	subscribeUsageBadgeMode,
 } from "../src/client/usage-badge-preferences.js";
-
-const { UsageBadgeDisplaySetting } = await import(
-	"../src/client/UsageBadgeDisplaySetting.js"
-);
-
-import { en, zh } from "../src/client/locales.js";
 
 const key = "dsh.subscriptions.usageBadgeMode";
 

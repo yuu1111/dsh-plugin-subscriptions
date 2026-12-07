@@ -19,6 +19,13 @@ const REPLAY_KIND = "subscriptions-account-replay";
  * closes a member with `return()` after a failed-before-output attempt that
  * may already have yielded usage, and DSH counts such attempts too. Only the
  * last usage chunk counts, and a stream without one reports nothing.
+ *
+ * @param adapter - アカウント指定でストリームするアダプター
+ * @param options - 生成オプション
+ * @param account - 実際に使うアカウント
+ * @param model - 実際に使うモデル
+ * @param onRequestEnd - リクエスト終了時の通知先
+ * @returns ストリームのチャンク
  */
 export async function* streamAccountWithReplay(
 	adapter: Pick<AccountAwareAdapter, "streamAccount">,

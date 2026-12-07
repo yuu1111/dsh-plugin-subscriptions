@@ -7,6 +7,9 @@ import { isRecord } from "../core/is-record.js";
 import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 
+/**
+ * プロバイダーごとに設定できるツール一覧
+ */
 export const PROVIDER_TOOLS = {
 	codex: ["image_generate", "web_search"],
 	claude: [],
@@ -15,6 +18,9 @@ export const PROVIDER_TOOLS = {
 	antigravity: [],
 } as const;
 
+/**
+ * サブスクリプション経由で提供するツール名
+ */
 export type SubscriptionTool =
 	| "image_generate"
 	| "video_generate"
@@ -27,10 +33,19 @@ export type SubscriptionTool =
 
 export const PROMPT_CACHE_TTLS = ["5m", "1h"] as const;
 
+/**
+ * プロンプトキャッシュ TTL の設定値
+ */
 export type PromptCacheTtlSetting = (typeof PROMPT_CACHE_TTLS)[number];
 
+/**
+ * サブエージェントの速度ティア
+ */
 export type SubagentSpeedTier = "standard" | "fast";
 
+/**
+ * アカウントごとの設定
+ */
 export interface AccountPreferences {
 	alias?: string;
 	// Absent means included.
@@ -41,6 +56,9 @@ export interface AccountPreferences {
 	poolModels?: string[];
 }
 
+/**
+ * プロバイダーごとの設定
+ */
 export interface ProviderPreferences {
 	// Presentation only; never used as a provider or model routing key.
 	displayName?: string;
@@ -82,6 +100,13 @@ function hasControlCharacter(value: string): boolean {
 	return false;
 }
 
+/**
+ * プロバイダー設定の入力を検証して正規化する
+ *
+ * @param provider - 対象プロバイダー
+ * @param input - 検証前の入力
+ * @returns 検証済みの設定
+ */
 export function validatePreferences(
 	provider: ProviderId,
 	input: unknown,

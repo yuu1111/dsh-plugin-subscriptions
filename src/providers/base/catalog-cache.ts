@@ -190,6 +190,9 @@ export class ModelCatalogCache {
 
 /**
  * Whether discovery failed because the stored login is gone.
+ *
+ * @param error - 発見時に投げられたエラー
+ * @returns 認証情報が無い、または無効なら true
  */
 export function isMissingOrInvalidCredential(error: unknown): boolean {
 	return (
@@ -200,6 +203,10 @@ export function isMissingOrInvalidCredential(error: unknown): boolean {
 
 /**
  * Whether discovery stopped because the caller cancelled or the timeout fired.
+ *
+ * @param error - 発見時に投げられたエラー
+ * @param signal - 呼び出し側の中断シグナル
+ * @returns 中断またはタイムアウトなら true
  */
 export function isDiscoveryAborted(
 	error: unknown,
@@ -222,6 +229,9 @@ export function isDiscoveryAborted(
  * {@link discoverOrRetryAuth} this means the token was rejected AGAIN right
  * after a forced refresh: the login is dead server-side (revoked) even though
  * the refresh grant still answers, so the store keeps the session.
+ *
+ * @param error - 発見時に投げられたエラー
+ * @returns アクセストークンが拒否されたなら true
  */
 export function isDiscoveryAuthFailure(error: unknown): boolean {
 	return (
@@ -235,6 +245,12 @@ export function isDiscoveryAuthFailure(error: unknown): boolean {
  * first attempt is a 401/AUTH. Only {@link ModelCatalogCache.invalidate}s
  * when the retry is also an auth failure, so a refresh race cannot erase
  * last-known capability metadata.
+ *
+ * @typeParam T - 取得結果の型
+ * @param session - 強制更新つきでセッションを取得する関数
+ * @param catalog - 無効化の対象となるカタログキャッシュ
+ * @param run - カタログを取得する関数
+ * @returns 取得結果
  */
 export async function discoverOrRetryAuth<T>(
 	session: (forceRefresh?: boolean) => Promise<unknown>,

@@ -17,6 +17,9 @@ interface FakeRoute {
 	fetch: (request: Request) => Promise<Response>;
 }
 
+/**
+ * プラグインに渡す偽の接続とそのテスト用操作
+ */
 export interface FakeConnection {
 	// Value to `ctx.provide('connection', ...)`.
 	connection: {
@@ -54,6 +57,8 @@ function parseRpcResult(value: unknown): RpcResult<unknown> {
 
 /**
  * Build a fresh fake connection; one per mounted plugin.
+ *
+ * @returns 偽の接続
  */
 export function createFakeConnection(): FakeConnection {
 	const routes = new Map<string, FakeRoute>();

@@ -233,6 +233,10 @@ function custom(value: unknown): unknown {
 
 /**
  * Detach and normalize one tool's root object without changing the registry schema.
+ *
+ * @param parameters - ツールの引数スキーマ
+ * @param legacy - 旧形式で出力するか
+ * @returns 正規化したスキーマ
  */
 export function antigravityToolParameters(
 	parameters: Schema,

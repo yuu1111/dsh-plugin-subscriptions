@@ -20,6 +20,13 @@ function cache(rpc: Rpc) {
 	return value;
 }
 
+/**
+ * 接続ごとのキャッシュから使用量を読む
+ *
+ * @param rpc - キャッシュの持ち主となる接続の RPC
+ * @param key - 使用量のキー
+ * @returns キャッシュ済みの使用量(無ければ `undefined`)
+ */
 export function readUsageCache(
 	rpc: Rpc,
 	key: string,
@@ -27,6 +34,13 @@ export function readUsageCache(
 	return cache(rpc).values.get(key);
 }
 
+/**
+ * 使用量をキャッシュに保存し購読者へ通知する
+ *
+ * @param rpc - キャッシュの持ち主となる接続の RPC
+ * @param key - 使用量のキー
+ * @param usage - 保存する使用量
+ */
 export function publishUsage(
 	rpc: Rpc,
 	key: string,
@@ -39,6 +53,12 @@ export function publishUsage(
 	}
 }
 
+/**
+ * 更新に失敗した使用量を古い値として再通知する
+ *
+ * @param rpc - キャッシュの持ち主となる接続の RPC
+ * @param key - 使用量のキー
+ */
 export function failUsage(rpc: Rpc, key: string): void {
 	const previous = readUsageCache(rpc, key);
 	if (previous) {
@@ -46,6 +66,13 @@ export function failUsage(rpc: Rpc, key: string): void {
 	}
 }
 
+/**
+ * 使用量の更新を購読する
+ *
+ * @param rpc - キャッシュの持ち主となる接続の RPC
+ * @param listener - 更新のたびに呼ばれる関数
+ * @returns 購読解除関数
+ */
 export function subscribeUsage(rpc: Rpc, listener: Listener): () => void {
 	cache(rpc).listeners.add(listener);
 	return () => {
@@ -55,8 +82,10 @@ export function subscribeUsage(rpc: Rpc, listener: Listener): () => void {
 
 /**
  * Called after a status read so logout cannot leave recoverable account history.
+ *
+ * @param rpc - キャッシュの持ち主となる接続の RPC
+ * @param live - 残すアカウントキーの集合
  */
-
 export function retainUsageAccounts(rpc: Rpc, live: Set<string>): void {
 	for (const key of cache(rpc).values.keys()) {
 		if (!live.has(key)) {

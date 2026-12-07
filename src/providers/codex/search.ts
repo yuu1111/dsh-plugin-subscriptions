@@ -11,14 +11,28 @@ import { WebError } from "@deepseek-ai/dsh-web";
 import type { CodexSession } from "../../auth/store.js";
 import type { AccountTokenManager } from "../base/accounts.js";
 
+/**
+ * 検索プロバイダーとして登録する Codex の ID
+ */
 export const CODEX_SEARCH_PROVIDER_ID = "codex";
+
+/**
+ * Codex 検索エンドポイントの URL
+ */
 export const CODEX_SEARCH_URL =
 	"https://chatgpt.com/backend-api/codex/alpha/search";
+
+/**
+ * Codex 検索に使うモデル
+ */
 export const CODEX_SEARCH_MODEL = "gpt-5.6-terra";
 const MAX_ATTEMPTS = 5;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const RETRY_BASE_MS = 100;
 
+/**
+ * Codex の Web 検索プロバイダーの生成オプション
+ */
 export interface CodexWebSearchOptions {
 	tokens: Pick<AccountTokenManager<CodexSession>, "session">;
 
@@ -153,6 +167,12 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 	}
 }
 
+/**
+ * Codex 検索のレスポンスを Web 検索結果に正規化する
+ *
+ * @param value - 解析済みのレスポンス本文
+ * @returns 正規化した検索結果
+ */
 export function normalizeCodexSearchResponse(value: unknown): WebSearchResult {
 	if (!record(value) || typeof value.output !== "string") {
 		throw new WebError(

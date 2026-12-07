@@ -33,7 +33,7 @@ import {
 import type { DeviceFlowSpec } from "../../auth/device-flow.js";
 import type { CopilotSession } from "../../auth/store.js";
 import type { FetchFn } from "../../core/async.js";
-import { idleWatchdog } from "../../core/async.js";
+import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
@@ -74,7 +74,6 @@ import {
 } from "../../translate/responses.js";
 import {
 	type AccountTokenManager,
-	DISCOVERY_TIMEOUT_MS,
 	unionAccountCatalogs,
 } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
@@ -94,18 +93,42 @@ import type { PoolAdapter } from "../pool/adapter.js";
  * Copilot internal token exchange, a self-registered OAuth App is not.
  */
 export const COPILOT_CLIENT_ID = "Iv1.b507a08c87ecfe98";
+
+/**
+ * GitHub のデバイスコード発行エンドポイント
+ */
 export const COPILOT_DEVICE_CODE_URL = "https://github.com/login/device/code";
+
+/**
+ * GitHub のデバイストークン取得エンドポイント
+ */
 export const COPILOT_DEVICE_TOKEN_URL =
 	"https://github.com/login/oauth/access_token";
+
+/**
+ * Copilot の内部トークン交換エンドポイント
+ */
 export const COPILOT_TOKEN_URL =
 	"https://api.github.com/copilot_internal/v2/token";
+
+/**
+ * GitHub のユーザー情報エンドポイント
+ */
 export const GITHUB_USER_URL = "https://api.github.com/user";
+
+/**
+ * Copilot のチャット補完エンドポイント
+ */
 export const COPILOT_API_URL = "https://api.githubcopilot.com/chat/completions";
 
 /**
  * Responses endpoint for models whose catalog entry only lists `/responses`.
  */
 export const COPILOT_RESPONSES_URL = "https://api.githubcopilot.com/responses";
+
+/**
+ * Copilot のモデル一覧エンドポイント
+ */
 export const COPILOT_MODELS_URL = "https://api.githubcopilot.com/models";
 const COPILOT_SCOPE = "read:user";
 const COPILOT_CONTEXT_WINDOW = 128_000;

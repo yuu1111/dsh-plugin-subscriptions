@@ -11,6 +11,10 @@ import type {
 
 /**
  * The display account of a stored session, for the status endpoint.
+ *
+ * @param provider - 対象プロバイダー
+ * @param session - 保存済みセッション
+ * @returns 表示用アカウント
  */
 export function accountOf(
 	provider: ProviderId,
@@ -41,6 +45,10 @@ export function accountOf(
 
 /**
  * The plan name a stored session carries, when the provider told us.
+ *
+ * @param provider - 対象プロバイダー
+ * @param session - 保存済みセッション
+ * @returns プラン名
  */
 export function planOf(
 	provider: ProviderId,

@@ -102,6 +102,8 @@ export interface AntigravitySession {
 
 /**
  * One provider's accounts: account key → session, plus the default account.
+ *
+ * @typeParam S - アカウントごとに保存するセッションの型
  */
 export interface ProviderAccounts<S> {
 	// Key of the account direct (non-pool) routes serve; the first login wins.
@@ -134,6 +136,8 @@ export type StoredSession =
 
 /**
  * The session type one provider stores.
+ *
+ * @typeParam K - プロバイダー ID
  */
 export type SessionOf<K extends ProviderId> = NonNullable<
 	SessionMap[K]
@@ -141,6 +145,8 @@ export type SessionOf<K extends ProviderId> = NonNullable<
 
 /**
  * One account entry as returned by {@link listAccounts} (default first).
+ *
+ * @typeParam S - セッションの型
  */
 export interface AccountEntry<S> {
 	key: string;
@@ -276,6 +282,11 @@ function resolveCodexReference(
  * Resolve a persisted legacy account key to its canonical account identity.
  * For Codex, a reference that matches no key or alias also resolves through
  * a unique login email or workspace ID (see {@link resolveCodexReference}).
+ *
+ * @param provider - 対象のプロバイダー
+ * @param account - 永続化されていたアカウントキー
+ * @param path - ストアファイルのパス
+ * @returns 正規のアカウントキー
  */
 export async function resolveAccountKey(
 	provider: ProviderId,
@@ -620,6 +631,7 @@ async function serialize<T>(
 /**
  * List one provider's accounts, default first.
  *
+ * @typeParam K - プロバイダー ID
  * @param provider - the provider route.
  * @param path - store file path; defaults to {@link authFilePath}.
  * @returns the account entries in stable order (empty when logged out).
@@ -645,6 +657,7 @@ export async function listAccounts<K extends ProviderId>(
 /**
  * Read one account's session.
  *
+ * @typeParam K - プロバイダー ID
  * @param provider - the provider route.
  * @param account - the account key; defaults to the provider's default account.
  * @param path - store file path; defaults to {@link authFilePath}.
@@ -674,6 +687,7 @@ export async function getAccountSession<K extends ProviderId>(
  * would fail every later read of the whole store (one bad entry breaks all
  * providers' status), so the write path must be as strict as the read path.
  *
+ * @typeParam K - プロバイダー ID
  * @param provider - the provider route.
  * @param account - the account key (see {@link accountKeyOf}).
  * @param session - the fresh session from a login or refresh.

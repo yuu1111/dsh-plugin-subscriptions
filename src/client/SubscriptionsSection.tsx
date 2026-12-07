@@ -97,6 +97,9 @@ export interface ProviderStatus {
 	clientVersion?: { version: string; source: ClientVersionSource };
 }
 
+/**
+ * クライアントバージョンの取得元
+ */
 export type ClientVersionSource = "npm" | "local" | "fallback" | "config";
 
 const CLIENT_VERSION_SOURCES: Record<ClientVersionSource, SubscriptionsKey> = {
@@ -235,6 +238,9 @@ const PROVIDERS: readonly [
 
 /**
  * Whether a provider is currently disabled via the opt-in gate (Antigravity defaults to false).
+ *
+ * @param status - プロバイダーの状態
+ * @returns 無効化されていれば true
  */
 export function isProviderDisabled(
 	status: ProviderStatus | undefined,
@@ -244,6 +250,8 @@ export function isProviderDisabled(
 
 /**
  * Sort the visible provider names within connected, disconnected, and disabled groups.
+ *
+ * @param statuses - プロバイダーごとの状態
  */
 export function sortedSubscriptionProviders(
 	statuses: Partial<Record<SubscriptionProvider, ProviderStatus>>,
@@ -504,7 +512,18 @@ const styles: Record<string, CSSProperties> = {
 		background: "var(--dsw-alias-bg-mask-1, #0006)",
 		backdropFilter: "var(--dsw-mask-blur, none)",
 	},
+	modalBackdrop: {
+		position: "absolute",
+		inset: 0,
+		width: "100%",
+		height: "100%",
+		border: 0,
+		padding: 0,
+		background: "transparent",
+		cursor: "default",
+	},
 	modal: {
+		position: "relative",
 		width: 460,
 		maxWidth: "100%",
 		maxHeight: "90vh",
@@ -646,6 +665,16 @@ function statusText(
 	return t("notLoggedIn");
 }
 
+function keyedUsageWindows(items: readonly UsageWindow[]) {
+	const seen = new Map<string, number>();
+	return items.map((window) => {
+		const base = `${window.kind}:${window.scope ?? ""}:${window.resetsAt ?? ""}`;
+		const occurrence = seen.get(base) ?? 0;
+		seen.set(base, occurrence + 1);
+		return { window, key: `${base}:${occurrence}` };
+	});
+}
+
 /**
  * Localized label of one usage window (kind, plus the model scope when named).
  * @param t - section translate.
@@ -669,6 +698,9 @@ function usageWindowLabel(
 
 /**
  * Bar fill color: success normally, warn from 80%, error from 95%. Shared with the composer badge.
+ *
+ * @param usedPercent - 使用済みの割合
+ * @returns CSS の色指定
  */
 export function usageBarColor(usedPercent: number): string {
 	if (!Number.isFinite(usedPercent)) {
@@ -1880,13 +1912,13 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 													mode={quotaMode}
 												/>
 											) : (
-												shownWindows.map((window, index) => {
+												keyedUsageWindows(shownWindows).map(({ window, key }) => {
 													const percent = quotaPercent(
 														window.usedPercent,
 														quotaMode,
 													);
 													return (
-														<div key={index} style={styles.usageRow}>
+														<div key={key} style={styles.usageRow}>
 															<div style={styles.usageMeta}>
 																<span>{usageWindowLabel(t, window)}</span>
 																<span
@@ -2409,11 +2441,15 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 				)}
 			</dialog>
 			{proxyOpen && (
-				<div style={styles.modalOverlay} onClick={() => setProxyOpen(false)}>
-					<div
-						style={styles.modal}
-						onClick={(event) => event.stopPropagation()}
-					>
+				<div style={styles.modalOverlay}>
+					<button
+						type="button"
+						tabIndex={-1}
+						aria-hidden="true"
+						style={styles.modalBackdrop}
+						onClick={() => setProxyOpen(false)}
+					/>
+					<div style={styles.modal}>
 						<div style={styles.modalHeader}>
 							<span style={styles.modalTitle}>{t("proxyDialogTitle")}</span>
 							<button

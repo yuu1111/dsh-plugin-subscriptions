@@ -17,6 +17,11 @@ import type { ProviderId } from "../../core/provider-id.js";
 
 /**
  * Registry key for one pool member.
+ *
+ * @param provider - プロバイダー
+ * @param account - アカウントキー
+ * @param model - モデル ID
+ * @returns メンバーのレジストリキー
  */
 export function memberKey(
 	provider: ProviderId,
@@ -28,6 +33,10 @@ export function memberKey(
 
 /**
  * Registry key parking EVERY member of one account (account-level failures).
+ *
+ * @param provider - プロバイダー
+ * @param account - アカウントキー
+ * @returns アカウント単位のレジストリキー
  */
 export function accountKey(provider: ProviderId, account: string): string {
 	return `${provider}/${account}/*`;

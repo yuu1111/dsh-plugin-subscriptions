@@ -5,7 +5,7 @@ import { UsageBadgeDisplaySetting } from "../src/client/UsageBadgeDisplaySetting
 const dictionary = location.search.includes("locale=zh") ? zh : en;
 createRoot(document.getElementById("root")!).render(
 	<>
-		<button>Before settings</button>
+		<button type="button">Before settings</button>
 		<UsageBadgeDisplaySetting
 			t={(key, params) =>
 				Object.entries(params ?? {}).reduce(
@@ -14,6 +14,6 @@ createRoot(document.getElementById("root")!).render(
 				)
 			}
 		/>
-		<button>Outside settings</button>
+		<button type="button">Outside settings</button>
 	</>,
 );

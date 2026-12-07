@@ -392,6 +392,10 @@ export class PoolUsageTracker {
  * Whether a Codex account may keep serving after its included windows are
  * exhausted. Only an unlimited flag or a positive reported balance counts;
  * a missing snapshot, a zero balance, or an overage block does not.
+ *
+ * @param snapshot - 使用量スナップショット
+ * @param provider - 対象プロバイダー
+ * @returns クレジットで継続利用できるなら true
  */
 export function codexCreditsFunded(
 	snapshot: ProviderUsage,
@@ -435,6 +439,10 @@ function cooldownFor(error: unknown, defaultTtlMs: number): number {
 
 /**
  * Dimensionless urgency for the opt-in strategy. Missing timing adds no reset bonus.
+ *
+ * @param window - 対象の使用量窓
+ * @param now - 現在のエポックミリ秒
+ * @returns 無次元の緊急度
  */
 export function normalizedWindowUrgency(
 	window: UsageWindow,

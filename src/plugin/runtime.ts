@@ -94,6 +94,14 @@ export interface Runtime {
  * Assembles the shared state. The callbacks read `runtime` lazily, because the
  * pool, adapters and token managers are only assigned while the providers are
  * built and the callbacks fire later, on auth and catalog changes.
+ *
+ * @param ctx - プラグインコンテキスト
+ * @param config - プラグイン設定
+ * @param resolved - 解決済み設定
+ * @param preferences - プロバイダー設定ストア
+ * @param speed - 速度ティアの状態
+ * @param usage - 使用量トラッキング
+ * @returns 組み立てたランタイム
  */
 export function createRuntime(
 	ctx: Context,

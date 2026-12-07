@@ -18,6 +18,8 @@ import type { Runtime } from "../runtime.js";
 
 /**
  * Builds the Codex token manager and adapter, then registers the route.
+ *
+ * @param runtime - プラグインの実行時状態
  */
 export function createCodexProvider(runtime: Runtime): void {
 	const {

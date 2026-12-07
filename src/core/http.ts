@@ -146,6 +146,8 @@ export function ensureConnectAttemptTimeout(
 
 /**
  * Restore a value captured by {@link ensureConnectAttemptTimeout}.
+ *
+ * @param previous - ensureConnectAttemptTimeout が返した元の値
  */
 export function restoreConnectAttemptTimeout(previous: number): void {
 	setDefaultAutoSelectFamilyAttemptTimeout(previous);
@@ -165,6 +167,8 @@ let ready: Promise<ProxyConfig> | undefined;
 
 /**
  * Absolute path of the proxy config file.
+ *
+ * @returns プロキシ設定ファイルの絶対パス
  */
 export function proxyFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "proxy.json");
@@ -172,6 +176,9 @@ export function proxyFilePath(): string {
 
 /**
  * The message of a thrown value, for warnings and error results.
+ *
+ * @param error - 投げられた値
+ * @returns エラーメッセージ文字列
  */
 export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -184,6 +191,9 @@ export function errorMessage(error: unknown): string {
  * A hostname resolving to several addresses (e.g. `localhost` → ::1 and
  * 127.0.0.1) fails as an `AggregateError` with an empty message, so its
  * per-address `errors` entries are folded in too.
+ *
+ * @param error - fetch が投げた値
+ * @returns 原因を連結した読みやすいメッセージ
  */
 export function describeFetchError(error: unknown): string {
 	const parts: string[] = [];
@@ -275,6 +285,7 @@ export function parseProxyUrl(raw: string): URL {
  * @param hostname - the request's hostname.
  * @param entries - configured bypass entries: exact host, plain suffix
  *   (`example.com` also matches `api.example.com`), or `*.example.com`.
+ * @returns バイパス対象なら true
  */
 export function matchesBypass(
 	hostname: string,
@@ -520,6 +531,10 @@ export async function proxySetConfig(
  * ProxyAgent dispatcher always comes from the same undici build the request
  * is issued with — a mismatched dispatcher can be silently ignored by the
  * host's global fetch.
+ *
+ * @param input - リクエスト先
+ * @param init - fetch に渡すオプション
+ * @returns fetch のレスポンス
  */
 export async function proxiedFetch(
 	input: RequestInfo | URL,

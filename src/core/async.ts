@@ -10,6 +10,11 @@ export const DISCOVERY_TIMEOUT_MS = 10_000;
 
 /**
  * Cancel one caller's wait without cancelling catalog work shared with other callers.
+ *
+ * @typeParam T - 処理の結果の型
+ * @param work - 共有される非同期処理
+ * @param signal - この呼び出し側の待機を中断するシグナル
+ * @returns 処理の結果
  */
 export async function withAbortSignal<T>(
 	work: () => Promise<T>,
@@ -47,6 +52,11 @@ export async function withAbortSignal<T>(
 /**
  * Run `work` with an aborting signal. Resolves undefined when the timeout
  * fires (the fetch is aborted); other failures propagate.
+ *
+ * @typeParam T - 処理の結果の型
+ * @param work - 中断シグナルを受け取る非同期処理
+ * @param timeoutMs - タイムアウトまでのミリ秒
+ * @returns 処理の結果、タイムアウト時は undefined
  */
 export function withTimeout<T>(
 	work: (signal: AbortSignal) => Promise<T>,

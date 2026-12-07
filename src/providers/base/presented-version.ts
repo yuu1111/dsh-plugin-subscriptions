@@ -12,6 +12,10 @@ const STATUS_VERSION_WAIT_MS = 1000;
  * lookup is awaited (bounded by its own 5s deadline) so a slow registry is
  * not misreported as a fallback; a later refresh is waited on only briefly,
  * because the whole page waits on `status`, and the last result shows.
+ *
+ * @param cache - CLI バージョンのキャッシュ
+ * @param waitMs - 再取得を待つ上限のミリ秒
+ * @returns バージョンを返す関数
  */
 export function presentedVersion(
 	cache: Pick<NpmCliVersionCache, "resolve" | "current">,

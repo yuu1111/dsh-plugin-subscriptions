@@ -5,6 +5,9 @@ import type {
 	ProviderPreferences,
 } from "../settings/provider-settings.js";
 
+/**
+ * アカウントごとのモデルカタログ行
+ */
 export interface AccountCatalogRow {
 	key: string;
 	label: string;
@@ -14,6 +17,11 @@ export interface AccountCatalogRow {
 
 /**
  * Missing allowlist follows discovery; explicit [] must remain empty.
+ *
+ * @param account - アカウントの設定
+ * @param models - 発見済みのモデル
+ * @param provider - プロバイダー ID
+ * @returns プール対象のモデル ID の集合
  */
 export function accountPoolSelection(
 	account: AccountPreferences,
@@ -30,6 +38,11 @@ export function accountPoolSelection(
 
 /**
  * Retain unavailable saved IDs so a temporary catalog failure cannot erase them.
+ *
+ * @param account - アカウントのカタログ行
+ * @param preferences - アカウントの設定
+ * @param provider - プロバイダー ID
+ * @returns 表示するモデル行
  */
 export function accountModelRows(
 	account: AccountCatalogRow,
@@ -47,6 +60,10 @@ export function accountModelRows(
 
 /**
  * The model editor owns everything except the separately managed accounts.
+ *
+ * @param draft - 編集中の設定
+ * @param latest - 最新の保存済み設定
+ * @returns accounts を最新に差し替えた設定
  */
 export function mergeLatestAccounts(
 	draft: ProviderPreferences,
@@ -61,6 +78,10 @@ export function mergeLatestAccounts(
 
 /**
  * Only touched accounts replace their latest preferences; other settings survive.
+ *
+ * @param latest - 最新の保存済み設定
+ * @param changes - 変更のあったアカウントの設定
+ * @returns 変更を反映した設定
  */
 export function mergeAccountChanges(
 	latest: ProviderPreferences,

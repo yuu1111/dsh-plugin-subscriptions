@@ -22,9 +22,10 @@ import { resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 /**
  * Reads the instant one provider's rate-limit window reopens off a 429.
  *
- * @param response - the failed response, for its headers.
- * @param body - the complete response body (never truncated: readers parse JSON).
- * @param now - the current epoch milliseconds, injected so parsing is testable.
+ * Receives the failed response (for its headers), the complete response body
+ * (never truncated: readers parse JSON) and the current epoch milliseconds,
+ * injected so parsing is testable.
+ *
  * @returns epoch milliseconds of the reset, or undefined when the provider said nothing.
  */
 export type RateLimitResetReader = (

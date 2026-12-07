@@ -8,6 +8,9 @@ function isFieldMap(value: unknown): value is Record<string, unknown> {
 
 /**
  * Read during render: the host republishes preparing calls when observed answers change.
+ *
+ * @param block - 対象のツール呼び出しブロック
+ * @returns プロンプトと参照数
  */
 export function mediaArguments(block: ToolCallBlock): {
 	prompt: string;

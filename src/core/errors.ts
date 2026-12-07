@@ -19,22 +19,27 @@ import {
 	waitFromReset,
 } from "./rate-limit.js";
 
-/** Re-raise an external or plugin-specific failure without losing its code or facts.
+/**
+ * Re-raise an external or plugin-specific failure without losing its code or facts.
  * DSH 0.2.2 narrows the constructor to built-in codes and adds fromFailure;
  * earlier supported hosts accept arbitrary codes in the constructor instead.
+ *
+ * @param failure - 再送出する失敗
+ * @param options - `cause` などのエラーオプション
+ * @returns 生成した LlmError
  */
 export function llmErrorFromFailure(
 	failure: LlmError["failure"],
 	options?: ErrorOptions,
 ): LlmError {
-	const constructor = LlmError as typeof LlmError & {
+	const llmError = LlmError as typeof LlmError & {
 		fromFailure?: (
 			failure: LlmError["failure"],
 			options?: ErrorOptions,
 		) => LlmError;
 	};
-	if (typeof constructor.fromFailure === "function") {
-		return constructor.fromFailure(failure, options);
+	if (typeof llmError.fromFailure === "function") {
+		return llmError.fromFailure(failure, options);
 	}
 	const legacy: unknown = Reflect.construct(LlmError, [
 		failure.message,

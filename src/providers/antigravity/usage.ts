@@ -7,6 +7,12 @@ function record(value: unknown): Record<string, unknown> | undefined {
 	return isRecord(value) ? value : undefined;
 }
 
+/**
+ * Antigravity のクォータ概要を使用量ウィンドウに変換する
+ *
+ * @param payload - 上流のレスポンス本文
+ * @returns 使用量ウィンドウの一覧
+ */
 export function parseAntigravityQuotaSummary(payload: unknown): UsageWindow[] {
 	const groups = record(payload)?.groups;
 	if (!Array.isArray(groups)) {

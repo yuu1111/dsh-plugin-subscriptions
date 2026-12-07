@@ -46,6 +46,9 @@ import type { MemberQuota, PoolUsageTracker } from "./usage.js";
  */
 export type PoolStrategy = "priority" | "quota_aware" | "quota_normalized";
 
+/**
+ * PoolAdapter の依存と設定
+ */
 export interface PoolAdapterOptions {
 	// The live subscription adapters, by provider route.
 	adapters: Partial<Record<ProviderId, AccountAwareAdapter>>;
@@ -80,6 +83,9 @@ function memberLabel(member: PoolMemberRef): string {
 /** How long a pools snapshot is trusted (auth changes invalidate immediately). */
 const POOLS_CACHE_TTL_MS = 5_000;
 
+/**
+ * 複数アカウントのメンバーを束ねて失敗時に切り替えるアダプター
+ */
 export class PoolAdapter extends LlmAdapter {
 	// sessionId|poolId → member key of the last member that served a chunk.
 	private readonly sticky = new Map<string, string>();

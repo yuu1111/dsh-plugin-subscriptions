@@ -9,8 +9,6 @@ import {
 	type TrackedProvider,
 } from "./constants.js";
 
-export type { TrackedProvider } from "./constants.js";
-
 import {
 	type AccountState,
 	type EntryKind,
@@ -24,11 +22,16 @@ import {
 	type WindowUsageEntry,
 } from "./window-tracker.js";
 
+export type { TrackedProvider } from "./constants.js";
+
 /**
  * Per-model sums of one entry.
  */
 export type ModelSums = Record<string, TokenCounts>;
 
+/**
+ * UTC 日ごとのモデル別合計
+ */
 export type DaySums = Record<string, ModelSums>;
 
 /**
@@ -159,6 +162,8 @@ function isResetRange(value: unknown): value is [number, number] {
  * Per-model sums with exactly the allowlisted buckets: the five disjoint ones,
  * plus the two cache-write durations for Claude only.
  *
+ * @param provider - 対象プロバイダー
+ * @param value - 検証する値
  * @returns `undefined` when any bucket is missing or not a non-negative safe integer.
  */
 export function sanitizeModels(
@@ -262,6 +267,10 @@ function sanitizeDaysWith(value: unknown, split: boolean): DaySums | undefined {
 /**
  * A copy of `value` holding only {@link WindowUsageEntry} keys, or
  * `undefined` when it is not a valid entry of `provider`.
+ *
+ * @param provider - 対象プロバイダー
+ * @param value - 検証する値
+ * @returns 整形したエントリ、不正なら undefined
  */
 export function sanitizeEntry(
 	provider: TrackedProvider,
@@ -406,6 +415,10 @@ function sanitizeSeries(
 
 /**
  * A copy of one account's tracker state holding only {@link AccountState} keys, or `undefined` when invalid.
+ *
+ * @param provider - 対象プロバイダー
+ * @param value - 検証する値
+ * @returns 整形したアカウント状態、不正なら undefined
  */
 export function sanitizeAccount(
 	provider: TrackedProvider,
@@ -438,6 +451,9 @@ export function sanitizeAccount(
 
 /**
  * The sums of every day, per model.
+ *
+ * @param days - 日ごとの合計
+ * @returns モデル別の合計
  */
 export function modelsOfDays(days: DaySums): ModelSums {
 	let models: ModelSums = {};
@@ -473,6 +489,9 @@ export interface PreTrackingTotal {
 
 /**
  * Parse `pre-tracking.json`; `undefined` when it is not a valid total.
+ *
+ * @param value - パース対象の値
+ * @returns パースした合計、不正なら undefined
  */
 export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
 	if (!isObject(value) || !isInstant(value.trackingStartedAt)) {
@@ -500,6 +519,9 @@ export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
 
 /**
  * Parse `meta.json`; `undefined` when it is not a valid meta file.
+ *
+ * @param value - パース対象の値
+ * @returns パースしたメタ情報、不正なら undefined
  */
 export function parseMeta(value: unknown): UsageMeta | undefined {
 	if (
@@ -524,6 +546,8 @@ export function parseMeta(value: unknown): UsageMeta | undefined {
  * Parse `<provider>/open.json`. Invalid entries and accounts are dropped one
  * by one, with their count, so one damaged record does not cost the others.
  *
+ * @param provider - 対象プロバイダー
+ * @param value - パース対象の値
  * @returns `undefined` when the file as a whole is not an open file.
  */
 export function parseOpenFile(
@@ -554,6 +578,9 @@ export function parseOpenFile(
 
 /**
  * The closed-file year of an entry: the UTC year of `startsAt`, else of `countedFrom`.
+ *
+ * @param entry - 対象エントリ
+ * @returns UTC の年
  */
 export function closedYear(
 	entry: Pick<WindowUsageEntry, "startsAt" | "countedFrom">,
@@ -563,6 +590,11 @@ export function closedYear(
 
 /**
  * `a + sign × b`, bucket by bucket and model by model, as a new object.
+ *
+ * @param a - 基準となる合計
+ * @param b - 加減する合計
+ * @param sign - 加算なら 1、減算なら -1
+ * @returns 合成した合計
  */
 export function combineModels(
 	a: ModelSums,
@@ -603,6 +635,9 @@ function zeroLike(counts: TokenCounts): TokenCounts {
 
 /**
  * Every bucket of every model zero (or no model at all).
+ *
+ * @param models - モデル別の合計
+ * @returns すべて 0 なら true
  */
 export function zeroModels(models: ModelSums): boolean {
 	return Object.values(models).every(
@@ -614,6 +649,9 @@ export function zeroModels(models: ModelSums): boolean {
 
 /**
  * Drop models whose sums are all zero, so a subtracted share leaves no empty rows.
+ *
+ * @param models - モデル別の合計
+ * @returns 空行を除いた合計
  */
 export function pruneModels(models: ModelSums): ModelSums {
 	return Object.fromEntries(
@@ -623,6 +661,11 @@ export function pruneModels(models: ModelSums): ModelSums {
 
 /**
  * Daywise addition/subtraction, preserving unallocated legacy window counts separately.
+ *
+ * @param a - 基準となる日別合計
+ * @param b - 加減する日別合計
+ * @param sign - 加算なら 1、減算なら -1
+ * @returns 合成した日別合計
  */
 export function combineDays(
 	a: DaySums | undefined,

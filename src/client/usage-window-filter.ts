@@ -9,6 +9,11 @@ import type {
 
 /**
  * Presentation only: never trim the raw snapshots used by quota/routing logic.
+ *
+ * @param provider - 対象のプロバイダー
+ * @param windows - 使用量ウィンドウの一覧
+ * @param visibleModels - 表示対象のモデル
+ * @returns 表示するウィンドウ
  */
 export function visibleUsageWindows(
 	provider: SubscriptionProvider,

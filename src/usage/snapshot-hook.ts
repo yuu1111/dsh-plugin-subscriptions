@@ -10,6 +10,9 @@ import { errorMessage } from "../core/http.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type { ProviderUsage } from "../core/usage-types.js";
 
+/**
+ * 1 アカウントの使用量を取得する関数
+ */
 export type UsageFetcher = (
 	account: string,
 	signal: AbortSignal,
@@ -21,6 +24,9 @@ export type UsageFetcher = (
 
 export type UsageFetchers = Partial<Record<ProviderId, UsageFetcher>>;
 
+/**
+ * 取得成功した使用量スナップショットの観測関数
+ */
 export type SnapshotObserver = (
 	provider: ProviderId,
 	account: string,
@@ -36,6 +42,10 @@ export type SnapshotObserver = (
  * Call it once per table: a second call wraps the wrappers, and every fetch
  * would then be observed twice.
  *
+ * @param fetchers - ラップ対象の取得関数テーブル
+ * @param observe - スナップショットの観測関数
+ * @param onWarn - 観測側の例外の通知先
+ * @param now - 現在時刻を返す関数
  * @returns the same `fetchers` object.
  */
 export function observeUsageFetchers(

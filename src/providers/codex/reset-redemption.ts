@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { ProviderUsage } from "../../core/usage-types.js";
 
+/**
+ * リセット利用の確認チケットと期限
+ */
 export interface ResetConfirmation {
 	ticket: string;
 	expiresAt: number;

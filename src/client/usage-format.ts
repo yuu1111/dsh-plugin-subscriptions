@@ -3,6 +3,9 @@ import type { TrackedProvider } from "../usage/usage-schema.js";
 import type { KindOption, ViewMarker } from "../usage/window-view.js";
 import type { SubscriptionsKey } from "./locales.js";
 
+/**
+ * ローカライズ関数の型
+ */
 export type Translate = (
 	key: SubscriptionsKey,
 	params?: Record<string, unknown>,
@@ -34,12 +37,24 @@ export const TRACKED_PROVIDERS: readonly {
 	},
 ];
 
+/**
+ * プロバイダーの表示名を返す
+ *
+ * @param provider - 対象プロバイダー
+ * @returns 表示名
+ */
 export function providerDisplayName(provider: TrackedProvider): string {
 	return (
 		TRACKED_PROVIDERS.find((entry) => entry.id === provider)?.name ?? provider
 	);
 }
 
+/**
+ * プロバイダーのアクセントカラー(CSS 変数)を返す
+ *
+ * @param provider - 対象プロバイダー
+ * @returns CSS カラー値
+ */
 export function providerAccentColor(provider: TrackedProvider): string {
 	return (
 		TRACKED_PROVIDERS.find((entry) => entry.id === provider)?.colorVar ??
@@ -72,6 +87,9 @@ const KIND_KEYS: Readonly<Record<KindOption["kind"], SubscriptionsKey>> = {
 
 /**
  * A token count in the browser locale.
+ *
+ * @param count - トークン数
+ * @returns 整形済みの文字列
  */
 export function formatTokens(count: number): string {
 	return Math.round(count).toLocaleString();
@@ -79,6 +97,9 @@ export function formatTokens(count: number): string {
 
 /**
  * Compact human-readable token count (e.g. `12.4K`, `1.85M`, `2.3B`).
+ *
+ * @param count - トークン数
+ * @returns 短縮表記の文字列
  */
 export function formatCompactTokens(count: number): string {
 	if (!Number.isFinite(count) || count <= 0) {
@@ -101,6 +122,9 @@ export function formatCompactTokens(count: number): string {
 
 /**
  * Share percentage string (`0%`, `<0.1%`, `12.4%`, `100%`).
+ *
+ * @param share - 0 から 1 の割合
+ * @returns パーセント表記の文字列
  */
 export function formatPercent(share: number): string {
 	if (!Number.isFinite(share) || share <= 0) {
@@ -118,6 +142,9 @@ export function formatPercent(share: number): string {
 
 /**
  * An absolute instant in the browser locale.
+ *
+ * @param at - エポックミリ秒
+ * @returns 整形済みの日時
  */
 export function formatInstant(at: number): string {
 	return new Date(at).toLocaleString();
@@ -139,6 +166,12 @@ const SHORT_MONTHS = [
 	"Dec",
 ] as const;
 
+/**
+ * UTC の日付(YYYY-MM-DD)を「Mon 1」形式に短縮する
+ *
+ * @param isoDate - YYYY-MM-DD 形式の日付
+ * @returns 短縮した日付 解釈できなければ入力のまま
+ */
 export function formatShortUtcDate(isoDate: string): string {
 	const parts = isoDate.split("-");
 	if (parts.length !== 3) {
@@ -154,6 +187,10 @@ export function formatShortUtcDate(isoDate: string): string {
 
 /**
  * "5-hour window", "Weekly · Opus", "Not observed yet".
+ *
+ * @param t - ローカライズ関数
+ * @param option - 表示対象の窓種別
+ * @returns 表示ラベル
  */
 export function kindLabel(t: Translate, option: KindOption): string {
 	const base = t(KIND_KEYS[option.kind]);
@@ -174,6 +211,10 @@ function formatUtcMdHm(ts: number): { date: string; time: string } {
 
 /**
  * Compact, scannable UTC cycle range like `11-22 14:00 – 19:00 UTC` or `11-16 00:00 – 11-23 00:00 UTC`.
+ *
+ * @param t - ローカライズ関数
+ * @param cycle - 対象サイクル
+ * @returns 時刻範囲の文字列
  */
 export function formatCycleTimeRange(
 	t: Translate,
@@ -193,6 +234,9 @@ export function formatCycleTimeRange(
 
 /**
  * Compact relative duration like `3d 4h`, `2h 15m`, `45m`, `<1m`.
+ *
+ * @param ms - ミリ秒単位の長さ
+ * @returns 相対時間の文字列
  */
 export function formatRelativeDuration(ms: number): string {
 	if (!Number.isFinite(ms) || ms <= 0) {
@@ -216,6 +260,9 @@ export function formatRelativeDuration(ms: number): string {
 
 /**
  * Semantic severity tone for quota percentage consumption.
+ *
+ * @param percent - 消費率(パーセント)
+ * @returns 重大度を表すトーン
  */
 export function quotaProgressTone(percent: number): "ok" | "warn" | "danger" {
 	if (percent >= 90) {
@@ -229,6 +276,9 @@ export function quotaProgressTone(percent: number): "ok" | "warn" | "danger" {
 
 /**
  * Compact UTC axis label for a quota cycle (`11-22 14h` for 5h windows, `11-16` for weekly/monthly).
+ *
+ * @param cycle - 対象サイクル
+ * @returns 軸ラベル
  */
 export function formatCycleAxisLabel(cycle: {
 	kind: KindOption["kind"];
@@ -245,7 +295,11 @@ export function formatCycleAxisLabel(cycle: {
 }
 
 /**
- * Compute 4–5 clean rounded Y-axis ticks from 0 to >= maxValue.
+ * Compute 4–5 clean rounded Y-axis ticks from 0 to \>= maxValue.
+ *
+ * @param maxValue - 軸の最大値
+ * @param segments - 目盛りの分割数
+ * @returns 昇順の目盛り値
  */
 export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 	if (!Number.isFinite(maxValue) || maxValue <= 0) {
@@ -275,6 +329,10 @@ export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 
 /**
  * Classify a day's token count into a 0..4 heatmap intensity level using sqrt scaling so moderate days remain distinct.
+ *
+ * @param tokens - その日のトークン数
+ * @param maxTokens - 期間内の最大トークン数
+ * @returns 0 から 4 の強度
  */
 export function heatmapLevel(
 	tokens: number,
@@ -296,12 +354,18 @@ export function heatmapLevel(
 	return 4;
 }
 
+/**
+ * ヒートマップの 1 セル
+ */
 export interface HeatmapCell {
 	date?: string;
 	bucket?: DashboardDailyBucket;
 	level: 0 | 1 | 2 | 3 | 4;
 }
 
+/**
+ * ヒートマップ全体の週列と月ラベル
+ */
 export interface HeatmapGrid {
 	weeks: HeatmapCell[][];
 	monthLabels: { col: number; label: string }[];
@@ -310,6 +374,9 @@ export interface HeatmapGrid {
 
 /**
  * Arrange chronological UTC daily buckets into Sun..Sat week columns for a GitHub-style calendar heatmap.
+ *
+ * @param days - 日付昇順の日次バケット
+ * @returns 週列と月ラベルを持つグリッド
  */
 export function buildHeatmapWeeks(
 	days: readonly DashboardDailyBucket[],

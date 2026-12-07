@@ -25,7 +25,7 @@ import { decodeJwtPayload } from "../../auth/jwt.js";
 import type { FlowSpec } from "../../auth/oauth-flow.js";
 import type { CodexSession } from "../../auth/store.js";
 import type { FetchFn } from "../../core/async.js";
-import { idleWatchdog } from "../../core/async.js";
+import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
 import type { CompatibleMessage as Message } from "../../core/compat.js";
 import { ToolCallId } from "../../core/compat.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
@@ -66,7 +66,6 @@ import {
 } from "../../translate/responses.js";
 import {
 	type AccountTokenManager,
-	DISCOVERY_TIMEOUT_MS,
 	unionAccountCatalogs,
 } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
@@ -86,9 +85,24 @@ import {
 import type { PoolAdapter } from "../pool/adapter.js";
 import { deterministicSessionId } from "./session-id.js";
 
+/**
+ * Codex OAuth のクライアント ID
+ */
 export const CODEX_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
+
+/**
+ * Codex OAuth の認可エンドポイント
+ */
 export const CODEX_AUTHORIZE_URL = "https://auth.openai.com/oauth/authorize";
+
+/**
+ * Codex OAuth のトークンエンドポイント
+ */
 export const CODEX_TOKEN_URL = "https://auth.openai.com/oauth/token";
+
+/**
+ * Codex Responses API のエンドポイント
+ */
 export const CODEX_API_URL = "https://chatgpt.com/backend-api/codex/responses";
 const CODEX_SCOPE =
 	"openid profile email offline_access api.connectors.read api.connectors.invoke";
@@ -120,6 +134,11 @@ const CODEX_RESET_FIELDS = [
  * in seconds still carries a primary rollover hours out, and reading it would
  * park the turn for those hours. They reach the operator through
  * `rateLimitDiagnostics` instead.
+ *
+ * @param _response - 失敗したレスポンス（ヘッダーは使わない）
+ * @param body - レスポンス本文
+ * @param now - 現在時刻のエポックミリ秒
+ * @returns リセット時刻のエポックミリ秒（読み取れなければ undefined）
  */
 export const codexRateLimitReset: RateLimitResetReader = (
 	_response,
@@ -383,7 +402,14 @@ export function isCodexPermanentRefreshError(error: unknown): boolean {
 	);
 }
 
+/**
+ * Codex 使用量エンドポイント
+ */
 export const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
+
+/**
+ * Codex レート制限リセットクレジットのエンドポイント
+ */
 export const CODEX_RESET_CREDITS_URL =
 	"https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 
@@ -397,6 +423,11 @@ function parseResetDate(value: unknown): number | undefined {
 
 /**
  * Read available banked resets. This endpoint is private and intentionally read-only.
+ *
+ * @param session - Codex セッション
+ * @param fetchFn - fetch 実装
+ * @param signal - 中断シグナル
+ * @returns 取得したリセットクレジット情報
  */
 export async function fetchCodexResetCredits(
 	session: CodexSession,
@@ -449,6 +480,12 @@ export async function fetchCodexResetCredits(
 
 /**
  * Spend one banked reset. The caller must already have confirmed the credit is still available.
+ *
+ * @param session - Codex セッション
+ * @param creditId - 消費するクレジットの ID
+ * @param requestId - 重複消費を防ぐリクエスト ID
+ * @param fetchFn - fetch 実装
+ * @param signal - 中断シグナル
  */
 export async function consumeCodexResetCredit(
 	session: CodexSession,
@@ -553,6 +590,9 @@ function codexCreditBalanceString(value: unknown): string | undefined {
 /**
  * Map the purchased-credit object from `wham/usage`. Undefined when the
  * backend omitted it, so a missing field is not reported as a zero balance.
+ *
+ * @param value - 使用量レスポンスのクレジット欄
+ * @returns 解釈したクレジット残高（形式が不正なら undefined）
  */
 export function codexCreditBalance(value: unknown): CreditBalance | undefined {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -681,6 +721,9 @@ export async function fetchCodexUsage(
 	};
 }
 
+/**
+ * Codex モデル一覧エンドポイント
+ */
 export const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
 
 /**
@@ -693,6 +736,9 @@ export const CODEX_CLIENT_VERSION = "0.153.4";
 
 /**
  * Validate an explicit catalog compatibility version before using it on the wire.
+ *
+ * @param value - 検証するバージョン文字列
+ * @returns 検証済みのバージョン文字列
  */
 export function codexClientVersion(value = CODEX_CLIENT_VERSION): string {
 	if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(value)) {
@@ -1088,6 +1134,9 @@ export function reconcileResponsesToolCalls(
  * that the Codex CLI itself lowers to `max` at the Responses API boundary;
  * the backend answers HTTP 400 to a literal `ultra`. Discovery no longer
  * lists it, but an effort saved before that change may still arrive here.
+ *
+ * @param effort - 内部の推論強度名
+ * @returns API に送る推論強度名
  */
 export function codexWireEffort(effort: string): string {
 	return effort === "ultra" ? "max" : effort;
@@ -1098,6 +1147,11 @@ export function codexWireEffort(effort: string): string {
  * composer Speed toggle, the codex CLI's fast mode) carries
  * `service_tier: priority`; the tier field is omitted entirely otherwise,
  * matching the CLI (it never sends an explicit standard tier).
+ *
+ * @param options - 生成オプション
+ * @param resolved - 解決済みのリクエスト入力
+ * @param fast - 高速ティアを使うか
+ * @returns Responses API のリクエスト本文
  */
 export function codexRequestBody(
 	options: GenerateOptions,
@@ -1138,6 +1192,9 @@ export function codexRequestBody(
 
 /**
  * Adapt the current harness's first-class tool messages at the Codex boundary.
+ *
+ * @param messages - 元のメッセージ列
+ * @returns Codex 向けに射影したメッセージ列
  */
 export function projectCodexMessages(messages: readonly Message[]): Message[] {
 	return messages.map((message) => {

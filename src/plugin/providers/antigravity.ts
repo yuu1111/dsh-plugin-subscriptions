@@ -18,6 +18,8 @@ import type { Runtime } from "../runtime.js";
 
 /**
  * Builds the Antigravity token manager and adapter, then registers the route.
+ *
+ * @param runtime - プラグインの実行時状態
  */
 export function createAntigravityProvider(runtime: Runtime): void {
 	const {

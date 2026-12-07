@@ -7,6 +7,8 @@ const STABLE_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /**
  * Compare two stable `major.minor.patch` versions numerically.
  *
+ * @param a - 比較元のバージョン
+ * @param b - 比較先のバージョン
  * @returns negative when `a` is older, positive when newer, 0 when equal.
  */
 export function compareVersions(a: string, b: string): number {
@@ -29,6 +31,9 @@ export interface CliVersion {
 	source: CliVersionSource;
 }
 
+/**
+ * npm 配布 CLI のバージョン取得設定
+ */
 export interface NpmCliVersionOptions {
 	// Registry metadata of the package's `latest` dist-tag; public, so never send credentials.
 	url: string;
@@ -92,7 +97,8 @@ export class NpmCliVersionCache {
 	}
 
 	private async refresh(): Promise<string> {
-		const current = (this.presented ??= this.options.floor()).version;
+		this.presented ??= this.options.floor();
+		const current = this.presented.version;
 		const { url, label } = this.options;
 		const controller = new AbortController();
 		let timer: ReturnType<typeof setTimeout> | undefined;

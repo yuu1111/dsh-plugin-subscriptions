@@ -115,7 +115,7 @@ for (const mode of ["independent", "pool"] as const) {
 		const history: Message[] = [];
 		try {
 			const content: Message["content"][number][] = [];
-			let replayState;
+			let replayState: Extract<StreamChunk, { type: "finish" }>["replayState"];
 			for await (const chunk of llm.stream({
 				provider: "antigravity",
 				model: selected,

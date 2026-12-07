@@ -5,6 +5,9 @@ import type { SpeedTier } from "../core/speed-tier.js";
 import { ModelSpeeds } from "../settings/model-speeds.js";
 import type { ProviderSettingsStore } from "../settings/provider-settings.js";
 
+/**
+ * セッションとモデルごとの速度ティア状態
+ */
 export interface SpeedState {
 	modelSpeeds: ModelSpeeds;
 	speedBySession: Map<string, SpeedTier>;
@@ -14,6 +17,10 @@ export interface SpeedState {
 
 /**
  * Model-bound composer speed choices, kept apart from subagent defaults.
+ *
+ * @param ctx - プラグインコンテキスト
+ * @param preferences - プロバイダー設定ストア
+ * @returns 速度状態
  */
 export function createSpeedState(
 	ctx: Context,

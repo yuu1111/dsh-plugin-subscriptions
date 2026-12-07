@@ -10,12 +10,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const {
+import {
 	deriveModelDefaultsView,
 	modelDefaultsSignature,
 	shouldFetchModelDefaults,
-} = await import("../src/client/SubscriptionsSection.js");
-
+} from "../src/client/SubscriptionsSection.js";
 import type {
 	ModelDefaultsFetchInput,
 	ModelDefaultView,

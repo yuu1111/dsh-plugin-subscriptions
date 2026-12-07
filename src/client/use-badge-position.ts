@@ -3,6 +3,13 @@ import { useLayoutEffect, useState } from "react";
 
 /**
  * Position the portal above its trigger, constrained to the viewport.
+ *
+ * @param anchor - トリガー要素の矩形
+ * @param panel - パネルの寸法
+ * @param viewport - ビューポートの寸法
+ * @param gap - トリガーとの間隔
+ * @param margin - ビューポート端の余白
+ * @returns パネルの表示位置
  */
 export function badgePosition(
 	anchor: Pick<DOMRect, "left" | "top" | "bottom">,
@@ -23,6 +30,13 @@ export function badgePosition(
 
 /**
  * Measure before paint and follow scroll, viewport and content size changes.
+ *
+ * @param open - パネルが開いているか
+ * @param anchorRef - トリガー要素の参照
+ * @param panelRef - パネル要素の参照
+ * @param gap - トリガーとの間隔
+ * @param margin - ビューポート端の余白
+ * @returns パネルの表示位置
  */
 export function useBadgePosition(
 	open: boolean,

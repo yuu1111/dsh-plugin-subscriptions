@@ -177,6 +177,10 @@ function replayBlocks(
 
 /**
  * Map harness tool schemas to Gemini function declarations.
+ *
+ * @param tools - ハーネスのツールスキーマ
+ * @param model - 対象モデル
+ * @returns Gemini の関数宣言
  */
 export function toAntigravityTools(
 	tools: readonly ToolSchema[],
@@ -217,6 +221,11 @@ function requiresThoughtSignatures(model?: string): boolean {
  * Convert resolved harness messages into Gemini contents. Function response
  * names are recovered from prior tool calls because DSH correlates results by
  * id while the Gemini wire requires both id and name.
+ *
+ * @param messages - 解決済みメッセージ
+ * @param model - ハーネス側のモデル ID
+ * @param wireModel - 送信先のモデル ID
+ * @returns Gemini の contents
  */
 export function toAntigravityContents(
 	messages: readonly TranslatableMessage[],
@@ -351,6 +360,14 @@ export function toAntigravityContents(
  * Build one v1internal generateContent/streamGenerateContent request.
  * When forStreaming is true and the model is Claude, caps maxOutputTokens at 64000
  * to avoid INVALID_ARGUMENT errors.
+ *
+ * @param options - 生成オプション
+ * @param messages - 解決済みメッセージ
+ * @param projectId - プロジェクト ID
+ * @param forStreaming - ストリーミング用なら true
+ * @param wireModel - 送信先のモデル ID
+ * @param profile - リクエストのプロファイル
+ * @returns v1internal リクエスト
  */
 export function toAntigravityRequest(
 	options: GenerateOptions,
@@ -553,6 +570,8 @@ function isAntigravityResponseEvent(
 /**
  * Validate one decoded response frame.
  *
+ * @param value - デコード済みのフレーム
+ * @returns 検証済みのレスポンスイベント
  * @throws LlmError MALFORMED_RESPONSE when the frame does not have the shape the translator reads.
  */
 export function parseAntigravityEvent(
@@ -569,6 +588,9 @@ export function parseAntigravityEvent(
 
 /**
  * Map Gemini usage metadata to the harness's disjoint counters.
+ *
+ * @param metadata - Gemini の usageMetadata
+ * @returns ハーネスのトークン使用量
  */
 export function mapAntigravityUsage(
 	metadata: NonNullable<
@@ -816,6 +838,12 @@ export class AntigravityStreamTranslator {
 
 /**
  * Consume Antigravity's SSE response into the DSH streaming contract.
+ *
+ * @param stream - SSE のバイト列ストリーム
+ * @param onActivity - 受信のたびに呼ぶコールバック
+ * @param attachments - 添付ストア
+ * @param signal - 中断シグナル
+ * @returns ストリームのチャンク
  */
 export async function* streamAntigravity(
 	stream: ReadableStream<Uint8Array>,
@@ -852,6 +880,11 @@ export async function* streamAntigravity(
 
 /**
  * Translate a non-stream generateContent response using the same state machine.
+ *
+ * @param event - 非ストリームのレスポンス
+ * @param attachments - 添付ストア
+ * @param signal - 中断シグナル
+ * @returns 変換したチャンク
  */
 export async function parseAntigravityResponse(
 	event: AntigravityResponseEvent,

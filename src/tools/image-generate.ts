@@ -22,6 +22,10 @@ import { ImageAccountPool } from "../providers/pool/image.js";
  */
 export const IMAGE_GENERATE_URL =
 	"https://chatgpt.com/backend-api/codex/images/generations";
+
+/**
+ * Codex 画像編集エンドポイント
+ */
 export const IMAGE_EDIT_URL =
 	"https://chatgpt.com/backend-api/codex/images/edits";
 
@@ -34,6 +38,10 @@ export const IMAGE_GENERATE_MODEL = "gpt-image-2";
  * Endpoint the grok generation request is posted to.
  */
 export const GROK_IMAGE_GENERATE_URL = "https://api.x.ai/v1/images/generations";
+
+/**
+ * Grok 画像編集エンドポイント
+ */
 export const GROK_IMAGE_EDIT_URL = "https://api.x.ai/v1/images/edits";
 
 /**
@@ -151,6 +159,9 @@ async function resolveReferenceImages(
 /**
  * Assemble the codex request body from tool arguments (hand-checks the
  * non-empty prompt the schema DSL cannot express).
+ *
+ * @param args - ツール引数
+ * @returns 画像生成のリクエスト本文
  */
 export function buildImageGenerateBody(
 	args: ImageGenerateArgs,
@@ -193,6 +204,9 @@ export interface GrokImageGenerateRequestBody {
  * Assemble the grok request body from the same tool arguments: `size` maps
  * onto the nearest `aspect_ratio`, and `quality` folds into grok's low/medium
  * pair (`high` → `medium`, `auto` → provider default).
+ *
+ * @param args - ツール引数
+ * @returns Grok 画像生成のリクエスト本文
  */
 export function buildGrokImageGenerateBody(
 	args: ImageGenerateArgs,
@@ -231,6 +245,9 @@ export interface GeneratedImage {
 /**
  * Parse the generations response into decodable images. Throws when the
  * payload carries no usable `b64_json` entries.
+ *
+ * @param payload - レスポンス JSON
+ * @returns 取り出した生成画像の配列
  */
 export function parseImageGenerateResponse(payload: unknown): GeneratedImage[] {
 	const entries: unknown[] =
@@ -266,6 +283,8 @@ export function parseImageGenerateResponse(payload: unknown): GeneratedImage[] {
 
 /**
  * Directory the generated image files are written to.
+ *
+ * @returns 生成画像の保存先ディレクトリ
  */
 export function imagesDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "images");
@@ -280,6 +299,9 @@ export type GeneratedImageMediaType = "image/png" | "image/jpeg" | "image/webp";
  * Sniff a generated image's media type from its magic bytes (codex serves
  * PNG; grok's format is undocumented, so trust the bytes). Unrecognized data
  * defaults to PNG, matching the historical behavior.
+ *
+ * @param data - 画像のバイト列
+ * @returns 先頭バイトから判定したメディアタイプ
  */
 export function sniffImageMediaType(data: Buffer): GeneratedImageMediaType {
 	if (

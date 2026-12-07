@@ -29,6 +29,7 @@ export class SubscriptionsAuthError extends Error {}
  * @param endpoint - endpoint name (`status`, `usage`, `image`, ...).
  * @param payload - endpoint-owned request payload.
  * @returns the success value, cast by the caller to the endpoint's shape.
+ * @typeParam T - エンドポイントが返す成功値の型
  */
 export async function callSubscriptionsAuth<T>(
 	rpc: ConnectionHandle["rpc"],

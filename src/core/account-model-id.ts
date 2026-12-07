@@ -5,10 +5,23 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
  */
 export const ACCOUNT_MODEL_PREFIX = "~account:";
 
+/**
+ * アカウントとモデルを 1 つの ID にまとめる
+ *
+ * @param account - アカウント名
+ * @param model - モデル ID
+ * @returns アカウント指定付きのモデル ID
+ */
 export function accountModelId(account: string, model: string): string {
 	return `${ACCOUNT_MODEL_PREFIX}${encodeURIComponent(account)}:${encodeURIComponent(model)}`;
 }
 
+/**
+ * アカウント指定付きのモデル ID をアカウントとモデルに分解する
+ *
+ * @param id - アカウント指定付きのモデル ID
+ * @returns 分解結果(該当しない ID なら undefined)
+ */
 export function parseAccountModelId(
 	id: string,
 ): { account: string; model: string } | undefined {

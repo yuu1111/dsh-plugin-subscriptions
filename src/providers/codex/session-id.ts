@@ -10,6 +10,9 @@ import { createHash, randomUUID } from "node:crypto";
  * custom deterministic layout). UUID formatting is a client convention,
  * not a claim about gateway validation or guaranteed prompt-cache hits.
  * Missing and empty IDs have no session identity and receive a fresh UUIDv4.
+ *
+ * @param sessionId - DSH のセッション ID
+ * @returns Codex のセッションヘッダーに使う UUID
  */
 export function deterministicSessionId(sessionId?: string): string {
 	if (sessionId === undefined || sessionId.length === 0) {

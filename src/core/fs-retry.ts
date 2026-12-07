@@ -16,6 +16,10 @@ const RENAME_RETRY_DELAY_MS = 20;
  * `rename` with a short bounded retry on share-mode conflicts. Exported for
  * the usage store, which writes its files the same way through an
  * injectable file system, hence `renameFn`.
+ *
+ * @param from - 移動元のパス
+ * @param to - 移動先のパス
+ * @param renameFn - rename の実装
  */
 export async function renameWithRetry(
 	from: string,

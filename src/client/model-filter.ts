@@ -15,6 +15,10 @@ export type ModelListState = "provider-empty" | "filter-empty" | "rows";
  *
  * `filter-empty` keeps the existing message for a query that filtered everything out of a
  * provider that does have rows.
+ *
+ * @param total - 表示対象の行の総数
+ * @param matched - フィルターに一致した行数
+ * @returns 空状態の種別
  */
 export function modelListState(total: number, matched: number): ModelListState {
 	if (total === 0) {
@@ -27,6 +31,11 @@ export function modelListState(total: number, matched: number): ModelListState {
  * Row ids the editor can still show when discovery returned nothing: saved visibility,
  * display names and subagent speeds must count towards the total —
  * otherwise a temporary catalog failure would hide the rows that edit them.
+ *
+ * @param visibleModels - 保存済みの表示モデル
+ * @param displayNames - 保存済みの表示名
+ * @param subagentSpeeds - 保存済みのサブエージェント速度
+ * @returns 重複を除いたモデル ID
  */
 export function savedModelIds(
 	visibleModels: readonly string[] | undefined,
@@ -58,6 +67,9 @@ export type ModelEditorNotice = "noAccount" | "discoveryFailed" | "noModels";
  *  · no account at all                       → `noAccount`;
  *  · accounts exist, every discovery failed  → `discoveryFailed` (retry, not log in);
  *  · a connected account answered (possibly with an empty catalog) → `noModels`.
+ *
+ * @param accounts - アカウントごとのカタログ状態
+ * @returns 表示する通知の種別
  */
 export function modelEditorNotice(
 	accounts: readonly AccountCatalogRow[],
@@ -92,6 +104,9 @@ export const NOTICE_KEYS = {
  * The editor's whole empty-state decision, in one testable place: how many rows exist
  * (discovered + the user's saved ids), whether a query filtered them all out, and which
  * notice to show when there are none.
+ *
+ * @param input - 行数・絞り込み結果・アカウント状態
+ * @returns 空状態の種別と通知キー
  */
 export function modelEditorState(input: {
 	discovered: number;
@@ -107,6 +122,9 @@ export function modelEditorState(input: {
 
 /**
  * Compact window label for the model editor: 500000 → `500K`, 1000000 → `1M`.
+ *
+ * @param tokens - コンテキストウィンドウのトークン数
+ * @returns 表示用ラベル
  */
 export function formatWindowLabel(tokens: number | undefined): string {
 	if (tokens === undefined) {
@@ -123,6 +141,9 @@ export function formatWindowLabel(tokens: number | undefined): string {
 
 /**
  * The catalog tiers a window picker offers for one model, default tier excluded.
+ *
+ * @param model - 既定値と選択肢を持つモデル
+ * @returns 既定値を除いた選択肢
  */
 export function contextWindowTiers(model: {
 	defaultContextWindow?: number;
@@ -142,6 +163,10 @@ export function contextWindowTiers(model: {
  * otherwise the saved tier. `unavailable` is set when a saved tier is no
  * longer offered, so the picker can keep showing (disabled) what the user
  * saved instead of silently rewriting the preference (issue #149).
+ *
+ * @param saved - 保存済みの値
+ * @param model - 既定値と選択肢を持つモデル
+ * @returns セレクトの表示状態
  */
 export function contextWindowChoice(
 	saved: string,
@@ -178,6 +203,10 @@ export function contextWindowChoice(
  * following the provider, so it is dropped instead of stored as a pinned
  * override. Keeping such a key would display "follow provider" while the
  * pinned value survives a later default increase (Codex review on #213).
+ *
+ * @param windows - モデルごとの上書き値
+ * @param models - 既定値を持つモデル一覧
+ * @returns 既定値と異なる上書きだけ
  */
 export function pruneDefaultContextOverrides(
 	windows: Readonly<Record<string, number>>,

@@ -6,6 +6,8 @@
  * the injected require (the shell's loader module table). The node half
  * (dist/index.js) is bundled by the same config; type declarations come from
  * tsc, so `clean` stays off to keep them.
+ *
+ * @packageDocumentation
  */
 import { defineConfig } from "tsdown";
 

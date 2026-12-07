@@ -9,12 +9,20 @@ export const TOOL_ALIASES = {
 	image_generate: "dsh_subscriptions_image_generate",
 } as const;
 
+/**
+ * ツール登録に必要な最小限のレジストリ
+ */
 export interface ToolRegistry {
 	register(definition: ToolDefinition): () => void;
 }
 
 /**
  * Register a tool under its canonical name, then a plugin-scoped alias.
+ *
+ * @param registry - 登録先
+ * @param definition - ツール定義
+ * @param warn - 警告の出力先
+ * @returns 登録結果（登録できなければ undefined）
  */
 export function registerWithAlias(
 	registry: ToolRegistry,

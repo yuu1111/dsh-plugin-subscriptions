@@ -76,6 +76,9 @@ export const nodeUsageFileSystem: UsageFileSystem = {
 
 /**
  * The string `code` of an error (a Node file-system error, a DSH `HarnessError`), if any.
+ *
+ * @param error - 調べるエラー
+ * @returns `code` 文字列(無ければ `undefined`)
  */
 export function errorCode(error: unknown): string | undefined {
 	return error !== null &&
@@ -88,6 +91,10 @@ export function errorCode(error: unknown): string | undefined {
 
 /**
  * A file's text, or `undefined` when it does not exist.
+ *
+ * @param fs - ファイルシステム
+ * @param path - 読むファイルのパス
+ * @returns ファイルの内容(無ければ `undefined`)
  */
 export async function readOptional(
 	fs: UsageFileSystem,
@@ -107,6 +114,10 @@ export async function readOptional(
  * Replace `path` with `data` atomically: a temp file in the same directory,
  * then a rename, so a reader or a crash never sees a partial file. The temp
  * file is removed when the write fails.
+ *
+ * @param fs - ファイルシステム
+ * @param path - 書き込み先のパス
+ * @param data - 書き込む内容
  */
 export async function writeAtomic(
 	fs: UsageFileSystem,
@@ -249,6 +260,13 @@ export class UsageLock {
  * The lock `<dir>/<name>.lock`. Every writer of one provider's files (the
  * window store, the pre-tracking writer, a clear's purge) takes the same
  * lock, so a clear and a write never interleave.
+ *
+ * @param fs - ファイルシステム
+ * @param dir - 使用量ディレクトリ
+ * @param name - ロック名
+ * @param now - 現在時刻を返す関数
+ * @param staleMs - ロックを古いとみなすまでのミリ秒
+ * @returns ロック
  */
 export function usageLock(
 	fs: UsageFileSystem,
@@ -265,6 +283,9 @@ export function usageLock(
 
 /**
  * How long a waiting caller waits for a held lock: long enough for a lock held from the start to turn stale.
+ *
+ * @param staleMs - ロックを古いとみなすまでのミリ秒
+ * @returns 待機の上限ミリ秒
  */
 export function usageLockWaitMs(staleMs: number): number {
 	return staleMs + USAGE_LOCK_POLL_MS;
@@ -273,6 +294,9 @@ export function usageLockWaitMs(staleMs: number): number {
 /**
  * `<dir>/meta.json`, or `undefined` when it does not exist.
  *
+ * @param fs - ファイルシステム
+ * @param dir - 使用量ディレクトリ
+ * @returns メタ情報(無ければ `undefined`)
  * @throws when it exists but is not a valid meta file.
  */
 export async function readUsageMeta(
@@ -310,6 +334,7 @@ function isLockRecord(value: unknown): value is LockRecord {
  * are bounded, and at shutdown an unref'd wait would let Node exit
  * mid-wait with the pending sums neither written nor reported.
  *
+ * @param ms - 待機するミリ秒
  * @returns the wait, and `cancel`, which resolves it at once and clears the timer.
  */
 export function sleep(ms: number): Promise<void> & { cancel: () => void } {

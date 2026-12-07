@@ -7,12 +7,18 @@ import type { CSSProperties } from "react";
  */
 const formScope = ":is(.dsh-subscription-manager, .dsh-subscriptions-settings)";
 
+/**
+ * ダイアログ内レイアウトの共通スタイル
+ */
 export const dialogLayout = {
 	border: "0.5px solid var(--dsw-alias-border-l2)",
 	stack: { display: "grid", gap: 12, minWidth: 0 },
 	actions: { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" },
 } satisfies { border: string; stack: CSSProperties; actions: CSSProperties };
 
+/**
+ * プロバイダー設定ダイアログ用の CSS
+ */
 export const providerSettingsCss = `
 .dsh-subscription-manager {
   box-sizing: border-box;

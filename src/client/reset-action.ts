@@ -1,5 +1,9 @@
 /**
  * Explain client-side gating; the server independently revalidates before spending.
+ *
+ * @param usage - 使用状況のウィンドウとリセットクレジット
+ * @param now - 現在のエポックミリ秒
+ * @returns ブロック理由の翻訳キー、実行可能なら undefined
  */
 export function resetActionBlock(
 	usage: {

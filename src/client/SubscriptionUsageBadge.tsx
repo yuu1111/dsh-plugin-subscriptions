@@ -78,6 +78,9 @@ import { useBadgePosition } from "./use-badge-position.js";
 
 /**
  * DSH renamed the data icon in 0.1.7; retain older supported hosts too.
+ *
+ * @param icons - ホストが提供するアイコン群
+ * @returns データアイコンのコンポーネント
  */
 export function usageBadgeIcon(icons: {
 	IconDataOutlineRegular?: ComponentType;
@@ -156,6 +159,9 @@ function accountWindowExhausted(account: AccountUsageDisplay): boolean {
 
 /**
  * True when the displayed snapshot still has spendable Codex credits.
+ *
+ * @param account - 表示中のアカウント使用状況
+ * @returns 使えるクレジットが残っていれば true
  */
 export function accountHasSpendableCredits(
 	account: AccountUsageDisplay,
@@ -174,6 +180,9 @@ export function accountHasSpendableCredits(
 	return credits.hasCredits;
 }
 
+/**
+ * Codex の全アカウントが枯渇したときに案内を出すコンポーネント
+ */
 export function CodexExhaustionNotice({
 	display,
 	translate,
@@ -196,6 +205,9 @@ export function CodexExhaustionNotice({
 
 /**
  * The account the collapsed pill reads: the default one, else the first listed.
+ *
+ * @param d - プロバイダーの使用状況表示
+ * @returns ピルに表示するアカウント
  */
 export function pillAccountOf(d: ProviderUsageDisplay): AccountUsageDisplay {
 	return d.accounts.find((a) => a.isDefault) ?? d.accounts[0]!;
@@ -203,6 +215,9 @@ export function pillAccountOf(d: ProviderUsageDisplay): AccountUsageDisplay {
 
 /**
  * Connected accounts eligible for composer badge polling (skips disabled providers).
+ *
+ * @param providers - プロバイダーごとの接続状態
+ * @returns ポーリング対象のプロバイダーとアカウントの組
  */
 export function enabledBadgeRoster(
 	providers: Partial<Record<SubscriptionProvider, ProviderStatus>>,
@@ -236,6 +251,10 @@ const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
  * a shell without it reports "unknown"; an unknown model keeps whatever
  * subscription this view already showed, while a model that is known and is
  * not a subscription hides the badge).
+ *
+ * @param models - モデルディレクトリを遅延解決する関数
+ * @param sessionId - 対象セッションの ID
+ * @returns 現在のモデル選択を読む関数
  */
 export function createCurrentModelReader(
 	models: () => ModelDirectoriesLike | undefined,
@@ -255,6 +274,9 @@ export function createCurrentModelReader(
  * Compact time-remaining label derived from the window's `resetsAt` timestamp:
  * "6d 18h" (days+hours), "1h 58m" (hours+minutes), or "42m" (minutes only).
  * Falls back to the scope/kind abbreviation when no reset time is known.
+ *
+ * @param w - 使用量ウィンドウ
+ * @returns 表示用ラベル
  */
 export function windowLabel(w: UsageWindow): string {
 	if (w.resetsAt === undefined) {
@@ -285,6 +307,11 @@ export function windowLabel(w: UsageWindow): string {
 
 /**
  * Keep model quotas separate: matching percentages do not imply a shared pool.
+ *
+ * @param windows - 使用量ウィンドウの一覧
+ * @param model - 現在のモデル
+ * @param provider - 現在のプロバイダー
+ * @returns 並べ替え後のウィンドウ一覧
  */
 export function prioritizeWindows(
 	windows: readonly UsageWindow[],
@@ -312,6 +339,14 @@ export function prioritizeWindows(
  */
 export const WINDOW_PREVIEW_LIMIT = 4;
 
+/**
+ * 現在のモデルを優先し、表示数を制限したウィンドウ一覧を返す
+ *
+ * @param windows - 使用量ウィンドウの一覧
+ * @param model - 現在のモデル
+ * @param provider - 現在のプロバイダー
+ * @returns プレビュー用のウィンドウ一覧
+ */
 export function previewWindows(
 	windows: readonly UsageWindow[],
 	model?: string,
@@ -361,6 +396,12 @@ function compactPercentages(
  * provider name and at most two percentages ("Gemini · 13% used / 15% used"):
  * the default/listed source, the window labels, the freshness note and the
  * remaining windows are all one click away in the dialog.
+ *
+ * @param d - プロバイダーの使用状況表示
+ * @param model - 現在のモデル
+ * @param t - 翻訳関数
+ * @param mode - 使用済みか残量かの表示モード
+ * @returns ピルに表示する 1 区間の文字列
  */
 export function compactSegment(
 	d: ProviderUsageDisplay,
@@ -407,6 +448,10 @@ type ModelSelection = { provider: string; model: string };
  * a subscription: a pill naming a provider the session stopped using is noise,
  * not history. An unknown current model (the shell may not report one yet)
  * keeps the last known selection so the pill does not flicker between polls.
+ *
+ * @param previous - 直前に保持していた選択
+ * @param current - 今回読み取った選択
+ * @returns 保持するサブスクリプション選択
  */
 export function retainSubscriptionSelection(
 	previous: ModelSelection | undefined,
@@ -420,6 +465,10 @@ export function retainSubscriptionSelection(
 
 /**
  * At most one provider; no known selection or no usage means no badge.
+ *
+ * @param displays - プロバイダーごとの使用状況表示
+ * @param current - 現在のプロバイダー
+ * @returns 折りたたみ時に表示する 0 件または 1 件の一覧
  */
 export function collapsedDisplays(
 	displays: readonly ProviderUsageDisplay[],
@@ -431,6 +480,10 @@ export function collapsedDisplays(
 
 /**
  * Order for the expanded dialog: the current provider first, the rest in poll order.
+ *
+ * @param displays - プロバイダーごとの使用状況表示
+ * @param current - 現在のプロバイダー
+ * @returns 展開時の表示順に並べた一覧
  */
 export function expandedDisplays(
 	displays: readonly ProviderUsageDisplay[],
@@ -1071,6 +1124,7 @@ function AccountMeta({
 			{account.isDefault && (
 				<span
 					style={styles.defaultStar}
+					role="img"
 					aria-label={translate("quotaDefaultAccount")}
 					title={translate("quotaDefaultAccount")}
 				>
@@ -1080,6 +1134,16 @@ function AccountMeta({
 			{parts.join(" · ")}
 		</span>
 	);
+}
+
+function keyedWindows(items: readonly UsageWindow[]) {
+	const seen = new Map<string, number>();
+	return items.map((w) => {
+		const base = `${w.kind}:${w.scope ?? ""}:${w.resetsAt ?? ""}`;
+		const occurrence = seen.get(base) ?? 0;
+		seen.set(base, occurrence + 1);
+		return { w, key: `${base}:${occurrence}` };
+	});
 }
 
 /**
@@ -1114,9 +1178,9 @@ export function AccountWindows({
 	const { shown, hidden } = previewWindows(windows, model, provider);
 	const rows = (items: readonly UsageWindow[]) => (
 		<dl style={styles.details}>
-			{items.map((w, i) => (
+			{keyedWindows(items).map(({ w, key }) => (
 				<WindowRow
-					key={i}
+					key={key}
 					label={`${usageWindowLabel(translate, w)}${model !== undefined && (provider === "antigravity" ? antigravityQuotaApplies(w.scope, model) : w.scope === model) ? ` · ${translate("usageBadgeCurrent")}` : ""}`}
 					window={w}
 					translate={translate}

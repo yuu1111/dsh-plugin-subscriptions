@@ -42,6 +42,8 @@ export type ModelDefaults = Readonly<
 
 /**
  * Absolute path of the defaults file.
+ *
+ * @returns 既定値ファイルの絶対パス
  */
 export function modelDefaultsFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "model-defaults.json");
@@ -203,6 +205,8 @@ export async function loadModelDefaults(): Promise<void> {
 /**
  * The last load failure, or a warning about entries that were skipped while
  * loading; consumers only use it for diagnostics.
+ *
+ * @returns 直近のエラーまたは警告、なければ undefined
  */
 export function modelDefaultsLoadError(): unknown {
 	return loadError;
@@ -213,6 +217,9 @@ export function modelDefaultsLoadError(): unknown {
  * picker then follows the provider's own default).
  *
  * @internal Exported for the adapters' `defaultEffortOf` options.
+ * @param provider - プロバイダー ID
+ * @param model - モデル ID
+ * @returns 設定された既定の effort
  */
 export function defaultEffortOf(
 	provider: ProviderId,
@@ -231,6 +238,8 @@ export function defaultEffortOf(
 
 /**
  * A detached snapshot for the RPC surface (render + diffing).
+ *
+ * @returns 複製した既定値
  */
 export function modelDefaultsSnapshot(): ModelDefaults {
 	const result: Partial<Record<ProviderId, ModelDefaultMap>> = {};
@@ -307,6 +316,7 @@ export async function resetModelDefaultsForTests(): Promise<void> {
  * implementation).
  *
  * @internal Exported for tests only.
+ * @param persist - 差し替える永続化関数
  */
 export function overridePersistForTests(
 	persist: (defaults: ModelDefaults, path: string) => Promise<void>,

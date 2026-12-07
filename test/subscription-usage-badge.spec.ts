@@ -5,30 +5,25 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { interpolate } from "./interpolate.js";
 
-const {
+import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
+import { ImageGenerateToolview } from "../src/client/ImageGenerateToolview.js";
+import { en, zh } from "../src/client/locales.js";
+import type { UsageWindow } from "../src/client/SubscriptionsSection.js";
+import {
 	AccountWindows,
 	CodexExhaustionNotice,
+	collapsedDisplays,
 	compactSegment,
 	createCurrentModelReader,
 	enabledBadgeRoster,
-	previewWindows,
-	collapsedDisplays,
 	expandedDisplays,
+	previewWindows,
 	retainSubscriptionSelection,
 	usageBadgeIcon,
-} = await import("../src/client/SubscriptionUsageBadge.js");
-const { ImageGenerateToolview } = await import(
-	"../src/client/ImageGenerateToolview.js"
-);
-const { VideoGenerateToolview } = await import(
-	"../src/client/VideoGenerateToolview.js"
-);
-
-import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
-import { en, zh } from "../src/client/locales.js";
-import type { UsageWindow } from "../src/client/SubscriptionsSection.js";
+} from "../src/client/SubscriptionUsageBadge.js";
 import type { ProviderUsageDisplay } from "../src/client/SubscriptionUsageBadge.js";
 import { visibleUsageWindows } from "../src/client/usage-window-filter.js";
+import { VideoGenerateToolview } from "../src/client/VideoGenerateToolview.js";
 
 void test("media tool views render the preparing phase before arguments are available", () => {
 	for (const [Component, name] of [

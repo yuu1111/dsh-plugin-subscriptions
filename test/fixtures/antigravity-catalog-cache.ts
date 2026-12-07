@@ -1,5 +1,9 @@
 // Model-only roster snapshot; account identifiers and credentials are omitted.
 import type { DiscoveredModel } from "../../src/providers/base/models.js";
+
+/**
+ * Antigravity カタログキャッシュのテスト用フィクスチャ
+ */
 export const antigravityCatalogCache: DiscoveredModel[] = [
 	{
 		id: "gemini-4-argon-medium",

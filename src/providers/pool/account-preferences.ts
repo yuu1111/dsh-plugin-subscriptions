@@ -31,6 +31,15 @@ import type { AccountAwareAdapter } from "../base/accounts.js";
 import { streamAccountWithReplay } from "../base/replay.js";
 import type { PoolAdapter } from "./adapter.js";
 
+/**
+ * アカウントがモデルのプールに参加できるかを判定する
+ *
+ * @param preferences - アカウントの設定
+ * @param model - モデル ID
+ * @param provider - プロバイダー ID
+ * @param models - 発見済みのモデル
+ * @returns 参加できれば true
+ */
 export function accountAllowsPool(
 	preferences: AccountPreferences | undefined,
 	model: string,

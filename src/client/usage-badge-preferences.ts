@@ -10,6 +10,8 @@ const MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
 
 /**
  * Read the browser preference; blocked storage retains the default display.
+ *
+ * @returns 現在の表示モード
  */
 export function readUsageBadgeMode(): UsageBadgeMode {
 	if (typeof window === "undefined") {
@@ -29,6 +31,8 @@ export function readUsageBadgeMode(): UsageBadgeMode {
 
 /**
  * Save first, then notify; the settings control reports a rejected write.
+ *
+ * @param mode - 保存する表示モード
  */
 export function setUsageBadgeMode(mode: UsageBadgeMode): void {
 	if (mode !== "recent" && mode !== "hidden") {
@@ -40,6 +44,9 @@ export function setUsageBadgeMode(mode: UsageBadgeMode): void {
 
 /**
  * Same-tab writes need a custom event; other tabs use the storage event.
+ *
+ * @param notify - 変更時に呼ぶコールバック
+ * @returns 購読を解除する関数
  */
 export function subscribeUsageBadgeMode(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
@@ -57,6 +64,8 @@ export function subscribeUsageBadgeMode(notify: () => void): () => void {
 
 /**
  * Shared React snapshot used by the settings control and every mounted badge.
+ *
+ * @returns 現在の表示モード
  */
 export function useUsageBadgeMode(): UsageBadgeMode {
 	return useSyncExternalStore(
@@ -76,6 +85,8 @@ const QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
 
 /**
  * Read the browser preference; blocked storage retains the default display.
+ *
+ * @returns 現在の表示モード
  */
 export function readQuotaDisplayMode(): QuotaDisplayMode {
 	if (typeof window === "undefined") {
@@ -95,6 +106,8 @@ export function readQuotaDisplayMode(): QuotaDisplayMode {
 
 /**
  * Save first, then notify; the settings control reports a rejected write.
+ *
+ * @param mode - 保存する表示モード
  */
 export function setQuotaDisplayMode(mode: QuotaDisplayMode): void {
 	if (mode !== "used" && mode !== "remaining") {
@@ -106,6 +119,9 @@ export function setQuotaDisplayMode(mode: QuotaDisplayMode): void {
 
 /**
  * Same-tab writes need a custom event; other tabs use the storage event.
+ *
+ * @param notify - 変更時に呼ぶコールバック
+ * @returns 購読を解除する関数
  */
 export function subscribeQuotaDisplayMode(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
@@ -123,6 +139,8 @@ export function subscribeQuotaDisplayMode(notify: () => void): () => void {
 
 /**
  * Shared React snapshot used by the settings control and every mounted badge.
+ *
+ * @returns 現在の表示モード
  */
 export function useQuotaDisplayMode(): QuotaDisplayMode {
 	return useSyncExternalStore(
@@ -143,6 +161,8 @@ const SIDEBAR_EVENT = "dsh:subscriptions:sidebar-entry";
 
 /**
  * Read the browser preference; blocked storage keeps the default launcher.
+ *
+ * @returns 現在のサイドバー表示モード
  */
 export function readSidebarEntry(): SidebarEntryMode {
 	if (typeof window === "undefined") {
@@ -162,6 +182,8 @@ export function readSidebarEntry(): SidebarEntryMode {
 
 /**
  * Save first, then notify; the settings control reports a rejected write.
+ *
+ * @param mode - 保存するサイドバー表示モード
  */
 export function setSidebarEntry(mode: SidebarEntryMode): void {
 	if (mode !== "shown" && mode !== "hidden") {
@@ -173,6 +195,9 @@ export function setSidebarEntry(mode: SidebarEntryMode): void {
 
 /**
  * Same-tab writes need a custom event; other tabs use the storage event.
+ *
+ * @param notify - 変更時に呼ぶコールバック
+ * @returns 購読を解除する関数
  */
 export function subscribeSidebarEntry(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
@@ -190,6 +215,8 @@ export function subscribeSidebarEntry(notify: () => void): () => void {
 
 /**
  * Shared React snapshot used by the settings control.
+ *
+ * @returns 現在のサイドバー表示モード
  */
 export function useSidebarEntry(): SidebarEntryMode {
 	return useSyncExternalStore(

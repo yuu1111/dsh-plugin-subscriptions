@@ -4,6 +4,7 @@ import {
 } from "../core/antigravity-model-id.js";
 import type { SubscriptionsKey } from "./locales.js";
 import { quotaPercent, quotaText } from "./quota-display.js";
+import { withOccurrenceKeys } from "./stable-keys.js";
 import { type UsageWindow, usageBarColor } from "./SubscriptionsSection.js";
 import {
 	type QuotaDisplayMode,
@@ -104,7 +105,7 @@ export function AntigravityQuotaSummary({
 							{title}
 						</h4>
 						<div style={{ display: "grid", gap: 14 }}>
-							{rows.map((window, index) => {
+							{withOccurrenceKeys(rows, (row) => row.kind).map(({ item: window, key }) => {
 								const percent = quotaPercent(window.usedPercent, quotaMode);
 								const color = usageBarColor(window.usedPercent);
 								const label = t(
@@ -113,10 +114,7 @@ export function AntigravityQuotaSummary({
 										: "usageFiveHourLimit",
 								);
 								return (
-									<div
-										key={`${window.kind}-${index}`}
-										style={{ display: "grid", gap: 4 }}
-									>
+									<div key={key} style={{ display: "grid", gap: 4 }}>
 										<div
 											style={{
 												display: "flex",
@@ -160,9 +158,10 @@ export function AntigravityQuotaSummary({
 					</section>
 				);
 			})}
-			{windows
-				.filter((window) => !antigravityQuotaScope(window.scope))
-				.map((window, index) => {
+			{withOccurrenceKeys(
+				windows.filter((window) => !antigravityQuotaScope(window.scope)),
+				(window) => `${window.scope ?? ""}:${window.kind}`,
+			).map(({ item: window, key }) => {
 					const percent = quotaPercent(window.usedPercent, quotaMode);
 					const color = usageBarColor(window.usedPercent);
 					const label = t(
@@ -174,7 +173,7 @@ export function AntigravityQuotaSummary({
 					);
 					return (
 						<section
-							key={`model-${index}`}
+							key={key}
 							aria-label={`${window.scope ?? ""} · ${label}`}
 						>
 							<h4 style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600 }}>

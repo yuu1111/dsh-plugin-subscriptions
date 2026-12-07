@@ -5,6 +5,10 @@ export const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
 
 /**
  * Start a non-overlapping, disposable loop; failures wait for the next interval.
+ *
+ * @param refresh - カタログを更新する処理
+ * @param onError - 更新失敗の通知先
+ * @returns ループを止める破棄用オブジェクト
  */
 export function startCatalogRefresh(
 	refresh: (signal: AbortSignal) => Promise<unknown>,

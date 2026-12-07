@@ -129,7 +129,18 @@ const styles: Record<string, CSSProperties> = {
 		background: "rgba(0, 0, 0, 0.72)",
 		padding: 24,
 	},
+	backdrop: {
+		position: "absolute",
+		inset: 0,
+		width: "100%",
+		height: "100%",
+		border: "none",
+		padding: 0,
+		background: "transparent",
+		cursor: "default",
+	},
 	overlayImg: {
+		position: "relative",
 		maxWidth: "92vw",
 		maxHeight: "92vh",
 		objectFit: "contain",
@@ -185,16 +196,15 @@ function ImageLightbox({
 			role="dialog"
 			aria-label={labels.dialog}
 			style={styles.overlay}
-			onClick={onClose}
 		>
-			<img
-				src={src}
-				alt={alt}
-				style={styles.overlayImg}
-				onClick={(event) => {
-					event.stopPropagation();
-				}}
+			<button
+				type="button"
+				tabIndex={-1}
+				aria-hidden="true"
+				style={styles.backdrop}
+				onClick={onClose}
 			/>
+			<img src={src} alt={alt} style={styles.overlayImg} />
 			<button
 				type="button"
 				aria-label={labels.close}
@@ -320,11 +330,18 @@ export function ImageGallery({
 		return null;
 	}
 	const variant = images.length === 1 ? "single" : "tile";
+	const seen = new Map<string, number>();
+	const keyed = images.map((image) => {
+		const id = image.attachment.attachmentId;
+		const occurrence = seen.get(id) ?? 0;
+		seen.set(id, occurrence + 1);
+		return { image, key: `${id}:${occurrence}` };
+	});
 	return (
 		<div style={styles.gallery}>
-			{images.map((image, index) => (
+			{keyed.map(({ image, key }) => (
 				<MessageImage
-					key={`${image.attachment.attachmentId}:${index}`}
+					key={key}
 					attachment={image.attachment}
 					load={load}
 					variant={variant}

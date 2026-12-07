@@ -12,6 +12,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../src/auth/rpc.js";
+import type {
+	ClaudeSession,
+	CodexSession,
+	GrokSession,
+} from "../src/auth/store.js";
+import type { FetchFn } from "../src/core/async.js";
+import { OAuthEndpointError } from "../src/core/oauth-error.js";
+import type { ProviderUsage } from "../src/core/usage-types.js";
 import { createFakeConnection } from "./fake-connection.js";
 import { requestUrl } from "./request-info.js";
 
@@ -30,15 +38,6 @@ const { SubscriptionsAuthController } = plugin;
 const { OAuthFlowManager } = await import("../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../src/auth/device-flow.js");
 const { PoolUsageTracker } = await import("../src/providers/pool/usage.js");
-
-import type {
-	ClaudeSession,
-	CodexSession,
-	GrokSession,
-} from "../src/auth/store.js";
-import type { FetchFn } from "../src/core/async.js";
-import { OAuthEndpointError } from "../src/core/oauth-error.js";
-import type { ProviderUsage } from "../src/core/usage-types.js";
 
 const codexSession: CodexSession = {
 	accessToken: "at",

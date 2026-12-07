@@ -50,6 +50,9 @@ export interface ResolvedToolResultBlock
  * Defer that turn until all consecutive user messages have been processed:
  * parallel tool results can arrive in separate harness messages, and a user
  * image message must not interrupt their tool-call/output pairing.
+ *
+ * @param messages - 変換対象のメッセージ
+ * @returns 画像を後続のユーザーターンへ移したメッセージ
  */
 export function withToolResultImages(
 	messages: readonly TranslatableMessage[],
@@ -160,6 +163,8 @@ export const IMAGE_OFFLOAD_REQUIRED = "IMAGE_OFFLOAD_REQUIRED";
  * Whether the installed host records image offloads. Hosts that predate the
  * executor never mark images `offloaded`, so asking them to would fail every
  * later request instead of shrinking it.
+ *
+ * @returns ホストが画像オフロードに対応していれば true
  */
 export function hostSupportsImageOffload(): boolean {
 	const exports: object = llm;
@@ -179,6 +184,7 @@ export function hostSupportsImageOffload(): boolean {
  *
  * @param messages - the resolved request, after {@link resolveImages}.
  * @param maxBase64Bytes - the route's budget for all inline image data.
+ * @returns オフロードが必要な画像の数
  */
 export function requiredImageOffloadCount(
 	messages: readonly TranslatableMessage[],
@@ -234,6 +240,10 @@ export interface ImageRequestProjection {
  * (`imageTargetBytes`) and rejects a target that lacks them; hosts before it
  * read the single `maxBytes`. Each host validates only its own fields, so one
  * projection carries all of them.
+ *
+ * @param ref - 画像参照
+ * @param limit - ルートの画像制限
+ * @returns リクエスト用の射影、収まる場合は undefined
  */
 export function imageRequestTarget(
 	ref: { width: number; height: number; bytes?: number },
@@ -276,6 +286,11 @@ export function imageRequestTarget(
  * Undefined when the host predates `resolveImageAttachmentAccess`, no mapper
  * is mounted, or the reference cannot be resolved: the placeholder then keeps
  * its no-path wording rather than failing the request.
+ *
+ * @param attachments - 添付ストア
+ * @param mapHostPath - ホストパスのマッパー
+ * @param ref - 画像参照
+ * @returns 画像の読み取りパス、解決できなければ undefined
  */
 export function offloadedImageAccess(
 	attachments: AttachmentStore | undefined,

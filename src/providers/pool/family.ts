@@ -57,6 +57,10 @@ export interface ProviderPoolSource {
 
 /**
  * Map key for one provider's pool of one model (ids collide across providers).
+ *
+ * @param provider - プロバイダー ID
+ * @param model - モデル ID
+ * @returns プールのキー
  */
 export function poolKey(provider: string, model: string): string {
 	return `${provider}/${model}`;

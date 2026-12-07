@@ -151,6 +151,9 @@ export interface DiscoveredModel {
 
 /**
  * Display name for a wire reasoning-effort identifier.
+ *
+ * @param effort - 推論強度の識別子
+ * @returns 表示名
  */
 export function effortDisplayName(effort: string): string {
 	return effort === "xhigh"
@@ -238,6 +241,10 @@ export function mergeReasoning(
  * First account catalog that lists `model` (callers pass default-first).
  * One failing lookup sits that account out so a sibling's metadata still
  * resolves — the same isolation as the picker catalog union.
+ *
+ * @param accounts - アカウントキー(既定が先頭)
+ * @param lookup - アカウントごとのモデル検索
+ * @returns 最初に見つかったモデル(無ければ `undefined`)
  */
 export async function discoverAcrossAccounts(
 	accounts: readonly string[],

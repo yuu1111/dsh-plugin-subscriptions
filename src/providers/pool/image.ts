@@ -19,6 +19,11 @@ interface ImageSession {
 	expiresAt: number;
 }
 
+/**
+ * 画像アカウント選択リクエスト
+ *
+ * @typeParam S - 画像セッションの型
+ */
 export interface ImageAccountRequest<S extends ImageSession> {
 	provider: ImageProvider;
 	tokens: AccountTokenManager<S>;
@@ -29,6 +34,9 @@ export interface ImageAccountRequest<S extends ImageSession> {
 	send: (session: S) => Promise<Response>;
 }
 
+/**
+ * 画像生成用のアカウントプール
+ */
 export class ImageAccountPool {
 	// Deliberately separate from chat health: image quotas/entitlements need not match chat.
 	private readonly health = new PoolHealthRegistry();

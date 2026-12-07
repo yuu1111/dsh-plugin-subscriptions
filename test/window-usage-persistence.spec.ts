@@ -6,10 +6,9 @@ import test, { type TestContext } from "node:test";
 import { parseOpenFile } from "../src/usage/usage-schema.js";
 import {
 	nodeUsageFileSystem,
-	parseClosed,
 	type UsageFileSystem,
-	WindowStore,
-} from "../src/usage/window-store.js";
+} from "../src/usage/usage-files.js";
+import { parseClosed, WindowStore } from "../src/usage/window-store.js";
 import type { WindowUsageEntry } from "../src/usage/window-tracker.js";
 
 const t0 = Date.UTC(2026, 0, 1, 22);

@@ -75,8 +75,9 @@ import {
 	type WindowUsageEntry,
 } from "./window-tracker.js";
 
-export { nodeUsageFileSystem, type UsageFileSystem } from "./usage-files.js";
-
+/**
+ * WindowStore の生成オプション
+ */
 export interface WindowStoreOptions {
 	// The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction.
 	dir?: string;
@@ -114,6 +115,9 @@ export interface ClosedLine {
 	line?: number;
 }
 
+/**
+ * プロバイダーごとの使用量ウィンドウを日次ファイルに記録するストア
+ */
 export class WindowStore {
 	readonly dir: string;
 	readonly ready: Promise<void>;
@@ -1375,6 +1379,10 @@ export class WindowStore {
  * The non-blank lines of a closed file, each with its line number: parsed and
  * allowlisted when it is a valid entry, kept verbatim with no
  * `entry` otherwise.
+ *
+ * @param provider - 追跡対象のプロバイダー
+ * @param text - 閉じたファイルの全文
+ * @returns 行番号つきの行の一覧
  */
 export function parseClosed(
 	provider: TrackedProvider,

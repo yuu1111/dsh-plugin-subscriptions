@@ -73,6 +73,8 @@ export const ToolCallId: (id: string) => ToolCallId = (() => {
 /**
  * Structural mirror of the RPC result both dsh lines use (rc.2's apiproxy
  * `RpcResult`, the alpha's connection `ConnectionRpcResult`).
+ *
+ * @typeParam T - 成功時の値の型
  */
 export type RpcResult<T> =
 	| { ok: true; value: T }

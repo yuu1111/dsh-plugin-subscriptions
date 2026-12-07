@@ -13,6 +13,8 @@ interface TimedSession {
 
 /**
  * Provider hooks the token manager needs.
+ *
+ * @typeParam S - 管理するセッションの型
  */
 export interface TokenManagerOptions<S extends TimedSession> {
 	// Human-readable provider name for error messages.
@@ -36,6 +38,8 @@ export interface TokenManagerOptions<S extends TimedSession> {
  * coalesces concurrent refreshes behind one in-flight promise. Permanent
  * refresh failures delete the stored session and surface INVALID_CREDENTIAL
  * with a re-login hint; transient failures fall back to a still-valid token.
+ *
+ * @typeParam S - 管理するセッションの型
  */
 export class TokenManager<S extends TimedSession> {
 	private inflight: Promise<S> | undefined;

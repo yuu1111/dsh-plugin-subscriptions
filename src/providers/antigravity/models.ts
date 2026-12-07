@@ -7,12 +7,18 @@ const EFFORTS = ["low", "medium", "high", "xhigh"] as const;
 
 type Effort = (typeof EFFORTS)[number];
 
+/**
+ * 努力度別の派生モデルをまとめた Antigravity のモデル群
+ */
 export interface AntigravityModelGroup extends DiscoveredModel {
 	variants?: Partial<Record<Effort, DiscoveredModel>>;
 }
 
 /**
  * Internal completion routes and retired/non-chat ids observed in upstream PR #165.
+ *
+ * @param id - モデル ID
+ * @returns チャット用モデルなら true
  */
 export function isAntigravityChatModel(id: string): boolean {
 	return (
@@ -27,6 +33,9 @@ export function isAntigravityChatModel(id: string): boolean {
 
 /**
  * Keep unknown ids distinct; tieredModelIds keys are categories, not model identities.
+ *
+ * @param models - 検出したモデルの一覧
+ * @returns 努力度別の派生をまとめたモデル群
  */
 export function groupAntigravityModels(
 	models: readonly DiscoveredModel[],
@@ -104,6 +113,10 @@ export function groupAntigravityModels(
 
 /**
  * Resolve only variants advertised by this account. Old concrete ids remain callable.
+ *
+ * @param group - モデル群
+ * @param effort - 要求された推論の努力度
+ * @returns 選択した派生モデル(無ければ undefined)
  */
 export function selectAntigravityVariant(
 	group: AntigravityModelGroup,

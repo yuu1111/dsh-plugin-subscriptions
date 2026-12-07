@@ -16,6 +16,9 @@ import {
 	type Translate,
 } from "./usage-format.js";
 
+/**
+ * アクティブウィンドウ一覧の周期種別フィルター
+ */
 export type CycleKindFilter = "all" | "5h" | "weekly";
 
 interface Props {
@@ -86,6 +89,10 @@ function cycleKey(win: DashboardActiveWindow, fallbackIndex: number): string {
 		win.id ||
 		`${win.provider}:${win.account}:${win.kind}:${win.scope ?? ""}:${fallbackIndex}`
 	);
+}
+
+function cycleAriaLabel(win: DashboardActiveWindow, t: Translate): string {
+	return `${providerDisplayName(win.provider)} · ${win.accountLabel ?? win.account} · ${shortKindTag(win, t)}`;
 }
 
 function shortKindTag(win: DashboardActiveWindow, t: Translate): string {
@@ -260,9 +267,9 @@ export function ActiveWindowsPanel({
 
 				{windows.length > 0 && (
 					<div className="dsh-usage-cycle-controls">
-						<div
+						<fieldset
 							className="dsh-usage-segmented"
-							role="group"
+							style={{ margin: 0, minInlineSize: 0 }}
 							aria-label={t("usageKind")}
 						>
 							<button
@@ -291,7 +298,7 @@ export function ActiveWindowsPanel({
 							>
 								{t("usageCyclesKindWeekly", { count: kindCounts.weekly })}
 							</button>
-						</div>
+						</fieldset>
 					</div>
 				)}
 			</div>
@@ -308,9 +315,9 @@ export function ActiveWindowsPanel({
 					{/* Compact Active Cycles Summary Strip + Chart Legend */}
 					<div className="dsh-usage-cycles-legend-row">
 						{activePills.length > 0 ? (
-							<div
+							<fieldset
 								className="dsh-usage-active-strip"
-								role="group"
+								style={{ margin: 0, minInlineSize: 0 }}
 								aria-label={t("usageCyclesActiveStripLabel")}
 							>
 								<span className="dsh-usage-active-strip-label">
@@ -359,7 +366,7 @@ export function ActiveWindowsPanel({
 										</button>
 									);
 								})}
-							</div>
+							</fieldset>
 						) : (
 							<span />
 						)}
@@ -390,6 +397,7 @@ export function ActiveWindowsPanel({
 					{/* Pure-SVG Dual-Axis Combo Chart */}
 					<div
 						className="dsh-usage-combo-wrap"
+						role="presentation"
 						onMouseLeave={() => setHoveredIdx(undefined)}
 					>
 						<svg
@@ -503,9 +511,21 @@ export function ActiveWindowsPanel({
 								return (
 									<g
 										key={id}
+										role="button"
+										tabIndex={0}
+										aria-pressed={isSelected}
+										aria-label={cycleAriaLabel(win, t)}
 										style={{ cursor: "pointer" }}
 										onMouseEnter={() => setHoveredIdx(index)}
+										onFocus={() => setHoveredIdx(index)}
+										onBlur={() => setHoveredIdx(undefined)}
 										onClick={() => toggleSelect(id)}
+										onKeyDown={(event) => {
+											if (event.key === "Enter" || event.key === " ") {
+												event.preventDefault();
+												toggleSelect(id);
+											}
+										}}
 									>
 										{(isHovered || isSelected) && (
 											<rect
@@ -583,8 +603,8 @@ export function ActiveWindowsPanel({
 							})}
 
 							{/* Quota % Polyline (contiguous segments only — never bridging undefined as 0%) */}
-							{lineSegments.map((seg, i) => (
-								<g key={`seg-${i}`} style={{ pointerEvents: "none" }}>
+							{lineSegments.map((seg) => (
+								<g key={seg.points} style={{ pointerEvents: "none" }}>
 									<polyline
 										points={seg.points}
 										fill="none"
@@ -994,10 +1014,14 @@ export function ActiveWindowsPanel({
 											<div
 												className="dsh-usage-quota-track"
 												data-na={usedPct === undefined ? "true" : "false"}
-												role={usedPct !== undefined ? "progressbar" : undefined}
-												aria-valuenow={usedPct}
-												aria-valuemin={usedPct !== undefined ? 0 : undefined}
-												aria-valuemax={usedPct !== undefined ? 100 : undefined}
+												{...(usedPct !== undefined
+													? {
+															role: "progressbar",
+															"aria-valuenow": usedPct,
+															"aria-valuemin": 0,
+															"aria-valuemax": 100,
+														}
+													: {})}
 												aria-label={
 													usedPct !== undefined
 														? t("usageCycleQuotaUsed", { percent: usedPct })

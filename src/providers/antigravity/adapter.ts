@@ -20,7 +20,7 @@ import {
 	antigravityQuotaApplies,
 } from "../../core/antigravity-model-id.js";
 import type { FetchFn } from "../../core/async.js";
-import { idleWatchdog } from "../../core/async.js";
+import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
 import {
 	ACCOUNT_SUSPENDED_CODE,
 	httpLlmError,
@@ -51,7 +51,6 @@ import {
 import { resolveImages } from "../../translate/resolved.js";
 import {
 	type AccountTokenManager,
-	DISCOVERY_TIMEOUT_MS,
 	unionAccountCatalogs,
 } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
@@ -75,16 +74,42 @@ import {
 } from "./oauth-client.js";
 import { parseAntigravityQuotaSummary } from "./usage.js";
 
+/**
+ * Google OAuth の認可エンドポイント
+ */
 export const ANTIGRAVITY_AUTHORIZE_URL =
 	"https://accounts.google.com/o/oauth2/v2/auth";
+
+/**
+ * Google OAuth のトークンエンドポイント
+ */
 export const ANTIGRAVITY_TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+/**
+ * Google のユーザー情報エンドポイント
+ */
 export const ANTIGRAVITY_USERINFO_URL =
 	"https://www.googleapis.com/oauth2/v2/userinfo";
+
+/**
+ * Antigravity API の既定のベース URL
+ */
 export const ANTIGRAVITY_DEFAULT_BASE_URL =
 	"https://daily-cloudcode-pa.googleapis.com";
+
+/**
+ * Antigravity API の本番のベース URL
+ */
 export const ANTIGRAVITY_PROD_BASE_URL = "https://cloudcode-pa.googleapis.com";
-// CLI-family catalog fingerprint used by upstream PR #182 for Argon discovery.
+
+/**
+ * CLI 系カタログの指紋で、upstream PR #182 の Argon discovery が使う値
+ */
 export const ANTIGRAVITY_DEFAULT_USER_AGENT = `antigravity/cli/1.3.4 (aidev_client; ${process.platform}; ${process.arch})`;
+
+/**
+ * 期限切れの何ミリ秒前にトークンを更新するか
+ */
 export const ANTIGRAVITY_PREEMPT_MS = 5 * 60_000;
 const ANTIGRAVITY_CALLBACK_PATH = "/oauth-callback";
 const ANTIGRAVITY_CONTEXT_WINDOW = 1_024_000;
@@ -124,6 +149,9 @@ export interface AntigravityRuntimeConfig {
 
 /**
  * Resolve a client pair: plugin config, environment, then the public desktop default.
+ *
+ * @param config - 指定されたクライアント設定
+ * @returns 解決済みの OAuth クライアント設定
  */
 export function resolveAntigravityOAuthConfig(
 	config?: Partial<AntigravityOAuthConfig>,
@@ -161,6 +189,9 @@ export function resolveAntigravityOAuthConfig(
 
 /**
  * Normalize the configured API origin and reject paths/credentials.
+ *
+ * @param value - 設定されたベース URL
+ * @returns 正規化したオリジン
  */
 export function antigravityBaseURL(value?: string): string {
 	const parsed = new URL(value?.trim() || ANTIGRAVITY_DEFAULT_BASE_URL);
@@ -221,6 +252,9 @@ async function fetchAntigravity(
 
 /**
  * Google authorization-code + PKCE flow for Antigravity.
+ *
+ * @param oauth - OAuth クライアント設定
+ * @returns ログインフローの定義
  */
 export function antigravityFlow(oauth: AntigravityOAuthConfig): FlowSpec {
 	return {
@@ -279,6 +313,10 @@ interface AntigravityAccountInfo {
 
 /**
  * Shared Antigravity API headers.
+ *
+ * @param accessToken - アクセストークン
+ * @param userAgent - User-Agent ヘッダーの値
+ * @returns リクエストヘッダー
  */
 export function antigravityHeaders(
 	accessToken: string,
@@ -401,6 +439,11 @@ function parseLoadCodeAssist(value: unknown): LoadCodeAssistResponse {
 
 /**
  * Read (and, when enabled, initialize) the Antigravity project/account.
+ *
+ * @param accessToken - アクセストークン
+ * @param runtime - 実行時設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @returns プロジェクトとアカウントの情報
  */
 export async function discoverAntigravityAccount(
 	accessToken: string,
@@ -517,6 +560,14 @@ function sessionFromTokens(
 
 /**
  * Exchange a Google OAuth authorization code and discover the Antigravity project.
+ *
+ * @param code - 認可コード
+ * @param verifier - PKCE の code verifier
+ * @param redirectUri - リダイレクト URI
+ * @param oauth - OAuth クライアント設定
+ * @param runtime - 実行時設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @returns 取得したセッション
  */
 export async function exchangeAntigravityCode(
 	code: string,
@@ -558,6 +609,11 @@ export async function exchangeAntigravityCode(
 
 /**
  * Refresh a stored Antigravity Google token, preserving project/account metadata.
+ *
+ * @param session - 保存済みのセッション
+ * @param oauth - OAuth クライアント設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @returns 更新後のセッション
  */
 export async function refreshAntigravity(
 	session: AntigravitySession,
@@ -593,6 +649,9 @@ export async function refreshAntigravity(
 
 /**
  * Refresh failures that require a fresh Google consent grant.
+ *
+ * @param error - 更新時の失敗
+ * @returns 再同意が必要な失敗なら true
  */
 export function isAntigravityPermanentRefreshError(error: unknown): boolean {
 	return (
@@ -773,6 +832,12 @@ function catalogName(id: string, model: AntigravityWireModel): string {
 
 /**
  * Fetch the authenticated account's live Antigravity model catalog.
+ *
+ * @param session - セッション
+ * @param runtime - 実行時設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @param signal - 中断用シグナル
+ * @returns 検出したモデルの一覧
  */
 export async function fetchAntigravityModels(
 	session: AntigravitySession,
@@ -886,6 +951,12 @@ function usageWindow(
 
 /**
  * Fetch plan and per-model quota windows when the upstream exposes them.
+ *
+ * @param session - セッション
+ * @param runtime - 実行時設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @param signal - 中断用シグナル
+ * @returns プランとクォータの使用量
  */
 export async function fetchAntigravityUsage(
 	session: AntigravitySession,
@@ -1014,6 +1085,10 @@ export async function fetchAntigravityUsage(
 
 /**
  * URL for either v1internal generation transport.
+ *
+ * @param baseURL - ベース URL
+ * @param stream - ストリーミングなら true
+ * @returns 生成エンドポイントの URL
  */
 export function antigravityGenerateURL(
 	baseURL: string | undefined,
@@ -1024,6 +1099,14 @@ export function antigravityGenerateURL(
 
 /**
  * Forward one already-built payload to generateContent or streamGenerateContent.
+ *
+ * @param session - セッション
+ * @param payload - 構築済みのペイロード
+ * @param stream - ストリーミングなら true
+ * @param runtime - 実行時設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @param signal - 中断用シグナル
+ * @returns 上流のレスポンス
  */
 export async function requestAntigravityContent(
 	session: AntigravitySession,
@@ -1049,6 +1132,9 @@ export async function requestAntigravityContent(
 	);
 }
 
+/**
+ * Antigravity アダプターの生成オプション
+ */
 export interface AntigravityAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;

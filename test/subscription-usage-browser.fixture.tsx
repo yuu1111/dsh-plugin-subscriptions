@@ -143,24 +143,31 @@ function App() {
       --dsw-alias-label-dimmed: #888; --dsw-alias-border-l2: #ddd; --dsw-alias-border-l4: #eee;
       --dsw-alias-state-success-primary: #198754; --dsw-alias-state-error-primary: #cf222e; --dsw-alias-state-warn-label: #9a6700; }
       button, select { font: inherit; }`}</style>
-			<button onClick={() => setShowSettings(!showSettings)}>
+			<button type="button" onClick={() => setShowSettings(!showSettings)}>
 				Toggle settings
 			</button>
-			<button onClick={() => updateCodex([0, 100, 95, 80])}>
+			<button type="button" onClick={() => updateCodex([0, 100, 95, 80])}>
 				Boundary usage
 			</button>
-			<button onClick={() => updateCodex([null])}>Unknown usage</button>
-			<button onClick={() => updateCodex([28], true)}>Stale usage</button>
-			<button onClick={() => updateCodex([28], false, true)}>
+			<button type="button" onClick={() => updateCodex([null])}>
+				Unknown usage
+			</button>
+			<button type="button" onClick={() => updateCodex([28], true)}>
+				Stale usage
+			</button>
+			<button type="button" onClick={() => updateCodex([28], false, true)}>
 				Fail Codex usage
 			</button>
-			<button onClick={() => updateCodex([36])}>Recover usage</button>
+			<button type="button" onClick={() => updateCodex([36])}>
+				Recover usage
+			</button>
 			{showSettings && (
 				<div data-settings>
 					<SubscriptionsSection rpc={rpc} t={t} />
 				</div>
 			)}
 			<button
+				type="button"
 				onClick={() => {
 					visibleModels = ["gemini-model-29", "gemini-model-2"];
 					secondGoogleAccount = true;
@@ -169,6 +176,7 @@ function App() {
 				Select Google models
 			</button>
 			<button
+				type="button"
 				onClick={() => {
 					visibleModels = ["gemini-model-2"];
 				}}
@@ -176,6 +184,7 @@ function App() {
 				Hide current Google model
 			</button>
 			<button
+				type="button"
 				onClick={() => {
 					visibleModels = [];
 				}}
@@ -183,6 +192,7 @@ function App() {
 				Clear Google models
 			</button>
 			<button
+				type="button"
 				onClick={() => {
 					visibleModels = undefined;
 				}}
@@ -190,6 +200,7 @@ function App() {
 				Show all Google models
 			</button>
 			<button
+				type="button"
 				onClick={() => {
 					failGoogleUsage = true;
 				}}
@@ -197,6 +208,7 @@ function App() {
 				Fail Google usage
 			</button>
 			<button
+				type="button"
 				onClick={() => {
 					grokDisplayName = "我的 Grok";
 					notifyDisplayNameChange("grok", grokDisplayName);
@@ -205,6 +217,7 @@ function App() {
 				Rename Grok
 			</button>
 			<button
+				type="button"
 				onClick={() => {
 					grokDisplayName = undefined;
 					notifyDisplayNameChange("grok", "");
@@ -212,11 +225,15 @@ function App() {
 			>
 				Reset Grok
 			</button>
-			<button onClick={() => setLocale(locale === "en" ? "zh" : "en")}>
+			<button
+				type="button"
+				onClick={() => setLocale(locale === "en" ? "zh" : "en")}
+			>
 				Locale
 			</button>
 			{Object.entries(selections).map(([name, next]) => (
 				<button
+					type="button"
 					key={name}
 					onClick={() => {
 						selection = next;

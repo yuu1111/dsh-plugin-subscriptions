@@ -8,8 +8,6 @@ import type {
 } from "./service.js";
 import {
 	buildUsageDashboard,
-	DASHBOARD_RANGES,
-	type DashboardRange,
 	type UsageDashboardPayload,
 	type UsageDashboardResponse,
 } from "./usage-dashboard.js";
@@ -18,13 +16,6 @@ import {
 	type UsageView,
 	type ViewKind,
 } from "./window-view.js";
-
-export {
-	DASHBOARD_RANGES,
-	type DashboardRange,
-	type UsageDashboardPayload,
-	type UsageDashboardResponse,
-};
 
 /**
  * One account the dialog can switch to.
@@ -46,6 +37,9 @@ export interface LoggedInAccount {
 	label?: string;
 }
 
+/**
+ * アカウント単位の使用量を要求するペイロード
+ */
 export interface AccountUsagePayload {
 	provider: TrackedProvider;
 	account?: string;
@@ -54,6 +48,9 @@ export interface AccountUsagePayload {
 	at?: number;
 }
 
+/**
+ * アカウント単位の使用量の応答
+ */
 export interface AccountUsageResponse {
 	provider: TrackedProvider;
 	// Absent when the provider has no logged-in account and no stored history.
@@ -66,6 +63,9 @@ export interface AccountUsageResponse {
 	errors: string[];
 }
 
+/**
+ * 使用量の画面表示と履歴削除を受け付けるコントローラー
+ */
 export interface UsageHistoryController {
 	usageDashboard(
 		payload: UsageDashboardPayload,
@@ -155,6 +155,7 @@ type UsageServiceFace = Pick<
  * @param service - the usage reader.
  * @param loggedInAccounts - the provider's logged-in accounts, default first; a store read, no token refresh.
  * @param now - optional clock override for deterministic dashboard tests.
+ * @returns 使用量履歴のコントローラー
  */
 export function createUsageHistoryController(
 	service: UsageServiceFace,
