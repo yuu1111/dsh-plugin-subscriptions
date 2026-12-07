@@ -1,4 +1,6 @@
-/** fetch の第1引数を URL 文字列にする. */
+/**
+ * fetch の第1引数を URL 文字列にする.
+ */
 export function requestUrl(input: RequestInfo | URL): string {
 	if (typeof input === "string") {
 		return input;
@@ -6,7 +8,9 @@ export function requestUrl(input: RequestInfo | URL): string {
 	return input instanceof URL ? input.href : input.url;
 }
 
-/** fetch の body を文字列として取り出す.文字列以外の body は想定しない. */
+/**
+ * fetch の body を文字列として取り出す.文字列以外の body は想定しない.
+ */
 export function requestBody(init: RequestInit | undefined): string {
 	const body = init?.body;
 	if (body === undefined || body === null) {

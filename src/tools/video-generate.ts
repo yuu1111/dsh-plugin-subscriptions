@@ -21,38 +21,55 @@ import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
 
-/** Endpoint the generation request is posted to. */
+/**
+ * Endpoint the generation request is posted to.
+ */
 export const VIDEO_GENERATE_URL = "https://api.x.ai/v1/videos/generations";
-/** The video model the grok subscription endpoint serves. */
+
+/**
+ * The video model the grok subscription endpoint serves.
+ */
 export const VIDEO_GENERATE_MODEL = "grok-imagine-video-1.5";
-/** Polling endpoint for one generation request. */
+
+/**
+ * Polling endpoint for one generation request.
+ */
 
 export function videoStatusUrl(requestId: string): string {
 	return `https://api.x.ai/v1/videos/${encodeURIComponent(requestId)}`;
 }
 
-/** Default delay between two status polls. */
+/**
+ * Default delay between two status polls.
+ */
 export const DEFAULT_POLL_INTERVAL_MS = 3_000;
-/** Default overall deadline for one generation (submit → done). */
+
+/**
+ * Default overall deadline for one generation (submit → done).
+ */
 export const DEFAULT_MAX_WAIT_MS = 10 * 60_000;
 /** xAI's supported clip length range in seconds. */
 const DURATION_RANGE = { min: 1, max: 15 } as const;
 
-/** Dependencies of the `video_generate` tool. */
+/**
+ * Dependencies of the `video_generate` tool.
+ */
 export interface VideoGenerateToolOptions {
-	/** Grok session source; a missing session throws the log-in hint. */
+	// Grok session source; a missing session throws the log-in hint.
 	tokens: AccountTokenManager<GrokSession>;
-	/** Fetch implementation (injectable for tests). */
+	// Fetch implementation (injectable for tests).
 	fetchFn?: FetchFn;
-	/** Directory override for saved videos (defaults under the harness home). */
+	// Directory override for saved videos (defaults under the harness home).
 	videosDir?: string;
-	/** Delay between status polls (injectable for tests). */
+	// Delay between status polls (injectable for tests).
 	pollIntervalMs?: number;
-	/** Overall deadline from submit to completion. */
+	// Overall deadline from submit to completion.
 	maxWaitMs?: number;
 }
 
-/** The wire request body for one generation call. */
+/**
+ * The wire request body for one generation call.
+ */
 export interface VideoGenerateRequestBody {
 	prompt: string;
 	model: string;
@@ -114,7 +131,9 @@ export function parseVideoStartResponse(payload: unknown): string {
 	return body.request_id;
 }
 
-/** One decoded poll response. */
+/**
+ * One decoded poll response.
+ */
 export type VideoStatus =
 	| { status: "pending" }
 	| { status: "done"; url: string; duration?: number }
@@ -166,7 +185,9 @@ export function parseVideoStatusResponse(payload: unknown): VideoStatus {
 	}
 }
 
-/** Directory the downloaded MP4 files are written to. */
+/**
+ * Directory the downloaded MP4 files are written to.
+ */
 export function videosDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "videos");
 }
@@ -217,6 +238,7 @@ interface VideoGenerateValue {
 
 /**
  * Build the `video_generate` tool definition.
+ *
  * @param options - grok session source, fetch implementation, and video directory.
  * @returns the tool to register on `ctx.tools`.
  */

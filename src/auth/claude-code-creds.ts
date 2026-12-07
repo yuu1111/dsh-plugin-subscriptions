@@ -105,7 +105,9 @@ function readFileRaw(): string | undefined {
 	}
 }
 
-/** Read the current Claude Code session from its source of truth: macOS Keychain, falling back to the credentials file. */
+/**
+ * Read the current Claude Code session from its source of truth: macOS Keychain, falling back to the credentials file.
+ */
 export function readClaudeCodeCredentials(): ClaudeSession | undefined {
 	if (process.platform === "darwin") {
 		const raw = readKeychainRaw();
@@ -162,6 +164,7 @@ function mergeIntoBlob(
  * the `claude` CLI and any other consumer of the same account see the token
  * we just rotated. A stale-blob mismatch (something else rotated it first)
  * is a no-op — the caller already has that other rotation via readClaudeCodeCredentials.
+ *
  * @param next - the freshly refreshed session to persist.
  * @param expectedPriorAccessToken - the access token this refresh started from.
  * @returns whether the write-back succeeded.
@@ -235,6 +238,7 @@ export function writeBackClaudeCodeCredentials(
  * already holds a fresher token (rotated by the `claude` CLI or another
  * consumer) before hitting the OAuth endpoint ourselves — and writing our own
  * refresh back to that store so every consumer of the account stays synced.
+ *
  * @param session - the session TokenManager wants refreshed.
  * @param doRefresh - the actual OAuth refresh-token grant (network call).
  * @returns the freshest available session.

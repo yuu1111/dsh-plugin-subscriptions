@@ -77,7 +77,10 @@ const GROK_SCOPE =
 const GROK_CALLBACK_PATH = "/callback";
 const GROK_CONTEXT_WINDOW = 256_000;
 const GROK_DEFAULT_MAX_TOKENS = 32_000;
-/** Refresh when the access token has less than this much life left. */
+
+/**
+ * Refresh when the access token has less than this much life left.
+ */
 export const GROK_PREEMPT_MS = 2 * 60_000;
 
 /** Body fields xAI uses to name a delay or reset. */
@@ -104,7 +107,9 @@ export const grokRateLimitReset: RateLimitResetReader = (
 	now,
 ) => resetFromFields(jsonBody(body), GROK_RESET_FIELDS, now);
 
-/** Discovered OIDC endpoints for the xAI authorization server. */
+/**
+ * Discovered OIDC endpoints for the xAI authorization server.
+ */
 export interface GrokDiscovery {
 	authorizationEndpoint: string;
 	tokenEndpoint: string;
@@ -131,6 +136,7 @@ let discoveryCache: GrokDiscovery | undefined;
 
 /**
  * Resolve the xAI OIDC endpoints (cached after the first fetch).
+ *
  * @returns validated authorization and token endpoints.
  */
 export async function grokDiscovery(): Promise<GrokDiscovery> {
@@ -162,6 +168,7 @@ export async function grokDiscovery(): Promise<GrokDiscovery> {
 /**
  * Build the grok flow facts for the OAuth flow engine (async because the
  * authorize URL comes from OIDC discovery).
+ *
  * @returns the flow spec for one attempt.
  */
 export async function grokFlow(): Promise<FlowSpec> {
@@ -236,6 +243,7 @@ const GROK_TIER_NAMES: Record<number, string> = {
 /**
  * The subscription tier encoded in a grok access token's `tier` claim (no
  * verification — same trust posture as the other claim reads).
+ *
  * @param accessToken - the stored access token.
  * @returns the display tier name, or undefined when the claim is absent.
  */
@@ -292,6 +300,7 @@ function grokSession(
  * Exchange an authorization code for a grok session (form-encoded grant that
  * echoes the PKCE challenge as well as the verifier, per the xAI flow).
  * A 403 here means the X plan lacks the API OAuth entitlement.
+ *
  * @param code - the authorization code from the callback.
  * @param verifier - the PKCE verifier minted for the attempt.
  * @param redirectUri - the attempt's redirect URI.
@@ -336,6 +345,7 @@ export async function exchangeGrokCode(
 
 /**
  * Refresh a grok session (form-encoded grant).
+ *
  * @param session - the stored session.
  * @returns the fresh session to store.
  */
@@ -368,6 +378,7 @@ export async function refreshGrok(session: GrokSession): Promise<GrokSession> {
 
 /**
  * Whether a grok refresh failure means the login is permanently gone.
+ *
  * @param error - the thrown refresh error.
  * @returns true when re-login is the only fix.
  */
@@ -396,15 +407,15 @@ function grokResetsAt(value: unknown): number | undefined {
 
 /** The billing payload subset this plugin reads (both credits-config shapes). */
 interface GrokBillingConfig {
-	/** Included credit usage as a percentage of the allowance (0–100; newer shape). */
+	// Included credit usage as a percentage of the allowance (0–100; newer shape).
 	creditUsagePercent?: number;
-	/** Current usage period; `type` is e.g. `USAGE_PERIOD_TYPE_WEEKLY`, `end` the reset time. */
+	// Current usage period; `type` is e.g. `USAGE_PERIOD_TYPE_WEEKLY`, `end` the reset time.
 	currentPeriod?: { type?: string; start?: string; end?: string };
-	/** Deprecated shape: included credit budget in USD cents. */
+	// Deprecated shape: included credit budget in USD cents.
 	monthlyLimit?: { val?: number };
-	/** Deprecated shape: credits used this period in USD cents. */
+	// Deprecated shape: credits used this period in USD cents.
 	used?: { val?: number };
-	/** Deprecated shape: RFC3339 end of the billing period. */
+	// Deprecated shape: RFC3339 end of the billing period.
 	billingPeriodEnd?: string;
 }
 
@@ -455,6 +466,7 @@ function parseBillingConfig(value: unknown): GrokBillingConfig {
  * newer credits config carries a ready-made percentage plus the current
  * (typically weekly) period; the legacy shape carries cent-valued
  * `monthlyLimit`/`used`, from which the percentage is derived.
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param signal - caller cancellation from the RPC transport.
@@ -704,6 +716,7 @@ function grokCliContextWindows(entry: GrokCliWireModel): number[] {
 
 /**
  * Fetch the CLI catalog and index its per-model metadata by model id.
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param signal - caller cancellation (pool-assembly timeout).
@@ -803,6 +816,7 @@ function grokPriorMeta(prior: DiscoveredModel | undefined): GrokCliModelMeta {
  * discovery down. When enrichment is missing, last-known capability metadata
  * is carried forward so a transient CLI outage cannot strip efforts a
  * session already selected.
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param onWarn - warning sink for a failed CLI catalog fetch.
@@ -928,40 +942,38 @@ export function grokRequestBody(
 	};
 }
 
-/** Constructor dependencies for {@link GrokAdapter}. */
+/**
+ * Constructor dependencies for {@link GrokAdapter}.
+ */
 export interface GrokAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<GrokSession>;
-	/** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
+	// Late-bound pool facade (wired after adapter construction); pools list under their first member's provider.
 	pool?: () => PoolAdapter | undefined;
-	/** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
+	// Whether to fetch the live catalog when logged in (false when config `models` overrides).
 	discovery: boolean;
-	/** Warning sink for discovery failures that fall back to the static catalog. */
+	// Warning sink for discovery failures that fall back to the static catalog.
 	onWarn?: (message: string) => void;
-	/** Fetch implementation for discovery (defaults to global fetch). */
+	// Fetch implementation for discovery (defaults to global fetch).
 	fetchFn?: FetchFn;
-	/** Resolve the attachment service per request; absent means image requests fail loudly. */
+	// Resolve the attachment service per request; absent means image requests fail loudly.
 	resolveAttachments?: () => AttachmentStore | undefined;
-	/** Durable catalog store seeding capability metadata across restarts. */
+	// Durable catalog store seeding capability metadata across restarts.
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
 	accountCatalogStore?: (account: string) => CatalogPersistence;
 
-	/**
-	 * Per-model default reasoning effort override (the Settings page's picker).
-	 * Returns the user-configured default for one model, or undefined to follow
-	 * the provider's own default.
-	 */
+	// Per-model default reasoning effort override (the Settings page's picker).
+	// Returns the user-configured default for one model, or undefined to follow
+	// the provider's own default.
 	defaultEffortOf?: (model: string) => string | undefined;
 
-	/**
-	 * Per-model requested context window (the Settings page's picker). Returns
-	 * the user-selected number of tokens, or undefined to follow the provider's
-	 * advertised default.
-	 */
+	// Per-model requested context window (the Settings page's picker). Returns
+	// the user-selected number of tokens, or undefined to follow the provider's
+	// advertised default.
 	contextWindowOf?: (model: string) => number | undefined;
-	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
+	// How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling.
 	rateLimit?: RateLimitWait;
 }
 
@@ -982,14 +994,16 @@ function grokContextBounds(
 	};
 }
 
-/** Grok wire adapter: one instance serves the `grok` provider route. */
+/**
+ * Grok wire adapter: one instance serves the `grok` provider route.
+ */
 export class GrokAdapter extends LlmAdapter {
 	private readonly catalog: ModelCatalogCache;
-	/** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
+	// In-memory catalogs for non-default accounts (the persisted cache is the default's).
 	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
 	private accountCatalogsInvalidated = false;
 	private readonly invalidatedAccounts = new Set<string>();
-	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
+	// Account whose snapshot currently lives in {@link catalog}; cleared on default change.
 	private catalogOwner: string | undefined;
 
 	constructor(private readonly options: GrokAdapterOptions) {
@@ -1001,7 +1015,7 @@ export class GrokAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Discovery fetcher: resolves the session through the refresh-aware path. */
+	// Discovery fetcher: resolves the session through the refresh-aware path.
 	private async fetchCatalog(
 		account?: string,
 		signal?: AbortSignal,
@@ -1020,7 +1034,7 @@ export class GrokAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		if (account === undefined) {
 			this.accountCatalogsInvalidated = true;
@@ -1047,7 +1061,7 @@ export class GrokAdapter extends LlmAdapter {
 		}
 	}
 
-	/** Default and secondary accounts each seed their own persisted catalog. */
+	// Default and secondary accounts each seed their own persisted catalog.
 	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
 		const defaultKey = await this.options.tokens.defaultAccount();
 		const key = account ?? defaultKey;
@@ -1124,7 +1138,7 @@ export class GrokAdapter extends LlmAdapter {
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	/** The provider's own catalog: union of every account, or one account when named. */
+	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -1187,14 +1201,12 @@ export class GrokAdapter extends LlmAdapter {
 		}
 	}
 
-	/**
-	 * The discovered entry for one model. Resolved through the cache's
-	 * stale-while-revalidate path: capability metadata must stay stable across
-	 * a long conversation — a session that selected a reasoning effort calls
-	 * this on EVERY step, and forgetting the efforts just because the TTL
-	 * lapsed mid-turn would fail the call with UNSUPPORTED_REASONING_EFFORT
-	 * before provider I/O.
-	 */
+	// The discovered entry for one model. Resolved through the cache's
+	// stale-while-revalidate path: capability metadata must stay stable across
+	// a long conversation — a session that selected a reasoning effort calls
+	// this on EVERY step, and forgetting the efforts just because the TTL
+	// lapsed mid-turn would fail the call with UNSUPPORTED_REASONING_EFFORT
+	// before provider I/O.
 	private async discovered(
 		model: string,
 		account?: string,
@@ -1213,13 +1225,11 @@ export class GrokAdapter extends LlmAdapter {
 		});
 	}
 
-	/**
-	 * The advertised default window, the largest selectable tier, and the tiers
-	 * themselves for one model (optionally scoped to one account). The tiers
-	 * come from the live CLI catalog; an absent list means the advertised
-	 * default is the only choice, so a user override can only shrink the budget
-	 * in that case.
-	 */
+	// The advertised default window, the largest selectable tier, and the tiers
+	// themselves for one model (optionally scoped to one account). The tiers
+	// come from the live CLI catalog; an absent list means the advertised
+	// default is the only choice, so a user override can only shrink the budget
+	// in that case.
 	async contextLimits(
 		model: string,
 		account?: string,
@@ -1244,7 +1254,7 @@ export class GrokAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -1293,7 +1303,7 @@ export class GrokAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	/** Pool seam: stream through one specific account instead of the default. */
+	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,

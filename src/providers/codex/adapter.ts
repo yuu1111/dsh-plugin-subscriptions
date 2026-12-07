@@ -93,7 +93,10 @@ export const CODEX_API_URL = "https://chatgpt.com/backend-api/codex/responses";
 const CODEX_SCOPE =
 	"openid profile email offline_access api.connectors.read api.connectors.invoke";
 const CODEX_CALLBACK_PATH = "/auth/callback";
-/** Refresh when the access token has less than this much life left. */
+
+/**
+ * Refresh when the access token has less than this much life left.
+ */
 export const CODEX_PREEMPT_MS = 5 * 60_000;
 
 /**
@@ -157,9 +160,11 @@ const CODEX_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 export const CODEX_FAST_SERVICE_TIER = "priority";
 const CODEX_FAST_SPEED_TIER = "fast";
 
-/** One session's speed choice: standard routing or the fast (priority) tier. */
+// One session's speed choice: standard routing or the fast (priority) tier.
 
-/** Static codex flow facts for the OAuth flow engine. */
+/**
+ * Static codex flow facts for the OAuth flow engine.
+ */
 export const codexFlow: FlowSpec = {
 	callbackPath: CODEX_CALLBACK_PATH,
 	listen: { host: "localhost", ports: [1455, 1457] },
@@ -220,7 +225,9 @@ function accountIdOf(idToken: string | undefined): string {
 	return accountId;
 }
 
-/** User identity claims decoded from a codex id token. */
+/**
+ * User identity claims decoded from a codex id token.
+ */
 export interface CodexProfileClaims {
 	emailAddress?: string;
 	planType?: string;
@@ -232,6 +239,7 @@ export interface CodexProfileClaims {
  * mirror codex-rs `login/src/token_data.rs`: the email is the top-level
  * `email` claim, falling back to `https://api.openai.com/profile`.email; the
  * plan is `https://api.openai.com/auth`.chatgpt_plan_type.
+ *
  * @param idToken - a stored or freshly issued id token, when present.
  * @returns whichever claims the token carried; empty when undecodable.
  */
@@ -309,6 +317,7 @@ function codexSession(
 
 /**
  * Exchange an authorization code for a codex session (form-encoded grant).
+ *
  * @param code - the authorization code from the callback.
  * @param verifier - the PKCE verifier minted for the attempt.
  * @param redirectUri - the attempt's redirect URI.
@@ -338,6 +347,7 @@ export async function exchangeCodexCode(
 
 /**
  * Refresh a codex session (JSON grant — unlike the code exchange).
+ *
  * @param session - the stored session.
  * @returns the fresh session to store.
  */
@@ -361,6 +371,7 @@ export async function refreshCodex(
 
 /**
  * Whether a codex refresh failure means the login is permanently gone.
+ *
  * @param error - the thrown refresh error.
  * @returns true when re-login is the only fix.
  */
@@ -384,7 +395,9 @@ function parseResetDate(value: unknown): number | undefined {
 	return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
-/** Read available banked resets. This endpoint is private and intentionally read-only. */
+/**
+ * Read available banked resets. This endpoint is private and intentionally read-only.
+ */
 export async function fetchCodexResetCredits(
 	session: CodexSession,
 	fetchFn: FetchFn = proxiedFetch,
@@ -434,7 +447,9 @@ export async function fetchCodexResetCredits(
 	);
 }
 
-/** Spend one banked reset. The caller must already have confirmed the credit is still available. */
+/**
+ * Spend one banked reset. The caller must already have confirmed the credit is still available.
+ */
 export async function consumeCodexResetCredit(
 	session: CodexSession,
 	creditId: string,
@@ -470,11 +485,11 @@ export async function consumeCodexResetCredit(
 /** One `rate_limit.*_window` object of the wham/usage payload (subset). */
 interface CodexUsageWindow {
 	used_percent?: number;
-	/** Window duration in seconds (18000 = 5 hours, 604800 = 7 days). */
+	// Window duration in seconds (18000 = 5 hours, 604800 = 7 days).
 	limit_window_seconds?: number;
-	/** Unix seconds at which the window resets. */
+	// Unix seconds at which the window resets.
 	reset_at?: number;
-	/** Seconds until the window resets (fallback when `reset_at` is absent). */
+	// Seconds until the window resets (fallback when `reset_at` is absent).
 	reset_after_seconds?: number;
 }
 
@@ -482,11 +497,9 @@ interface CodexUsageWindow {
 const SESSION_WINDOW_SECONDS = 5 * 60 * 60;
 const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 
-/**
- * Relative tolerance of a window-length match (±5%, both ends included).
- * The usage window tracker's 5-hour and weekly classification ranges
- * use it too, through {@link matchesWindow}.
- */
+// Relative tolerance of a window-length match (±5%, both ends included).
+// The usage window tracker's 5-hour and weekly classification ranges
+// use it too, through {@link matchesWindow}.
 /**
  * Classify a wham/usage window by its reported duration. The backend has been
  * observed to place the weekly lane in `primary_window` with no secondary
@@ -618,6 +631,7 @@ function codexUsageWindow(
  * weekly lane as `primary_window` without a secondary window; slot order is
  * kept only as a fallback when the duration is absent. The lookup itself
  * consumes no rate-limit budget.
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param signal - caller cancellation from the RPC transport.
@@ -677,7 +691,9 @@ export const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
  */
 export const CODEX_CLIENT_VERSION = "0.153.4";
 
-/** Validate an explicit catalog compatibility version before using it on the wire. */
+/**
+ * Validate an explicit catalog compatibility version before using it on the wire.
+ */
 export function codexClientVersion(value = CODEX_CLIENT_VERSION): string {
 	if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(value)) {
 		throw new Error("codexClientVersion must be a version such as 0.153.4");
@@ -779,6 +795,7 @@ function supportsFastTier(entry: CodexWireModel): boolean {
 
 /**
  * Fetch the live codex model catalog with the session's auth headers.
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param signal - caller cancellation (pool-assembly timeout).
@@ -898,50 +915,48 @@ export async function fetchCodexModels(
 	return discovered;
 }
 
-/** Constructor dependencies for {@link CodexAdapter}. */
+/**
+ * Constructor dependencies for {@link CodexAdapter}.
+ */
 export interface CodexAdapterOptions {
-	/** Catalog compatibility version; defaults to the verified stable CLI version. */
+	// Catalog compatibility version; defaults to the verified stable CLI version.
 	clientVersion?: string;
-	/** Automatic lookup used only when no explicit compatibility version is set. */
+	// Automatic lookup used only when no explicit compatibility version is set.
 	resolveClientVersion?: () => Promise<string>;
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<CodexSession>;
-	/** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
+	// Late-bound pool facade (wired after adapter construction); pools list under their first member's provider.
 	pool?: () => PoolAdapter | undefined;
-	/** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
+	// Whether to fetch the live catalog when logged in (false when config `models` overrides).
 	discovery: boolean;
-	/** Warning sink for discovery failures that fall back to the static catalog. */
+	// Warning sink for discovery failures that fall back to the static catalog.
 	onWarn?: (message: string) => void;
-	/** Fetch implementation for discovery (defaults to global fetch). */
+	// Fetch implementation for discovery (defaults to global fetch).
 	fetchFn?: FetchFn;
-	/** Resolve the attachment service per request; absent means image requests fail loudly. */
+	// Resolve the attachment service per request; absent means image requests fail loudly.
 	resolveAttachments?: () => AttachmentStore | undefined;
-	/** Durable catalog store seeding capability metadata across restarts. */
+	// Durable catalog store seeding capability metadata across restarts.
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
-	/** Durable store for one NON-default account's catalog (the default's lives in `catalogStore`). */
+	// Durable store for one NON-default account's catalog (the default's lives in `catalogStore`).
 	accountCatalogStore?: (account: string) => CatalogPersistence;
-	/** Per-account catalog bound for the picker union (defaults to {@link DISCOVERY_TIMEOUT_MS}). */
+	// Per-account catalog bound for the picker union (defaults to {@link DISCOVERY_TIMEOUT_MS}).
 	discoveryTimeoutMs?: number;
-	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
+	// How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling.
 	rateLimit?: RateLimitWait;
 
-	/**
-	 * Per-model default reasoning effort override (the Settings page's picker).
-	 * Returns the user-configured default for one model, or undefined to follow
-	 * the provider's own default.
-	 */
+	// Per-model default reasoning effort override (the Settings page's picker).
+	// Returns the user-configured default for one model, or undefined to follow
+	// the provider's own default.
 	defaultEffortOf?: (model: string) => string | undefined;
 	contextWindowOf?: (model: string) => number | undefined;
 	defaultContextWindow?: () => number | undefined;
 	defaultMaxTokens?: () => number | undefined;
 
-	/**
-	 * Per-request speed lookup (the composer Speed toggle's host half). Returns
-	 * whether this session's current choice sends the model on the fast tier;
-	 * absent means every request stays on standard routing.
-	 */
+	// Per-request speed lookup (the composer Speed toggle's host half). Returns
+	// whether this session's current choice sends the model on the fast tier;
+	// absent means every request stays on standard routing.
 	speedFor?: (
 		sessionId: string | undefined,
 		model: string,
@@ -1007,7 +1022,9 @@ function normalizeCodexCallIds(
 	});
 }
 
-/** Text marking a repaired tool output as an unknown outcome; the model must verify before retrying. */
+/**
+ * Text marking a repaired tool output as an unknown outcome; the model must verify before retrying.
+ */
 export const CODEX_UNKNOWN_TOOL_OUTCOME =
 	"The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.";
 
@@ -1018,6 +1035,7 @@ export const CODEX_UNKNOWN_TOOL_OUTCOME =
  * the outcome unknown; orphan outputs are dropped. Duplicate calls of one id
  * receive exactly one repair output. The request is local repair only: the
  * durable history stays authoritative and unchanged.
+ *
  * @param input - normalized Responses input items.
  * @returns the same array when already balanced, otherwise a repaired array.
  */
@@ -1118,7 +1136,9 @@ export function codexRequestBody(
 	};
 }
 
-/** Adapt the current harness's first-class tool messages at the Codex boundary. */
+/**
+ * Adapt the current harness's first-class tool messages at the Codex boundary.
+ */
 export function projectCodexMessages(messages: readonly Message[]): Message[] {
 	return messages.map((message) => {
 		if (String(message.role) !== "tool") {
@@ -1154,14 +1174,16 @@ export function projectCodexMessages(messages: readonly Message[]): Message[] {
 	});
 }
 
-/** Codex wire adapter: one instance serves the `codex` provider route. */
+/**
+ * Codex wire adapter: one instance serves the `codex` provider route.
+ */
 export class CodexAdapter extends LlmAdapter {
 	private readonly catalog: ModelCatalogCache;
-	/** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
+	// In-memory catalogs for non-default accounts (the persisted cache is the default's).
 	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
 	private accountCatalogsInvalidated = false;
 	private readonly invalidatedAccounts = new Set<string>();
-	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
+	// Account whose snapshot currently lives in {@link catalog}; cleared on default change.
 	private catalogOwner: string | undefined;
 
 	constructor(private readonly options: CodexAdapterOptions) {
@@ -1174,7 +1196,7 @@ export class CodexAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Discovery fetcher: resolves the session through the refresh-aware path. */
+	// Discovery fetcher: resolves the session through the refresh-aware path.
 	private async fetchCatalog(
 		account?: string,
 		signal?: AbortSignal,
@@ -1191,7 +1213,7 @@ export class CodexAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		if (account === undefined) {
 			this.accountCatalogsInvalidated = true;
@@ -1220,7 +1242,7 @@ export class CodexAdapter extends LlmAdapter {
 		}
 	}
 
-	/** Default and secondary accounts each seed their own persisted catalog. */
+	// Default and secondary accounts each seed their own persisted catalog.
 	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
 		const defaultKey = await this.options.tokens.defaultAccount();
 		const key = account ?? defaultKey;
@@ -1247,7 +1269,7 @@ export class CodexAdapter extends LlmAdapter {
 		return cache;
 	}
 
-	/** Picker rows for discovered entries (the wire id doubles as the route id). */
+	// Picker rows for discovered entries (the wire id doubles as the route id).
 	private listed(
 		provider: string,
 		models: readonly DiscoveredModel[],
@@ -1267,11 +1289,9 @@ export class CodexAdapter extends LlmAdapter {
 		);
 	}
 
-	/**
-	 * The last catalog one account successfully listed, without any network.
-	 * Routing asks for this when live discovery times out: an account that
-	 * listed a model minutes ago is still a better answer than "no models".
-	 */
+	// The last catalog one account successfully listed, without any network.
+	// Routing asks for this when live discovery times out: an account that
+	// listed a model minutes ago is still a better answer than "no models".
 	async lastKnownOwnModels(
 		provider: string,
 		account: string,
@@ -1321,7 +1341,7 @@ export class CodexAdapter extends LlmAdapter {
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	/** The provider's own catalog: union of every account, or one account when named. */
+	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -1407,13 +1427,11 @@ export class CodexAdapter extends LlmAdapter {
 		}
 	}
 
-	/**
-	 * The discovered entry for one model. Resolved through the cache's
-	 * stale-while-revalidate path so capability metadata stays stable across a
-	 * long conversation: a discovered-only effort (one missing from the static
-	 * CODEX_EFFORTS list) selected by the user must not vanish — and fail the
-	 * call — just because the TTL lapsed mid-turn.
-	 */
+	// The discovered entry for one model. Resolved through the cache's
+	// stale-while-revalidate path so capability metadata stays stable across a
+	// long conversation: a discovered-only effort (one missing from the static
+	// CODEX_EFFORTS list) selected by the user must not vanish — and fail the
+	// call — just because the TTL lapsed mid-turn.
 	private async discovered(
 		model: string,
 		account?: string,
@@ -1432,12 +1450,12 @@ export class CodexAdapter extends LlmAdapter {
 		});
 	}
 
-	/** Whether the discovered catalog advertises a fast tier for this model. */
+	// Whether the discovered catalog advertises a fast tier for this model.
 	async supportsFastTier(model: string, account?: string): Promise<boolean> {
 		return (await this.discovered(model, account))?.fastTier === true;
 	}
 
-	/** Ids of every discovered model with a fast tier (the Speed toggle's visibility list). */
+	// Ids of every discovered model with a fast tier (the Speed toggle's visibility list).
 	async fastCapableModels(): Promise<string[]> {
 		if (!this.options.discovery) {
 			return [];
@@ -1485,7 +1503,7 @@ export class CodexAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -1525,7 +1543,7 @@ export class CodexAdapter extends LlmAdapter {
 		};
 	}
 
-	/** Account-specific bounds; absent maximum conservatively keeps the advertised default. */
+	// Account-specific bounds; absent maximum conservatively keeps the advertised default.
 	async contextLimits(
 		model: string,
 		account?: string,
@@ -1563,7 +1581,7 @@ export class CodexAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	/** Pool seam: stream through one specific account instead of the default. */
+	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,

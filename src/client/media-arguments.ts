@@ -6,7 +6,9 @@ function isFieldMap(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Read during render: the host republishes preparing calls when observed answers change. */
+/**
+ * Read during render: the host republishes preparing calls when observed answers change.
+ */
 export function mediaArguments(block: ToolCallBlock): {
 	prompt: string;
 	references: number;

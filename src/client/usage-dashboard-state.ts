@@ -19,9 +19,9 @@ export interface UsageDashboardState {
 	request: UsageDashboardRequest;
 	distributionMode: DistributionMode;
 	selectedDate?: string;
-	/** Incremented whenever a fresh RPC fetch is required. */
+	// Incremented whenever a fresh RPC fetch is required.
 	load: number;
-	/** Last successful dashboard response (retained during subsequent loads so UI stays stable). */
+	// Last successful dashboard response (retained during subsequent loads so UI stays stable).
 	response?: UsageDashboardResponse;
 	error?: string;
 	clearErrors: string[];
@@ -157,7 +157,9 @@ export type ClearConfirmAction =
 
 export const CLEAR_CONFIRM_OPEN: ClearConfirmState = { phase: "open" };
 
-/** Cancel and success close the confirmation, so they are the caller's, not states here. */
+/**
+ * Cancel and success close the confirmation, so they are the caller's, not states here.
+ */
 export function clearConfirmReducer(
 	state: ClearConfirmState,
 	action: ClearConfirmAction,

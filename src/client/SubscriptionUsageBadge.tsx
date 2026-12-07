@@ -76,7 +76,9 @@ import { failUsage, readUsageCache, subscribeUsage } from "./usage-cache.js";
 import { visibleUsageWindows } from "./usage-window-filter.js";
 import { useBadgePosition } from "./use-badge-position.js";
 
-/** DSH renamed the data icon in 0.1.7; retain older supported hosts too. */
+/**
+ * DSH renamed the data icon in 0.1.7; retain older supported hosts too.
+ */
 export function usageBadgeIcon(icons: {
 	IconDataOutlineRegular?: ComponentType;
 	IconDataOutline16?: ComponentType;
@@ -98,39 +100,47 @@ const PANEL_GAP = 8;
 /** Distance kept between the dialog and each viewport edge. */
 const PANEL_MARGIN = 12;
 
-/** Injected dependencies (slot `inject`, session-bound). */
+/**
+ * Injected dependencies (slot `inject`, session-bound).
+ */
 export interface SubscriptionUsageBadgeInjected {
-	/** Connection RPC caller to reach the `subscriptions-auth` endpoints. */
+	// Connection RPC caller to reach the `subscriptions-auth` endpoints.
 	rpc: ConnectionHandle["rpc"];
-	/** Resolve the session's effective provider and model together. */
+	// Resolve the session's effective provider and model together.
 	currentModel: () => Promise<{ provider: string; model: string } | undefined>;
 }
 
-/** Props delivered by the slot outlet + inject + the locale seat. */
+/**
+ * Props delivered by the slot outlet + inject + the locale seat.
+ */
 export type SubscriptionUsageBadgeProps =
 	PropsRuntime<"conversation.composer.dock"> &
 		Partial<SubscriptionUsageBadgeInjected> &
 		Partial<PropsLocale<"settings.subscriptions">>;
 
-/** One logged-in account's usage windows, as listed in the expanded dialog. */
+/**
+ * One logged-in account's usage windows, as listed in the expanded dialog.
+ */
 export interface AccountUsageDisplay {
-	/** Account key (the `usage` endpoint's `account` argument). */
+	// Account key (the `usage` endpoint's `account` argument).
 	key: string;
-	/** Display handle (email / login), when the provider reports one. */
+	// Display handle (email / login), when the provider reports one.
 	account?: string;
 	plan?: string;
-	/** Configured default, not evidence of which account served a request. */
+	// Configured default, not evidence of which account served a request.
 	isDefault: boolean;
 	windows: UsageWindow[];
 	usage?: ProviderUsage;
 	loadFailed?: boolean;
 }
 
-/** Every signed-in account, including those with unknown quota. */
+/**
+ * Every signed-in account, including those with unknown quota.
+ */
 export interface ProviderUsageDisplay {
 	provider: SubscriptionProvider;
 	name: string;
-	/** Default account first, then the rest in the `status` endpoint's order. */
+	// Default account first, then the rest in the `status` endpoint's order.
 	accounts: AccountUsageDisplay[];
 }
 
@@ -144,7 +154,9 @@ function accountWindowExhausted(account: AccountUsageDisplay): boolean {
 	);
 }
 
-/** True when the displayed snapshot still has spendable Codex credits. */
+/**
+ * True when the displayed snapshot still has spendable Codex credits.
+ */
 export function accountHasSpendableCredits(
 	account: AccountUsageDisplay,
 ): boolean {
@@ -182,12 +194,16 @@ export function CodexExhaustionNotice({
 	return <p role="status">{translate(key)}</p>;
 }
 
-/** The account the collapsed pill reads: the default one, else the first listed. */
+/**
+ * The account the collapsed pill reads: the default one, else the first listed.
+ */
 export function pillAccountOf(d: ProviderUsageDisplay): AccountUsageDisplay {
 	return d.accounts.find((a) => a.isDefault) ?? d.accounts[0]!;
 }
 
-/** Connected accounts eligible for composer badge polling (skips disabled providers). */
+/**
+ * Connected accounts eligible for composer badge polling (skips disabled providers).
+ */
 export function enabledBadgeRoster(
 	providers: Partial<Record<SubscriptionProvider, ProviderStatus>>,
 ): { provider: SubscriptionProvider; account: AccountStatus }[] {
@@ -267,7 +283,9 @@ export function windowLabel(w: UsageWindow): string {
 	return `${Math.max(1, minutes)}m`;
 }
 
-/** Keep model quotas separate: matching percentages do not imply a shared pool. */
+/**
+ * Keep model quotas separate: matching percentages do not imply a shared pool.
+ */
 export function prioritizeWindows(
 	windows: readonly UsageWindow[],
 	model?: string,
@@ -289,7 +307,9 @@ export function prioritizeWindows(
 			];
 }
 
-/** Small previews keep a live model catalog from taking over the dialog. */
+/**
+ * Small previews keep a live model catalog from taking over the dialog.
+ */
 export const WINDOW_PREVIEW_LIMIT = 4;
 
 export function previewWindows(
@@ -398,7 +418,9 @@ export function retainSubscriptionSelection(
 	return Object.hasOwn(PROVIDER_NAMES, current.provider) ? current : undefined;
 }
 
-/** At most one provider; no known selection or no usage means no badge. */
+/**
+ * At most one provider; no known selection or no usage means no badge.
+ */
 export function collapsedDisplays(
 	displays: readonly ProviderUsageDisplay[],
 	current: string | undefined,
@@ -407,7 +429,9 @@ export function collapsedDisplays(
 	return match === undefined ? [] : [match];
 }
 
-/** Order for the expanded dialog: the current provider first, the rest in poll order. */
+/**
+ * Order for the expanded dialog: the current provider first, the rest in poll order.
+ */
 export function expandedDisplays(
 	displays: readonly ProviderUsageDisplay[],
 	current: string | undefined,
@@ -1058,7 +1082,9 @@ function AccountMeta({
 	);
 }
 
-/** Preview each account independently; remaining visible quotas stay accessible. */
+/**
+ * Preview each account independently; remaining visible quotas stay accessible.
+ */
 export function AccountWindows({
 	windows,
 	model,

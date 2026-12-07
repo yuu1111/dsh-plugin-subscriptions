@@ -25,6 +25,7 @@ import type { DiscoveredModel } from "./models.js";
 
 /**
  * Absolute path of the catalog store file.
+ *
  * @returns `dshHomePath('plugins', 'subscriptions', 'models.json')`.
  */
 export function modelsFilePath(): string {
@@ -251,6 +252,7 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
  * Validate one persisted snapshot. Strict: any malformed field drops the
  * whole snapshot rather than repairing it — the next successful discovery
  * rewrites the entry anyway.
+ *
  * @param value - the raw per-provider file entry.
  * @returns the validated snapshot, or undefined when unusable.
  */
@@ -303,12 +305,10 @@ async function readCatalogFile(path: string): Promise<CatalogFile> {
 	}
 }
 
-/**
- * Windows refuses to replace a file another handle holds open without
- * `FILE_SHARE_DELETE` (an indexer, antivirus scan, or a second dsh profile
- * reading the cache), surfacing as a transient `EPERM`/`EBUSY`/`EACCES` on
- * `rename` (issue #129). Retry briefly before giving the write up.
- */
+// Windows refuses to replace a file another handle holds open without
+// `FILE_SHARE_DELETE` (an indexer, antivirus scan, or a second dsh profile
+// reading the cache), surfacing as a transient `EPERM`/`EBUSY`/`EACCES` on
+// `rename` (issue #129). Retry briefly before giving the write up.
 /** Persist the whole file atomically (tmp file + rename). */
 async function writeCatalogFile(
 	store: CatalogFile,
@@ -354,6 +354,7 @@ function updateCatalogFile(
 /**
  * Build the durable half of one provider's catalog cache over the shared
  * models.json file. Snapshot mutations are serialized across providers/accounts.
+ *
  * @param provider - the provider route keying the file entry.
  * @param path - store file path; defaults to {@link modelsFilePath}.
  * @returns the persistence hooks for {@link ModelCatalogCache}.
@@ -389,6 +390,7 @@ export function catalogStore(
  * entry belongs to the default account; every other account keeps its own
  * snapshot under `accounts[provider][account]`, so a working secondary login
  * survives restarts and network failures even when the default login is dead.
+ *
  * @param provider - the provider route.
  * @param account - the canonical account key.
  * @param path - store file path; defaults to {@link modelsFilePath}.

@@ -1,11 +1,13 @@
-/** Durable composer speed choices, separate from Settings-page subagent defaults. */
+// Durable composer speed choices, separate from Settings-page subagent defaults.
 import { readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import type { SpeedTier } from "../core/speed-tier.js";
 
-/** Per-model composer preferences; publish changes only after the atomic save. */
+/**
+ * Per-model composer preferences; publish changes only after the atomic save.
+ */
 export class ModelSpeeds {
 	private current = new Map<string, SpeedTier>();
 	private writes: Promise<void> = Promise.resolve();

@@ -1,11 +1,9 @@
-/**
- * The on-disk shapes of the usage store and their allowlist. Pure: parsing, validation and sum arithmetic only.
- *
- * Every entry is rebuilt from named keys before it is written, and every
- * loaded value is validated, so a field the schema does not name (a prompt,
- * a token, a per-request time) can never reach a file, and a damaged file
- * cannot feed the tracker malformed state.
- */
+// The on-disk shapes of the usage store and their allowlist. Pure: parsing, validation and sum arithmetic only.
+//
+// Every entry is rebuilt from named keys before it is written, and every
+// loaded value is validated, so a field the schema does not name (a prompt,
+// a token, a per-request time) can never reach a file, and a damaged file
+// cannot feed the tracker malformed state.
 import {
 	CACHE_WRITE_SPLIT_PROVIDER,
 	type TrackedProvider,
@@ -26,27 +24,31 @@ import {
 	type WindowUsageEntry,
 } from "./window-tracker.js";
 
-/** Per-model sums of one entry. */
+/**
+ * Per-model sums of one entry.
+ */
 export type ModelSums = Record<string, TokenCounts>;
 
 export type DaySums = Record<string, ModelSums>;
 
-/** `meta.json`. */
+/**
+ * `meta.json`.
+ */
 export interface UsageMeta {
 	v: 1;
 	trackingStartedAt: number;
 	clearedAt: Partial<Record<TrackedProvider, number>>;
 }
 
-/** `<provider>/open.json`: open entries plus the tracker's window state of the provider's accounts. */
+/**
+ * `<provider>/open.json`: open entries plus the tracker's window state of the provider's accounts.
+ */
 export interface OpenFile {
 	v: 1;
 
-	/**
-	 * The provider's `clearedAt` its writer knew. Window state written before
-	 * a clear would re-open windows from snapshots taken before it,
-	 * so the purge drops `accounts` unless this matches the clear.
-	 */
+	// The provider's `clearedAt` its writer knew. Window state written before
+	// a clear would re-open windows from snapshots taken before it,
+	// so the purge drops `accounts` unless this matches the clear.
 	clearedAt?: number;
 	entries: WindowUsageEntry[];
 	accounts: AccountState[];
@@ -156,6 +158,7 @@ function isResetRange(value: unknown): value is [number, number] {
 /**
  * Per-model sums with exactly the allowlisted buckets: the five disjoint ones,
  * plus the two cache-write durations for Claude only.
+ *
  * @returns `undefined` when any bucket is missing or not a non-negative safe integer.
  */
 export function sanitizeModels(
@@ -401,7 +404,9 @@ function sanitizeSeries(
 	return series;
 }
 
-/** A copy of one account's tracker state holding only {@link AccountState} keys, or `undefined` when invalid. */
+/**
+ * A copy of one account's tracker state holding only {@link AccountState} keys, or `undefined` when invalid.
+ */
 export function sanitizeAccount(
 	provider: TrackedProvider,
 	value: unknown,
@@ -458,15 +463,17 @@ export function modelsOfDays(days: DaySums): ModelSums {
  */
 export interface PreTrackingTotal {
 	v: 1 | 2;
-	/** The tracking start this total was folded up to (exclusive). */
+	// The tracking start this total was folded up to (exclusive).
 	trackingStartedAt: number;
-	/** UTC day sums. Empty for a version 1 total, which stored only `models`. */
+	// UTC day sums. Empty for a version 1 total, which stored only `models`.
 	days: DaySums;
-	/** The provider's sums per model. */
+	// The provider's sums per model.
 	models: ModelSums;
 }
 
-/** Parse `pre-tracking.json`; `undefined` when it is not a valid total. */
+/**
+ * Parse `pre-tracking.json`; `undefined` when it is not a valid total.
+ */
 export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
 	if (!isObject(value) || !isInstant(value.trackingStartedAt)) {
 		return undefined;
@@ -491,7 +498,9 @@ export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
 			};
 }
 
-/** Parse `meta.json`; `undefined` when it is not a valid meta file. */
+/**
+ * Parse `meta.json`; `undefined` when it is not a valid meta file.
+ */
 export function parseMeta(value: unknown): UsageMeta | undefined {
 	if (
 		!isObject(value) ||
@@ -514,6 +523,7 @@ export function parseMeta(value: unknown): UsageMeta | undefined {
 /**
  * Parse `<provider>/open.json`. Invalid entries and accounts are dropped one
  * by one, with their count, so one damaged record does not cost the others.
+ *
  * @returns `undefined` when the file as a whole is not an open file.
  */
 export function parseOpenFile(
@@ -542,14 +552,18 @@ export function parseOpenFile(
 	};
 }
 
-/** The closed-file year of an entry: the UTC year of `startsAt`, else of `countedFrom`. */
+/**
+ * The closed-file year of an entry: the UTC year of `startsAt`, else of `countedFrom`.
+ */
 export function closedYear(
 	entry: Pick<WindowUsageEntry, "startsAt" | "countedFrom">,
 ): number {
 	return new Date(entry.startsAt ?? entry.countedFrom).getUTCFullYear();
 }
 
-/** `a + sign × b`, bucket by bucket and model by model, as a new object. */
+/**
+ * `a + sign × b`, bucket by bucket and model by model, as a new object.
+ */
 export function combineModels(
 	a: ModelSums,
 	b: ModelSums,
@@ -587,7 +601,9 @@ function zeroLike(counts: TokenCounts): TokenCounts {
 	return zero;
 }
 
-/** Every bucket of every model zero (or no model at all). */
+/**
+ * Every bucket of every model zero (or no model at all).
+ */
 export function zeroModels(models: ModelSums): boolean {
 	return Object.values(models).every(
 		(counts) =>
@@ -596,14 +612,18 @@ export function zeroModels(models: ModelSums): boolean {
 	);
 }
 
-/** Drop models whose sums are all zero, so a subtracted share leaves no empty rows. */
+/**
+ * Drop models whose sums are all zero, so a subtracted share leaves no empty rows.
+ */
 export function pruneModels(models: ModelSums): ModelSums {
 	return Object.fromEntries(
 		Object.entries(models).filter(([, counts]) => !zeroModels({ counts })),
 	);
 }
 
-/** Daywise addition/subtraction, preserving unallocated legacy window counts separately. */
+/**
+ * Daywise addition/subtraction, preserving unallocated legacy window counts separately.
+ */
 export function combineDays(
 	a: DaySums | undefined,
 	b: DaySums | undefined,

@@ -18,22 +18,28 @@ import type {
 } from "../core/compat.js";
 import { llmErrorFromFailure } from "../core/errors.js";
 
-/** An image block with its bytes resolved to inline base64 for the wire. */
+/**
+ * An image block with its bytes resolved to inline base64 for the wire.
+ */
 export interface ResolvedImagePart {
 	type: "image";
-	/** MIME type verified by the attachment service (e.g. `image/png`). */
+	// MIME type verified by the attachment service (e.g. `image/png`).
 	mediaType: string;
-	/** Base64-encoded image bytes. */
+	// Base64-encoded image bytes.
 	dataBase64: string;
 }
 
-/** Translator input block: a harness block, with images pre-resolved. */
+/**
+ * Translator input block: a harness block, with images pre-resolved.
+ */
 export type TranslatableBlock =
 	| Exclude<ContentBlock, ToolResultBlock>
 	| ResolvedImagePart
 	| ResolvedToolResultBlock;
 
-/** Tool results may themselves carry attachment-backed images. */
+/**
+ * Tool results may themselves carry attachment-backed images.
+ */
 export interface ResolvedToolResultBlock
 	extends Omit<ToolResultBlock, "content"> {
 	content: readonly TranslatableBlock[];
@@ -99,42 +105,48 @@ export function withToolResultImages(
 	return out;
 }
 
-/** Translator input message: role plus resolved blocks. */
+/**
+ * Translator input message: role plus resolved blocks.
+ */
 export interface TranslatableMessage {
 	role: "system" | "developer" | "user" | "assistant" | "tool";
 	content: readonly TranslatableBlock[];
-	/** First-class tool result correlation in current harness messages. */
+	// First-class tool result correlation in current harness messages.
 	toolCallId?: string;
-	/** Chat Completions correlation in imported histories. */
+	// Chat Completions correlation in imported histories.
 	tool_call_id?: string;
 	isError?: boolean;
-	/** Preserved for adapters whose provider-private replay metadata is required. */
+	// Preserved for adapters whose provider-private replay metadata is required.
 	source?: NonNullable<Message["source"]>;
 }
 
-/** A route's cap on outgoing image size; stored attachments are never changed. */
+/**
+ * A route's cap on outgoing image size; stored attachments are never changed.
+ */
 export interface ImageRequestLimit {
-	/** Longest edge in pixels an image may be sent at. */
+	// Longest edge in pixels an image may be sent at.
 	maxEdge: number;
-	/** Encoded-byte target before base64 expansion. */
+	// Encoded-byte target before base64 expansion.
 	maxBytes: number;
 
-	/**
-	 * Stored size above which an image within `maxEdge` is still re-encoded at
-	 * its own dimensions, and the byte target for every re-encoded image. Lossless
-	 * screenshots run 2–4MB each, so without it a few of them exhaust a route's
-	 * request image budget and older images are omitted. Absent means only
-	 * oversized edges trigger a re-encode.
-	 */
+	// Stored size above which an image within `maxEdge` is still re-encoded at
+	// its own dimensions, and the byte target for every re-encoded image. Lossless
+	// screenshots run 2–4MB each, so without it a few of them exhaust a route's
+	// request image budget and older images are omitted. Absent means only
+	// oversized edges trigger a re-encode.
 	softBytes?: number;
 }
 
-/** Execution-world read path of one image, as the host's offload placeholder names it. */
+/**
+ * Execution-world read path of one image, as the host's offload placeholder names it.
+ */
 export interface ImageAccess {
 	readonlyPath: string;
 }
 
-/** Maps one absolute host path into the current tool execution world. */
+/**
+ * Maps one absolute host path into the current tool execution world.
+ */
 export type HostPathMapper = (hostPath: string) => string | undefined;
 
 /**
@@ -164,6 +176,7 @@ export function hostSupportsImageOffload(): boolean {
  * the resolved request fits `maxBase64Bytes` of image data; zero when it fits.
  * Images are counted depth-first in request order, skipping assistant
  * messages, the same order the host's executor selects occurrences in.
+ *
  * @param messages - the resolved request, after {@link resolveImages}.
  * @param maxBase64Bytes - the route's budget for all inline image data.
  */
@@ -195,17 +208,19 @@ export function requiredImageOffloadCount(
 	return count;
 }
 
-/** Request-image target carrying every host generation's fields. */
+/**
+ * Request-image target carrying every host generation's fields.
+ */
 export interface ImageRequestProjection {
 	width: number;
 	height: number;
-	/** DSH 0.1.x pixel budget. */
+	// DSH 0.1.x pixel budget.
 	maxPixels: number;
-	/** DSH 0.1.7–0.2.2 byte target. */
+	// DSH 0.1.7–0.2.2 byte target.
 	maxBytes: number;
-	/** DSH 0.2.3+ hard encoded-byte cap: the route's own limit. */
+	// DSH 0.2.3+ hard encoded-byte cap: the route's own limit.
 	maxImageBytes: number;
-	/** DSH 0.2.3+ preferred encoded-byte target, never above `maxImageBytes`. */
+	// DSH 0.2.3+ preferred encoded-byte target, never above `maxImageBytes`.
 	imageTargetBytes: number;
 }
 
@@ -294,6 +309,7 @@ export function offloadedImageAccess(
  * Messages without images pass through unchanged. A request carrying an image
  * with no attachment service available fails loudly rather than silently
  * dropping the image.
+ *
  * @param messages - the request's conversation messages.
  * @param attachments - the deployment's attachment service, when mounted.
  * @param signal - cancellation for the storage reads.

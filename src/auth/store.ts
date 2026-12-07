@@ -14,49 +14,53 @@ import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 import { decodeJwtPayload } from "./jwt.js";
 
-/** Stored ChatGPT/Codex subscription session. */
+/**
+ * Stored ChatGPT/Codex subscription session.
+ */
 export interface CodexSession {
 	accessToken: string;
 	refreshToken: string;
-	/** Epoch milliseconds at which the access token expires. */
+	// Epoch milliseconds at which the access token expires.
 	expiresAt: number;
-	/** `chatgpt_account_id` claim from the id token; sent as the `chatgpt-account-id` header. */
+	// `chatgpt_account_id` claim from the id token; sent as the `chatgpt-account-id` header.
 	accountId: string;
 	idToken?: string;
-	/** User email from the id token, when the token carried it. */
+	// User email from the id token, when the token carried it.
 	emailAddress?: string;
-	/** `chatgpt_plan_type` claim from the id token (e.g. `plus`, `pro`), when present. */
+	// `chatgpt_plan_type` claim from the id token (e.g. `plus`, `pro`), when present.
 	planType?: string;
 }
 
-/** Stored Claude Pro/Max subscription session. */
+/**
+ * Stored Claude Pro/Max subscription session.
+ */
 export interface ClaudeSession {
 	accessToken: string;
 	refreshToken: string;
-	/** Epoch milliseconds at which the access token expires. */
+	// Epoch milliseconds at which the access token expires.
 	expiresAt: number;
-	/** Scope string the tokens were issued with; echoed on refresh. */
+	// Scope string the tokens were issued with; echoed on refresh.
 	scopes: string;
 	emailAddress?: string;
 	subscriptionType?: string;
 
-	/**
-	 * True when this account was imported from Claude Code's own credential
-	 * store (Keychain/file): only bound accounts sync refreshes back to it.
-	 */
+	// True when this account was imported from Claude Code's own credential
+	// store (Keychain/file): only bound accounts sync refreshes back to it.
 	keychainBound?: boolean;
 }
 
-/** Stored Grok (X Premium / xAI) subscription session. */
+/**
+ * Stored Grok (X Premium / xAI) subscription session.
+ */
 export interface GrokSession {
 	accessToken: string;
 	refreshToken: string;
-	/** Epoch milliseconds at which the access token expires. */
+	// Epoch milliseconds at which the access token expires.
 	expiresAt: number;
-	/** Token endpoint from OIDC discovery; retained for refreshes. */
+	// Token endpoint from OIDC discovery; retained for refreshes.
 	tokenEndpoint: string;
 	scopes?: string;
-	/** Display account: email, username, or subject claim from the id token. */
+	// Display account: email, username, or subject claim from the id token.
 	account?: string;
 }
 
@@ -68,42 +72,48 @@ export interface GrokSession {
  * exchange against `copilot_internal/v2/token`, not an OAuth grant.
  */
 export interface CopilotSession {
-	/** Copilot API token; sent as the bearer on api.githubcopilot.com. */
+	// Copilot API token; sent as the bearer on api.githubcopilot.com.
 	accessToken: string;
-	/** Long-lived GitHub OAuth token from the device flow. */
+	// Long-lived GitHub OAuth token from the device flow.
 	refreshToken: string;
-	/** Epoch milliseconds at which the Copilot API token expires. */
+	// Epoch milliseconds at which the Copilot API token expires.
 	expiresAt: number;
-	/** GitHub login name, for the status display. */
+	// GitHub login name, for the status display.
 	account?: string;
 }
 
-/** Stored Google OAuth session for the Antigravity v1internal API. */
+/**
+ * Stored Google OAuth session for the Antigravity v1internal API.
+ */
 export interface AntigravitySession {
 	accessToken: string;
 	refreshToken: string;
-	/** Epoch milliseconds at which the Google access token expires. */
+	// Epoch milliseconds at which the Google access token expires.
 	expiresAt: number;
-	/** Cloud AI Companion project required by Antigravity request envelopes. */
+	// Cloud AI Companion project required by Antigravity request envelopes.
 	projectId: string;
-	/** Google account email, for the status display. */
+	// Google account email, for the status display.
 	account?: string;
-	/** Subscription tier observed during project discovery. */
+	// Subscription tier observed during project discovery.
 	plan?: string;
-	/** Granted Google OAuth scopes, when the token endpoint returned them. */
+	// Granted Google OAuth scopes, when the token endpoint returned them.
 	scopes?: string;
 }
 
-/** One provider's accounts: account key → session, plus the default account. */
+/**
+ * One provider's accounts: account key → session, plus the default account.
+ */
 export interface ProviderAccounts<S> {
-	/** Key of the account direct (non-pool) routes serve; the first login wins. */
+	// Key of the account direct (non-pool) routes serve; the first login wins.
 	default?: string;
 	accounts: Record<string, S>;
-	/** Old keys remain bound to their migrated account, never a workspace sibling. */
+	// Old keys remain bound to their migrated account, never a workspace sibling.
 	aliases?: Record<string, string>;
 }
 
-/** The durable store shape: per provider, its accounts. */
+/**
+ * The durable store shape: per provider, its accounts.
+ */
 export interface SessionMap {
 	codex?: ProviderAccounts<CodexSession>;
 	claude?: ProviderAccounts<ClaudeSession>;
@@ -112,7 +122,9 @@ export interface SessionMap {
 	antigravity?: ProviderAccounts<AntigravitySession>;
 }
 
-/** Any stored session, for provider-agnostic plumbing. */
+/**
+ * Any stored session, for provider-agnostic plumbing.
+ */
 export type StoredSession =
 	| CodexSession
 	| ClaudeSession
@@ -120,12 +132,16 @@ export type StoredSession =
 	| CopilotSession
 	| AntigravitySession;
 
-/** The session type one provider stores. */
+/**
+ * The session type one provider stores.
+ */
 export type SessionOf<K extends ProviderId> = NonNullable<
 	SessionMap[K]
 >["accounts"][string];
 
-/** One account entry as returned by {@link listAccounts} (default first). */
+/**
+ * One account entry as returned by {@link listAccounts} (default first).
+ */
 export interface AccountEntry<S> {
 	key: string;
 	session: S;
@@ -141,6 +157,7 @@ export interface AccountEntry<S> {
  * miss that dedup once for a legacy session re-logged with a now-known
  * identity — the duplicate is visible on the Settings page and can simply
  * be logged out.)
+ *
  * @param provider - the provider route.
  * @param session - the session to key.
  * @returns the account map key.
@@ -356,6 +373,7 @@ function tokenHash(refreshToken: string): string {
 
 /**
  * Absolute path of the auth store file.
+ *
  * @returns `dshHomePath('plugins', 'subscriptions', 'auth.json')`.
  */
 export function authFilePath(): string {
@@ -406,6 +424,7 @@ function assertSessionShape(
  * malformed entry throws, because silently discarding tokens would strand the
  * user without a diagnosis. Single-account entries are migrated in memory;
  * the next write persists the new shape.
+ *
  * @param path - store file path; defaults to {@link authFilePath}.
  * @returns the parsed session map.
  */
@@ -600,6 +619,7 @@ async function serialize<T>(
 
 /**
  * List one provider's accounts, default first.
+ *
  * @param provider - the provider route.
  * @param path - store file path; defaults to {@link authFilePath}.
  * @returns the account entries in stable order (empty when logged out).
@@ -624,6 +644,7 @@ export async function listAccounts<K extends ProviderId>(
 
 /**
  * Read one account's session.
+ *
  * @param provider - the provider route.
  * @param account - the account key; defaults to the provider's default account.
  * @param path - store file path; defaults to {@link authFilePath}.
@@ -652,6 +673,7 @@ export async function getAccountSession<K extends ProviderId>(
  * The session is validated before it lands: a corrupt entry written here
  * would fail every later read of the whole store (one bad entry breaks all
  * providers' status), so the write path must be as strict as the read path.
+ *
  * @param provider - the provider route.
  * @param account - the account key (see {@link accountKeyOf}).
  * @param session - the fresh session from a login or refresh.
@@ -694,6 +716,7 @@ export async function saveAccountSession<K extends ProviderId>(
 /**
  * Delete one account's session (logout). Deleting the default moves the badge
  * to the next remaining account.
+ *
  * @param provider - the provider route.
  * @param account - the account key.
  * @param path - store file path; defaults to {@link authFilePath}.
@@ -734,6 +757,7 @@ export async function deleteAccountSession(
 
 /**
  * Pin the account direct (non-pool) routes serve.
+ *
  * @param provider - the provider route.
  * @param account - the account key; must exist.
  * @param path - store file path; defaults to {@link authFilePath}.

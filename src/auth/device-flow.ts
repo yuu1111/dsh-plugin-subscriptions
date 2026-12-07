@@ -16,7 +16,9 @@ const DEVICE_CODE_BACKOFF_MS = 400;
 /** Consecutive transport failures a poll may survive before the login fails. */
 const POLL_TRANSPORT_ATTEMPTS = 5;
 
-/** Static per-provider device-flow facts. */
+/**
+ * Static per-provider device-flow facts.
+ */
 export interface DeviceFlowSpec {
 	clientId: string;
 	scope: string;
@@ -25,7 +27,9 @@ export interface DeviceFlowSpec {
 	fetchFn?: typeof fetch;
 }
 
-/** One in-flight device-flow login attempt. */
+/**
+ * One in-flight device-flow login attempt.
+ */
 export interface DeviceAttempt {
 	readonly verificationUrl: string;
 	readonly userCode: string;
@@ -162,32 +166,26 @@ async function requestDeviceCode(
 export class DeviceFlowManager {
 	private attempts = new Map<string, DeviceAttempt>();
 
-	/**
-	 * Whether a device-flow attempt is running for one provider.
-	 * @param provider - the provider route.
-	 * @returns true while an attempt is polling.
-	 */
+	// Whether a device-flow attempt is running for one provider.
+	// @param provider - the provider route.
+	// @returns true while an attempt is polling.
 	isBusy(provider: string): boolean {
 		return this.attempts.has(provider);
 	}
 
-	/**
-	 * The pending attempt for one provider, when any.
-	 * @param provider - the provider route.
-	 * @returns the in-flight attempt, or `undefined`.
-	 */
+	// The pending attempt for one provider, when any.
+	// @param provider - the provider route.
+	// @returns the in-flight attempt, or `undefined`.
 	pending(provider: string): DeviceAttempt | undefined {
 		return this.attempts.get(provider);
 	}
 
-	/**
-	 * Start a device-flow attempt: request a device code, then poll the token
-	 * endpoint in the background of `waitToken`.
-	 * @param provider - the provider route (one attempt at a time).
-	 * @param spec - static flow facts for this provider.
-	 * @returns the live attempt; its `waitToken()` settles the login.
-	 * @throws when an attempt is already running or the device-code request fails.
-	 */
+	// Start a device-flow attempt: request a device code, then poll the token
+	// endpoint in the background of `waitToken`.
+	// @param provider - the provider route (one attempt at a time).
+	// @param spec - static flow facts for this provider.
+	// @returns the live attempt; its `waitToken()` settles the login.
+	// @throws when an attempt is already running or the device-code request fails.
 	async start(provider: string, spec: DeviceFlowSpec): Promise<DeviceAttempt> {
 		if (this.attempts.has(provider)) {
 			throw new Error(`a ${provider} login attempt is already in progress`);

@@ -29,7 +29,7 @@ import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
 interface Catalog {
 	settings: ProviderPreferences;
 	accounts: AccountCatalogRow[];
-	/** Claude only: what "follow config" currently resolves to. */
+	// Claude only: what "follow config" currently resolves to.
 	promptCacheTtlDefault?: PromptCacheTtlSetting;
 }
 
@@ -38,7 +38,7 @@ const PROMPT_CACHE_TTLS: readonly PromptCacheTtlSetting[] = ["5m", "1h"];
 interface Props {
 	provider: SubscriptionProvider;
 	name: string;
-	/** Changes when the connected account set changes while the dialog is open. */
+	// Changes when the connected account set changes while the dialog is open.
 	accountsVersion?: string;
 	rpc: ConnectionHandle["rpc"];
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
@@ -47,7 +47,9 @@ interface Props {
 
 const { border, stack, actions } = dialogLayout;
 
-/** Native top-layer dialog provides keyboard containment, Escape and focus restoration. */
+/**
+ * Native top-layer dialog provides keyboard containment, Escape and focus restoration.
+ */
 export function ProviderAccountManager({
 	provider,
 	name,
@@ -82,7 +84,7 @@ export function ProviderAccountManager({
 	const [modelsDirty, setModelsDirty] = useState(false);
 	const [displayName, setDisplayName] = useState("");
 	const [nameDirty, setNameDirty] = useState(false);
-	/** '' follows the plugin config; otherwise an explicit TTL. */
+	// '' follows the plugin config; otherwise an explicit TTL.
 	const [cacheTtl, setCacheTtl] = useState<PromptCacheTtlSetting | "">("");
 	const [cacheTtlDirty, setCacheTtlDirty] = useState(false);
 	const [contextWindow, setContextWindow] = useState("");

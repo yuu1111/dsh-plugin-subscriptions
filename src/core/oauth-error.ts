@@ -5,20 +5,20 @@
 import { parseRetryAfterMs } from "./errors.js";
 import { isRecord } from "./is-record.js";
 
-/** OAuth token-endpoint failure carrying the provider's `error` code when it sent one. */
+/**
+ * OAuth token-endpoint failure carrying the provider's `error` code when it sent one.
+ */
 export class OAuthEndpointError extends Error {
-	/** HTTP status of the token endpoint response. */
+	// HTTP status of the token endpoint response.
 	readonly status: number;
-	/** The provider's OAuth `error` code (e.g. `invalid_grant`), when present. */
+	// The provider's OAuth `error` code (e.g. `invalid_grant`), when present.
 	readonly oauthCode: string | undefined;
 
-	/**
-	 * The endpoint's `retry-after`, in ms, when it sent one. Usage/models
-	 * endpoints reuse this error type and can rate-limit progressively (each
-	 * hit within the window extends the next one), so a caller retrying on a
-	 * fixed schedule instead of honoring this can keep an account locked out
-	 * indefinitely.
-	 */
+	// The endpoint's `retry-after`, in ms, when it sent one. Usage/models
+	// endpoints reuse this error type and can rate-limit progressively (each
+	// hit within the window extends the next one), so a caller retrying on a
+	// fixed schedule instead of honoring this can keep an account locked out
+	// indefinitely.
 	readonly retryAfterMs: number | undefined;
 
 	constructor(
@@ -42,6 +42,7 @@ export class OAuthEndpointError extends Error {
  * with (`{ error: { code: "refresh_token_reused", message } }`). The code
  * must land in `oauthCode` either way — the permanent-failure classifiers
  * key on it, and an unrecognized shape would keep a dead login forever.
+ *
  * @param response - the failed token-endpoint response.
  * @param label - diagnostic prefix naming the provider.
  * @returns the error to throw.

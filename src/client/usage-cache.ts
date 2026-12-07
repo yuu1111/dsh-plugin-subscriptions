@@ -52,7 +52,10 @@ export function subscribeUsage(rpc: Rpc, listener: Listener): () => void {
 		cache(rpc).listeners.delete(listener);
 	};
 }
-/** Called after a status read so logout cannot leave recoverable account history. */
+
+/**
+ * Called after a status read so logout cannot leave recoverable account history.
+ */
 
 export function retainUsageAccounts(rpc: Rpc, live: Set<string>): void {
 	for (const key of cache(rpc).values.keys()) {

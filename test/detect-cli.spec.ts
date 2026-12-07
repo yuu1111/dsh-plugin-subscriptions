@@ -65,7 +65,7 @@ void test("detectClaudeVersion falls back silently without logging when claude i
 	}
 });
 
-/** A working CLI must win over the hard-coded fallback version. */
+// A working CLI must win over the hard-coded fallback version.
 void test("detectClaudeVersion reads a resolvable CLI rather than the fallback", () => {
 	const bin = join(
 		mkdtempSync(join(tmpdir(), "claude-probe-")),
@@ -89,7 +89,7 @@ void test("detectClaudeVersion reads a resolvable CLI rather than the fallback",
 	}
 });
 
-/** The fallback must remain above the currently documented model floor. */
+// The fallback must remain above the currently documented model floor.
 void test("detectClaudeVersion fallback is new enough for currently gated models", () => {
 	const [major, minor, patch] =
 		CLAUDE_CLI_FALLBACK_VERSION.split(".").map(Number);

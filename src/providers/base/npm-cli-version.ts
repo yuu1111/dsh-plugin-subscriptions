@@ -6,6 +6,7 @@ const STABLE_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 
 /**
  * Compare two stable `major.minor.patch` versions numerically.
+ *
  * @returns negative when `a` is older, positive when newer, 0 when equal.
  */
 export function compareVersions(a: string, b: string): number {
@@ -15,26 +16,28 @@ export function compareVersions(a: string, b: string): number {
 	return different === -1 ? 0 : left[different]! - right[different]!;
 }
 
-/** Where a presented CLI version came from; shown in Settings so a stale one is visible. */
+/**
+ * Where a presented CLI version came from; shown in Settings so a stale one is visible.
+ */
 export type CliVersionSource = "npm" | "local" | "fallback" | "config";
 
-/** The CLI version a route presents, and where it came from. */
+/**
+ * The CLI version a route presents, and where it came from.
+ */
 export interface CliVersion {
 	version: string;
 	source: CliVersionSource;
 }
 
 export interface NpmCliVersionOptions {
-	/** Registry metadata of the package's `latest` dist-tag; public, so never send credentials. */
+	// Registry metadata of the package's `latest` dist-tag; public, so never send credentials.
 	url: string;
-	/** Names the CLI in lookup errors. */
+	// Names the CLI in lookup errors.
 	label: string;
 
-	/**
-	 * The version served until a lookup succeeds, and the floor a looked-up
-	 * version may never go below. Read once, on first use, so a costly probe
-	 * (a local CLI's `--version`) never runs for an unused provider.
-	 */
+	// The version served until a lookup succeeds, and the floor a looked-up
+	// version may never go below. Read once, on first use, so a costly probe
+	// (a local CLI's `--version`) never runs for an unused provider.
 	floor: () => CliVersion;
 	fetchFn?: FetchFn;
 	now?: () => number;
@@ -49,7 +52,7 @@ export interface NpmCliVersionOptions {
  */
 export class NpmCliVersionCache {
 	private presented: CliVersion | undefined;
-	/** Whether a lookup has finished yet, successfully or not. */
+	// Whether a lookup has finished yet, successfully or not.
 	private settled = false;
 	private expiresAt = 0;
 	private pending: Promise<string> | undefined;
@@ -63,7 +66,7 @@ export class NpmCliVersionCache {
 		this.timeoutMs = options.timeoutMs ?? 5000;
 	}
 
-	/** A manual catalog refresh also checks for a newly released CLI. */
+	// A manual catalog refresh also checks for a newly released CLI.
 	invalidate(): void {
 		this.expiresAt = 0;
 	}
@@ -81,11 +84,9 @@ export class NpmCliVersionCache {
 		return this.pending;
 	}
 
-	/**
-	 * The version presented right now, without waiting on the registry;
-	 * undefined until the first lookup finishes, so a lookup still in flight
-	 * is never reported as a failed one.
-	 */
+	// The version presented right now, without waiting on the registry;
+	// undefined until the first lookup finishes, so a lookup still in flight
+	// is never reported as a failed one.
 	current(): CliVersion | undefined {
 		return this.settled ? this.presented : undefined;
 	}

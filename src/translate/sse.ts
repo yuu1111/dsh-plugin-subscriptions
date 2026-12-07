@@ -1,4 +1,6 @@
-/** One parsed SSE event. */
+/**
+ * One parsed SSE event.
+ */
 export interface SseEvent {
 	data: string;
 	event?: string;

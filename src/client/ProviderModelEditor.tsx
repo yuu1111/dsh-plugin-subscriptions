@@ -32,7 +32,7 @@ interface ModelRow {
 	name: string;
 	contextWindow?: number;
 	defaultContextWindow?: number;
-	/** Selectable tiers the provider's catalog advertises (ascending), when it discloses a choice. */
+	// Selectable tiers the provider's catalog advertises (ascending), when it discloses a choice.
 	contextWindowOptions?: number[];
 	efforts?: { id: string; name: string }[];
 	configured?: string;
@@ -44,7 +44,7 @@ interface Catalog {
 	provider: SubscriptionProvider;
 	settings: ProviderPreferences;
 	models: ModelRow[];
-	/** One row per connected account; `unavailable` means its discovery failed. */
+	// One row per connected account; `unavailable` means its discovery failed.
 	accounts: AccountCatalogRow[];
 	tools: SubscriptionTool[];
 }
@@ -53,27 +53,27 @@ interface Props {
 	provider: SubscriptionProvider;
 	rpc: ConnectionHandle["rpc"];
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
-	/** Freeze the editor while the owning dialog submits. */
+	// Freeze the editor while the owning dialog submits.
 	disabled?: boolean;
 	globalContextWindow?: number | undefined;
-	/** Reports whether the draft differs from the loaded catalog. */
+	// Reports whether the draft differs from the loaded catalog.
 	onDirtyChange?: (dirty: boolean) => void;
 }
 
-/** The editor's unsaved edits, collected by the owning dialog's single Save. */
+/**
+ * The editor's unsaved edits, collected by the owning dialog's single Save.
+ */
 export interface ModelDraft {
-	/** Provider settings minus `accounts`; absent when the draft has no edits. */
+	// Provider settings minus `accounts`; absent when the draft has no edits.
 	settings?: ProviderPreferences;
-	/** Reasoning-effort overrides that differ from the catalog; '' clears one. */
+	// Reasoning-effort overrides that differ from the catalog; '' clears one.
 	efforts: { model: string; effort: string }[];
 }
 
 export interface ProviderModelEditorHandle {
-	/**
-	 * Validate and collect the draft without mutating it, so a failed submit
-	 * keeps every edit. Returns undefined when a value is invalid; the editor
-	 * shows the reason itself.
-	 */
+	// Validate and collect the draft without mutating it, so a failed submit
+	// keeps every edit. Returns undefined when a value is invalid; the editor
+	// shows the reason itself.
 	collect(): ModelDraft | undefined;
 }
 

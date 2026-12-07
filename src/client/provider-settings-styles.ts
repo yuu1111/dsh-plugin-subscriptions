@@ -390,7 +390,9 @@ ${formScope} summary:hover {
 }
 `;
 
-/** Composer controls retain their own geometry, separate from settings forms. */
+/**
+ * Composer controls retain their own geometry, separate from settings forms.
+ */
 export const subscriptionChromeCss = `
 .dsh-subscription-usage-pill { corner-shape: round; }
 .dsh-subscription-usage-panel {

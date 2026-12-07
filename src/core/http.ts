@@ -39,66 +39,81 @@ import { parseJsonText } from "./json-text.js";
  */
 const dispatchFetch = undiciFetch as typeof fetch;
 
-/** Stored proxy configuration (the proxy.json shape). */
+/**
+ * Stored proxy configuration (the proxy.json shape).
+ */
 export interface ProxyConfig {
-	/** Whether outbound subscription requests route through {@link url}. */
+	// Whether outbound subscription requests route through {@link url}.
 	enabled: boolean;
-	/** Proxy origin: `http://host:port` or `https://host:port`. */
+	// Proxy origin: `http://host:port` or `https://host:port`.
 	url: string;
-	/** Optional proxy user for basic auth. */
+	// Optional proxy user for basic auth.
 	username?: string;
-	/** Optional proxy password for basic auth; never sent back to the client. */
+	// Optional proxy password for basic auth; never sent back to the client.
 	password?: string;
-	/** Hostnames (exact, suffix, or `*.example.com`) that use host routing instead. */
+	// Hostnames (exact, suffix, or `*.example.com`) that use host routing instead.
 	bypass: string[];
 }
 
-/** The proxy config as served to the client: secrets replaced by a flag. */
+/**
+ * The proxy config as served to the client: secrets replaced by a flag.
+ */
 export interface ProxyConfigView {
 	enabled: boolean;
 	url: string;
 	username?: string;
-	/** Whether a password is stored (the password itself never leaves the host). */
+	// Whether a password is stored (the password itself never leaves the host).
 	passwordSet: boolean;
 	bypass: string[];
-	/** Last load/apply failure, when the stored config is unusable. */
+	// Last load/apply failure, when the stored config is unusable.
 	error?: string;
 }
 
-/** One `proxySet` payload. */
+/**
+ * One `proxySet` payload.
+ */
 export interface ProxyInput {
 	enabled: boolean;
 	url: string;
 	username?: string;
-	/** `undefined` keeps the stored password, `null`/`''` clears it. */
+	// `undefined` keeps the stored password, `null`/`''` clears it.
 	password?: string | null;
 	bypass?: string[];
 }
 
-/** One `proxyTest` result. */
+/**
+ * One `proxyTest` result.
+ */
 export interface ProxyTestResult {
-	/** Whether the destination answered with an HTTP status. */
+	// Whether the destination answered with an HTTP status.
 	ok: boolean;
-	/** Whether the plugin proxy was used; false means host routing, not necessarily direct. */
+	// Whether the plugin proxy was used; false means host routing, not necessarily direct.
 	viaProxy: boolean;
-	/** Status of the answered request, when one was received. */
+	// Status of the answered request, when one was received.
 	status?: number;
-	/** Round-trip latency in milliseconds. */
+	// Round-trip latency in milliseconds.
 	latencyMs?: number;
-	/** Failure message, when no response was received. */
+	// Failure message, when no response was received.
 	error?: string;
 }
 
-/** A draft proxy for one test probe (never persisted). */
+/**
+ * A draft proxy for one test probe (never persisted).
+ */
 export interface ProxyDraft {
 	url: string;
 	username?: string;
 	password?: string;
 }
 
-/** Destination the `proxyTest` endpoint probes when none is given. */
+/**
+ * Destination the `proxyTest` endpoint probes when none is given.
+ */
 export const DEFAULT_PROXY_TEST_URL = "https://api.x.ai/v1/models";
-/** Probe deadline; a hung proxy must not pin the Settings dialog forever. */
+
+/**
+ * Probe deadline; a hung proxy must not pin the Settings dialog forever.
+ */
 export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000;
 
 /**
@@ -115,6 +130,7 @@ export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500;
  * Never lowers a host-configured value. The setting is per process (there is
  * no per-dispatcher knob that survives the host's global dispatcher), so the
  * plugin restores the previous value on dispose.
+ *
  * @param minMs - the floor to enforce.
  * @returns the value in effect before the call.
  */
@@ -128,7 +144,9 @@ export function ensureConnectAttemptTimeout(
 	return previous;
 }
 
-/** Restore a value captured by {@link ensureConnectAttemptTimeout}. */
+/**
+ * Restore a value captured by {@link ensureConnectAttemptTimeout}.
+ */
 export function restoreConnectAttemptTimeout(previous: number): void {
 	setDefaultAutoSelectFamilyAttemptTimeout(previous);
 }
@@ -145,12 +163,16 @@ let configError: string | undefined;
 /** One lazy load of the on-disk config (module-import cheap; file read once). */
 let ready: Promise<ProxyConfig> | undefined;
 
-/** Absolute path of the proxy config file. */
+/**
+ * Absolute path of the proxy config file.
+ */
 export function proxyFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "proxy.json");
 }
 
-/** The message of a thrown value, for warnings and error results. */
+/**
+ * The message of a thrown value, for warnings and error results.
+ */
 export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -225,6 +247,7 @@ function withError(error: unknown): void {
 /**
  * Parse and validate a proxy URL. Only HTTP(S) proxies are supported because
  * the undici dispatcher speaks CONNECT over HTTP; socks5 is not supported.
+ *
  * @param raw - the URL the user configured.
  * @returns the parsed URL (credentials attached by the caller).
  */
@@ -248,6 +271,7 @@ export function parseProxyUrl(raw: string): URL {
 
 /**
  * Whether a request hostname bypasses the proxy.
+ *
  * @param hostname - the request's hostname.
  * @param entries - configured bypass entries: exact host, plain suffix
  *   (`example.com` also matches `api.example.com`), or `*.example.com`.
@@ -426,6 +450,7 @@ async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
 /**
  * Close the live agent and drop the cached config. Test-only: lets a suite
  *  unwind the agent's keep-alive sockets before the process exits.
+ *
  * @internal Exported for tests only; not part of the plugin's public surface.
  */
 export async function resetProxyForTests(): Promise<void> {
@@ -441,6 +466,7 @@ export async function resetProxyForTests(): Promise<void> {
 
 /**
  * Current proxy config as served to the client (secrets omitted).
+ *
  * @returns the view; {@link ProxyConfigView.error} carries the last
  *   load/apply failure when the stored config is unusable.
  */
@@ -459,6 +485,7 @@ export async function proxyGetConfig(): Promise<ProxyConfigView> {
 /**
  * Validate, persist, and apply one proxy config. A `password` of `undefined`
  * keeps the stored value; `null` or `''` clears it.
+ *
  * @param input - the client's payload.
  * @returns the resulting view (secrets omitted).
  */
@@ -528,6 +555,7 @@ export async function proxiedFetch(
  * Probe a destination through a proxy, answering with the HTTP status or a
  * flattened transport error. The probe uses `draft` when given (the dialog's
  * current inputs, without saving) and the stored config otherwise.
+ *
  * @param target - `http(s)` URL to fetch; defaults to {@link DEFAULT_PROXY_TEST_URL}.
  * @param draft - unsaved proxy inputs to test; absent means the stored config.
  * @returns the result; any HTTP status counts as a successful connection,

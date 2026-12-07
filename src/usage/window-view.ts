@@ -1,13 +1,11 @@
-/**
- * The Usage view model: one account's stored window
- * entries presented as navigable windows, one at a time. Pure: the caller
- * passes the entries, what the latest snapshot reported, the live quota
- * and the tracked token totals.
- *
- * Presentation only: merging and de-duplication never rewrite a
- * stored entry. Every user-facing text is a marker id or an `empty` id; the
- * client owns the words.
- */
+// The Usage view model: one account's stored window
+// entries presented as navigable windows, one at a time. Pure: the caller
+// passes the entries, what the latest snapshot reported, the live quota
+// and the tracked token totals.
+//
+// Presentation only: merging and de-duplication never rewrite a
+// stored entry. Every user-facing text is a marker id or an `empty` id; the
+// client owns the words.
 import { RESET_MATCH_TOLERANCE_MS, type TrackedProvider } from "./constants.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
 import {
@@ -29,7 +27,9 @@ export interface KindOption {
 	scope?: string;
 }
 
-/** Marker ids, in display order. There is no "estimated" marker and no rolling period. */
+/**
+ * Marker ids, in display order. There is no "estimated" marker and no rolling period.
+ */
 export const VIEW_MARKERS = [
 	"window0-tracking-start",
 	"window0-cleared",
@@ -49,25 +49,25 @@ export interface ViewWindow {
 	kind: ViewKind;
 	scope?: string;
 	window0: boolean;
-	/** Absent on Window 0. */
+	// Absent on Window 0.
 	startsAt?: number;
 	countedFrom: number;
-	/** `endedAt ?? resetsAt`; absent when neither is known (an open Window 0, boundaries not known yet). */
+	// `endedAt ?? resetsAt`; absent when neither is known (an open Window 0, boundaries not known yet).
 	end?: number;
 	resetsAt?: number;
 	status: WindowUsageEntry["status"];
-	/** The newest window of its kind and scope. */
+	// The newest window of its kind and scope.
 	current: boolean;
 	oldest: boolean;
-	/** Latest observed provider quota utilization for this window (0–100), when reported. */
+	// Latest observed provider quota utilization for this window (0–100), when reported.
 	quotaUsedPercent?: number;
-	/** Peak observed provider quota utilization during this window (0–100), when reported. */
+	// Peak observed provider quota utilization during this window (0–100), when reported.
 	quotaPeakPercent?: number;
 	markers: ViewMarker[];
 	models: ModelSums;
-	/** UTC day -> per-model totals inside this window only. */
+	// UTC day -> per-model totals inside this window only.
 	days: DaySums;
-	/** The stored entries shown as this window; more than one when merged. */
+	// The stored entries shown as this window; more than one when merged.
 	entryIds: string[];
 }
 
@@ -78,9 +78,9 @@ export type ProviderTotalView =
 export interface ViewInput {
 	provider: TrackedProvider;
 	account: string;
-	/** Every stored entry of the provider: any account, open and closed, possibly one id twice. */
+	// Every stored entry of the provider: any account, open and closed, possibly one id twice.
 	entries: readonly WindowUsageEntry[];
-	/** What the account's latest snapshot reported; `[]` before its first snapshot or when unknown. */
+	// What the account's latest snapshot reported; `[]` before its first snapshot or when unknown.
 	observed: readonly ObservedWindow[];
 	trackingStartedAt: number;
 	clearedAt?: number;
@@ -90,7 +90,7 @@ export interface ViewInput {
 export interface ViewQuery {
 	kind?: ViewKind;
 	scope?: string;
-	/** "The window containing this instant". Omitted: the current window. */
+	// "The window containing this instant". Omitted: the current window.
 	at?: number;
 }
 
@@ -99,21 +99,23 @@ export interface UsageView {
 	account: string;
 	kinds: KindOption[];
 	selected?: KindOption;
-	/** Absent: "no window". */
+	// Absent: "no window".
 	window?: ViewWindow;
-	/** `countedFrom` of the nearest older window; absent at the oldest. */
+	// `countedFrom` of the nearest older window; absent at the oldest.
 	previousAt?: number;
-	/** `countedFrom` of the nearest newer window; absent at the current one. */
+	// `countedFrom` of the nearest newer window; absent at the current one.
 	nextAt?: number;
-	/** Set only when the account has no visible window in any kind. */
+	// Set only when the account has no visible window in any kind.
 	empty?: "no-usage" | "cleared" | "not-observed";
 	clearedAt?: number;
 	trackingStartedAt: number;
-	/** The before-tracking block, independent of the selected window. */
+	// The before-tracking block, independent of the selected window.
 	providerTotal: ProviderTotalView;
 }
 
-/** Every view kind, in selector order; a pending Window 0 is listed last ("Not observed yet"). */
+/**
+ * Every view kind, in selector order; a pending Window 0 is listed last ("Not observed yet").
+ */
 export const VIEW_KINDS: readonly ViewKind[] = [
 	"5h",
 	"weekly",
@@ -277,7 +279,7 @@ function merge(a: Group, b: Group): Group {
  */
 interface MergeRule {
 	interval: (group: Group) => [number, number] | undefined;
-	/** Inclusive for real windows; Window 0 intervals must strictly overlap. */
+	// Inclusive for real windows; Window 0 intervals must strictly overlap.
 	touches: (gap: number) => boolean;
 }
 

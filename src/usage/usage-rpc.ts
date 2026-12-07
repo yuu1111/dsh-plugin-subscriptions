@@ -26,17 +26,21 @@ export {
 	type UsageDashboardResponse,
 };
 
-/** One account the dialog can switch to. */
+/**
+ * One account the dialog can switch to.
+ */
 export interface UsageAccount {
 	key: string;
-	/** Display identity (email or login) of a logged-in account; a removed account shows its key. */
+	// Display identity (email or login) of a logged-in account; a removed account shows its key.
 	label?: string;
-	/** False: history only, read-only, no live quota. */
+	// False: history only, read-only, no live quota.
 	loggedIn: boolean;
 	isDefault: boolean;
 }
 
-/** A logged-in account as the auth store lists it, default first. */
+/**
+ * A logged-in account as the auth store lists it, default first.
+ */
 export interface LoggedInAccount {
 	key: string;
 	label?: string;
@@ -52,12 +56,12 @@ export interface AccountUsagePayload {
 
 export interface AccountUsageResponse {
 	provider: TrackedProvider;
-	/** Absent when the provider has no logged-in account and no stored history. */
+	// Absent when the provider has no logged-in account and no stored history.
 	account?: string;
-	/** Logged-in accounts in the card's order (default first), then accounts with stored history only. */
+	// Logged-in accounts in the card's order (default first), then accounts with stored history only.
 	accounts: UsageAccount[];
 	view: UsageView;
-	/** The provider's stored history, for the clear confirmation. */
+	// The provider's stored history, for the clear confirmation.
 	stored: StoredSummary;
 	errors: string[];
 }
@@ -70,7 +74,9 @@ export interface UsageHistoryController {
 	clearUsageHistory(provider: TrackedProvider | "all"): Promise<ClearResult>;
 }
 
-/** A payload naming a kind or scope the provider does not report. */
+/**
+ * A payload naming a kind or scope the provider does not report.
+ */
 export class UsageQueryRejected extends Error {}
 
 /**

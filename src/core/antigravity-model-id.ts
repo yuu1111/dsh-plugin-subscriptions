@@ -1,4 +1,6 @@
-/** Only concrete, explicit effort suffixes establish an Antigravity model family. */
+/**
+ * Only concrete, explicit effort suffixes establish an Antigravity model family.
+ */
 export function antigravityModelId(id: string): string {
 	return id.replace(
 		/^((?:gemini|claude|gpt-oss)-.+)-(?:low|medium|high|xhigh)$/,
@@ -6,7 +8,9 @@ export function antigravityModelId(id: string): string {
 	);
 }
 
-/** Map a retired effort selection only when its family replaces it in this account's catalog. */
+/**
+ * Map a retired effort selection only when its family replaces it in this account's catalog.
+ */
 export function antigravitySelectionId(
 	id: string,
 	models: readonly { id: string }[],
@@ -18,7 +22,9 @@ export function antigravitySelectionId(
 	return models.some((model) => model.id === family) ? family : id;
 }
 
-/** Quota scopes retain concrete upstream ids; selectors use the family id. */
+/**
+ * Quota scopes retain concrete upstream ids; selectors use the family id.
+ */
 export function sameAntigravityModel(
 	left: string | undefined,
 	right: string | undefined,
@@ -38,7 +44,9 @@ export const ANTIGRAVITY_QUOTA_SCOPES = [
 
 export type AntigravityQuotaScope = (typeof ANTIGRAVITY_QUOTA_SCOPES)[number];
 
-/** Summary labels are account-wide quota families, not model IDs. */
+/**
+ * Summary labels are account-wide quota families, not model IDs.
+ */
 export function antigravityQuotaScope(
 	value: string | undefined,
 ): AntigravityQuotaScope | undefined {

@@ -36,6 +36,7 @@ function toolResultText(block: ResolvedToolResultBlock): string {
  * ImageBlock is skipped because its bytes are unreachable here. A user message
  * carrying only text collapses to a plain string body (some endpoints still
  * reject content-part arrays); tool results become separate `tool` messages.
+ *
  * @param messages - ordered conversation messages with resolved images.
  * @param system - explicit system prompt, which takes precedence.
  * @returns the wire `messages` array.
@@ -201,6 +202,7 @@ function sanitizeChatToolParameters(
 
 /**
  * Map harness tool schemas to chat completions function tools.
+ *
  * @param tools - tool schemas from the request.
  * @returns the wire `tools` array.
  */
@@ -217,7 +219,9 @@ export function toChatTools(
 	}));
 }
 
-/** The subset of chat-completion chunk shapes this translator reads. */
+/**
+ * The subset of chat-completion chunk shapes this translator reads.
+ */
 export interface ChatCompletionsStreamEvent {
 	choices?: {
 		index?: number;
@@ -225,7 +229,7 @@ export interface ChatCompletionsStreamEvent {
 			content?: string | null;
 			role?: string;
 			reasoning_content?: string | null;
-			/** Copilot's Gemini models stream thinking as `reasoning_text`. */
+			// Copilot's Gemini models stream thinking as `reasoning_text`.
 			reasoning_text?: string | null;
 			tool_calls?: {
 				index?: number;
@@ -243,7 +247,9 @@ function isStreamEvent(value: unknown): value is ChatCompletionsStreamEvent {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Chat completions `usage` object shape. */
+/**
+ * Chat completions `usage` object shape.
+ */
 export interface ChatCompletionsUsage {
 	prompt_tokens: number;
 	completion_tokens: number;
@@ -254,6 +260,7 @@ export interface ChatCompletionsUsage {
 /**
  * Map chat completions usage to disjoint harness counts (cached input is
  * subtracted out of `inputTokens` and reported as `cacheReadTokens`).
+ *
  * @param usage - wire usage from the terminal chunk.
  * @returns harness token usage.
  */
@@ -311,14 +318,14 @@ function closeBlock(block: OpenBlock): ContentBlock {
  * stream's `[DONE]` (or EOF) arrives.
  */
 export class ChatCompletionsStreamTranslator {
-	/** Text/reasoning blocks keyed by kind; tool calls keyed by their wire index. */
+	// Text/reasoning blocks keyed by kind; tool calls keyed by their wire index.
 	private blocks = new Map<string, OpenBlock>();
 	private order: OpenBlock[] = [];
 	private nextIndex = 0;
 	private sawToolCall = false;
 	private pendingUsage: ChatCompletionsUsage | undefined;
 	private armedFinish: StreamChunk | undefined;
-	/** Set once the terminal finish chunk was emitted. */
+	// Set once the terminal finish chunk was emitted.
 	terminated = false;
 
 	private open(
@@ -360,7 +367,7 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	/** Build the terminal finish chunk for one wire finish reason. */
+	// Build the terminal finish chunk for one wire finish reason.
 	private finishChunk(finishReason: string | null | undefined): StreamChunk {
 		if (this.order.length === 0) {
 			return {
@@ -399,7 +406,7 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	/** Usage, then the armed finish: the only order the harness accepts. */
+	// Usage, then the armed finish: the only order the harness accepts.
 	private drainTerminal(chunks: StreamChunk[]): void {
 		if (this.pendingUsage !== undefined) {
 			chunks.push({
@@ -415,11 +422,9 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	/**
-	 * Process one parsed chat-completion chunk.
-	 * @param event - the parsed chunk object.
-	 * @returns the StreamChunks this event produced (possibly none).
-	 */
+	// Process one parsed chat-completion chunk.
+	// @param event - the parsed chunk object.
+	// @returns the StreamChunks this event produced (possibly none).
 	push(event: ChatCompletionsStreamEvent): StreamChunk[] {
 		if (this.terminated) {
 			return [];
@@ -516,11 +521,9 @@ export class ChatCompletionsStreamTranslator {
 		return chunks;
 	}
 
-	/**
-	 * Emit whatever the stream left pending (`[DONE]` or EOF without a final
-	 * usage chunk). Safe to call repeatedly.
-	 * @returns the remaining terminal chunks.
-	 */
+	// Emit whatever the stream left pending (`[DONE]` or EOF without a final
+	// usage chunk). Safe to call repeatedly.
+	// @returns the remaining terminal chunks.
 	flush(): StreamChunk[] {
 		const chunks: StreamChunk[] = [];
 		this.drainTerminal(chunks);
@@ -530,6 +533,7 @@ export class ChatCompletionsStreamTranslator {
 
 /**
  * Consume a chat completions SSE byte stream and yield harness StreamChunks.
+ *
  * @param stream - raw response body.
  * @param onActivity - transport-activity callback for the idle watchdog.
  * @returns the chunk stream; throws when the stream ends before any finish chunk.

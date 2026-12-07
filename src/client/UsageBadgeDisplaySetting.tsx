@@ -35,13 +35,15 @@ function SelectChevron() {
 	);
 }
 
-/** Browser-local display preference; never changes provider or account settings. */
+/**
+ * Browser-local display preference; never changes provider or account settings.
+ */
 export function UsageBadgeDisplaySetting({
 	t,
 	onOpenUsageDashboard,
 }: {
 	t: Translate;
-	/** Opens the sidebar dashboard page; absent while already rendered inside it. */
+	// Opens the sidebar dashboard page; absent while already rendered inside it.
 	onOpenUsageDashboard?: (() => void) | undefined;
 }) {
 	const mode = useUsageBadgeMode();

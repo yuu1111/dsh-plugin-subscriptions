@@ -19,7 +19,9 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 import * as llm from "@deepseek-ai/dsh-llm";
 
-/** Tool-result blocks used by older hosts and imported histories. */
+/**
+ * Tool-result blocks used by older hosts and imported histories.
+ */
 export interface LegacyToolResultBlock {
 	type: "tool-result";
 	toolCallId: ToolCallId;
@@ -27,10 +29,14 @@ export interface LegacyToolResultBlock {
 	isError?: boolean;
 }
 
-/** Accept both the current host vocabulary and legacy nested tool results. */
+/**
+ * Accept both the current host vocabulary and legacy nested tool results.
+ */
 export type CompatibleContentBlock = ContentBlock | LegacyToolResultBlock;
 
-/** Adapter input also accepts one-shot requests without durable identity. */
+/**
+ * Adapter input also accepts one-shot requests without durable identity.
+ */
 export interface CompatibleMessage {
 	id?: HostMessage["id"];
 	role: HostMessage["role"] | "tool";
@@ -41,10 +47,14 @@ export interface CompatibleMessage {
 	isError?: boolean;
 }
 
-/** The branded tool-call id of whichever dsh-llm line is installed. */
+/**
+ * The branded tool-call id of whichever dsh-llm line is installed.
+ */
 export type ToolCallId = Extract<ContentBlock, { type: "tool-call" }>["id"];
 
-/** Brand a string as a tool-call id: alpha's `ToolCallId`, rc.2's `CallId`. */
+/**
+ * Brand a string as a tool-call id: alpha's `ToolCallId`, rc.2's `CallId`.
+ */
 export const ToolCallId: (id: string) => ToolCallId = (() => {
 	if ("ToolCallId" in llm && typeof llm.ToolCallId === "function") {
 		return llm.ToolCallId;

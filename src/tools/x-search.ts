@@ -14,18 +14,25 @@ import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
 
-/** Endpoint the search request is posted to. */
+/**
+ * Endpoint the search request is posted to.
+ */
 export const X_SEARCH_URL = "https://api.x.ai/v1/responses";
-/** Grok model the search runs on (a catalog model of the grok provider). */
+
+/**
+ * Grok model the search runs on (a catalog model of the grok provider).
+ */
 export const X_SEARCH_MODEL = "grok-4";
 /** xAI caps each handle filter list at ten entries. */
 const MAX_HANDLES = 10;
 
-/** Dependencies of the `x_search` tool. */
+/**
+ * Dependencies of the `x_search` tool.
+ */
 export interface XSearchToolOptions {
-	/** Grok session source; a missing session throws the log-in hint. */
+	// Grok session source; a missing session throws the log-in hint.
 	tokens: AccountTokenManager<GrokSession>;
-	/** Fetch implementation (injectable for tests). */
+	// Fetch implementation (injectable for tests).
 	fetchFn?: FetchFn;
 }
 
@@ -174,6 +181,7 @@ function truncate(text: string, max = 60): string {
 
 /**
  * Build the `x_search` tool definition.
+ *
  * @param options - grok session source and fetch implementation.
  * @returns the tool to register on `ctx.tools`.
  */

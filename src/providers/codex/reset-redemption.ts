@@ -8,7 +8,9 @@ export interface ResetConfirmation {
 	weeklyUsedPercent: number;
 }
 
-/** Manual-only redemption. Tickets are single-use; uncertain submissions park the account. */
+/**
+ * Manual-only redemption. Tickets are single-use; uncertain submissions park the account.
+ */
 export class ResetRedemption {
 	private tickets = new Map<
 		string,
@@ -29,14 +31,12 @@ export class ResetRedemption {
 			signal: AbortSignal,
 		) => Promise<void>,
 		private readonly invalidate: (account: string) => void,
-		/**
-		 * Told the exact instant a redemption is confirmed, so the usage window
-		 * tracker can split the account's windows there. Never
-		 * called for a rejected or uncertain outcome: those are left to the
-		 * tracker's early-reset detection. The caller reports its own
-		 * errors; any that escape are swallowed, since the credit is already
-		 * spent and the redemption must still succeed.
-		 */
+		// Told the exact instant a redemption is confirmed, so the usage window
+		// tracker can split the account's windows there. Never
+		// called for a rejected or uncertain outcome: those are left to the
+		// tracker's early-reset detection. The caller reports its own
+		// errors; any that escape are swallowed, since the credit is already
+		// spent and the redemption must still succeed.
 		private readonly onRedeemed?: (account: string, at: number) => void,
 	) {}
 

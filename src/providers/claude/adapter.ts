@@ -102,7 +102,10 @@ export const CLAUDE_CALLBACK_PATH = "/callback";
 // Fallbacks only when discovery is unavailable or the model omits its limits.
 const CLAUDE_CONTEXT_WINDOW = 200_000;
 const CLAUDE_DEFAULT_MAX_TOKENS = 32_000;
-/** Refresh when the access token has less than this much life left. */
+
+/**
+ * Refresh when the access token has less than this much life left.
+ */
 export const CLAUDE_PREEMPT_MS = 5 * 60_000;
 
 /**
@@ -197,6 +200,7 @@ export function detectClaudeVersion(): string {
  * The lowest version to present: the local CLI or the bundled fallback,
  * whichever is newer. An outdated local install must not pin requests to a
  * version the endpoint already rejects for new models.
+ *
  * @param detect - local CLI probe (injectable for tests).
  */
 export function claudeCliVersionFloor(
@@ -208,7 +212,9 @@ export function claudeCliVersionFloor(
 		: { version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" };
 }
 
-/** The User-Agent Claude Code sends at `version`. */
+/**
+ * The User-Agent Claude Code sends at `version`.
+ */
 export function claudeCliUserAgent(version: string): string {
 	return `claude-cli/${version} (external, cli)`;
 }
@@ -236,7 +242,9 @@ export const CLAUDE_BETA_FALLBACK = [
 
 const CLAUDE_BETA_FLAGS = CLAUDE_BETA_FALLBACK;
 
-/** Static claude flow facts for the OAuth flow engine. */
+/**
+ * Static claude flow facts for the OAuth flow engine.
+ */
 export const claudeFlow: FlowSpec = {
 	callbackPath: CLAUDE_CALLBACK_PATH,
 	// The redirect URI embeds the port, so it must be an ephemeral one.
@@ -355,6 +363,7 @@ async function claudeSession(
 
 /**
  * Exchange an authorization code for a claude session (JSON grant).
+ *
  * @param code - the authorization code from the callback.
  * @param verifier - the PKCE verifier minted for the attempt.
  * @param redirectUri - the attempt's redirect URI.
@@ -391,6 +400,7 @@ export async function exchangeClaudeCode(
 
 /**
  * Refresh a claude session (JSON grant echoing the issued scope).
+ *
  * @param session - the stored session.
  * @returns the fresh session to store.
  */
@@ -428,6 +438,7 @@ export async function refreshClaude(
 
 /**
  * Whether a claude refresh failure means the login is permanently gone.
+ *
  * @param error - the thrown refresh error.
  * @returns true when re-login is the only fix.
  */
@@ -521,6 +532,7 @@ function claudeLimitsWindows(value: unknown): UsageWindow[] {
  * source of Claude Code's `/usage` screen). Newer responses carry a
  * structured `limits` array; older ones the flat `five_hour`/`seven_day*`
  * buckets — both shapes are read, the array winning when it has entries.
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param signal - caller cancellation from the RPC transport.
@@ -694,51 +706,47 @@ function claudeMaxTokens(
 		: Math.min(preferred, outputLimit);
 }
 
-/** Constructor dependencies for {@link ClaudeAdapter}. */
+/**
+ * Constructor dependencies for {@link ClaudeAdapter}.
+ */
 export interface ClaudeAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<ClaudeSession>;
-	/** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
+	// Late-bound pool facade (wired after adapter construction); pools list under their first member's provider.
 	pool?: () => PoolAdapter | undefined;
-	/** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
+	// Whether to fetch the live catalog when logged in (false when config `models` overrides).
 	discovery: boolean;
 	fetchFn?: FetchFn;
 	onWarn?: (message: string) => void;
-	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
+	// How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling.
 	rateLimit?: RateLimitWait;
-	/** Resolve the attachment service per request; absent means image requests fail loudly. */
+	// Resolve the attachment service per request; absent means image requests fail loudly.
 	resolveAttachments?: () => AttachmentStore | undefined;
-	/** Resolve the filesystem's host-path mapping per request, so offloaded images keep a readable path. */
+	// Resolve the filesystem's host-path mapping per request, so offloaded images keep a readable path.
 	resolveHostPathMapper?: () => HostPathMapper | undefined;
-	/** Durable catalog store seeding capability metadata across restarts. */
+	// Durable catalog store seeding capability metadata across restarts.
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
 	accountCatalogStore?: (account: string) => CatalogPersistence;
 
-	/**
-	 * Per-model default reasoning effort override (the Settings page's picker).
-	 * Returns the user-configured default for one model, or undefined to follow
-	 * the provider's own default.
-	 */
+	// Per-model default reasoning effort override (the Settings page's picker).
+	// Returns the user-configured default for one model, or undefined to follow
+	// the provider's own default.
 	defaultEffortOf?: (model: string) => string | undefined;
-	/** Resolves the Claude Code version to present (npm-backed); absent means the local floor. */
+	// Resolves the Claude Code version to present (npm-backed); absent means the local floor.
 	resolveCliVersion?: () => Promise<string>;
-	/** Lifetime of the request's cache breakpoints; absent means Anthropic's five-minute default. */
+	// Lifetime of the request's cache breakpoints; absent means Anthropic's five-minute default.
 	promptCacheTtl?: PromptCacheTtl;
 
-	/**
-	 * The user's Settings-page choice, read per request so a save applies to
-	 * the next turn without a restart; undefined falls back to `promptCacheTtl`.
-	 */
+	// The user's Settings-page choice, read per request so a save applies to
+	// the next turn without a restart; undefined falls back to `promptCacheTtl`.
 	promptCacheTtlOverride?: () => PromptCacheTtl | undefined;
 
-	/**
-	 * Tool-name patterns sent with `defer_loading: true`, with the server-side
-	 * tool search tool added. Empty or absent keeps the request body exactly as
-	 * it was before this option existed. A function so a caller may supply a live
-	 * value; `apply` passes the configured list, which changes with a config reload.
-	 */
+	// Tool-name patterns sent with `defer_loading: true`, with the server-side
+	// tool search tool added. Empty or absent keeps the request body exactly as
+	// it was before this option existed. A function so a caller may supply a live
+	// value; `apply` passes the configured list, which changes with a config reload.
 	deferToolPatterns?: () => readonly string[];
 }
 
@@ -804,6 +812,7 @@ export function checksThinkingPrefix(model: string): boolean {
  * {@link CLAUDE_THINKING_BINDING_BETA} (without which the API rejects the
  * field), and only on adaptive thinking, which Sonnet and Haiku 5.5 require
  * for it.
+ *
  * @param model - the concrete model.
  * @param thinking - the thinking parameter the model takes, if any.
  * @returns the parameter to send.
@@ -829,6 +838,7 @@ export function withThinkingBinding(
  * it is placed so the breakpoints land on the blocks the body ships: one on the
  * last `system` block (covering `tools` + `system`, which render ahead of it)
  * and up to three across the history, Anthropic's four-slot maximum.
+ *
  * @param options - the generate request.
  * @param messages - conversation messages with images already resolved.
  * @param maxTokens - the resolved output cap.
@@ -864,6 +874,7 @@ export function claudeRequestBody(
 
 /**
  * {@link claudeRequestBody} plus the binding the response to it must record.
+ *
  * @param replayThinking - false sends no replayed thinking (the fallback after
  * the API refused a replayed block).
  * @param deferToolPatterns - tool-name patterns to send deferred (see {@link toAnthropicToolsDeferred}); empty keeps the body unchanged.
@@ -923,14 +934,16 @@ export function claudeRequest(
 	};
 }
 
-/** Claude wire adapter: one instance serves the `claude` provider route. */
+/**
+ * Claude wire adapter: one instance serves the `claude` provider route.
+ */
 export class ClaudeAdapter extends LlmAdapter {
 	private readonly catalog: ModelCatalogCache;
-	/** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
+	// In-memory catalogs for non-default accounts (the persisted cache is the default's).
 	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
 	private accountCatalogsInvalidated = false;
 	private readonly invalidatedAccounts = new Set<string>();
-	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
+	// Account whose snapshot currently lives in {@link catalog}; cleared on default change.
 	private catalogOwner: string | undefined;
 
 	constructor(private readonly options: ClaudeAdapterOptions) {
@@ -954,7 +967,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		if (account === undefined) {
 			this.accountCatalogsInvalidated = true;
@@ -981,7 +994,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		}
 	}
 
-	/** Default and secondary accounts each seed their own persisted catalog. */
+	// Default and secondary accounts each seed their own persisted catalog.
 	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
 		const defaultKey = await this.options.tokens.defaultAccount();
 		const key = account ?? defaultKey;
@@ -1059,7 +1072,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	/** The provider's own catalog: union of every account, or one account when named. */
+	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -1134,7 +1147,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -1173,7 +1186,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	/** Pool seam: stream through one specific account instead of the default. */
+	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -1239,13 +1252,11 @@ export class ClaudeAdapter extends LlmAdapter {
 		}
 	}
 
-	/**
-	 * `display: 'summarized'` is set explicitly on both shapes: `adaptive`-type
-	 * models default to `display: 'omitted'`, which returns thinking blocks with
-	 * an empty `thinking` field — without this override the "Think" panel would
-	 * always render empty even though real reasoning (and billed thinking_tokens)
-	 * ran.
-	 */
+	// `display: 'summarized'` is set explicitly on both shapes: `adaptive`-type
+	// models default to `display: 'omitted'`, which returns thinking blocks with
+	// an empty `thinking` field — without this override the "Think" panel would
+	// always render empty even though real reasoning (and billed thinking_tokens)
+	// ran.
 	private thinkingParam(
 		thinkingType: "enabled" | "adaptive" | undefined,
 		maxTokens: number,

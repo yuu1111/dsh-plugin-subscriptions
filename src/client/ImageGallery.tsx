@@ -27,28 +27,34 @@ export interface ImageAttachmentRef {
 	name?: string;
 }
 
-/** Loads a session-authorized durable image URL (resolves to a data/blob URL). */
+/**
+ * Loads a session-authorized durable image URL (resolves to a data/blob URL).
+ */
 export type ImageLoader = (attachment: ImageAttachmentRef) => Promise<string>;
 
-/** Lightbox strings forwarded to the opened preview. */
+/**
+ * Lightbox strings forwarded to the opened preview.
+ */
 export interface ImageLightboxLabels {
 	dialog: string;
 	close: string;
 }
 
-/** Message-image strings the owner resolves from its own locale namespace. */
+/**
+ * Message-image strings the owner resolves from its own locale namespace.
+ */
 export interface MessageImageLabels {
-	/** Fallback display name for an unnamed image. */
+	// Fallback display name for an unnamed image.
 	image: string;
-	/** Thumbnail tooltip inviting the original-image preview. */
+	// Thumbnail tooltip inviting the original-image preview.
 	open: string;
-	/** Accessible thumbnail label; receives the image's display name. */
+	// Accessible thumbnail label; receives the image's display name.
 	openNamed: (label: string) => string;
-	/** Loading placeholder shown until bytes resolve. */
+	// Loading placeholder shown until bytes resolve.
 	loading: string;
-	/** Retry-control label shown when the load fails. */
+	// Retry-control label shown when the load fails.
 	loadFailed: string;
-	/** Lightbox strings forwarded to the opened preview. */
+	// Lightbox strings forwarded to the opened preview.
 	lightbox: ImageLightboxLabels;
 }
 

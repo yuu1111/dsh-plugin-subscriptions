@@ -27,7 +27,9 @@ interface TimedSession {
 	expiresAt: number;
 }
 
-/** An adapter that can stream through a named account (the pool's seam). */
+/**
+ * An adapter that can stream through a named account (the pool's seam).
+ */
 export interface AccountAwareAdapter extends LlmAdapter {
 	streamAccount(
 		options: GenerateOptions,
@@ -51,7 +53,9 @@ export interface AccountAwareAdapter extends LlmAdapter {
 	clearAccountCatalog(account?: string): void;
 }
 
-/** Options for {@link unionAccountCatalogs}. */
+/**
+ * Options for {@link unionAccountCatalogs}.
+ */
 export interface UnionAccountCatalogsOptions {
 	timeoutMs?: number;
 	signal?: AbortSignal;
@@ -122,30 +126,32 @@ export async function unionAccountCatalogs(
 	return models;
 }
 
-/** Store I/O behind {@link AccountTokenManager} (injectable for tests). */
+/**
+ * Store I/O behind {@link AccountTokenManager} (injectable for tests).
+ */
 export interface AccountStoreIo<S> {
 	list(): Promise<AccountEntry<S>[]>;
 	get(account?: string): Promise<S | undefined>;
 	save(account: string, session: S): Promise<void>;
 	remove(account: string): Promise<void>;
-	/** Resolve a legacy alias to the canonical account key. */
+	// Resolve a legacy alias to the canonical account key.
 	resolve?(account: string): Promise<string>;
 }
 
 export interface AccountTokenManagerOptions<S extends TimedSession> {
 	provider: ProviderId;
-	/** Human-readable provider name for error messages. */
+	// Human-readable provider name for error messages.
 	displayName: string;
-	/** Provider hooks shared by every account (load/save/remove are bound per account). */
+	// Provider hooks shared by every account (load/save/remove are bound per account).
 	makeOptions: (
 		account: string,
 	) => Omit<
 		TokenManagerOptions<S>,
 		"load" | "save" | "remove" | "onRemoved" | "displayName"
 	>;
-	/** Called after a permanent refresh failure deleted one account's session. */
+	// Called after a permanent refresh failure deleted one account's session.
 	onAccountRemoved?: (account: string) => void;
-	/** Store backend; defaults to the durable auth store. */
+	// Store backend; defaults to the durable auth store.
 	io?: AccountStoreIo<S>;
 }
 
@@ -166,24 +172,22 @@ export class AccountTokenManager<S extends TimedSession> {
 		};
 	}
 
-	/** The provider's accounts, default first (straight from the store). */
+	// The provider's accounts, default first (straight from the store).
 	list(): Promise<AccountEntry<S>[]> {
 		return this.io.list();
 	}
 
-	/** The default account's key, or undefined when logged out. */
+	// The default account's key, or undefined when logged out.
 	async defaultAccount(): Promise<string | undefined> {
 		return (await this.list())[0]?.key;
 	}
 
-	/**
-	 * Resolve a usable session for one account (default when omitted),
-	 * refreshing proactively or on demand.
-	 * @param account - the account key; the default account when undefined.
-	 * @param forceRefresh - refresh regardless of expiry (used after a 401).
-	 * @returns the persisted session to send.
-	 * @throws LlmError MISSING_CREDENTIAL when the account is not logged in.
-	 */
+	// Resolve a usable session for one account (default when omitted),
+	// refreshing proactively or on demand.
+	// @param account - the account key; the default account when undefined.
+	// @param forceRefresh - refresh regardless of expiry (used after a 401).
+	// @returns the persisted session to send.
+	// @throws LlmError MISSING_CREDENTIAL when the account is not logged in.
 	async session(account?: string, forceRefresh = false): Promise<S> {
 		const requested = account ?? (await this.defaultAccount());
 		if (requested === undefined) {
@@ -193,24 +197,24 @@ export class AccountTokenManager<S extends TimedSession> {
 		return this.tokensFor(key).session(forceRefresh);
 	}
 
-	/** Resolve a legacy alias before it reaches any per-account manager or cache. */
+	// Resolve a legacy alias before it reaches any per-account manager or cache.
 	resolveAccount(account: string): Promise<string> {
 		return this.io.resolve?.(account) ?? Promise.resolve(account);
 	}
 
-	/** Read an account's stored session without any refresh side effect. */
+	// Read an account's stored session without any refresh side effect.
 	async peek(account?: string): Promise<S | undefined> {
 		return this.io.get(
 			account === undefined ? undefined : await this.resolveAccount(account),
 		);
 	}
 
-	/** Whether a session is stored for the account (cheap; never refreshes). */
+	// Whether a session is stored for the account (cheap; never refreshes).
 	async hasSession(account?: string): Promise<boolean> {
 		return (await this.peek(account)) !== undefined;
 	}
 
-	/** The TokenManager bound to one account (created lazily, then cached). */
+	// The TokenManager bound to one account (created lazily, then cached).
 	tokensFor(account: string): TokenManager<S> {
 		let manager = this.managers.get(account);
 		if (manager === undefined) {
@@ -244,7 +248,7 @@ export class AccountTokenManager<S extends TimedSession> {
 		return manager;
 	}
 
-	/** The logged-out error, mirroring TokenManager's own message. */
+	// The logged-out error, mirroring TokenManager's own message.
 	private missingCredential(): LlmError {
 		return new LlmError(
 			`dsh-plugin-subscriptions: not logged in to ${this.options.displayName}; ` +

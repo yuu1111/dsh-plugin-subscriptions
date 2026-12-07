@@ -1,7 +1,9 @@
 import type { SubagentSpeedTier } from "../settings/provider-settings.js";
 import type { AccountCatalogRow } from "./account-preferences.js";
 
-/** What the model editor shows for the current filter state. */
+/**
+ * What the model editor shows for the current filter state.
+ */
 export type ModelListState = "provider-empty" | "filter-empty" | "rows";
 
 /**
@@ -40,7 +42,9 @@ export function savedModelIds(
 	];
 }
 
-/** Which notice the editor shows instead of the (inert) model controls. */
+/**
+ * Which notice the editor shows instead of the (inert) model controls.
+ */
 export type ModelEditorNotice = "noAccount" | "discoveryFailed" | "noModels";
 
 /**
@@ -66,14 +70,18 @@ export function modelEditorNotice(
 		: "noModels";
 }
 
-/** Everything the component needs to decide between rows and one honest notice. */
+/**
+ * Everything the component needs to decide between rows and one honest notice.
+ */
 export interface ModelEditorState {
 	listState: ModelListState;
-	/** Locale key for the empty state; only rendered when `listState` is provider-empty. */
+	// Locale key for the empty state; only rendered when `listState` is provider-empty.
 	noticeKey: (typeof NOTICE_KEYS)[ModelEditorNotice];
 }
 
-/** Locale keys for the three honest empty states. */
+/**
+ * Locale keys for the three honest empty states.
+ */
 export const NOTICE_KEYS = {
 	noAccount: "modelDefaultsNoAccount",
 	discoveryFailed: "modelDefaultsDiscoveryFailed",
@@ -97,7 +105,9 @@ export function modelEditorState(input: {
 	};
 }
 
-/** Compact window label for the model editor: 500000 → `500K`, 1000000 → `1M`. */
+/**
+ * Compact window label for the model editor: 500000 → `500K`, 1000000 → `1M`.
+ */
 export function formatWindowLabel(tokens: number | undefined): string {
 	if (tokens === undefined) {
 		return "";
@@ -111,7 +121,9 @@ export function formatWindowLabel(tokens: number | undefined): string {
 	return String(tokens);
 }
 
-/** The catalog tiers a window picker offers for one model, default tier excluded. */
+/**
+ * The catalog tiers a window picker offers for one model, default tier excluded.
+ */
 export function contextWindowTiers(model: {
 	defaultContextWindow?: number;
 	contextWindowOptions?: readonly number[];

@@ -41,27 +41,29 @@ import {
 } from "./health.js";
 import type { MemberQuota, PoolUsageTracker } from "./usage.js";
 
-/** Member-selection strategy: plain priority failover or quota-aware scheduling. */
+/**
+ * Member-selection strategy: plain priority failover or quota-aware scheduling.
+ */
 export type PoolStrategy = "priority" | "quota_aware" | "quota_normalized";
 
 export interface PoolAdapterOptions {
-	/** The live subscription adapters, by provider route. */
+	// The live subscription adapters, by provider route.
 	adapters: Partial<Record<ProviderId, AccountAwareAdapter>>;
 	health: PoolHealthRegistry;
 	usage: PoolUsageTracker;
 	strategy: PoolStrategy;
-	/** A challenger must out-urgency the sticky member by this factor to take over. */
+	// A challenger must out-urgency the sticky member by this factor to take over.
 	switchMargin: number;
-	/** The default account of one provider (for config members omitting `account`). */
+	// The default account of one provider (for config members omitting `account`).
 	defaultAccount: (provider: ProviderId) => Promise<string | undefined>;
-	/** Resolve legacy account aliases before pool deduplication and cache identity. */
+	// Resolve legacy account aliases before pool deduplication and cache identity.
 	resolveAccount?: (provider: ProviderId, account: string) => Promise<string>;
-	/** Account pools (auto-aggregated plus config overrides), resolved lazily. */
+	// Account pools (auto-aggregated plus config overrides), resolved lazily.
 	families: () => Promise<Map<string, PoolDefinition>>;
-	/** User-configured extra picker entries (heterogeneous fallbacks), by pool id. */
+	// User-configured extra picker entries (heterogeneous fallbacks), by pool id.
 	tiers: Record<string, PoolMemberRef[]>;
 	onWarn: (message: string) => void;
-	/** Usage tracking: told about every member attempt that reported usage, failed ones included. */
+	// Usage tracking: told about every member attempt that reported usage, failed ones included.
 	onRequestEnd?: RequestEndObserver;
 }
 
@@ -79,17 +81,15 @@ function memberLabel(member: PoolMemberRef): string {
 const POOLS_CACHE_TTL_MS = 5_000;
 
 export class PoolAdapter extends LlmAdapter {
-	/** sessionId|poolId → member key of the last member that served a chunk. */
+	// sessionId|poolId → member key of the last member that served a chunk.
 	private readonly sticky = new Map<string, string>();
-	/** Messages already warned about — configuration diagnostics repeat every request otherwise. */
+	// Messages already warned about — configuration diagnostics repeat every request otherwise.
 	private readonly warned = new Set<string>();
 
-	/**
-	 * Short-lived pools snapshot. `owns()` runs on every resolveModel — the
-	 * model picker issues one per entry — and pool assembly touches every
-	 * provider's catalog and account store, so recompute at most this often.
-	 * Auth changes bump {@link generation} so a stale snapshot cannot land.
-	 */
+	// Short-lived pools snapshot. `owns()` runs on every resolveModel — the
+	// model picker issues one per entry — and pool assembly touches every
+	// provider's catalog and account store, so recompute at most this often.
+	// Auth changes bump {@link generation} so a stale snapshot cannot land.
 	private poolsCache:
 		| { at: number; pools: Map<string, PoolDefinition> }
 		| undefined;
@@ -100,14 +100,14 @@ export class PoolAdapter extends LlmAdapter {
 		super();
 	}
 
-	/** Drop the pools snapshot so the next read reflects the current accounts. */
+	// Drop the pools snapshot so the next read reflects the current accounts.
 	invalidate(): void {
 		this.generation += 1;
 		this.poolsCache = undefined;
 		this.poolsInflight = undefined;
 	}
 
-	/** Warn once per distinct message (pools() runs on every request). */
+	// Warn once per distinct message (pools() runs on every request).
 	private warnOnce(message: string): void {
 		if (this.warned.has(message)) {
 			return;
@@ -116,7 +116,7 @@ export class PoolAdapter extends LlmAdapter {
 		this.options.onWarn(message);
 	}
 
-	/** Drop members whose adapter is not registered (copy — caller state is shared). */
+	// Drop members whose adapter is not registered (copy — caller state is shared).
 	private usable(
 		pools: Map<string, PoolDefinition>,
 	): Map<string, PoolDefinition> {
@@ -134,14 +134,14 @@ export class PoolAdapter extends LlmAdapter {
 		return result;
 	}
 
-	/** Account pools (auto-aggregated plus config overrides) with usable members. */
+	// Account pools (auto-aggregated plus config overrides) with usable members.
 	private async familyPools(): Promise<Map<string, PoolDefinition>> {
 		return this.usable(
 			new Map<string, PoolDefinition>(await this.options.families()),
 		);
 	}
 
-	/** All pools (account pools merged with extra tiers) with usable members. */
+	// All pools (account pools merged with extra tiers) with usable members.
 	private async pools(): Promise<Map<string, PoolDefinition>> {
 		const cached = this.poolsCache;
 		if (cached !== undefined && Date.now() - cached.at < POOLS_CACHE_TTL_MS) {
@@ -161,7 +161,7 @@ export class PoolAdapter extends LlmAdapter {
 		return this.poolsInflight;
 	}
 
-	/** Recompute the pools snapshot (account pools merged with extra tiers). */
+	// Recompute the pools snapshot (account pools merged with extra tiers).
 	private async assemblePools(): Promise<Map<string, PoolDefinition>> {
 		const pools = await this.familyPools();
 		for (const [id, members] of Object.entries(this.options.tiers)) {
@@ -181,11 +181,9 @@ export class PoolAdapter extends LlmAdapter {
 		return this.usable(pools);
 	}
 
-	/**
-	 * Extra picker rows one provider lists (configured tiers). Account pools
-	 * reuse the catalog entry of the same wire id, so they are not listed
-	 * again — the picker stays one row per model in ChatGPT / Claude / ….
-	 */
+	// Extra picker rows one provider lists (configured tiers). Account pools
+	// reuse the catalog entry of the same wire id, so they are not listed
+	// again — the picker stays one row per model in ChatGPT / Claude / ….
 	async modelsForProvider(provider: ProviderId): Promise<LlmModelInfo[]> {
 		const pools = await this.pools();
 		const models: LlmModelInfo[] = [];
@@ -209,19 +207,15 @@ export class PoolAdapter extends LlmAdapter {
 		return models;
 	}
 
-	/**
-	 * Whether `model` on `provider`'s route is served here (several accounts
-	 * fail over, one account is pinned, or a configured tier).
-	 */
+	// Whether `model` on `provider`'s route is served here (several accounts
+	// fail over, one account is pinned, or a configured tier).
 	async owns(provider: ProviderId, model: string): Promise<boolean> {
 		return (await this.pools()).has(poolKey(provider, model));
 	}
 
-	/**
-	 * Resolve every member's account (config members may omit it to mean "the
-	 * default account") and drop members with no resolvable login. Duplicates
-	 * collapse — an explicitly pinned account and the default may coincide.
-	 */
+	// Resolve every member's account (config members may omit it to mean "the
+	// default account") and drop members with no resolvable login. Duplicates
+	// collapse — an explicitly pinned account and the default may coincide.
 	private async concrete(
 		members: readonly PoolMemberRef[],
 	): Promise<ConcretePoolMember[]> {
@@ -251,13 +245,11 @@ export class PoolAdapter extends LlmAdapter {
 		return resolved;
 	}
 
-	/**
-	 * Resolve a pool model to the conservative INTERSECTION of its members'
-	 * capabilities: the smallest context window and output cap, the reasoning
-	 * efforts every member supports, and the modalities all of them accept —
-	 * so a request valid for the pool stays valid after a failover. Capability
-	 * metadata is account-specific, so every distinct member is resolved.
-	 */
+	// Resolve a pool model to the conservative INTERSECTION of its members'
+	// capabilities: the smallest context window and output cap, the reasoning
+	// efforts every member supports, and the modalities all of them accept —
+	// so a request valid for the pool stays valid after a failover. Capability
+	// metadata is account-specific, so every distinct member is resolved.
 	override async resolveModel(
 		provider: string,
 		model: string,
@@ -491,16 +483,14 @@ export class PoolAdapter extends LlmAdapter {
 		throw this.exhausted(options.model, members, lastFailure, tried, retryNow);
 	}
 
-	/**
-	 * Health and known quota exhaustion filter BOTH strategies. An applicable
-	 * window at >=100% is skipped unless Codex reports remaining credits; those
-	 * accounts stay eligible but rank after every account that still has
-	 * included quota. `quota_aware` ranks healthy members by urgency, then
-	 * tries near-full (95–<100%) members by urgency too. Members without
-	 * telemetry score zero. Stickiness cannot retain an exhausted member, or
-	 * a credit-funded member while included quota remains; within the preferred
-	 * class it uses `switchMargin`.
-	 */
+	// Health and known quota exhaustion filter BOTH strategies. An applicable
+	// window at >=100% is skipped unless Codex reports remaining credits; those
+	// accounts stay eligible but rank after every account that still has
+	// included quota. `quota_aware` ranks healthy members by urgency, then
+	// tries near-full (95–<100%) members by urgency too. Members without
+	// telemetry score zero. Stickiness cannot retain an exhausted member, or
+	// a credit-funded member while included quota remains; within the preferred
+	// class it uses `switchMargin`.
 	private async select(
 		poolId: string,
 		members: ConcretePoolMember[],
@@ -607,7 +597,7 @@ export class PoolAdapter extends LlmAdapter {
 		return [...scored, ...quotaFull];
 	}
 
-	/** Pin the serving member to the session (with bounded memory). */
+	// Pin the serving member to the session (with bounded memory).
 	private remember(
 		poolId: string,
 		sessionId: GenerateOptions["sessionId"],
@@ -630,17 +620,15 @@ export class PoolAdapter extends LlmAdapter {
 		);
 	}
 
-	/**
-	 * The error for an exhausted pool. It says WHY (issue #139): the last
-	 * member failure of this request when members were tried, or the cooling
-	 * record that kept every member out of the candidate set — and its `code`
-	 * is that failure's own code, never a synthetic `RATE_LIMIT` (a transport
-	 * blip on a single-member pool used to be reported as a rate limit). The
-	 * earliest recovery hint is scoped to THIS pool's members (the health
-	 * registry is shared across pools). `retryNow` drops the hint: a member
-	 * that returned an empty completion keeps no cooldown and can be retried
-	 * at once, so another member's cooldown must not set the wait.
-	 */
+	// The error for an exhausted pool. It says WHY (issue #139): the last
+	// member failure of this request when members were tried, or the cooling
+	// record that kept every member out of the candidate set — and its `code`
+	// is that failure's own code, never a synthetic `RATE_LIMIT` (a transport
+	// blip on a single-member pool used to be reported as a rate limit). The
+	// earliest recovery hint is scoped to THIS pool's members (the health
+	// registry is shared across pools). `retryNow` drops the hint: a member
+	// that returned an empty completion keeps no cooldown and can be retried
+	// at once, so another member's cooldown must not set the wait.
 	private exhausted(
 		model: string,
 		pool: ConcretePoolMember[],

@@ -1,19 +1,17 @@
-/**
- * The usage service: the side-effect
- * boundary between the stored entries and the pure view model.
- *
- * - Open entries come from this process's memory (the window store), so a
- *   finished request shows before any save. Other processes' committed open
- *   entries come from `open.json`, and closed windows from `closed-YYYY.jsonl`.
- * - A provider's files are read only when that provider is read. Each file is
- *   cached by size and modification time, so later navigation re-reads
- *   nothing, and an append or flush invalidates exactly that file.
- * - The before-tracking total is read once it is stored (or cleared); while
- *   "not computed" it is re-checked, so a scan finishing later shows up.
- * - No DSH session is scanned and no quota is fetched by this reader.
- * - A damaged file or line is skipped and named in `errors[]`; it never
- *   fails the result (SVC-ERRORS).
- */
+// The usage service: the side-effect
+// boundary between the stored entries and the pure view model.
+//
+// - Open entries come from this process's memory (the window store), so a
+//   finished request shows before any save. Other processes' committed open
+//   entries come from `open.json`, and closed windows from `closed-YYYY.jsonl`.
+// - A provider's files are read only when that provider is read. Each file is
+//   cached by size and modification time, so later navigation re-reads
+//   nothing, and an append or flush invalidates exactly that file.
+// - The before-tracking total is read once it is stored (or cleared); while
+//   "not computed" it is re-checked, so a scan finishing later shows up.
+// - No DSH session is scanned and no quota is fetched by this reader.
+// - A damaged file or line is skipped and named in `errors[]`; it never
+//   fails the result (SVC-ERRORS).
 import { isAbsolute, join, relative, sep } from "node:path";
 import { parseJsonText } from "../core/json-text.js";
 import { type TrackedProvider, USAGE_FILES } from "./constants.js";
@@ -39,7 +37,9 @@ import {
 	type ViewQuery,
 } from "./window-view.js";
 
-/** What the service needs from the window store. */
+/**
+ * What the service needs from the window store.
+ */
 export type UsageStoreView = Pick<
 	WindowStore,
 	| "dir"
@@ -55,7 +55,7 @@ export type UsageStoreView = Pick<
 
 export interface UsageServiceOptions {
 	store: UsageStoreView;
-	/** The before-tracking totals; absent reads as "unavailable" (PRE-HEADLESS). */
+	// The before-tracking totals; absent reads as "unavailable" (PRE-HEADLESS).
 	preTracking?: Pick<PreTracking, "status">;
 	fs?: UsageFileSystem;
 }
@@ -67,34 +67,36 @@ export interface AccountUsageQuery extends ViewQuery {
 
 export interface AccountUsageResult {
 	view: UsageView;
-	/** Damaged files or lines that were skipped (SVC-ERRORS). */
+	// Damaged files or lines that were skipped (SVC-ERRORS).
 	errors: string[];
 }
 
-/** What a clear would remove. */
+/**
+ * What a clear would remove.
+ */
 export interface StoredSummary {
-	/** Accounts with visible stored history. */
+	// Accounts with visible stored history.
 	accounts: number;
-	/** Earliest `countedFrom` of the stored windows; absent when nothing is stored. */
+	// Earliest `countedFrom` of the stored windows; absent when nothing is stored.
 	from?: number;
 
-	/**
-	 * Latest end of the stored windows, each ending as §3.5 defines it:
-	 * `endedAt`, else its reset (also for an open window, so this can lie in
-	 * the future), else its last counted request; absent when nothing is stored.
-	 */
+	// Latest end of the stored windows, each ending as §3.5 defines it:
+	// `endedAt`, else its reset (also for an open window, so this can lie in
+	// the future), else its last counted request; absent when nothing is stored.
 	to?: number;
-	/** A non-empty before-tracking total is stored; listed as "earlier history" without dates. */
+	// A non-empty before-tracking total is stored; listed as "earlier history" without dates.
 	earlierHistory: boolean;
 }
 
 export interface ClearResult {
 	clearedAt: number;
-	/** A purge that failed after the cut-off was written: the cut-off holds and the purge is retried. */
+	// A purge that failed after the cut-off was written: the cut-off holds and the purge is retried.
 	errors: string[];
 }
 
-/** Single-load snapshot of one provider's usage state, avoiding redundant disk reads. */
+/**
+ * Single-load snapshot of one provider's usage state, avoiding redundant disk reads.
+ */
 export interface ProviderUsageSnapshot {
 	provider: TrackedProvider;
 	entries: WindowUsageEntry[];
@@ -102,13 +104,15 @@ export interface ProviderUsageSnapshot {
 	total: PreTrackingStatus;
 	clearedAt?: number;
 	trackingStartedAt: number;
-	/** Stored accounts with visible history, in sorted key order. */
+	// Stored accounts with visible history, in sorted key order.
 	accounts: string[];
 	stored: StoredSummary;
 	observed: (account: string) => ObservedWindow[];
 }
 
-/** Compute clear-confirmation summary from already-loaded entries without spread stack limits. */
+/**
+ * Compute clear-confirmation summary from already-loaded entries without spread stack limits.
+ */
 export function summarizeStored(
 	all: readonly WindowUsageEntry[],
 	total: PreTrackingStatus,
@@ -143,7 +147,9 @@ export function summarizeStored(
 	};
 }
 
-/** Usage tracking is off in this process, or the service was disposed. */
+/**
+ * Usage tracking is off in this process, or the service was disposed.
+ */
 export class UsageUnavailable extends Error {
 	readonly code = "USAGE_UNAVAILABLE";
 }
@@ -243,7 +249,7 @@ export class UsageService {
 	private readonly preTracking: Pick<PreTracking, "status"> | undefined;
 	private readonly fs: UsageFileSystem;
 	private readonly caches = new Map<TrackedProvider, ProviderCache>();
-	/** Bumped by every clear, so a read that overlapped one starts again and never caches or shows pre-clear data. */
+	// Bumped by every clear, so a read that overlapped one starts again and never caches or shows pre-clear data.
 	private readonly generations = new Map<TrackedProvider, number>();
 	private disposed = false;
 
@@ -253,12 +259,10 @@ export class UsageService {
 		this.fs = options.fs ?? nodeUsageFileSystem;
 	}
 
-	/**
-	 * Load one provider's full snapshot in a single disk pass so callers that
-	 * need accounts, view, summary, or dashboard aggregation read consistent
-	 * state without repeating `load(provider)`.
-	 * @throws UsageUnavailable when tracking is off or the service was disposed.
-	 */
+	// Load one provider's full snapshot in a single disk pass so callers that
+	// need accounts, view, summary, or dashboard aggregation read consistent
+	// state without repeating `load(provider)`.
+	// @throws UsageUnavailable when tracking is off or the service was disposed.
 	async snapshot(provider: TrackedProvider): Promise<ProviderUsageSnapshot> {
 		const { entries, errors, total, clearedAt } = await this.load(provider);
 		const trackingStartedAt = this.store.trackingStartedAt;
@@ -288,11 +292,9 @@ export class UsageService {
 		};
 	}
 
-	/**
-	 * One account's view for one query, with the damaged data that was
-	 * skipped.
-	 * @throws UsageUnavailable when tracking is off or the service was disposed.
-	 */
+	// One account's view for one query, with the damaged data that was
+	// skipped.
+	// @throws UsageUnavailable when tracking is off or the service was disposed.
 	async read(query: AccountUsageQuery): Promise<AccountUsageResult> {
 		const { provider, account, ...viewQuery } = query;
 		const snap = await this.snapshot(provider);
@@ -311,27 +313,23 @@ export class UsageService {
 		return { view, errors: snap.errors };
 	}
 
-	/**
-	 * Accounts that have stored, visible history (any account, including one
-	 * removed from settings), in key order.
-	 * @throws UsageUnavailable when tracking is off or the service was disposed.
-	 */
+	// Accounts that have stored, visible history (any account, including one
+	// removed from settings), in key order.
+	// @throws UsageUnavailable when tracking is off or the service was disposed.
 	async accounts(provider: TrackedProvider): Promise<string[]> {
 		return [
 			...new Set((await this.visible(provider)).map((entry) => entry.account)),
 		].sort();
 	}
 
-	/**
-	 * What the provider has stored, for the clear confirmation.
-	 * @throws UsageUnavailable when tracking is off or the service was disposed.
-	 */
+	// What the provider has stored, for the clear confirmation.
+	// @throws UsageUnavailable when tracking is off or the service was disposed.
 	async summary(provider: TrackedProvider): Promise<StoredSummary> {
 		const { entries, total, clearedAt } = await this.load(provider);
 		return summarizeStored(entries, total, clearedAt);
 	}
 
-	/** The provider's entries a reader may show: none counted before its clear. */
+	// The provider's entries a reader may show: none counted before its clear.
 	private async visible(
 		provider: TrackedProvider,
 	): Promise<WindowUsageEntry[]> {
@@ -341,13 +339,11 @@ export class UsageService {
 		);
 	}
 
-	/**
-	 * Clear one provider's history through the store, and drop its
-	 * caches. No real window is re-opened.
-	 * @returns the new cut-off, and the purge error when only the delete failed.
-	 * @throws when this clear's cut-off was not written (an earlier clear's
-	 *   cut-off does not count): nothing was cleared.
-	 */
+	// Clear one provider's history through the store, and drop its
+	// caches. No real window is re-opened.
+	// @returns the new cut-off, and the purge error when only the delete failed.
+	// @throws when this clear's cut-off was not written (an earlier clear's
+	//   cut-off does not count): nothing was cleared.
 	async clear(provider: TrackedProvider): Promise<ClearResult> {
 		this.ensureOpen();
 		const before = this.store.clearedAt(provider) ?? Number.NEGATIVE_INFINITY;
@@ -374,17 +370,15 @@ export class UsageService {
 		return { clearedAt, errors };
 	}
 
-	/** Later reads and clears are refused; a read in flight is rejected, never left unhandled. */
+	// Later reads and clears are refused; a read in flight is rejected, never left unhandled.
 	dispose(): void {
 		this.disposed = true;
 		this.caches.clear();
 	}
 
-	/**
-	 * The file a file-system error names, relative to the usage directory (for
-	 * example `claude/open.json`), or `<provider>/` when it names none or one
-	 * outside it: an absolute path never reaches a result (SVC-ERRORS).
-	 */
+	// The file a file-system error names, relative to the usage directory (for
+	// example `claude/open.json`), or `<provider>/` when it names none or one
+	// outside it: an absolute path never reaches a result (SVC-ERRORS).
 	private relativeLabel(provider: TrackedProvider, error: unknown): string {
 		const path =
 			typeof error === "object" &&
@@ -417,7 +411,7 @@ export class UsageService {
 		this.caches.delete(provider);
 	}
 
-	/** The provider's entries (memory first, then `open.json`, then closed files), errors and total; restarted if a clear overlapped. */
+	// The provider's entries (memory first, then `open.json`, then closed files), errors and total; restarted if a clear overlapped.
 	private async load(provider: TrackedProvider): Promise<Loaded> {
 		this.ensureOpen();
 		await this.store.ready;
@@ -460,7 +454,7 @@ export class UsageService {
 		}
 	}
 
-	/** Reads the shared clear marker even when this process has not saved since a peer cleared. */
+	// Reads the shared clear marker even when this process has not saved since a peer cleared.
 	private async readClearCutoff(
 		provider: TrackedProvider,
 	): Promise<number | undefined> {
@@ -483,15 +477,13 @@ export class UsageService {
 		}
 	}
 
-	/**
-	 * This process's entries joined with the stored ones. An id that is
-	 * also stored may carry another process's committed counts, which this
-	 * process's memory never sees: each stored copy gets this process's unsaved
-	 * delta added, and the in-memory copy (first, with this process's latest
-	 * boundaries) takes the sums of the closed copy if there is one, else the
-	 * open one. The view then lets a closed copy win, and nothing is
-	 * counted twice or hidden.
-	 */
+	// This process's entries joined with the stored ones. An id that is
+	// also stored may carry another process's committed counts, which this
+	// process's memory never sees: each stored copy gets this process's unsaved
+	// delta added, and the in-memory copy (first, with this process's latest
+	// boundaries) takes the sums of the closed copy if there is one, else the
+	// open one. The view then lets a closed copy win, and nothing is
+	// counted twice or hidden.
 	private combine(
 		provider: TrackedProvider,
 		stored: readonly WindowUsageEntry[],
@@ -556,7 +548,7 @@ export class UsageService {
 		return [...memory, ...withDelta];
 	}
 
-	/** `open.json` and every closed file of the provider, each from cache while its stat key is unchanged. */
+	// `open.json` and every closed file of the provider, each from cache while its stat key is unchanged.
 	private async readFiles(
 		provider: TrackedProvider,
 		cache: ProviderCache,
@@ -605,7 +597,7 @@ export class UsageService {
 		return { entries, errors };
 	}
 
-	/** One file, re-read only when its size or modification time changed; `undefined` when it vanished meanwhile. */
+	// One file, re-read only when its size or modification time changed; `undefined` when it vanished meanwhile.
 	private async readFile(
 		provider: TrackedProvider,
 		path: string,
@@ -639,7 +631,7 @@ export class UsageService {
 		}
 	}
 
-	/** The before-tracking status; a damaged stored total is named in `errors`. */
+	// The before-tracking status; a damaged stored total is named in `errors`.
 	private async readTotal(
 		provider: TrackedProvider,
 		errors: string[],

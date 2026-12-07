@@ -3,7 +3,9 @@
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
-/** Efforts supported by the known Antigravity runtime families. Unknown models keep upstream defaults. */
+/**
+ * Efforts supported by the known Antigravity runtime families. Unknown models keep upstream defaults.
+ */
 export function antigravityReasoning(
 	model: string,
 ): LlmResolvedModelInfo["reasoning"] {
@@ -30,7 +32,9 @@ export function antigravityReasoning(
 			};
 }
 
-/** Build the v1internal thinking config; do not forward arbitrary DSH effort strings. */
+/**
+ * Build the v1internal thinking config; do not forward arbitrary DSH effort strings.
+ */
 export function antigravityThinking(
 	model: string,
 	effort: string | undefined,

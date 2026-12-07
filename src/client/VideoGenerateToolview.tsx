@@ -38,15 +38,19 @@ interface ToolCallOwnerProps {
 	inspect?: (() => void) | undefined;
 }
 
-/** Decoded video bytes as the node half's `video` endpoint answers them. */
+/**
+ * Decoded video bytes as the node half's `video` endpoint answers them.
+ */
 export interface VideoBytes {
 	mediaType: string;
 	dataBase64: string;
 }
 
-/** Injected dependencies of {@link VideoGenerateToolview} (slot `inject`). */
+/**
+ * Injected dependencies of {@link VideoGenerateToolview} (slot `inject`).
+ */
 export interface VideoGenerateToolviewInjected {
-	/** Loads one generated video's bytes by bare file name. */
+	// Loads one generated video's bytes by bare file name.
 	loadVideo: (name: string) => Promise<VideoBytes>;
 }
 
@@ -63,6 +67,7 @@ export type VideoGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 
 /**
  * Build the video loader over the `/subscriptions-auth` `video` endpoint.
+ *
  * @param rpc - Connection RPC caller.
  * @returns loader resolving a bare file name to the decoded bytes.
  */
@@ -196,6 +201,7 @@ const styles: Record<string, CSSProperties> = {
 
 /**
  * The `video_generate` keyed toolview component.
+ *
  * @param props - owner share, inject face, and locale seat (spread flat).
  * @returns the call row plus, once settled, the player / text / error body.
  */

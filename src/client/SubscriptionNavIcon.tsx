@@ -1,4 +1,6 @@
-/** Decorative subscription-card glyph; the settings shell supplies its size. */
+/**
+ * Decorative subscription-card glyph; the settings shell supplies its size.
+ */
 export function SubscriptionNavIcon({
 	size,
 }: {

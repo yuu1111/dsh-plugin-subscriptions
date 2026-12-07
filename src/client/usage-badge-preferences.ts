@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from "react";
 
-/** Display-only preference: no credentials or account history are stored. */
+/**
+ * Display-only preference: no credentials or account history are stored.
+ */
 export type UsageBadgeMode = "recent" | "hidden";
 
 const MODE_KEY = "dsh.subscriptions.usageBadgeMode";
 const MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
 
-/** Read the browser preference; blocked storage retains the default display. */
+/**
+ * Read the browser preference; blocked storage retains the default display.
+ */
 export function readUsageBadgeMode(): UsageBadgeMode {
 	if (typeof window === "undefined") {
 		return "recent";
@@ -23,7 +27,9 @@ export function readUsageBadgeMode(): UsageBadgeMode {
 	}
 }
 
-/** Save first, then notify; the settings control reports a rejected write. */
+/**
+ * Save first, then notify; the settings control reports a rejected write.
+ */
 export function setUsageBadgeMode(mode: UsageBadgeMode): void {
 	if (mode !== "recent" && mode !== "hidden") {
 		throw new TypeError("Invalid subscription usage display mode");
@@ -32,7 +38,9 @@ export function setUsageBadgeMode(mode: UsageBadgeMode): void {
 	window.dispatchEvent(new Event(MODE_EVENT));
 }
 
-/** Same-tab writes need a custom event; other tabs use the storage event. */
+/**
+ * Same-tab writes need a custom event; other tabs use the storage event.
+ */
 export function subscribeUsageBadgeMode(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
 		if (event.key === MODE_KEY || event.key === null) {
@@ -47,7 +55,9 @@ export function subscribeUsageBadgeMode(notify: () => void): () => void {
 	};
 }
 
-/** Shared React snapshot used by the settings control and every mounted badge. */
+/**
+ * Shared React snapshot used by the settings control and every mounted badge.
+ */
 export function useUsageBadgeMode(): UsageBadgeMode {
 	return useSyncExternalStore(
 		subscribeUsageBadgeMode,
@@ -56,13 +66,17 @@ export function useUsageBadgeMode(): UsageBadgeMode {
 	);
 }
 
-/** Independent of badge visibility; defaults preserve existing used semantics. */
+/**
+ * Independent of badge visibility; defaults preserve existing used semantics.
+ */
 export type QuotaDisplayMode = "used" | "remaining";
 
 const QUOTA_KEY = "dsh.subscriptions.quotaDisplayMode";
 const QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
 
-/** Read the browser preference; blocked storage retains the default display. */
+/**
+ * Read the browser preference; blocked storage retains the default display.
+ */
 export function readQuotaDisplayMode(): QuotaDisplayMode {
 	if (typeof window === "undefined") {
 		return "used";
@@ -79,7 +93,9 @@ export function readQuotaDisplayMode(): QuotaDisplayMode {
 	}
 }
 
-/** Save first, then notify; the settings control reports a rejected write. */
+/**
+ * Save first, then notify; the settings control reports a rejected write.
+ */
 export function setQuotaDisplayMode(mode: QuotaDisplayMode): void {
 	if (mode !== "used" && mode !== "remaining") {
 		throw new TypeError("Invalid subscription usage display mode");
@@ -88,7 +104,9 @@ export function setQuotaDisplayMode(mode: QuotaDisplayMode): void {
 	window.dispatchEvent(new Event(QUOTA_EVENT));
 }
 
-/** Same-tab writes need a custom event; other tabs use the storage event. */
+/**
+ * Same-tab writes need a custom event; other tabs use the storage event.
+ */
 export function subscribeQuotaDisplayMode(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
 		if (event.key === QUOTA_KEY || event.key === null) {
@@ -103,7 +121,9 @@ export function subscribeQuotaDisplayMode(notify: () => void): () => void {
 	};
 }
 
-/** Shared React snapshot used by the settings control and every mounted badge. */
+/**
+ * Shared React snapshot used by the settings control and every mounted badge.
+ */
 export function useQuotaDisplayMode(): QuotaDisplayMode {
 	return useSyncExternalStore(
 		subscribeQuotaDisplayMode,
@@ -121,7 +141,9 @@ export type SidebarEntryMode = "shown" | "hidden";
 const SIDEBAR_KEY = "dsh.subscriptions.sidebarEntry";
 const SIDEBAR_EVENT = "dsh:subscriptions:sidebar-entry";
 
-/** Read the browser preference; blocked storage keeps the default launcher. */
+/**
+ * Read the browser preference; blocked storage keeps the default launcher.
+ */
 export function readSidebarEntry(): SidebarEntryMode {
 	if (typeof window === "undefined") {
 		return "shown";
@@ -138,7 +160,9 @@ export function readSidebarEntry(): SidebarEntryMode {
 	}
 }
 
-/** Save first, then notify; the settings control reports a rejected write. */
+/**
+ * Save first, then notify; the settings control reports a rejected write.
+ */
 export function setSidebarEntry(mode: SidebarEntryMode): void {
 	if (mode !== "shown" && mode !== "hidden") {
 		throw new TypeError("Invalid subscription sidebar entry mode");
@@ -147,7 +171,9 @@ export function setSidebarEntry(mode: SidebarEntryMode): void {
 	window.dispatchEvent(new Event(SIDEBAR_EVENT));
 }
 
-/** Same-tab writes need a custom event; other tabs use the storage event. */
+/**
+ * Same-tab writes need a custom event; other tabs use the storage event.
+ */
 export function subscribeSidebarEntry(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
 		if (event.key === SIDEBAR_KEY || event.key === null) {
@@ -162,7 +188,9 @@ export function subscribeSidebarEntry(notify: () => void): () => void {
 	};
 }
 
-/** Shared React snapshot used by the settings control. */
+/**
+ * Shared React snapshot used by the settings control.
+ */
 export function useSidebarEntry(): SidebarEntryMode {
 	return useSyncExternalStore(
 		subscribeSidebarEntry,

@@ -1,7 +1,9 @@
 import type { RefObject } from "react";
 import { useLayoutEffect, useState } from "react";
 
-/** Position the portal above its trigger, constrained to the viewport. */
+/**
+ * Position the portal above its trigger, constrained to the viewport.
+ */
 export function badgePosition(
 	anchor: Pick<DOMRect, "left" | "top" | "bottom">,
 	panel: Pick<DOMRect, "width" | "height">,
@@ -19,7 +21,9 @@ export function badgePosition(
 	};
 }
 
-/** Measure before paint and follow scroll, viewport and content size changes. */
+/**
+ * Measure before paint and follow scroll, viewport and content size changes.
+ */
 export function useBadgePosition(
 	open: boolean,
 	anchorRef: RefObject<HTMLElement>,

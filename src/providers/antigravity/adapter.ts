@@ -91,7 +91,9 @@ const ANTIGRAVITY_CONTEXT_WINDOW = 1_024_000;
 // Fallback only when discovery is unavailable or the model omits its output cap.
 const ANTIGRAVITY_DEFAULT_MAX_TOKENS = 32_768;
 
-/** Antigravity, not Gemini CLI, OAuth scopes from the local reference clients. */
+/**
+ * Antigravity, not Gemini CLI, OAuth scopes from the local reference clients.
+ */
 export const ANTIGRAVITY_SCOPES = [
 	"openid",
 	"https://www.googleapis.com/auth/cloud-platform",
@@ -101,22 +103,28 @@ export const ANTIGRAVITY_SCOPES = [
 	"https://www.googleapis.com/auth/experimentsandconfigs",
 ] as const;
 
-/** OAuth client configuration; explicit clients override the bundled desktop identity. */
+/**
+ * OAuth client configuration; explicit clients override the bundled desktop identity.
+ */
 export interface AntigravityOAuthConfig {
 	clientId: string;
 	clientSecret?: string;
 }
 
-/** Runtime endpoint configuration. */
+/**
+ * Runtime endpoint configuration.
+ */
 export interface AntigravityRuntimeConfig {
-	/** Pin one origin; omitted uses daily with production fallback on endpoint failures. */
+	// Pin one origin; omitted uses daily with production fallback on endpoint failures.
 	baseURL?: string;
 	userAgent?: string;
-	/** Activate an eligible account when loadCodeAssist has no project yet. */
+	// Activate an eligible account when loadCodeAssist has no project yet.
 	onboard?: boolean;
 }
 
-/** Resolve a client pair: plugin config, environment, then the public desktop default. */
+/**
+ * Resolve a client pair: plugin config, environment, then the public desktop default.
+ */
 export function resolveAntigravityOAuthConfig(
 	config?: Partial<AntigravityOAuthConfig>,
 ): AntigravityOAuthConfig {
@@ -151,7 +159,9 @@ export function resolveAntigravityOAuthConfig(
 	};
 }
 
-/** Normalize the configured API origin and reject paths/credentials. */
+/**
+ * Normalize the configured API origin and reject paths/credentials.
+ */
 export function antigravityBaseURL(value?: string): string {
 	const parsed = new URL(value?.trim() || ANTIGRAVITY_DEFAULT_BASE_URL);
 	if (
@@ -209,7 +219,9 @@ async function fetchAntigravity(
 	throw new Error("Antigravity endpoint list is empty");
 }
 
-/** Google authorization-code + PKCE flow for Antigravity. */
+/**
+ * Google authorization-code + PKCE flow for Antigravity.
+ */
 export function antigravityFlow(oauth: AntigravityOAuthConfig): FlowSpec {
 	return {
 		callbackPath: ANTIGRAVITY_CALLBACK_PATH,
@@ -265,7 +277,9 @@ interface AntigravityAccountInfo {
 	plan?: string;
 }
 
-/** Shared Antigravity API headers. */
+/**
+ * Shared Antigravity API headers.
+ */
 export function antigravityHeaders(
 	accessToken: string,
 	userAgent = ANTIGRAVITY_DEFAULT_USER_AGENT,
@@ -385,7 +399,9 @@ function parseLoadCodeAssist(value: unknown): LoadCodeAssistResponse {
 	};
 }
 
-/** Read (and, when enabled, initialize) the Antigravity project/account. */
+/**
+ * Read (and, when enabled, initialize) the Antigravity project/account.
+ */
 export async function discoverAntigravityAccount(
 	accessToken: string,
 	runtime: AntigravityRuntimeConfig = {},
@@ -499,7 +515,9 @@ function sessionFromTokens(
 	};
 }
 
-/** Exchange a Google OAuth authorization code and discover the Antigravity project. */
+/**
+ * Exchange a Google OAuth authorization code and discover the Antigravity project.
+ */
 export async function exchangeAntigravityCode(
 	code: string,
 	verifier: string,
@@ -538,7 +556,9 @@ export async function exchangeAntigravityCode(
 	return sessionFromTokens(tokens, account);
 }
 
-/** Refresh a stored Antigravity Google token, preserving project/account metadata. */
+/**
+ * Refresh a stored Antigravity Google token, preserving project/account metadata.
+ */
 export async function refreshAntigravity(
 	session: AntigravitySession,
 	oauth: AntigravityOAuthConfig,
@@ -571,7 +591,9 @@ export async function refreshAntigravity(
 	);
 }
 
-/** Refresh failures that require a fresh Google consent grant. */
+/**
+ * Refresh failures that require a fresh Google consent grant.
+ */
 export function isAntigravityPermanentRefreshError(error: unknown): boolean {
 	return (
 		error instanceof OAuthEndpointError &&
@@ -749,7 +771,9 @@ function catalogName(id: string, model: AntigravityWireModel): string {
 	].join(" ");
 }
 
-/** Fetch the authenticated account's live Antigravity model catalog. */
+/**
+ * Fetch the authenticated account's live Antigravity model catalog.
+ */
 export async function fetchAntigravityModels(
 	session: AntigravitySession,
 	runtime: AntigravityRuntimeConfig = {},
@@ -860,7 +884,9 @@ function usageWindow(
 	};
 }
 
-/** Fetch plan and per-model quota windows when the upstream exposes them. */
+/**
+ * Fetch plan and per-model quota windows when the upstream exposes them.
+ */
 export async function fetchAntigravityUsage(
 	session: AntigravitySession,
 	runtime: AntigravityRuntimeConfig = {},
@@ -986,7 +1012,9 @@ export async function fetchAntigravityUsage(
 	};
 }
 
-/** URL for either v1internal generation transport. */
+/**
+ * URL for either v1internal generation transport.
+ */
 export function antigravityGenerateURL(
 	baseURL: string | undefined,
 	stream: boolean,
@@ -994,7 +1022,9 @@ export function antigravityGenerateURL(
 	return `${antigravityBaseURL(baseURL)}/v1internal:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
 }
 
-/** Forward one already-built payload to generateContent or streamGenerateContent. */
+/**
+ * Forward one already-built payload to generateContent or streamGenerateContent.
+ */
 export async function requestAntigravityContent(
 	session: AntigravitySession,
 	payload: AntigravityRequest,
@@ -1036,7 +1066,9 @@ export interface AntigravityAdapterOptions {
 	defaultEffortOf?: (model: string) => string | undefined;
 }
 
-/** DSH provider adapter for the `antigravity` route. */
+/**
+ * DSH provider adapter for the `antigravity` route.
+ */
 export class AntigravityAdapter extends LlmAdapter {
 	private readonly catalog: ModelCatalogCache;
 	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
@@ -1057,7 +1089,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return { id: provider, name: "Google Antigravity" };
 	}
 
-	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		if (account === undefined) {
 			this.accountCatalogsInvalidated = true;
@@ -1084,7 +1116,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		}
 	}
 
-	/** Default and secondary accounts each seed their own persisted catalog. */
+	// Default and secondary accounts each seed their own persisted catalog.
 	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
 		const defaultKey = await this.options.tokens.defaultAccount();
 		const key = account ?? defaultKey;
@@ -1158,7 +1190,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	/** The provider's own catalog: union of every account, or one account when named. */
+	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -1269,7 +1301,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -1333,7 +1365,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	/** Pool seam: stream through one specific account instead of the default. */
+	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -1341,7 +1373,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return this.streamCore(options, account);
 	}
 
-	/** Resolve a presentation id against the serving account, keeping legacy concrete ids usable. */
+	// Resolve a presentation id against the serving account, keeping legacy concrete ids usable.
 	private async selectedOptions(
 		options: GenerateOptions,
 		account?: string,
@@ -1510,7 +1542,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		}
 	}
 
-	/** Non-stream forwarding seam used by tests and future DSH complete calls. */
+	// Non-stream forwarding seam used by tests and future DSH complete calls.
 	async generate(options: GenerateOptions): Promise<StreamChunk[]> {
 		const session = await this.options.tokens.session();
 		const messages = await resolveImages(

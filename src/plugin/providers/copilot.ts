@@ -13,7 +13,9 @@ import {
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 
-/** Builds the Copilot token manager and adapter, then registers the route. */
+/**
+ * Builds the Copilot token manager and adapter, then registers the route.
+ */
 export function createCopilotProvider(runtime: Runtime): void {
 	const {
 		resolved,

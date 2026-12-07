@@ -1,4 +1,6 @@
-/** A real Messages stream from a turn in which the server ran the tool search tool (ids replaced). Request: one deferred tool plus `tool_search_tool_regex_20251119`. */
+/**
+ * A real Messages stream from a turn in which the server ran the tool search tool (ids replaced). Request: one deferred tool plus `tool_search_tool_regex_20251119`.
+ */
 export const claudeToolSearchStream: readonly Record<string, unknown>[] = [
 	{
 		type: "message_start",

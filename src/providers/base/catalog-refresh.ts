@@ -1,7 +1,11 @@
-/** Model catalogs refresh at startup, then one hour after each run completes. */
+/**
+ * Model catalogs refresh at startup, then one hour after each run completes.
+ */
 export const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
 
-/** Start a non-overlapping, disposable loop; failures wait for the next interval. */
+/**
+ * Start a non-overlapping, disposable loop; failures wait for the next interval.
+ */
 export function startCatalogRefresh(
 	refresh: (signal: AbortSignal) => Promise<unknown>,
 	onError: (error: unknown) => void = () => {},

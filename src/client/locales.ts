@@ -1,6 +1,8 @@
 /** Copy dictionaries for the Subscriptions settings section. */
 
-/** English strings (the key-set source of truth for this pair). */
+/**
+ * English strings (the key-set source of truth for this pair).
+ */
 export const en = {
 	accountsManage: "Manage",
 	accountsTitle: "Manage {provider}",
@@ -465,7 +467,9 @@ export const en = {
 		"On DSH v0.1.3-alpha.1, prefer the host HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY settings and leave this plugin proxy disabled. This optional override is retained for older hosts and subscription-only routing. Disabled or bypassed requests use DSH network settings; they are not necessarily direct. Applies to token exchange, model APIs, usage and tools. Browser OAuth follows the browser/system proxy.",
 } satisfies Record<string, string>;
 
-/** zh strings, one per {@link en} key. */
+/**
+ * zh strings, one per {@link en} key.
+ */
 export const zh = {
 	accountsManage: "管理",
 	accountsTitle: "管理 {provider}",
@@ -907,5 +911,7 @@ export const zh = {
 		"DSH v0.1.3-alpha.1 建议使用宿主的 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY 设置，并关闭插件代理。此可选覆盖设置为旧版宿主及仅订阅请求使用独立代理的场景保留。关闭或绕过插件代理后使用 DSH 网络设置，不一定直连。作用于 token 交换、模型 API、用量和工具请求；浏览器 OAuth 使用浏览器/系统代理。",
 } satisfies Record<keyof typeof en, string>;
 
-/** The Subscriptions namespace key union (en is the key-set source of truth). */
+/**
+ * The Subscriptions namespace key union (en is the key-set source of truth).
+ */
 export type SubscriptionsKey = keyof typeof en;

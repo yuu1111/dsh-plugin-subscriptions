@@ -1,18 +1,22 @@
-/** One rate-limit window reported by a provider's usage endpoint. */
+/**
+ * One rate-limit window reported by a provider's usage endpoint.
+ */
 export interface UsageWindow {
-	/** Window kind: `session` for the short rolling window, `weekly` for the 7-day one. */
+	// Window kind: `session` for the short rolling window, `weekly` for the 7-day one.
 	kind: "session" | "weekly" | "other";
-	/** Model scope for model-specific windows (e.g. `Opus`), when the provider names one. */
+	// Model scope for model-specific windows (e.g. `Opus`), when the provider names one.
 	scope?: string;
-	/** Percent of the window already consumed (0–100). */
+	// Percent of the window already consumed (0–100).
 	usedPercent: number;
-	/** Total window length when known from provider telemetry (not time left until reset). */
+	// Total window length when known from provider telemetry (not time left until reset).
 	durationMs?: number;
-	/** Epoch milliseconds at which the window resets, when the provider discloses it. */
+	// Epoch milliseconds at which the window resets, when the provider discloses it.
 	resetsAt?: number;
 }
 
-/** One banked Codex reset credit, returned by the private ChatGPT backend API. */
+/**
+ * One banked Codex reset credit, returned by the private ChatGPT backend API.
+ */
 export interface ResetCredit {
 	id?: string;
 	grantedAt?: number;
@@ -24,35 +28,37 @@ export interface ResetCredit {
  * {@link ResetCredit}: this is spendable balance, not a window-reset card.
  */
 export interface CreditBalance {
-	/** Backend flag that a spendable balance exists. */
+	// Backend flag that a spendable balance exists.
 	hasCredits: boolean;
-	/** True when the backend reports an uncapped credit balance. */
+	// True when the backend reports an uncapped credit balance.
 	unlimited: boolean;
-	/** Remaining balance as reported (decimal string). Absent when undisclosed. */
+	// Remaining balance as reported (decimal string). Absent when undisclosed.
 	balance?: string;
-	/** True when the backend says credit spending itself is blocked. */
+	// True when the backend says credit spending itself is blocked.
 	overageLimitReached?: boolean;
 }
 
-/** Subscription usage of one provider, as served by the `usage` RPC endpoint. */
+/**
+ * Subscription usage of one provider, as served by the `usage` RPC endpoint.
+ */
 export interface ProviderUsage {
-	/** Display-only telemetry; does not affect routing or cooldown decisions. */
+	// Display-only telemetry; does not affect routing or cooldown decisions.
 	fetchedAt?: number;
 	staleAt?: number;
 	stale?: boolean;
 	refreshFailed?: boolean;
 	retryAt?: number;
 
-	/** False when the provider has no usage endpoint (grok); windows are absent then. */
+	// False when the provider has no usage endpoint (grok); windows are absent then.
 	supported: boolean;
-	/** Usage windows in display order. */
+	// Usage windows in display order.
 	windows?: UsageWindow[];
-	/** Plan name the usage endpoint reported, when present. */
+	// Plan name the usage endpoint reported, when present.
 	plan?: string;
-	/** Remaining purchased Codex credits, when `wham/usage` discloses them. */
+	// Remaining purchased Codex credits, when `wham/usage` discloses them.
 	credits?: CreditBalance;
-	/** Available banked Codex full resets, when the backend discloses them. */
+	// Available banked Codex full resets, when the backend discloses them.
 	resetCredits?: ResetCredit[];
-	/** Optional reset lookup failure; ordinary usage remains usable. */
+	// Optional reset lookup failure; ordinary usage remains usable.
 	resetCreditsError?: string;
 }

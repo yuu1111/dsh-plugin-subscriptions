@@ -18,13 +18,13 @@ interface FakeRoute {
 }
 
 export interface FakeConnection {
-	/** Value to `ctx.provide('connection', ...)`. */
+	// Value to `ctx.provide('connection', ...)`.
 	connection: {
 		fetch: { register: (route: FakeRoute) => () => Promise<void> };
 	};
-	/** Whether the plugin registered at least one `subscriptions-auth` route. */
+	// Whether the plugin registered at least one `subscriptions-auth` route.
 	registered: () => boolean;
-	/** Call one endpoint through its registered route and unwrap the RPC result. */
+	// Call one endpoint through its registered route and unwrap the RPC result.
 	handler: ConnectionRpcHandler;
 }
 
@@ -52,7 +52,9 @@ function parseRpcResult(value: unknown): RpcResult<unknown> {
 	};
 }
 
-/** Build a fresh fake connection; one per mounted plugin. */
+/**
+ * Build a fresh fake connection; one per mounted plugin.
+ */
 export function createFakeConnection(): FakeConnection {
 	const routes = new Map<string, FakeRoute>();
 	const connection = {

@@ -18,7 +18,9 @@ import { windowApplies } from "../../core/window-match.js";
 import { isMissingOrInvalidCredential } from "../base/catalog-cache.js";
 import type { ConcretePoolMember } from "./family.js";
 
-/** Near-full members are tried only after members below this fill level. */
+/**
+ * Near-full members are tried only after members below this fill level.
+ */
 export const QUOTA_FULL_PERCENT = 95;
 
 /**
@@ -26,7 +28,10 @@ export const QUOTA_FULL_PERCENT = 95;
  * purchased credits. A missing or zero balance is not permission to spend.
  */
 export const QUOTA_EXHAUSTED_PERCENT = 100;
-/** How long a usage snapshot is trusted before a background refresh. */
+
+/**
+ * How long a usage snapshot is trusted before a background refresh.
+ */
 export const USAGE_TTL_MS = 5 * 60_000;
 
 /** Assumed window length when the provider discloses no `resetsAt`. */
@@ -36,21 +41,21 @@ const FALLBACK_HORIZON_MS: Record<UsageWindow["kind"], number> = {
 	other: 30 * 24 * 60 * 60_000,
 };
 
-/** The scheduling view of one member's quota. */
+/**
+ * The scheduling view of one member's quota.
+ */
 export interface MemberQuota {
-	/** False when a window is near-full or the login is gone. */
+	// False when a window is near-full or the login is gone.
 	available: boolean;
-	/** A known exhausted window with no remaining Codex credits. */
+	// A known exhausted window with no remaining Codex credits.
 	exhausted?: true;
 
-	/**
-	 * Included windows are exhausted, but Codex still reports spendable credits.
-	 * Ranked after every account that still has included quota.
-	 */
+	// Included windows are exhausted, but Codex still reports spendable credits.
+	// Ranked after every account that still has included quota.
 	creditFunded?: true;
-	/** Burn rate in strategy-specific units; 0 when unmeasured. */
+	// Burn rate in strategy-specific units; 0 when unmeasured.
 	urgency: number;
-	/** Epoch ms of the snapshot this was computed from; 0 when none. */
+	// Epoch ms of the snapshot this was computed from; 0 when none.
 	fetchedAt: number;
 }
 
@@ -80,9 +85,9 @@ interface FailureEntry {
 	snapshot?: undefined;
 	error: unknown;
 	at: number;
-	/** Overrides `ttlMs` — the endpoint's own `retry-after` when it sent one. */
+	// Overrides `ttlMs` — the endpoint's own `retry-after` when it sent one.
 	cooldownMs: number;
-	/** The last successful snapshot before this failure, when one exists. */
+	// The last successful snapshot before this failure, when one exists.
 	lastSnapshot?: ProviderUsage;
 	lastSnapshotAt?: number;
 }
@@ -109,22 +114,20 @@ export class PoolUsageTracker {
 		private readonly ttlMs = USAGE_TTL_MS,
 	) {}
 
-	/**
-	 * The quota view of one member. A cold cache awaits the first fetch; a
-	 * stale non-exhausted snapshot answers immediately while refreshing in the
-	 * background. Exhausted snapshots, and Codex accounts already known to be
-	 * spending credits, await their expired-cache refresh so a reset or a
-	 * depleted balance can change routing on this call. A live failure cooldown
-	 * never triggers another fetch.
-	 *
-	 * Failures discard stale urgency but preserve known exhaustion and a known
-	 * credit-funded fallback. An outage must not turn a blocked subscription
-	 * into permission to spend credits, and must not hide a balance that was
-	 * already confirmed. Only a successful usage lookup (or explicit
-	 * invalidation) clears either state.
-	 * @param member - the pool member to score (account resolved).
-	 * @returns availability plus the urgency score.
-	 */
+	// The quota view of one member. A cold cache awaits the first fetch; a
+	// stale non-exhausted snapshot answers immediately while refreshing in the
+	// background. Exhausted snapshots, and Codex accounts already known to be
+	// spending credits, await their expired-cache refresh so a reset or a
+	// depleted balance can change routing on this call. A live failure cooldown
+	// never triggers another fetch.
+	//
+	// Failures discard stale urgency but preserve known exhaustion and a known
+	// credit-funded fallback. An outage must not turn a blocked subscription
+	// into permission to spend credits, and must not hide a balance that was
+	// already confirmed. Only a successful usage lookup (or explicit
+	// invalidation) clears either state.
+	// @param member - the pool member to score (account resolved).
+	// @returns availability plus the urgency score.
 	async quotaFor(
 		member: ConcretePoolMember,
 		normalized = false,
@@ -168,7 +171,7 @@ export class PoolUsageTracker {
 		}
 	}
 
-	/** Keep a known blocked or credit-funded state through usage-endpoint failures. */
+	// Keep a known blocked or credit-funded state through usage-endpoint failures.
 	private failedQuota(
 		member: ConcretePoolMember,
 		error: unknown,
@@ -188,18 +191,16 @@ export class PoolUsageTracker {
 		return degraded;
 	}
 
-	/**
-	 * Same cache as {@link quotaFor}, for direct display (the Settings page):
-	 * the raw snapshot, or the original fetch error, instead of a routing
-	 * score.
-	 * @param provider - the account's provider.
-	 * @param account - the account key.
-	 * @param force - bypass a fresh cached SNAPSHOT for an honest re-check (the
-	 *   manual Refresh button). A live failure cooldown is never bypassed —
-	 *   retrying through it is exactly what turns a 429 into a permanent
-	 *   lockout, so even a forced call still answers from the negative cache.
-	 * @returns `{ supported: false }` when the provider has no usage fetcher.
-	 */
+	// Same cache as {@link quotaFor}, for direct display (the Settings page):
+	// the raw snapshot, or the original fetch error, instead of a routing
+	// score.
+	// @param provider - the account's provider.
+	// @param account - the account key.
+	// @param force - bypass a fresh cached SNAPSHOT for an honest re-check (the
+	//   manual Refresh button). A live failure cooldown is never bypassed —
+	//   retrying through it is exactly what turns a 429 into a permanent
+	//   lockout, so even a forced call still answers from the negative cache.
+	// @returns `{ supported: false }` when the provider has no usage fetcher.
 	async snapshotFor(
 		provider: ProviderId,
 		account: string,
@@ -246,7 +247,7 @@ export class PoolUsageTracker {
 		}
 	}
 
-	/** Decorate a copy for UI consumers; raw snapshots and routing stay unchanged. */
+	// Decorate a copy for UI consumers; raw snapshots and routing stay unchanged.
 	async displaySnapshotFor(
 		provider: ProviderId,
 		account: string,
@@ -275,7 +276,7 @@ export class PoolUsageTracker {
 		};
 	}
 
-	/** Recheck after an inference quota failure without erasing another model lane's exhaustion. */
+	// Recheck after an inference quota failure without erasing another model lane's exhaustion.
 	expire(provider: ProviderId, account: string): void {
 		const key = `${provider}/${account}`;
 		const entry = this.entries.get(key);
@@ -285,7 +286,7 @@ export class PoolUsageTracker {
 		}
 	}
 
-	/** Drop cached snapshots: one account, or a whole provider when `account` is omitted. */
+	// Drop cached snapshots: one account, or a whole provider when `account` is omitted.
 	invalidate(provider: ProviderId, account?: string): void {
 		if (account !== undefined) {
 			this.entries.delete(`${provider}/${account}`);
@@ -298,14 +299,12 @@ export class PoolUsageTracker {
 		}
 	}
 
-	/**
-	 * Run (or join) the single in-flight fetch for one account key, caching
-	 * either outcome. A missing/invalid credential is deliberately NOT
-	 * negative-cached: it costs no network round trip (the session lookup
-	 * fails before the request goes out) and re-checking live means the
-	 * member rejoins routing the instant its login is fixed, rather than
-	 * waiting out a stale cooldown.
-	 */
+	// Run (or join) the single in-flight fetch for one account key, caching
+	// either outcome. A missing/invalid credential is deliberately NOT
+	// negative-cached: it costs no network round trip (the session lookup
+	// fails before the request goes out) and re-checking live means the
+	// member rejoins routing the instant its login is fixed, rather than
+	// waiting out a stale cooldown.
 	private refresh(
 		key: string,
 		fetcher: () => Promise<ProviderUsage>,
@@ -351,7 +350,7 @@ export class PoolUsageTracker {
 		return pending;
 	}
 
-	/** Score one member against a snapshot's windows. */
+	// Score one member against a snapshot's windows.
 	private score(
 		member: ConcretePoolMember,
 		entry: SnapshotEntry,
@@ -434,7 +433,9 @@ function cooldownFor(error: unknown, defaultTtlMs: number): number {
 		: defaultTtlMs;
 }
 
-/** Dimensionless urgency for the opt-in strategy. Missing timing adds no reset bonus. */
+/**
+ * Dimensionless urgency for the opt-in strategy. Missing timing adds no reset bonus.
+ */
 export function normalizedWindowUrgency(
 	window: UsageWindow,
 	now: number,

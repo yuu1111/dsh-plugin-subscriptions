@@ -1,6 +1,8 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
-/** Reserved namespace, recognized even when malformed or no longer enabled. */
+/**
+ * Reserved namespace, recognized even when malformed or no longer enabled.
+ */
 export const ACCOUNT_MODEL_PREFIX = "~account:";
 
 export function accountModelId(account: string, model: string): string {

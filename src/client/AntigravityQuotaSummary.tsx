@@ -63,7 +63,9 @@ function resetDuration(at: number): string {
 			: `${minutes}m`;
 }
 
-/** Provider-defined shared limits, unified with the global used/remaining quota display mode. */
+/**
+ * Provider-defined shared limits, unified with the global used/remaining quota display mode.
+ */
 export function AntigravityQuotaSummary({
 	windows,
 	t,

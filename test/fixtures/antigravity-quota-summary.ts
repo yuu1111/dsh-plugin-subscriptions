@@ -1,4 +1,6 @@
-/** Synthetic values matching the five-window structure shown in the reference image. */
+/**
+ * Synthetic values matching the five-window structure shown in the reference image.
+ */
 export function antigravityQuotaSummary() {
 	const weekly = new Date(Date.now() + (24 + 23) * 3600000).toISOString();
 	const session = new Date(Date.now() + (3 * 60 + 32) * 60000).toISOString();

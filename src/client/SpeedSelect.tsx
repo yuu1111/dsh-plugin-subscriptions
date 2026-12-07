@@ -24,16 +24,22 @@ import { en } from "./locales.js";
 import { subscriptionChromeCss } from "./provider-settings-styles.js";
 import { callSubscriptionsAuth } from "./SubscriptionsSection.js";
 
-/** One session's speed choice: standard routing or the fast (priority) tier. */
+/**
+ * One session's speed choice: standard routing or the fast (priority) tier.
+ */
 export type SpeedTier = "standard" | "fast";
 
-/** `speed` endpoint value, mirrored from the node half. */
+/**
+ * `speed` endpoint value, mirrored from the node half.
+ */
 export interface SpeedState {
 	tier: SpeedTier;
 	fastModels: string[];
 }
 
-/** What {@link SpeedSelect} renders from: visibility plus the current tier. */
+/**
+ * What {@link SpeedSelect} renders from: visibility plus the current tier.
+ */
 export interface SpeedSelectState {
 	visible: boolean;
 	model?: string;
@@ -48,18 +54,20 @@ export interface SpeedSelectState {
  * read, which the 0.1.2-alpha removed along with the whole `.api` face.
  */
 export interface ModelDirectoriesLike {
-	/** Resolve one session's shared model directory (throws for unknown sessions). */
+	// Resolve one session's shared model directory (throws for unknown sessions).
 	directoryFor(sessionId: string): {
-		/** Load the directory; `current` is the session's effective model selection. */
+		// Load the directory; `current` is the session's effective model selection.
 		load(): Promise<{ current: { provider: string; model: string } | null }>;
 	};
 }
 
-/** Injected dependencies of {@link SpeedSelect} (slot `inject`, session-bound). */
+/**
+ * Injected dependencies of {@link SpeedSelect} (slot `inject`, session-bound).
+ */
 export interface SpeedSelectInjected {
-	/** Load the session's speed state; `visible` false keeps the control hidden. */
+	// Load the session's speed state; `visible` false keeps the control hidden.
 	loadSpeed: () => Promise<SpeedSelectState>;
-	/** Set the session's speed tier; resolves false when the write failed. */
+	// Set the session's speed tier; resolves false when the write failed.
 	setSpeed: (tier: SpeedTier, displayedModel?: string) => Promise<boolean>;
 }
 
@@ -122,7 +130,9 @@ export function createSpeedLoader(
 	};
 }
 
-/** The `setSpeed` half of the inject face: boolean outcome for the component's busy state. */
+/**
+ * The `setSpeed` half of the inject face: boolean outcome for the component's busy state.
+ */
 export function createSpeedSetter(
 	connection: Pick<ConnectionHandle, "rpc">,
 	sessionId: string,
@@ -160,12 +170,10 @@ function fallbackTranslate(key: SubscriptionsKey): string {
 
 const TIERS: readonly SpeedTier[] = ["standard", "fast"];
 
-/**
- * The composer Speed control: a trigger reading `速度 · 快速`/`速度 · 标准`
- * that opens a two-row menu (standard/fast with descriptions, check mark on
- * the current tier). Mount and every open reload the host state so a model
- * switch made since the last open self-corrects.
- */
+// The composer Speed control: a trigger reading `速度 · 快速`/`速度 · 标准`
+// that opens a two-row menu (standard/fast with descriptions, check mark on
+// the current tier). Mount and every open reload the host state so a model
+// switch made since the last open self-corrects.
 /** How often the control re-reads the host state (model switches arrive only by asking). */
 const POLL_INTERVAL_MS = 3000;
 

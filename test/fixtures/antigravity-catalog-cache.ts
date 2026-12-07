@@ -1,4 +1,4 @@
-/** Model-only roster snapshot; account identifiers and credentials are omitted. */
+// Model-only roster snapshot; account identifiers and credentials are omitted.
 import type { DiscoveredModel } from "../../src/providers/base/models.js";
 export const antigravityCatalogCache: DiscoveredModel[] = [
 	{

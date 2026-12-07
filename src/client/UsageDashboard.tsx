@@ -31,16 +31,18 @@ import {
 	type Translate,
 } from "./usage-format.js";
 
-/** Injected dependencies of {@link UsageDashboard} (slot `main` inject). */
+/**
+ * Injected dependencies of {@link UsageDashboard} (slot `main` inject).
+ */
 export interface UsageDashboardInjected {
 	rpc: ConnectionHandle["rpc"];
 	t: Translate;
 }
 
 export type UsageDashboardProps = Partial<UsageDashboardInjected> & {
-	/** Omit outer full-viewport scroll container and padding when hosted inside SubscriptionsPage. */
+	// Omit outer full-viewport scroll container and padding when hosted inside SubscriptionsPage.
 	embedded?: boolean;
-	/** Incremented by a parent tab container to trigger a silent background refresh. */
+	// Incremented by a parent tab container to trigger a silent background refresh.
 	refreshKey?: number;
 };
 
@@ -81,7 +83,9 @@ export interface UsageDashboardViewProps {
 	embedded?: boolean;
 }
 
-/** Presentational dashboard view (pure & SSR-testable without RPC or browser DOM). */
+/**
+ * Presentational dashboard view (pure & SSR-testable without RPC or browser DOM).
+ */
 export function UsageDashboardView({
 	state,
 	t,
@@ -565,7 +569,9 @@ export function UsageDashboardView({
 	);
 }
 
-/** Sidebar plugin home page for Subscription Usage. */
+/**
+ * Sidebar plugin home page for Subscription Usage.
+ */
 export function UsageDashboard(props: UsageDashboardProps) {
 	const { rpc, embedded = false, refreshKey = 0 } = props;
 	const t = props.t ?? fallbackTranslate;

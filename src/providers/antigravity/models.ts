@@ -1,4 +1,4 @@
-/** Presentation groups over the original, account-scoped Antigravity catalog. */
+// Presentation groups over the original, account-scoped Antigravity catalog.
 import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { antigravityModelId } from "../../core/antigravity-model-id.js";
 import type { DiscoveredModel } from "../base/models.js";
@@ -11,7 +11,9 @@ export interface AntigravityModelGroup extends DiscoveredModel {
 	variants?: Partial<Record<Effort, DiscoveredModel>>;
 }
 
-/** Internal completion routes and retired/non-chat ids observed in upstream PR #165. */
+/**
+ * Internal completion routes and retired/non-chat ids observed in upstream PR #165.
+ */
 export function isAntigravityChatModel(id: string): boolean {
 	return (
 		!/^(?:tab_|chat_\d+$)/.test(id) &&
@@ -23,7 +25,9 @@ export function isAntigravityChatModel(id: string): boolean {
 	);
 }
 
-/** Keep unknown ids distinct; tieredModelIds keys are categories, not model identities. */
+/**
+ * Keep unknown ids distinct; tieredModelIds keys are categories, not model identities.
+ */
 export function groupAntigravityModels(
 	models: readonly DiscoveredModel[],
 ): AntigravityModelGroup[] {
@@ -98,7 +102,9 @@ export function groupAntigravityModels(
 	return [...groups.values()];
 }
 
-/** Resolve only variants advertised by this account. Old concrete ids remain callable. */
+/**
+ * Resolve only variants advertised by this account. Old concrete ids remain callable.
+ */
 export function selectAntigravityVariant(
 	group: AntigravityModelGroup,
 	effort?: string,

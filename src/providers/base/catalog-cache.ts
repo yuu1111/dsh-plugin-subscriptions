@@ -6,23 +6,29 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 import { OAuthEndpointError } from "../../core/oauth-error.js";
 import type { DiscoveredModel } from "./models.js";
 
-/** Skip scheduled refreshes when the last successful catalog is this recent. */
+/**
+ * Skip scheduled refreshes when the last successful catalog is this recent.
+ */
 export const DISCOVERY_TTL_MS = 5 * 60_000;
 
-/** A durable snapshot of one provider's discovered catalog. */
+/**
+ * A durable snapshot of one provider's discovered catalog.
+ */
 export interface CatalogSnapshot {
-	/** Epoch milliseconds of the successful fetch that produced it. */
+	// Epoch milliseconds of the successful fetch that produced it.
 	at: number;
 	models: DiscoveredModel[];
 }
 
-/** The durable half of a {@link ModelCatalogCache} (the models.json store). */
+/**
+ * The durable half of a {@link ModelCatalogCache} (the models.json store).
+ */
 export interface CatalogPersistence {
-	/** The last persisted snapshot, or undefined when absent or unusable. */
+	// The last persisted snapshot, or undefined when absent or unusable.
 	load(): Promise<CatalogSnapshot | undefined>;
-	/** Persist a fresh snapshot (write-through after every successful fetch). */
+	// Persist a fresh snapshot (write-through after every successful fetch).
 	save(snapshot: CatalogSnapshot): Promise<void>;
-	/** Drop the persisted snapshot (a 401 proved the credential changed). */
+	// Drop the persisted snapshot (a 401 proved the credential changed).
 	clear(): Promise<void>;
 }
 
@@ -41,11 +47,11 @@ export interface CatalogPersistence {
 export class ModelCatalogCache {
 	private entry: CatalogSnapshot | undefined;
 	private inflight: Promise<DiscoveredModel[]> | undefined;
-	/** Settles once the persisted snapshot (when any) has been considered. */
+	// Settles once the persisted snapshot (when any) has been considered.
 	private seeded: Promise<void> | undefined;
-	/** Set by {@link invalidate} so an in-flight disk read cannot resurrect dropped state. */
+	// Set by {@link invalidate} so an in-flight disk read cannot resurrect dropped state.
 	private seedDisabled = false;
-	/** Bumped by {@link invalidate} so a loser in-flight fetch cannot write back. */
+	// Bumped by {@link invalidate} so a loser in-flight fetch cannot write back.
 	private generation = 0;
 
 	constructor(
@@ -54,10 +60,8 @@ export class ModelCatalogCache {
 		private readonly onChanged?: () => void,
 	) {}
 
-	/**
-	 * The cached catalog when fresh, without fetching.
-	 * @returns the cached models, or `undefined` when absent or stale.
-	 */
+	// The cached catalog when fresh, without fetching.
+	// @returns the cached models, or `undefined` when absent or stale.
 	cached(): readonly DiscoveredModel[] | undefined {
 		if (this.entry === undefined || Date.now() - this.entry.at >= this.ttlMs) {
 			return undefined;
@@ -65,16 +69,14 @@ export class ModelCatalogCache {
 		return this.entry.models;
 	}
 
-	/**
-	 * The last successfully fetched catalog, ignoring TTL. Used to carry
-	 * capability metadata forward when a later fetch cannot re-enrich.
-	 * @returns the last-known models, or `undefined` when nothing has been stored.
-	 */
+	// The last successfully fetched catalog, ignoring TTL. Used to carry
+	// capability metadata forward when a later fetch cannot re-enrich.
+	// @returns the last-known models, or `undefined` when nothing has been stored.
 	lastKnown(): readonly DiscoveredModel[] | undefined {
 		return this.entry?.models;
 	}
 
-	/** Load the persisted snapshot once; a fetch or invalidate that landed first wins. */
+	// Load the persisted snapshot once; a fetch or invalidate that landed first wins.
 	private ensureSeeded(): Promise<void> {
 		if (this.persistence === undefined) {
 			return Promise.resolve();
@@ -94,7 +96,7 @@ export class ModelCatalogCache {
 		return this.seeded;
 	}
 
-	/** Run (or join) the single in-flight fetch, updating memory and disk on success. */
+	// Run (or join) the single in-flight fetch, updating memory and disk on success.
 	private refresh(
 		fetcher: () => Promise<DiscoveredModel[]>,
 	): Promise<DiscoveredModel[]> {
@@ -128,13 +130,11 @@ export class ModelCatalogCache {
 		return pending;
 	}
 
-	/**
-	 * Return the cached catalog when fresh, otherwise fetch and cache it.
-	 * @param fetcher - performs the provider's model-list request.
-	 * @param preferCached - serve saved metadata; the startup/hourly job owns automatic refreshes.
-	 * @returns the discovered models.
-	 * @throws the fetcher's failure (the `listModels` caller warns and falls back).
-	 */
+	// Return the cached catalog when fresh, otherwise fetch and cache it.
+	// @param fetcher - performs the provider's model-list request.
+	// @param preferCached - serve saved metadata; the startup/hourly job owns automatic refreshes.
+	// @returns the discovered models.
+	// @throws the fetcher's failure (the `listModels` caller warns and falls back).
 	async get(
 		fetcher: () => Promise<DiscoveredModel[]>,
 		preferCached = false,
@@ -152,15 +152,13 @@ export class ModelCatalogCache {
 		return this.refresh(fetcher);
 	}
 
-	/**
-	 * The models for capability resolution. A fresh cache answers directly; a
-	 * stale one answers immediately from the last-known catalog. Only the
-	 * startup/hourly job refreshes known metadata automatically; a cold cache
-	 * awaits one fetch.
-	 * @param fetcher - performs the provider's model-list request.
-	 * @returns the models, or `undefined` when nothing is known (the caller
-	 *   falls back to its static metadata). Never throws.
-	 */
+	// The models for capability resolution. A fresh cache answers directly; a
+	// stale one answers immediately from the last-known catalog. Only the
+	// startup/hourly job refreshes known metadata automatically; a cold cache
+	// awaits one fetch.
+	// @param fetcher - performs the provider's model-list request.
+	// @returns the models, or `undefined` when nothing is known (the caller
+	//   falls back to its static metadata). Never throws.
 	async resolve(
 		fetcher: () => Promise<DiscoveredModel[]>,
 	): Promise<readonly DiscoveredModel[] | undefined> {
@@ -180,7 +178,7 @@ export class ModelCatalogCache {
 		}
 	}
 
-	/** Drop the cached catalog (e.g. after a 401 proved the credential changed). */
+	// Drop the cached catalog (e.g. after a 401 proved the credential changed).
 	invalidate(): void {
 		this.generation += 1;
 		this.entry = undefined;
@@ -190,7 +188,9 @@ export class ModelCatalogCache {
 	}
 }
 
-/** Whether discovery failed because the stored login is gone. */
+/**
+ * Whether discovery failed because the stored login is gone.
+ */
 export function isMissingOrInvalidCredential(error: unknown): boolean {
 	return (
 		error instanceof LlmError &&
@@ -198,7 +198,9 @@ export function isMissingOrInvalidCredential(error: unknown): boolean {
 	);
 }
 
-/** Whether discovery stopped because the caller cancelled or the timeout fired. */
+/**
+ * Whether discovery stopped because the caller cancelled or the timeout fired.
+ */
 export function isDiscoveryAborted(
 	error: unknown,
 	signal?: AbortSignal,

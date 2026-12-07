@@ -20,7 +20,10 @@ export type SubscriptionTool =
 	| "video_generate"
 	| "x_search"
 	| "web_search";
-/** Mirrors `PromptCacheTtl` in translate/anthropic.ts; kept here so the client bundle needs no translate import. */
+
+/**
+ * Mirrors `PromptCacheTtl` in translate/anthropic.ts; kept here so the client bundle needs no translate import.
+ */
 
 export const PROMPT_CACHE_TTLS = ["5m", "1h"] as const;
 
@@ -30,31 +33,31 @@ export type SubagentSpeedTier = "standard" | "fast";
 
 export interface AccountPreferences {
 	alias?: string;
-	/** Absent means included. */
+	// Absent means included.
 	poolEnabled?: boolean;
-	/** Absent means no separate picker entries. */
+	// Absent means no separate picker entries.
 	independentEntry?: boolean;
-	/** Absent allows every model; [] allows none. */
+	// Absent allows every model; [] allows none.
 	poolModels?: string[];
 }
 
 export interface ProviderPreferences {
-	/** Presentation only; never used as a provider or model routing key. */
+	// Presentation only; never used as a provider or model routing key.
 	displayName?: string;
 	modelDisplayNames?: Record<string, string>;
 	accounts?: Record<string, AccountPreferences>;
-	/** Absent follows discovery; an explicit selection hides newly discovered models. */
+	// Absent follows discovery; an explicit selection hides newly discovered models.
 	visibleModels?: string[];
 	contextWindows?: Record<string, number>;
-	/** Codex-only provider-wide local context budget and output reservation. */
+	// Codex-only provider-wide local context budget and output reservation.
 	contextWindow?: number;
 	defaultMaxTokens?: number;
-	/** Codex only: per-model defaults for subagents, independent of main-session speed. */
+	// Codex only: per-model defaults for subagents, independent of main-session speed.
 	subagentSpeeds?: Record<string, SubagentSpeedTier>;
 	tools?: Partial<Record<SubscriptionTool, boolean>>;
-	/** Claude only: overrides the plugin config's `claudePromptCacheTtl`; absent follows config. */
+	// Claude only: overrides the plugin config's `claudePromptCacheTtl`; absent follows config.
 	promptCacheTtl?: PromptCacheTtlSetting;
-	/** Antigravity only: opt-in toggle; absent or false keeps the provider disabled by default. */
+	// Antigravity only: opt-in toggle; absent or false keeps the provider disabled by default.
 	enabled?: boolean;
 }
 
@@ -294,7 +297,9 @@ export function validatePreferences(
 	return result;
 }
 
-/** Durable user preferences, independent of expiring discovery caches. */
+/**
+ * Durable user preferences, independent of expiring discovery caches.
+ */
 export class ProviderSettingsStore {
 	private current: Document = { providers: {}, toolHistory: [] };
 	private writes: Promise<void> = Promise.resolve();
@@ -377,7 +382,7 @@ export class ProviderSettingsStore {
 			: undefined;
 	}
 
-	/** Read on every request so saved changes apply to the next subagent request. */
+	// Read on every request so saved changes apply to the next subagent request.
 	subagentSpeed(model: string): SubagentSpeedTier {
 		const speeds = this.current.providers.codex?.subagentSpeeds;
 		return speeds && Object.hasOwn(speeds, model)
@@ -385,12 +390,12 @@ export class ProviderSettingsStore {
 			: "standard";
 	}
 
-	/** The Settings-page Claude cache TTL; undefined follows the plugin config. Read per request, so no clone. */
+	// The Settings-page Claude cache TTL; undefined follows the plugin config. Read per request, so no clone.
 	promptCacheTtl(): PromptCacheTtlSetting | undefined {
 		return this.current.providers.claude?.promptCacheTtl;
 	}
 
-	/** Antigravity is opt-in (disabled by default); every other provider stays enabled. */
+	// Antigravity is opt-in (disabled by default); every other provider stays enabled.
 	providerEnabled(provider: ProviderId): boolean {
 		return (
 			provider !== "antigravity" ||
@@ -398,7 +403,7 @@ export class ProviderSettingsStore {
 		);
 	}
 
-	/** Creation-time policy survives restarts and never changes an existing session. */
+	// Creation-time policy survives restarts and never changes an existing session.
 	toolEnabled(
 		provider: ProviderId,
 		tool: SubscriptionTool,

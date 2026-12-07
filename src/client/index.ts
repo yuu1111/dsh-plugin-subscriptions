@@ -1,11 +1,9 @@
-/**
- * Subscription OAuth login page, browser half. Registers the Subscriptions
- * settings section; every login state fact arrives through the node half's
- * `/subscriptions-auth` RPC channel — this plugin holds no credential state of its
- * own. Section copy rides the client locale service: one 'settings.subscriptions'
- * namespace with zh/en dictionaries, rebound per read so the nav label and
- * page text follow the active locale.
- */
+// Subscription OAuth login page, browser half. Registers the Subscriptions
+// settings section; every login state fact arrives through the node half's
+// `/subscriptions-auth` RPC channel — this plugin holds no credential state of its
+// own. Section copy rides the client locale service: one 'settings.subscriptions'
+// namespace with zh/en dictionaries, rebound per read so the nav label and
+// page text follow the active locale.
 // Type-only: pulls the `ctx.slots` Context merge (dsh-client-runtime owned it
 // on rc.2; ui-renderer's augmentation carries it on the 0.1.2-alpha line).
 
@@ -113,7 +111,7 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 	}
 
 	interface LocaleNamespaceMap {
-		/** The Subscriptions settings page and Usage Dashboard copy. */
+		// The Subscriptions settings page and Usage Dashboard copy.
 		"settings.subscriptions": SubscriptionsKey;
 	}
 }
@@ -167,6 +165,7 @@ function isClientConnection(
  * Register the Subscriptions section once the `settings.section` declaration
  * is on the ledger (the shell's apply order relative to this one is NOT
  * constrained; registration depends on the slot through `slots.inject()`).
+ *
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {

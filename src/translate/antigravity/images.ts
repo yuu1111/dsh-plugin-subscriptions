@@ -12,7 +12,9 @@ const MEDIA_TYPES: readonly string[] = [
 	"image/gif",
 ];
 
-/** Response-scoped admission: persist bytes before publishing a host image block. */
+/**
+ * Response-scoped admission: persist bytes before publishing a host image block.
+ */
 export class AntigravityOutputImages {
 	private count = 0;
 	private bytes = 0;

@@ -12,7 +12,9 @@ export interface AccountCatalogRow {
 	unavailable?: boolean;
 }
 
-/** Missing allowlist follows discovery; explicit [] must remain empty. */
+/**
+ * Missing allowlist follows discovery; explicit [] must remain empty.
+ */
 export function accountPoolSelection(
 	account: AccountPreferences,
 	models: readonly { id: string }[],
@@ -26,7 +28,9 @@ export function accountPoolSelection(
 	);
 }
 
-/** Retain unavailable saved IDs so a temporary catalog failure cannot erase them. */
+/**
+ * Retain unavailable saved IDs so a temporary catalog failure cannot erase them.
+ */
 export function accountModelRows(
 	account: AccountCatalogRow,
 	preferences: AccountPreferences,
@@ -41,7 +45,9 @@ export function accountModelRows(
 	];
 }
 
-/** The model editor owns everything except the separately managed accounts. */
+/**
+ * The model editor owns everything except the separately managed accounts.
+ */
 export function mergeLatestAccounts(
 	draft: ProviderPreferences,
 	latest: ProviderPreferences,
@@ -53,7 +59,9 @@ export function mergeLatestAccounts(
 	};
 }
 
-/** Only touched accounts replace their latest preferences; other settings survive. */
+/**
+ * Only touched accounts replace their latest preferences; other settings survive.
+ */
 export function mergeAccountChanges(
 	latest: ProviderPreferences,
 	changes: Record<string, AccountPreferences>,

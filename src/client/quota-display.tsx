@@ -8,7 +8,9 @@ type Translate = (
 	params?: Record<string, unknown>,
 ) => string;
 
-/** Never coerce null, missing or non-finite telemetry into a full allowance. */
+/**
+ * Never coerce null, missing or non-finite telemetry into a full allowance.
+ */
 export function quotaPercent(
 	used: unknown,
 	mode: QuotaDisplayMode,
@@ -20,7 +22,9 @@ export function quotaPercent(
 	return Math.round(mode === "remaining" ? 100 - percent : percent);
 }
 
-/** Group a reported credit balance without inventing a currency conversion. */
+/**
+ * Group a reported credit balance without inventing a currency conversion.
+ */
 export function formatCreditBalance(value: string): string {
 	const amount = Number(value);
 	if (!Number.isFinite(amount)) {
@@ -34,7 +38,9 @@ export function formatCreditBalance(value: string): string {
 	return negative ? `-${text}` : text;
 }
 
-/** Display line for a disclosed positive Codex credit balance; undefined when absent or non-positive. */
+/**
+ * Display line for a disclosed positive Codex credit balance; undefined when absent or non-positive.
+ */
 export function creditBalanceText(
 	credits: CreditBalance | undefined,
 	t: Translate,
@@ -78,7 +84,9 @@ export function quotaIsStale(usage: ProviderUsage, now = Date.now()): boolean {
 	);
 }
 
-/** Ticks only the local presentation clock; never fetches usage. */
+/**
+ * Ticks only the local presentation clock; never fetches usage.
+ */
 export function useQuotaClock(): number {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
@@ -88,7 +96,9 @@ export function useQuotaClock(): number {
 	return now;
 }
 
-/** Availability is separate from the age of an existing quota snapshot. */
+/**
+ * Availability is separate from the age of an existing quota snapshot.
+ */
 export function quotaUnavailableText(
 	usage: ProviderUsage | undefined,
 	failed: boolean,
@@ -115,7 +125,9 @@ function validTimestamp(value: unknown): value is number {
 	);
 }
 
-/** Receipt time is diagnostic only: a successful RPC can still return an old cache. */
+/**
+ * Receipt time is diagnostic only: a successful RPC can still return an old cache.
+ */
 export function usageFreshnessText(
 	usage: ProviderUsage | undefined,
 	failed: boolean,

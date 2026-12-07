@@ -78,10 +78,10 @@ import {
 export { nodeUsageFileSystem, type UsageFileSystem } from "./usage-files.js";
 
 export interface WindowStoreOptions {
-	/** The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction. */
+	// The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction.
 	dir?: string;
 	fs?: UsageFileSystem;
-	/** The clock for tracking start, lock age, the timer-driven advance and dispose. */
+	// The clock for tracking start, lock age, the timer-driven advance and dispose.
 	now?: () => number;
 	onWarn?: (message: string) => void;
 	saveDelayMs?: number;
@@ -100,15 +100,17 @@ type Held = NonNullable<SeriesState["held"]>;
 interface ClosedWrite {
 	entry: WindowUsageEntry;
 	delta: Aggregate;
-	/** Still open here but already closed by another process: only the delta is added, the stored line's fields stay. */
+	// Still open here but already closed by another process: only the delta is added, the stored line's fields stay.
 	intoExisting?: true;
 }
 
-/** One line of a closed file, parsed when it is a valid entry; other lines are kept verbatim. */
+/**
+ * One line of a closed file, parsed when it is a valid entry; other lines are kept verbatim.
+ */
 export interface ClosedLine {
 	text: string;
 	entry?: WindowUsageEntry;
-	/** 1-based line number in the file as read; absent on a line this process built. */
+	// 1-based line number in the file as read; absent on a line this process built.
 	line?: number;
 }
 
@@ -122,35 +124,35 @@ export class WindowStore {
 	private readonly lockStaleMs: number;
 	private live: WindowTracker | undefined;
 	private meta: UsageMeta | undefined;
-	/** Events that arrived before the files were loaded, applied in order once they are. */
+	// Events that arrived before the files were loaded, applied in order once they are.
 	private readonly early: (() => void)[] = [];
-	/** Providers with changes not yet saved. */
+	// Providers with changes not yet saved.
 	private readonly dirty = new Set<TrackedProvider>();
-	/** Per provider and entry id: the model sums this process has committed for the entry (its last saved view). */
+	// Per provider and entry id: the model sums this process has committed for the entry (its last saved view).
 	private readonly baselines = new Map<
 		TrackedProvider,
 		Map<string, Aggregate>
 	>();
-	/** Last committed local view of held sums, by account and series. */
+	// Last committed local view of held sums, by account and series.
 	private readonly heldBaselines = new Map<
 		TrackedProvider,
 		Map<string, Held>
 	>();
-	/** Unsaved held-sum promotions: heldKey(account, seriesKey) -> entryId that received the held counts. */
+	// Unsaved held-sum promotions: heldKey(account, seriesKey) -> entryId that received the held counts.
 	private readonly heldPromotions = new Map<
 		TrackedProvider,
 		Map<string, string>
 	>();
-	/** Ids found both open and closed on disk at load (a crash between the two writes); removed from `open.json` at the next save. */
+	// Ids found both open and closed on disk at load (a crash between the two writes); removed from `open.json` at the next save.
 	private readonly staleOpen = new Map<TrackedProvider, Set<string>>();
-	/** Set once loading finished, whether or not tracking is enabled. */
+	// Set once loading finished, whether or not tracking is enabled.
 	private loaded = false;
-	/** Entries drained from the tracker after closing, until their closed line is committed. */
+	// Entries drained from the tracker after closing, until their closed line is committed.
 	private readonly closing = new Map<
 		TrackedProvider,
 		Map<string, WindowUsageEntry>
 	>();
-	/** Entry ids whose series was classified after they were saved, with the new kind. */
+	// Entry ids whose series was classified after they were saved, with the new kind.
 	private readonly reclassified = new Map<
 		TrackedProvider,
 		Map<string, EntryKind>
@@ -188,21 +190,19 @@ export class WindowStore {
 		this.advanceTimer.unref?.();
 	}
 
-	/** When per-account tracking started; undefined before {@link ready} or when tracking is disabled. */
+	// When per-account tracking started; undefined before {@link ready} or when tracking is disabled.
 	get trackingStartedAt(): number | undefined {
 		return this.live === undefined ? undefined : this.meta?.trackingStartedAt;
 	}
 
-	/** The live in-memory tracker; undefined before {@link ready} or when tracking is disabled. */
+	// The live in-memory tracker; undefined before {@link ready} or when tracking is disabled.
 	get tracker(): WindowTracker | undefined {
 		return this.live;
 	}
 
-	/**
-	 * This process's in-memory view of a provider's entries, for the reader
-	 * includes the tracker's open entries, with their unsaved counts, and the
-	 * closed ones not yet written to their year file. Copies; never I/O.
-	 */
+	// This process's in-memory view of a provider's entries, for the reader
+	// includes the tracker's open entries, with their unsaved counts, and the
+	// closed ones not yet written to their year file. Copies; never I/O.
 	entries(provider: TrackedProvider): WindowUsageEntry[] {
 		const closing = [...(this.closing.get(provider)?.values() ?? [])].map(
 			(entry) => structuredClone(entry),
@@ -210,12 +210,10 @@ export class WindowStore {
 		return [...(this.live?.entries(provider) ?? []), ...closing];
 	}
 
-	/**
-	 * This process's counts not yet saved, per entry id: its in-memory sums
-	 * minus what it last committed. A reader adds them to the stored
-	 * copy of an id another process may also write, because the in-memory
-	 * entry is never refreshed with that process's commits.
-	 */
+	// This process's counts not yet saved, per entry id: its in-memory sums
+	// minus what it last committed. A reader adds them to the stored
+	// copy of an id another process may also write, because the in-memory
+	// entry is never refreshed with that process's commits.
 	unsavedDeltas(provider: TrackedProvider): Map<string, ModelSums> {
 		const baseline = this.baselineOf(provider);
 		return new Map(
@@ -226,7 +224,7 @@ export class WindowStore {
 		);
 	}
 
-	/** Daily portion of unsavedDeltas; old window totals may have no date allocation. */
+	// Daily portion of unsavedDeltas; old window totals may have no date allocation.
 	unsavedDayDeltas(provider: TrackedProvider): Map<string, DaySums> {
 		const baseline = this.baselineOf(provider);
 		return new Map(
@@ -237,12 +235,12 @@ export class WindowStore {
 		);
 	}
 
-	/** The provider's clear cut-off as this process knows it; undefined when never cleared or tracking is off. */
+	// The provider's clear cut-off as this process knows it; undefined when never cleared or tracking is off.
 	clearedAt(provider: TrackedProvider): number | undefined {
 		return this.live === undefined ? undefined : this.meta?.clearedAt[provider];
 	}
 
-	/** The snapshot hook: one completed usage fetch. */
+	// The snapshot hook: one completed usage fetch.
 	observe(
 		provider: string,
 		account: string,
@@ -263,7 +261,7 @@ export class WindowStore {
 		});
 	}
 
-	/** The request-end hook: synchronous, no I/O, never throws. */
+	// The request-end hook: synchronous, no I/O, never throws.
 	recordRequest(end: RequestEnd): void {
 		try {
 			const provider = end.provider;
@@ -285,7 +283,7 @@ export class WindowStore {
 		}
 	}
 
-	/** The redemption hook: a credit redeemed through the plugin at `at`. */
+	// The redemption hook: a credit redeemed through the plugin at `at`.
 	redeem(provider: string, account: string, at: number): void {
 		if (!isTrackedProvider(provider)) {
 			return;
@@ -301,12 +299,12 @@ export class WindowStore {
 		});
 	}
 
-	/** Save every provider with unsaved changes now, ignoring the delay; never rejects. */
+	// Save every provider with unsaved changes now, ignoring the delay; never rejects.
 	flush(): Promise<void> {
 		return this.enqueue(() => this.saveDirty(0));
 	}
 
-	/** Resolves when no save is running or queued. */
+	// Resolves when no save is running or queued.
 	async settled(): Promise<void> {
 		await this.ready;
 		for (let queue = this.queue; ; queue = this.queue) {
@@ -317,14 +315,12 @@ export class WindowStore {
 		}
 	}
 
-	/**
-	 * Clear one provider's stored usage: the `clearedAt` cut-off
-	 * is written first, then this process forgets the provider, then its
-	 * files are purged under its lock. Earlier failed purges of any provider
-	 * are retried too.
-	 * @throws when the cut-off cannot be written or the provider's purge fails;
-	 *   a written cut-off still holds for readers, and the purge is retried.
-	 */
+	// Clear one provider's stored usage: the `clearedAt` cut-off
+	// is written first, then this process forgets the provider, then its
+	// files are purged under its lock. Earlier failed purges of any provider
+	// are retried too.
+	// @throws when the cut-off cannot be written or the provider's purge fails;
+	//   a written cut-off still holds for readers, and the purge is retried.
 	clearProvider(provider: string): Promise<void> {
 		if (!isTrackedProvider(provider)) {
 			return Promise.resolve();
@@ -344,12 +340,10 @@ export class WindowStore {
 		});
 	}
 
-	/**
-	 * Stop the timers and save what is pending without waiting for the delay
-	 * (within a bounded wait). A held lock is waited for up to the staleness limit; if
-	 * the sums still cannot be written, or a running save hangs that long,
-	 * they are dropped with a warning. Later events are ignored.
-	 */
+	// Stop the timers and save what is pending without waiting for the delay
+	// (within a bounded wait). A held lock is waited for up to the staleness limit; if
+	// the sums still cannot be written, or a running save hangs that long,
+	// they are dropped with a warning. Later events are ignored.
 	dispose(): Promise<void> {
 		this.disposing ??= this.shutdown();
 		return this.disposing;
@@ -385,13 +379,11 @@ export class WindowStore {
 		}
 	}
 
-	/**
-	 * Run `apply` against the tracker now, or once loaded. An event is judged
-	 * when it arrives: one that arrived before dispose is applied even when
-	 * the load finishes after dispose was called (shutdown awaits `ready`,
-	 * which runs the queue before its final save); one that
-	 * arrives after dispose is ignored.
-	 */
+	// Run `apply` against the tracker now, or once loaded. An event is judged
+	// when it arrives: one that arrived before dispose is applied even when
+	// the load finishes after dispose was called (shutdown awaits `ready`,
+	// which runs the queue before its final save); one that
+	// arrives after dispose is ignored.
 	private event(apply: (tracker: WindowTracker) => void): void {
 		if (this.disposing !== undefined) {
 			return;
@@ -414,7 +406,7 @@ export class WindowStore {
 		}
 	}
 
-	/** Timer-driven advance: windows whose reset passed with no traffic close. */
+	// Timer-driven advance: windows whose reset passed with no traffic close.
 	private advance(): void {
 		this.event((tracker) => {
 			for (const provider of this.changedProviders(() => {
@@ -425,7 +417,7 @@ export class WindowStore {
 		});
 	}
 
-	/** Whether `work` changed what would be saved for `provider` (any provider when undefined). */
+	// Whether `work` changed what would be saved for `provider` (any provider when undefined).
 	private changes(
 		provider: TrackedProvider | undefined,
 		work: () => void,
@@ -436,7 +428,7 @@ export class WindowStore {
 			: changed.includes(provider);
 	}
 
-	/** The providers whose saved state `work` changed (the tracker's clock is not saved, so it does not count). */
+	// The providers whose saved state `work` changed (the tracker's clock is not saved, so it does not count).
 	private changedProviders(work: () => void): TrackedProvider[] {
 		const before = this.fingerprints();
 		work();
@@ -459,7 +451,7 @@ export class WindowStore {
 		);
 	}
 
-	/** the delay counts from the first unsaved change, so later changes do not re-arm it. */
+	// the delay counts from the first unsaved change, so later changes do not re-arm it.
 	private markDirty(provider: TrackedProvider): void {
 		this.dirty.add(provider);
 		this.armSave();
@@ -481,7 +473,7 @@ export class WindowStore {
 		this.saveTimer = undefined;
 	}
 
-	/** Run `work` after every queued save or clear; its errors become warnings. */
+	// Run `work` after every queued save or clear; its errors become warnings.
 	private enqueue(work: () => Promise<unknown>): Promise<void> {
 		this.queue = this.queue
 			.then(() => this.ready)
@@ -495,12 +487,10 @@ export class WindowStore {
 		return this.queue;
 	}
 
-	/**
-	 * Save every dirty provider; one whose lock was held or whose write failed
-	 * stays dirty and is re-tried after the save delay.
-	 * @param lockWaitMs - how long to wait for a held lock (shutdown only).
-	 * @returns the providers that could not be saved.
-	 */
+	// Save every dirty provider; one whose lock was held or whose write failed
+	// stays dirty and is re-tried after the save delay.
+	// @param lockWaitMs - how long to wait for a held lock (shutdown only).
+	// @returns the providers that could not be saved.
 	private async saveDirty(lockWaitMs: number): Promise<TrackedProvider[]> {
 		const tracker = this.live;
 		if (tracker === undefined) {
@@ -530,7 +520,7 @@ export class WindowStore {
 		return getOrCreate(this.baselines, provider, () => new Map());
 	}
 
-	/** Move the tracker's closed entries into {@link closing}, so they are saved even if the tracker forgets them. */
+	// Move the tracker's closed entries into {@link closing}, so they are saved even if the tracker forgets them.
 	private collectClosed(): void {
 		for (const entry of this.live?.drainClosed() ?? []) {
 			this.closingOf(entry.provider).set(entry.id, entry);
@@ -541,7 +531,7 @@ export class WindowStore {
 		return getOrCreate(this.closing, provider, () => new Map());
 	}
 
-	/** How long a waiting caller waits for a held lock: long enough for a lock held from the start to turn stale. */
+	// How long a waiting caller waits for a held lock: long enough for a lock held from the start to turn stale.
 	private lockWaitMs(): number {
 		return usageLockWaitMs(this.lockStaleMs);
 	}
@@ -605,13 +595,11 @@ export class WindowStore {
 		}
 	}
 
-	/**
-	 * another process cleared `provider` since this one last looked.
-	 * Deltas of entries counted before the clear are dropped. Entries
-	 * counted from it on are committed, closed at this instant because this
-	 * process stops following them, and the provider is forgotten, so later
-	 * requests go to a Window 0 `cleared`.
-	 */
+	// another process cleared `provider` since this one last looked.
+	// Deltas of entries counted before the clear are dropped. Entries
+	// counted from it on are committed, closed at this instant because this
+	// process stops following them, and the provider is forgotten, so later
+	// requests go to a Window 0 `cleared`.
 	private async adoptNewerClear(provider: TrackedProvider): Promise<void> {
 		const stored = await this.readMeta();
 		const clearedAt = stored?.clearedAt[provider];
@@ -640,7 +628,7 @@ export class WindowStore {
 		tracker.clear(provider, clearedAt);
 	}
 
-	/** The read-merge-write of one provider, under its lock. */
+	// The read-merge-write of one provider, under its lock.
 	private async writeProvider(provider: TrackedProvider): Promise<void> {
 		const tracker = this.live;
 		if (tracker === undefined) {
@@ -799,14 +787,12 @@ export class WindowStore {
 		reclassified.clear();
 	}
 
-	/**
-	 * The closed lines are on disk, even if the `open.json` rewrite after them
-	 * fails: record that now, so a retry does not add the same delta to them
-	 * again. A closed entry leaves {@link closing}, and its open copy, still in
-	 * `open.json` until the rewrite succeeds, is stale (the closed copy wins,
-	 * so readers use the closed copy). An entry still open here but closed by another process
-	 * gets its baseline moved to what was just added.
-	 */
+	// The closed lines are on disk, even if the `open.json` rewrite after them
+	// fails: record that now, so a retry does not add the same delta to them
+	// again. A closed entry leaves {@link closing}, and its open copy, still in
+	// `open.json` until the rewrite succeeds, is stale (the closed copy wins,
+	// so readers use the closed copy). An entry still open here but closed by another process
+	// gets its baseline moved to what was just added.
 	private closedCommitted(
 		provider: TrackedProvider,
 		closed: readonly ClosedWrite[],
@@ -828,13 +814,11 @@ export class WindowStore {
 		}
 	}
 
-	/**
-	 * Write closed entries to their year files, before `open.json`,
-	 * and apply pending reclassifications to saved lines. A new id is
-	 * appended; an id already in its file gets the delta added to that line,
-	 * which is then the final copy (an append that crashed before the open
-	 * rewrite, or another process's close of a shared entry).
-	 */
+	// Write closed entries to their year files, before `open.json`,
+	// and apply pending reclassifications to saved lines. A new id is
+	// appended; an id already in its file gets the delta added to that line,
+	// which is then the final copy (an append that crashed before the open
+	// rewrite, or another process's close of a shared entry).
 	private async writeClosed(
 		provider: TrackedProvider,
 		closed: readonly ClosedWrite[],
@@ -943,7 +927,7 @@ export class WindowStore {
 		}
 	}
 
-	/** Ids of the valid lines in the provider's closed files: all of them, or the year files of `entries`. */
+	// Ids of the valid lines in the provider's closed files: all of them, or the year files of `entries`.
 	private async closedIds(
 		provider: TrackedProvider,
 		entries?: readonly WindowUsageEntry[],
@@ -969,7 +953,7 @@ export class WindowStore {
 		return ids;
 	}
 
-	/** The allowlisted copy of an entry; an entry that fails validation is not written. */
+	// The allowlisted copy of an entry; an entry that fails validation is not written.
 	private allowed(entry: WindowUsageEntry): WindowUsageEntry | undefined {
 		const clean = sanitizeEntry(entry.provider, entry);
 		if (clean === undefined) {
@@ -978,7 +962,7 @@ export class WindowStore {
 		return clean;
 	}
 
-	/** The allowlisted copy of an account state; an invalid account state is not written to `open.json`. */
+	// The allowlisted copy of an account state; an invalid account state is not written to `open.json`.
 	private allowedAccount(
 		provider: TrackedProvider,
 		account: AccountState,
@@ -996,12 +980,10 @@ export class WindowStore {
 		return readUsageMeta(this.fs, this.dir);
 	}
 
-	/**
-	 * Read `open.json` with its exact text (so an unchanged save writes
-	 * nothing). A file that is not JSON or not an open file is moved aside
-	 * with a warning and read as empty, so one damaged file stops neither
-	 * counting nor saving.
-	 */
+	// Read `open.json` with its exact text (so an unchanged save writes
+	// nothing). A file that is not JSON or not an open file is moved aside
+	// with a warning and read as empty, so one damaged file stops neither
+	// counting nor saving.
 	private async readOpen(
 		provider: TrackedProvider,
 	): Promise<OpenFile & { text?: string; dropped?: number }> {
@@ -1037,13 +1019,11 @@ export class WindowStore {
 		return { ...parsed.file, text, dropped: parsed.dropped };
 	}
 
-	/**
-	 * Before a save rewrites an `open.json` that had invalid records, keep its
-	 * original text aside: usage is kept until the user clears it, and
-	 * the rewrite would remove them for good. A clear removes the copy with
-	 * the rest; after the rewrite there is nothing left to copy, so
-	 * this happens once per damage.
-	 */
+	// Before a save rewrites an `open.json` that had invalid records, keep its
+	// original text aside: usage is kept until the user clears it, and
+	// the rewrite would remove them for good. A clear removes the copy with
+	// the rest; after the rewrite there is nothing left to copy, so
+	// this happens once per damage.
 	private async keepDroppedAside(
 		provider: TrackedProvider,
 		file: { text?: string; dropped?: number },
@@ -1058,7 +1038,7 @@ export class WindowStore {
 		);
 	}
 
-	/** The lines of one closed file; a line that is not a valid entry is kept verbatim and skipped by readers. */
+	// The lines of one closed file; a line that is not a valid entry is kept verbatim and skipped by readers.
 	private async readClosed(
 		provider: TrackedProvider,
 		path: string,
@@ -1066,7 +1046,7 @@ export class WindowStore {
 		return parseClosed(provider, (await readOptional(this.fs, path)) ?? "");
 	}
 
-	/** Load meta, purge what earlier clears left, and restore each provider's open entries and window state. */
+	// Load meta, purge what earlier clears left, and restore each provider's open entries and window state.
 	private async load(startedAt: number): Promise<void> {
 		const meta = await this.loadMeta(startedAt);
 		const state: TrackerState = { v: 1, accounts: [], entries: [] };
@@ -1129,12 +1109,10 @@ export class WindowStore {
 		}
 	}
 
-	/**
-	 * `meta.json`: read it, or create it on the first start. It is
-	 * written under the meta lock, so two processes starting at once agree on
-	 * one `trackingStartedAt`. An invalid file disables tracking (thrown) and
-	 * is never overwritten.
-	 */
+	// `meta.json`: read it, or create it on the first start. It is
+	// written under the meta lock, so two processes starting at once agree on
+	// one `trackingStartedAt`. An invalid file disables tracking (thrown) and
+	// is never overwritten.
 	private async loadMeta(startedAt: number): Promise<UsageMeta> {
 		const release = await this.acquireMetaLock();
 		try {
@@ -1158,12 +1136,10 @@ export class WindowStore {
 		}
 	}
 
-	/**
-	 * The meta lock, or a throw when it stays held past the wait: `meta.json`
-	 * written by two processes at once could disagree on `trackingStartedAt`
-	 * or lose a `clearedAt`, so neither the first start nor a clear goes on
-	 * without it.
-	 */
+	// The meta lock, or a throw when it stays held past the wait: `meta.json`
+	// written by two processes at once could disagree on `trackingStartedAt`
+	// or lose a `clearedAt`, so neither the first start nor a clear goes on
+	// without it.
 	private async acquireMetaLock(): Promise<() => Promise<void>> {
 		const release = await this.lock(USAGE_FILES.metaLock).acquire(
 			this.lockWaitMs(),
@@ -1174,21 +1150,19 @@ export class WindowStore {
 		return release;
 	}
 
-	/**
-	 * One provider's open entries and window state from `open.json`.
-	 * - An entry already in a closed file (a crash between the append and the
-	 *   open rewrite) is taken from there: the stale open copy is not
-	 *   restored, and the series that referred to it continues without it.
-	 * - An open entry no restored series refers to was another process's
-	 *   (both write one file, and the last writer's window state wins). No
-	 *   process may follow it after a restart, so it is closed at `at`, like
-	 *   an entry this process stops following after a clear, and
-	 *   moved to its closed file at the next save. A process still running
-	 *   that holds it adds its later counts to that closed line.
-	 * - What a failed purge left of a clear at `cutoff` (entries counted
-	 *   before it, window state written before it) is not restored;
-	 *   the purge is retried at the next clear or startup.
-	 */
+	// One provider's open entries and window state from `open.json`.
+	// - An entry already in a closed file (a crash between the append and the
+	//   open rewrite) is taken from there: the stale open copy is not
+	//   restored, and the series that referred to it continues without it.
+	// - An open entry no restored series refers to was another process's
+	//   (both write one file, and the last writer's window state wins). No
+	//   process may follow it after a restart, so it is closed at `at`, like
+	//   an entry this process stops following after a clear, and
+	//   moved to its closed file at the next save. A process still running
+	//   that holds it adds its later counts to that closed line.
+	// - What a failed purge left of a clear at `cutoff` (entries counted
+	//   before it, window state written before it) is not restored;
+	//   the purge is retried at the next clear or startup.
 	private async restore(
 		provider: TrackedProvider,
 		at: number,
@@ -1261,7 +1235,7 @@ export class WindowStore {
 		}
 	}
 
-	/** Clear in this process: cut-off first, then forget, then purge (this provider's failure is thrown). */
+	// Clear in this process: cut-off first, then forget, then purge (this provider's failure is thrown).
 	private async clear(provider: TrackedProvider): Promise<void> {
 		const at = this.now();
 		const release = await this.acquireMetaLock();
@@ -1298,7 +1272,7 @@ export class WindowStore {
 		await this.purge(provider, clearedAt);
 	}
 
-	/** Drop this process's memory of `provider` (entries, deltas, pending closes). */
+	// Drop this process's memory of `provider` (entries, deltas, pending closes).
 	private forget(provider: TrackedProvider, clearedAt: number): void {
 		const tracker = this.live;
 		this.baselines.delete(provider);
@@ -1311,13 +1285,11 @@ export class WindowStore {
 		tracker?.clear(provider, clearedAt);
 	}
 
-	/**
-	 * Remove everything of `provider` counted before `clearedAt`, under its
-	 * lock: `pre-tracking.json` (never recomputed after a clear, C4), entries
-	 * of `open.json` and the closed files counted before it (a file left empty
-	 * is deleted), the window state in `open.json`, and the directory once
-	 * empty. Idempotent, so it is safe to re-run at every startup.
-	 */
+	// Remove everything of `provider` counted before `clearedAt`, under its
+	// lock: `pre-tracking.json` (never recomputed after a clear, C4), entries
+	// of `open.json` and the closed files counted before it (a file left empty
+	// is deleted), the window state in `open.json`, and the directory once
+	// empty. Idempotent, so it is safe to re-run at every startup.
 	private async purge(
 		provider: TrackedProvider,
 		clearedAt: number,

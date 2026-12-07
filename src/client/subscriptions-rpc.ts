@@ -15,13 +15,16 @@ import { failUsage, publishUsage, retainUsageAccounts } from "./usage-cache.js";
 const SUBSCRIPTIONS_AUTH_CHANNEL = "/api";
 const SUBSCRIPTIONS_AUTH_PREFIX = "subscriptions-auth.";
 
-/** Business error returned by a `subscriptions-auth` endpoint (error branch message). */
+/**
+ * Business error returned by a `subscriptions-auth` endpoint (error branch message).
+ */
 export class SubscriptionsAuthError extends Error {}
 
 /**
  * Call one `subscriptions-auth` endpoint and unwrap the business result.
  * Shared by the settings section, the composer Speed toggle, the usage
  * badge, and the image/video toolviews.
+ *
  * @param rpc - Connection RPC caller.
  * @param endpoint - endpoint name (`status`, `usage`, `image`, ...).
  * @param payload - endpoint-owned request payload.

@@ -1,4 +1,6 @@
-/** Provider routes this plugin can serve. */
+/**
+ * Provider routes this plugin can serve.
+ */
 export type ProviderId =
 	| "codex"
 	| "claude"
@@ -6,7 +8,9 @@ export type ProviderId =
 	| "copilot"
 	| "antigravity";
 
-/** Every provider route, in display order. */
+/**
+ * Every provider route, in display order.
+ */
 export const PROVIDER_IDS: readonly ProviderId[] = [
 	"codex",
 	"claude",

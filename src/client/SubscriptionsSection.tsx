@@ -60,7 +60,9 @@ const POLL_INTERVAL_MS = 2000;
  */
 const MODEL_FILTER_THRESHOLD = 8;
 
-/** Subscription provider ids, fixed by the node half's OAuth adapters. */
+/**
+ * Subscription provider ids, fixed by the node half's OAuth adapters.
+ */
 export type SubscriptionProvider =
 	| "codex"
 	| "claude"
@@ -68,7 +70,9 @@ export type SubscriptionProvider =
 	| "copilot"
 	| "antigravity";
 
-/** One logged-in account as answered by the `status` endpoint. */
+/**
+ * One logged-in account as answered by the `status` endpoint.
+ */
 export interface AccountStatus {
 	key: string;
 	account?: string;
@@ -77,17 +81,19 @@ export interface AccountStatus {
 	isDefault: boolean;
 }
 
-/** One provider's login state as answered by the `status` endpoint. */
+/**
+ * One provider's login state as answered by the `status` endpoint.
+ */
 export interface ProviderStatus {
-	/** Picker selection; absent follows discovery, [] hides all model quotas. */
+	// Picker selection; absent follows discovery, [] hides all model quotas.
 	visibleModels?: string[];
 	displayName?: string;
-	/** False when the provider is disabled by default and requires manual opt-in. */
+	// False when the provider is disabled by default and requires manual opt-in.
 	enabled?: boolean;
 	busy: boolean;
 	accounts: AccountStatus[];
 	detail?: string;
-	/** The CLI version the route presents (Codex, Claude), and where it came from. */
+	// The CLI version the route presents (Codex, Claude), and where it came from.
 	clientVersion?: { version: string; source: ClientVersionSource };
 }
 
@@ -105,7 +111,9 @@ interface StatusResponse {
 	providers: Record<SubscriptionProvider, ProviderStatus>;
 }
 
-/** Purchased Codex credit balance. Not a usage-limit reset card. */
+/**
+ * Purchased Codex credit balance. Not a usage-limit reset card.
+ */
 export interface CreditBalance {
 	hasCredits: boolean;
 	unlimited: boolean;
@@ -113,7 +121,9 @@ export interface CreditBalance {
 	overageLimitReached?: boolean;
 }
 
-/** One rate-limit window as answered by the `usage` endpoint. */
+/**
+ * One rate-limit window as answered by the `usage` endpoint.
+ */
 export interface UsageWindow {
 	kind: "session" | "weekly" | "other";
 	scope?: string;
@@ -121,11 +131,13 @@ export interface UsageWindow {
 	resetsAt?: number;
 }
 
-/** `usage` endpoint value: the node half owns this shape. */
+/**
+ * `usage` endpoint value: the node half owns this shape.
+ */
 export interface ProviderUsage {
-	/** Browser receipt time, NOT proof of an upstream quota refresh. Memory-only. */
+	// Browser receipt time, NOT proof of an upstream quota refresh. Memory-only.
 	receivedAt?: number;
-	/** Display-only telemetry; does not affect routing or cooldown decisions. */
+	// Display-only telemetry; does not affect routing or cooldown decisions.
 	fetchedAt?: number;
 	staleAt?: number;
 	stale?: boolean;
@@ -135,23 +147,27 @@ export interface ProviderUsage {
 	supported: boolean;
 	windows?: UsageWindow[];
 	plan?: string;
-	/** Remaining purchased Codex credits from `wham/usage`, when disclosed. */
+	// Remaining purchased Codex credits from `wham/usage`, when disclosed.
 	credits?: CreditBalance;
 	resetCredits?: { id?: string; grantedAt?: number; expiresAt?: number }[];
 	resetCreditsError?: string;
 }
 
-/** One model's default-effort picker state as answered by `modelDefaults`. */
+/**
+ * One model's default-effort picker state as answered by `modelDefaults`.
+ */
 export interface ModelDefaultView {
 	id: string;
 	name: string;
-	/** Advertised effort levels, in catalog order (empty when the model has no reasoning). */
+	// Advertised effort levels, in catalog order (empty when the model has no reasoning).
 	efforts: { id: string; name: string }[];
-	/** The user-configured default effort, when set. */
+	// The user-configured default effort, when set.
 	configured?: string;
 }
 
-/** `proxyGet` endpoint value: the node half owns this shape (no secrets). */
+/**
+ * `proxyGet` endpoint value: the node half owns this shape (no secrets).
+ */
 export interface ProxyConfigView {
 	enabled: boolean;
 	url: string;
@@ -161,7 +177,9 @@ export interface ProxyConfigView {
 	error?: string;
 }
 
-/** `proxyTest` endpoint value. */
+/**
+ * `proxyTest` endpoint value.
+ */
 export interface ProxyTestResult {
 	ok: boolean;
 	viaProxy: boolean;
@@ -173,17 +191,19 @@ export interface ProxyTestResult {
 /** `login` endpoint value: the URL the user completes OAuth at. */
 interface LoginResponse {
 	authorizeUrl: string;
-	/** Device-flow providers (copilot): the code the user types at authorizeUrl. */
+	// Device-flow providers (copilot): the code the user types at authorizeUrl.
 	userCode?: string;
 }
 
-/** Injected dependencies of {@link SubscriptionsSection} (slot `inject`). */
+/**
+ * Injected dependencies of {@link SubscriptionsSection} (slot `inject`).
+ */
 export interface SubscriptionsSectionInjected {
-	/** Generic logical-RPC caller over the Connection transport. */
+	// Generic logical-RPC caller over the Connection transport.
 	rpc: ConnectionHandle["rpc"];
-	/** Section copy: translate a 'settings.subscriptions' key with `{name}` template params. */
+	// Section copy: translate a 'settings.subscriptions' key with `{name}` template params.
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
-	/** Selects the dashboard page; absent on hosts without the optional layout service. */
+	// Selects the dashboard page; absent on hosts without the optional layout service.
 	openUsageDashboard?: (() => void) | undefined;
 }
 
@@ -193,11 +213,11 @@ export interface SubscriptionsSectionInjected {
  */
 export type SubscriptionsSectionProps =
 	Partial<SubscriptionsSectionInjected> & {
-		/** Omit the pointer to the sidebar Usage page when already hosted inside it. */
+		// Omit the pointer to the sidebar Usage page when already hosted inside it.
 		hideUsageHint?: boolean;
-		/** Expand section max-width comfortably when rendered inside the full-width sidebar page. */
+		// Expand section max-width comfortably when rendered inside the full-width sidebar page.
 		embedded?: boolean;
-		/** Close the Settings panel; the shell supplies it, embedded renders do not get one. */
+		// Close the Settings panel; the shell supplies it, embedded renders do not get one.
 		close?: () => void;
 	};
 
@@ -213,14 +233,18 @@ const PROVIDERS: readonly [
 	{ id: "antigravity", name: "Google Antigravity" },
 ];
 
-/** Whether a provider is currently disabled via the opt-in gate (Antigravity defaults to false). */
+/**
+ * Whether a provider is currently disabled via the opt-in gate (Antigravity defaults to false).
+ */
 export function isProviderDisabled(
 	status: ProviderStatus | undefined,
 ): boolean {
 	return status?.enabled === false;
 }
 
-/** Sort the visible provider names within connected, disconnected, and disabled groups. */
+/**
+ * Sort the visible provider names within connected, disconnected, and disabled groups.
+ */
 export function sortedSubscriptionProviders(
 	statuses: Partial<Record<SubscriptionProvider, ProviderStatus>>,
 ) {
@@ -552,7 +576,9 @@ function hasAccount(status: ProviderStatus | undefined): boolean {
 	return !isProviderDisabled(status) && (status?.accounts.length ?? 0) > 0;
 }
 
-/** Persistent risk & availability banner shown inside the Google Antigravity panel. */
+/**
+ * Persistent risk & availability banner shown inside the Google Antigravity panel.
+ */
 export function AntigravityRiskNotice({
 	t,
 }: {
@@ -572,7 +598,9 @@ export function AntigravityRiskNotice({
 	);
 }
 
-/** The CLI version a route presents, beside the provider name; nothing for routes without one. */
+/**
+ * The CLI version a route presents, beside the provider name; nothing for routes without one.
+ */
 export function ClientVersionTag({
 	clientVersion,
 	t,
@@ -639,7 +667,9 @@ function usageWindowLabel(
 		: base;
 }
 
-/** Bar fill color: success normally, warn from 80%, error from 95%. Shared with the composer badge. */
+/**
+ * Bar fill color: success normally, warn from 80%, error from 95%. Shared with the composer badge.
+ */
 export function usageBarColor(usedPercent: number): string {
 	if (!Number.isFinite(usedPercent)) {
 		return "var(--dsw-alias-label-dimmed)";
@@ -681,17 +711,19 @@ function messageColor(tone: "success" | "error"): string {
 		: "var(--dsw-alias-state-success-primary)";
 }
 
-/** What one provider's collapsible default-effort section renders. */
+/**
+ * What one provider's collapsible default-effort section renders.
+ */
 export interface ModelDefaultsView {
-	/** Models with reasoning levels, after the name filter — one row each. */
+	// Models with reasoning levels, after the name filter — one row each.
 	shown: ModelDefaultView[];
-	/** Models with reasoning levels before filtering (the header total). */
+	// Models with reasoning levels before filtering (the header total).
 	total: number;
-	/** How many of those carry a user override (the header count). */
+	// How many of those carry a user override (the header count).
 	overridden: number;
-	/** Models without reasoning levels: one count line, never a row each. */
+	// Models without reasoning levels: one count line, never a row each.
 	withoutEfforts: number;
-	/** Whether the list is long enough to deserve a filter box. */
+	// Whether the list is long enough to deserve a filter box.
 	showFilter: boolean;
 }
 
@@ -700,6 +732,7 @@ export interface ModelDefaultsView {
  * Pure so the collapsed-header counts and the filter stay testable without a
  * DOM: rows come only from models that advertise levels, the count of the rest
  * rides as one line, and the filter matches display name or model id.
+ *
  * @param models - the provider's catalog models, or undefined while loading.
  * @param filter - the raw filter input (trimmed and lowercased here).
  * @returns the section's rows and header counts.
@@ -729,17 +762,19 @@ export function deriveModelDefaultsView(
 	};
 }
 
-/** Inputs of the default-effort fetch decision (see {@link shouldFetchModelDefaults}). */
+/**
+ * Inputs of the default-effort fetch decision (see {@link shouldFetchModelDefaults}).
+ */
 export interface ModelDefaultsFetchInput {
-	/** Providers that currently have at least one account. */
+	// Providers that currently have at least one account.
 	loggedIn: readonly SubscriptionProvider[];
-	/** Providers whose disclosure is open. */
+	// Providers whose disclosure is open.
 	open: readonly SubscriptionProvider[];
-	/** The account signature the last completed fetch was answered for. */
+	// The account signature the last completed fetch was answered for.
 	loadedFor: string | undefined;
-	/** The account signature of the current status snapshot. */
+	// The account signature of the current status snapshot.
 	signature: string;
-	/** Whether the last attempt failed (a failure latches until Retry). */
+	// Whether the last attempt failed (a failure latches until Retry).
 	failed: boolean;
 }
 
@@ -752,6 +787,7 @@ export interface ModelDefaultsFetchInput {
  * treating it as "not loaded yet" re-ran this effect forever. The signature
  * also covers the accounts, so logging a second provider in refetches
  * instead of leaving that card on the previous answer.
+ *
  * @param input - the decision inputs.
  * @returns true when the caller should start a fetch.
  */
@@ -775,6 +811,7 @@ export function shouldFetchModelDefaults(
  * Stable signature of the accounts a catalog answer depends on. A change
  * means a previous answer is stale (an account arrived or left), so the next
  * open disclosure refetches.
+ *
  * @param statuses - the per-provider status snapshot.
  * @returns a signature string, stable across renders with equal accounts.
  */
@@ -792,6 +829,7 @@ export function modelDefaultsSignature(
 
 /**
  * The Subscriptions settings page component.
+ *
  * @param props - the slot inject face ({@link SubscriptionsSectionInjected}).
  * @returns the section body, or a notice while the RPC face is absent.
  */
@@ -860,7 +898,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 		copilot: "",
 		antigravity: "",
 	});
-	/** Pending device-flow codes (copilot), shown while the attempt polls. */
+	// Pending device-flow codes (copilot), shown while the attempt polls.
 	const [deviceCodes, setDeviceCodes] = useState<
 		Partial<
 			Record<
@@ -872,7 +910,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const [copiedCode, setCopiedCode] = useState<
 		SubscriptionProvider | undefined
 	>(undefined);
-	/** Usage snapshots keyed `${provider}:${accountKey}` — every account tracks its own windows. */
+	// Usage snapshots keyed `${provider}:${accountKey}` — every account tracks its own windows.
 	const [usages, setUsages] = useState<Record<string, ProviderUsage>>({});
 	const [usageErrors, setUsageErrors] = useState<Record<string, string>>({});
 	const [usageLoading, setUsageLoading] = useState<Record<string, boolean>>({});
@@ -913,12 +951,12 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	);
 	/** Accounts with a `usage` call in flight; guards the auto-fetch effect against re-entry. */
 	const usageInflightRef = useRef(new Set<string>());
-	/** Proxy config as last answered by `proxyGet`/`proxySet`. */
+	// Proxy config as last answered by `proxyGet`/`proxySet`.
 	const [proxy, setProxy] = useState<ProxyConfigView | undefined>(undefined);
 	const [proxyLoadError, setProxyLoadError] = useState<string | undefined>(
 		undefined,
 	);
-	/** Proxy dialog state (draft fields; the password never pre-fills). */
+	// Proxy dialog state (draft fields; the password never pre-fills).
 	const [proxyOpen, setProxyOpen] = useState(false);
 	const [managedProvider, setManagedProvider] = useState<{
 		id: SubscriptionProvider;

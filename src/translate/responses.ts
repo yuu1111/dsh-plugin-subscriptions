@@ -21,7 +21,9 @@ import type {
 import { withToolResultImages } from "./resolved.js";
 import { parseSse } from "./sse.js";
 
-/** Assembled `instructions` + `input` pair for one Responses request. */
+/**
+ * Assembled `instructions` + `input` pair for one Responses request.
+ */
 export interface ResponsesRequestInput {
 	instructions?: string;
 	input: Record<string, unknown>[];
@@ -39,13 +41,13 @@ export interface ResponsesRequestInput {
  */
 export interface ReasoningReplayItem {
 	type: "reasoning";
-	/** The item's gateway id as it arrived on the done event. */
+	// The item's gateway id as it arrived on the done event.
 	id?: string;
-	/** Summary parts, passed through when the gateway disclosed them. */
+	// Summary parts, passed through when the gateway disclosed them.
 	summary?: unknown[];
-	/** Item lifecycle status, passed through when present (typically `completed`). */
+	// Item lifecycle status, passed through when present (typically `completed`).
 	status?: string;
-	/** Encrypted reasoning payload; the reason the item is worth replaying. */
+	// Encrypted reasoning payload; the reason the item is worth replaying.
 	encrypted_content: string;
 }
 
@@ -67,6 +69,7 @@ function toolResultText(block: ResolvedToolResultBlock): string {
  * must arrive pre-resolved
  * ({@link TranslatableMessage}); an unresolved ImageBlock is skipped because
  * its bytes are unreachable here.
+ *
  * @param messages - ordered conversation messages with resolved images.
  * @param system - explicit system prompt, which takes precedence.
  * @param reasoningFor - resolves one tool call id to the COMPLETED reasoning
@@ -196,6 +199,7 @@ export function toResponsesInput(
  * omitted. Codex and Copilot opt out to preserve harness optional parameters;
  * this does not prevent a model from voluntarily supplying optional fields.
  * Other providers keep their existing defaults unless explicitly opted out.
+ *
  * @param tools - tool schemas from the request.
  * @param options - provider-specific opt-out from strict schema normalization.
  * @returns Responses `tools` array entries.
@@ -213,16 +217,16 @@ export function toResponsesTools(
 	}));
 }
 
-/** The subset of Responses SSE event shapes this translator reads. */
+/**
+ * The subset of Responses SSE event shapes this translator reads.
+ */
 export interface ResponsesStreamEvent {
 	type: string;
 	item_id?: string;
 
-	/**
-	 * Position of the event's item in the response's output array. The spec
-	 * carries it on output_item/delta events; Copilot's adapter uses it as the
-	 * stable item correlator when the gateway mints fresh ids per event.
-	 */
+	// Position of the event's item in the response's output array. The spec
+	// carries it on output_item/delta events; Copilot's adapter uses it as the
+	// stable item correlator when the gateway mints fresh ids per event.
 	output_index?: number;
 	content_index?: number;
 	summary_index?: number;
@@ -233,11 +237,11 @@ export interface ResponsesStreamEvent {
 		call_id?: string;
 		name?: string;
 		arguments?: string;
-		/** Encrypted reasoning payload, present when the request asked to include it. */
+		// Encrypted reasoning payload, present when the request asked to include it.
 		encrypted_content?: string;
-		/** Summary parts of a completed reasoning item, when the gateway disclosed them. */
+		// Summary parts of a completed reasoning item, when the gateway disclosed them.
 		summary?: unknown[];
-		/** Item lifecycle status (e.g. `completed`), when present. */
+		// Item lifecycle status (e.g. `completed`), when present.
 		status?: string;
 		content?: Array<{ type?: string; text?: string }>;
 	};
@@ -251,16 +255,16 @@ export interface ResponsesStreamEvent {
 	code?: string;
 	message?: string;
 
-	/**
-	 * Present on `error` events: the provider nests the real failure inside it
-	 * (`{"type":"error","error":{"code","message","headers"}}`). The top-level
-	 * `code`/`message` above stay for the flat shape Copilot and some gateways
-	 * emit, so read both.
-	 */
+	// Present on `error` events: the provider nests the real failure inside it
+	// (`{"type":"error","error":{"code","message","headers"}}`). The top-level
+	// `code`/`message` above stay for the flat shape Copilot and some gateways
+	// emit, so read both.
 	error?: { code?: string; message?: string; headers?: unknown };
 }
 
-/** Responses `usage` object shape. */
+/**
+ * Responses `usage` object shape.
+ */
 export interface ResponsesUsage {
 	input_tokens: number;
 	output_tokens: number;
@@ -271,6 +275,7 @@ export interface ResponsesUsage {
 /**
  * Map Responses usage to disjoint harness counts (cached input is subtracted
  * out of `inputTokens` and reported as `cacheReadTokens`).
+ *
  * @param usage - wire usage from `response.completed`.
  * @returns harness token usage.
  */
@@ -325,6 +330,7 @@ function retryAfterMsFromPayload(headers: unknown): number | undefined {
 
 /**
  * Classify a Responses failure payload into a thrown LlmError.
+ *
  * @param code - provider error code, when present.
  * @param message - provider error message, when present.
  * @param headers - the payload's `headers` member, carrying `retry-after`.
@@ -397,7 +403,7 @@ export class ResponsesStreamTranslator {
 	// Declarations are not executable calls until a tool-call block was assembled.
 	private declaredCalls = new Set<string>();
 	private completedCallItems = new Set<string>();
-	/** Set once `response.completed` produced the terminal finish chunk. */
+	// Set once `response.completed` produced the terminal finish chunk.
 	terminated = false;
 
 	private open(
@@ -442,7 +448,7 @@ export class ResponsesStreamTranslator {
 		});
 	}
 
-	/** Close every still-open block for one output item (prefix match on the key). */
+	// Close every still-open block for one output item (prefix match on the key).
 	private closeItem(itemId: string, chunks: StreamChunk[]): void {
 		for (const key of Array.from(this.blocks.keys())) {
 			if (key.startsWith(`${itemId}:`)) {
@@ -451,7 +457,7 @@ export class ResponsesStreamTranslator {
 		}
 	}
 
-	/** Close every still-open block (provider ended the response without done events). */
+	// Close every still-open block (provider ended the response without done events).
 	private closeAll(chunks: StreamChunk[]): void {
 		for (const block of this.order) {
 			this.closeKeyIfOpen(block, chunks);
@@ -472,11 +478,9 @@ export class ResponsesStreamTranslator {
 		}
 	}
 
-	/**
-	 * Process one parsed Responses SSE event.
-	 * @param event - the parsed event object.
-	 * @returns the StreamChunks this event produced (possibly none).
-	 */
+	// Process one parsed Responses SSE event.
+	// @param event - the parsed event object.
+	// @returns the StreamChunks this event produced (possibly none).
 	push(event: ResponsesStreamEvent): StreamChunk[] {
 		if (this.terminated) {
 			return [];
@@ -767,6 +771,7 @@ function isResponsesStreamEvent(value: unknown): value is ResponsesStreamEvent {
 
 /**
  * Consume a Responses SSE byte stream and yield harness StreamChunks.
+ *
  * @param stream - raw response body.
  * @param onActivity - transport-activity callback for the idle watchdog.
  * @param transform - optional per-event rewrite applied before translation

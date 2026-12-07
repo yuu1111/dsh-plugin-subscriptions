@@ -865,11 +865,9 @@ void test("cache marks never land on a thinking block", () => {
 
 // --- through the real adapter and the host runtime ---------------------------
 
-/**
- * End to end through LlmRuntime + AccountPreferencesAdapter (independent route
- * and pool): a step's signature reaches the next request for the same account
- * only, and a changed system prompt drops it.
- */
+// End to end through LlmRuntime + AccountPreferencesAdapter (independent route
+// and pool): a step's signature reaches the next request for the same account
+// only, and a changed system prompt drops it.
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} route: signed thinking round-trips to the same account, model and prefix only`, async () => {
 		const dir = await mkdtemp(join(tmpdir(), "claude-thinking-"));

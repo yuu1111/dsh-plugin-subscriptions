@@ -555,11 +555,11 @@ type ExchangeOutcome = "token" | "network-failure";
 
 /** A Claude token endpoint that answers only when `release()` is called. */
 interface HeldTokenEndpoint {
-	/** Settles once the token request has been received. */
+	// Settles once the token request has been received.
 	readonly requested: Promise<void>;
-	/** Let the held token response through. */
+	// Let the held token response through.
 	release(): void;
-	/** Put the real `fetch` back. */
+	// Put the real `fetch` back.
 	restore(): void;
 }
 

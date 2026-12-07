@@ -15,7 +15,9 @@ import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
 import { ACCOUNT_SUSPENDED_CODE } from "../../core/errors.js";
 import type { ProviderId } from "../../core/provider-id.js";
 
-/** Registry key for one pool member. */
+/**
+ * Registry key for one pool member.
+ */
 export function memberKey(
 	provider: ProviderId,
 	account: string,
@@ -24,22 +26,36 @@ export function memberKey(
 	return `${provider}/${account}/${model}`;
 }
 
-/** Registry key parking EVERY member of one account (account-level failures). */
+/**
+ * Registry key parking EVERY member of one account (account-level failures).
+ */
 export function accountKey(provider: ProviderId, account: string): string {
 	return `${provider}/${account}/*`;
 }
 
-/** Default cooldown when a quota/rate failure carries no `retry-after`. */
+/**
+ * Default cooldown when a quota/rate failure carries no `retry-after`.
+ */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 5 * 60_000;
-/** Auth failures recheck after a day; a re-login clears the record immediately. */
+
+/**
+ * Auth failures recheck after a day; a re-login clears the record immediately.
+ */
 export const AUTH_COOLDOWN_MS = 24 * 60 * 60_000;
-/** Transient server-side failures cool down briefly. */
+
+/**
+ * Transient server-side failures cool down briefly.
+ */
 export const TRANSIENT_COOLDOWN_MS = 60_000;
 
-/** Whether a failure parks one member or the account's whole quota. */
+/**
+ * Whether a failure parks one member or the account's whole quota.
+ */
 export type PoolFailureScope = "member" | "account";
 
-/** What the pool should do with a member that just failed. */
+/**
+ * What the pool should do with a member that just failed.
+ */
 export type PoolFailureAction =
 	| {
 			action: "switch";
@@ -80,6 +96,7 @@ function retryAfterMs(error: LlmError): number | undefined {
  * shared cooldown would stall other sessions that never sent it);
  * everything else — most importantly CONTEXT_WINDOW_EXCEEDED and ABORTED —
  * is the request's own fault and is rethrown untouched.
+ *
  * @param error - the failure thrown by a member adapter's stream.
  * @param provider - the failing member's provider (decides the quota scope).
  * @returns the action the pool should take.
@@ -168,11 +185,13 @@ interface HealthRecord {
 	reason: string;
 }
 
-/** One cooling record, named by its registry key (feeds the exhausted-pool diagnosis). */
+/**
+ * One cooling record, named by its registry key (feeds the exhausted-pool diagnosis).
+ */
 export interface CoolingRecord {
 	key: string;
 	unavailableUntil: number;
-	/** The failure code that parked the member (`RATE_LIMIT`, `AUTH`, `SERVER`, …). */
+	// The failure code that parked the member (`RATE_LIMIT`, `AUTH`, `SERVER`, …).
 	reason: string;
 }
 
@@ -184,7 +203,7 @@ export interface CoolingRecord {
 export class PoolHealthRegistry {
 	private readonly records = new Map<string, HealthRecord>();
 
-	/** Whether a member may serve: neither it nor its whole account is cooling. */
+	// Whether a member may serve: neither it nor its whole account is cooling.
 	isMemberAvailable(
 		provider: ProviderId,
 		account: string,
@@ -197,7 +216,7 @@ export class PoolHealthRegistry {
 		);
 	}
 
-	/** Whether one registry key is clear right now. */
+	// Whether one registry key is clear right now.
 	isAvailable(key: string, now = Date.now()): boolean {
 		const record = this.records.get(key);
 		if (record === undefined) {
@@ -210,7 +229,7 @@ export class PoolHealthRegistry {
 		return false;
 	}
 
-	/** Park a member for `cooldownMs`; a longer existing cooldown wins. */
+	// Park a member for `cooldownMs`; a longer existing cooldown wins.
 	markUnavailable(
 		key: string,
 		cooldownMs: number,
@@ -225,14 +244,12 @@ export class PoolHealthRegistry {
 		this.records.set(key, { unavailableUntil: until, reason });
 	}
 
-	/**
-	 * Epoch ms at which the earliest cooling record among `keys` recovers;
-	 * `undefined` when none of them is cooling. The registry is shared by
-	 * every pool, so the caller passes the keys of ITS members (member and
-	 * account keys alike) — an unrelated pool's cooldown must not shape this
-	 * pool's retry hint. Feeds the pool-exhausted error's
-	 * `providerRetryAfterMs`.
-	 */
+	// Epoch ms at which the earliest cooling record among `keys` recovers;
+	// `undefined` when none of them is cooling. The registry is shared by
+	// every pool, so the caller passes the keys of ITS members (member and
+	// account keys alike) — an unrelated pool's cooldown must not shape this
+	// pool's retry hint. Feeds the pool-exhausted error's
+	// `providerRetryAfterMs`.
 	earliestRecovery(
 		keys: ReadonlySet<string>,
 		now = Date.now(),
@@ -240,12 +257,10 @@ export class PoolHealthRegistry {
 		return this.earliestRecoveryRecord(keys, now)?.unavailableUntil;
 	}
 
-	/**
-	 * The earliest-recovering cooling record among `keys` (with the failure
-	 * code that parked it), or `undefined` when none of them is cooling. Lets
-	 * an exhausted pool say WHY its members are parked, instead of assuming a
-	 * rate limit.
-	 */
+	// The earliest-recovering cooling record among `keys` (with the failure
+	// code that parked it), or `undefined` when none of them is cooling. Lets
+	// an exhausted pool say WHY its members are parked, instead of assuming a
+	// rate limit.
 	earliestRecoveryRecord(
 		keys: ReadonlySet<string>,
 		now = Date.now(),
@@ -273,7 +288,7 @@ export class PoolHealthRegistry {
 		return earliest;
 	}
 
-	/** Drop records of one provider, or of a single account when given (auth changes). */
+	// Drop records of one provider, or of a single account when given (auth changes).
 	clear(provider: ProviderId, account?: string): void {
 		const prefix =
 			account === undefined ? `${provider}/` : `${provider}/${account}/`;

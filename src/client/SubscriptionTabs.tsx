@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 export interface SubscriptionTab<T extends string> {
 	key: T;
-	/** Stable, DOM-safe suffix shared with the corresponding panel. */
+	// Stable, DOM-safe suffix shared with the corresponding panel.
 	id: string;
 	label: string;
 	ariaLabel?: string;
@@ -55,7 +55,9 @@ function Chevron({ direction }: { direction: -1 | 1 }) {
 	);
 }
 
-/** Automatic-activation horizontal tabs, shared by provider and account settings. */
+/**
+ * Automatic-activation horizontal tabs, shared by provider and account settings.
+ */
 export function SubscriptionTabs<T extends string>({
 	tabs,
 	active,

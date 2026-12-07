@@ -7,7 +7,9 @@ import type {
 	UsageWindow,
 } from "./SubscriptionsSection.js";
 
-/** Presentation only: never trim the raw snapshots used by quota/routing logic. */
+/**
+ * Presentation only: never trim the raw snapshots used by quota/routing logic.
+ */
 export function visibleUsageWindows(
 	provider: SubscriptionProvider,
 	windows: UsageWindow[] | undefined,

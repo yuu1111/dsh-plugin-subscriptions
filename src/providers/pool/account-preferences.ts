@@ -75,15 +75,17 @@ interface Options {
 	settings: ProviderSettingsStore;
 	accounts: () => Promise<readonly { key: string; label: string }[]>;
 	pool: () => PoolAdapter | undefined;
-	/** Per-account discovery bound (defaults to {@link DISCOVERY_TIMEOUT_MS}; tests shorten it). */
+	// Per-account discovery bound (defaults to {@link DISCOVERY_TIMEOUT_MS}; tests shorten it).
 	discoveryTimeoutMs?: number;
-	/** Usage tracking: told about every request this route serves on one account (pool requests report through the pool). */
+	// Usage tracking: told about every request this route serves on one account (pool requests report through the pool).
 	onRequestEnd?: RequestEndObserver;
-	/** Opt-in gate (Antigravity): false hides models and refuses dispatch without touching upstream. */
+	// Opt-in gate (Antigravity): false hides models and refuses dispatch without touching upstream.
 	enabled?: () => boolean;
 }
 
-/** Keeps the registered route separate from raw adapters and pool member seams. */
+/**
+ * Keeps the registered route separate from raw adapters and pool member seams.
+ */
 export class AccountPreferencesAdapter extends LlmAdapter {
 	constructor(private readonly options: Options) {
 		super();
@@ -212,7 +214,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			"NO_ADAPTER",
 		);
 	}
-	/** Pool-only facade: explicit families/tiers must obey the same policy as auto pools. */
+	// Pool-only facade: explicit families/tiers must obey the same policy as auto pools.
 
 	poolMember(): AccountAwareAdapter {
 		const raw = this.options.adapter;
@@ -433,7 +435,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			},
 		};
 	}
-	/** Presentation only: routing still uses the original model id. */
+	// Presentation only: routing still uses the original model id.
 
 	private present(
 		id: string,

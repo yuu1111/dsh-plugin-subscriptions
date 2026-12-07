@@ -1,26 +1,24 @@
-/**
- * Pure cross-provider & cross-account usage dashboard aggregator.
- *
- * Aggregates deduplicated UTC daily token counts across tracked providers and
- * accounts without double-counting overlapping quota windows (e.g. a request
- * counted in both `5h` and `weekly`, or `weekly` + `weekly (scope: opus)`).
- *
- * Usage from before tracking started has no account: its daily sums are added
- * only when every account is shown (`account === 'all'`), while the
- * per-account series and quota cycles stay ledger-only.
- *
- * Deduplication rule per `(provider, account, day, model)`:
- * - Within one `(kind, scope)` series, entries are sequential windows; summing
- *   all `id`-deduplicated visible entries in that series gives that series'
- *   total for `(day, model)`.
- * - Across overlapping series of the same `(provider, account)`, every
- *   applicable series observed the same underlying request stream. We pick one
- *   canonical series per `(provider, account, day, model)` (highest total
- *   tokens, preferring unscoped `weekly > 5h > monthly > pending` on ties), so
- *   overlapping 5h + weekly windows never double-count, while disjoint
- *   model-family scopes (e.g. Antigravity's Gemini vs Claude pools) each
- *   contribute their own models without loss.
- */
+// Pure cross-provider & cross-account usage dashboard aggregator.
+//
+// Aggregates deduplicated UTC daily token counts across tracked providers and
+// accounts without double-counting overlapping quota windows (e.g. a request
+// counted in both `5h` and `weekly`, or `weekly` + `weekly (scope: opus)`).
+//
+// Usage from before tracking started has no account: its daily sums are added
+// only when every account is shown (`account === 'all'`), while the
+// per-account series and quota cycles stay ledger-only.
+//
+// Deduplication rule per `(provider, account, day, model)`:
+// - Within one `(kind, scope)` series, entries are sequential windows; summing
+//   all `id`-deduplicated visible entries in that series gives that series'
+//   total for `(day, model)`.
+// - Across overlapping series of the same `(provider, account)`, every
+//   applicable series observed the same underlying request stream. We pick one
+//   canonical series per `(provider, account, day, model)` (highest total
+//   tokens, preferring unscoped `weekly > 5h > monthly > pending` on ties), so
+//   overlapping 5h + weekly windows never double-count, while disjoint
+//   model-family scopes (e.g. Antigravity's Gemini vs Claude pools) each
+//   contribute their own models without loss.
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "./constants.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
 import { type StoredSummary, summarizeStored } from "./service.js";
@@ -44,16 +42,16 @@ export const DASHBOARD_RANGES = ["7d", "30d", "90d", "all"] as const;
 export type DashboardRange = (typeof DASHBOARD_RANGES)[number];
 
 export interface UsageDashboardPayload {
-	/** Provider filter; omitted or 'all' aggregates all tracked providers. */
+	// Provider filter; omitted or 'all' aggregates all tracked providers.
 	provider?: TrackedProvider | "all";
-	/** Account filter; omitted or 'all' aggregates all accounts. */
+	// Account filter; omitted or 'all' aggregates all accounts.
 	account?: string;
-	/** Time range for KPI summary, daily trend, models, and providerBreakdown; defaults to '30d'. */
+	// Time range for KPI summary, daily trend, models, and providerBreakdown; defaults to '30d'.
 	range?: DashboardRange;
 }
 
 export interface TokenTotals {
-	/** inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens (reasoningTokens is a subset of outputTokens). */
+	// inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens (reasoningTokens is a subset of outputTokens).
 	totalTokens: number;
 	inputTokens: number;
 	outputTokens: number;
@@ -64,17 +62,17 @@ export interface TokenTotals {
 
 export interface DashboardProviderAccount {
 	key: string;
-	/** Display identity (email / login) when logged in; omitted for logged-out historical accounts. */
+	// Display identity (email / login) when logged in; omitted for logged-out historical accounts.
 	label?: string;
 	loggedIn: boolean;
 	isDefault: boolean;
-	/** Deduplicated total tokens for this account across all stored dated history. */
+	// Deduplicated total tokens for this account across all stored dated history.
 	totalTokens: number;
 }
 
 export interface DashboardProviderInfo {
 	provider: TrackedProvider;
-	/** Deduplicated total tokens for this provider in the selected range. */
+	// Deduplicated total tokens for this provider in the selected range.
 	totalTokens: number;
 	accounts: DashboardProviderAccount[];
 	clearedAt?: number;
@@ -92,7 +90,7 @@ export interface DashboardDailyModelEntry extends TokenTotals {
 }
 
 export interface DashboardDailyBucket extends TokenTotals {
-	/** UTC date 'YYYY-MM-DD'. */
+	// UTC date 'YYYY-MM-DD'.
 	date: string;
 	byProvider: Partial<Record<TrackedProvider, number>>;
 	byModel: DashboardDailyModelEntry[];
@@ -113,12 +111,12 @@ export interface DashboardProviderBreakdown extends TokenTotals {
 
 export interface DashboardActiveWindowModel extends TokenTotals {
 	model: string;
-	/** Share of this cycle's totalTokens in [0, 1]. */
+	// Share of this cycle's totalTokens in [0, 1].
 	share: number;
 }
 
 export interface DashboardActiveWindow extends TokenTotals {
-	/** Stable unique key for React lists (`${provider}:${account}:${kind}:${scope ?? ''}:${countedFrom}`). */
+	// Stable unique key for React lists (`${provider}:${account}:${kind}:${scope ?? ''}:${countedFrom}`).
 	id: string;
 	provider: TrackedProvider;
 	account: string;
@@ -127,16 +125,16 @@ export interface DashboardActiveWindow extends TokenTotals {
 	kind: ViewKind;
 	scope?: string;
 	window0: boolean;
-	/** True for currently open/active cycles (`status === 'open'`); false for recent closed/ended-early historical cycles. */
+	// True for currently open/active cycles (`status === 'open'`); false for recent closed/ended-early historical cycles.
 	isCurrent: boolean;
 	startsAt?: number;
 	countedFrom: number;
 	endsAt?: number;
 	resetAt?: number;
 	status: "open" | "closed" | "ended-early";
-	/** Latest observed provider quota utilization for this cycle (0–100), omitted when never observed. */
+	// Latest observed provider quota utilization for this cycle (0–100), omitted when never observed.
 	quotaUsedPercent?: number;
-	/** Peak observed provider quota utilization during this cycle (0–100), omitted when never observed. */
+	// Peak observed provider quota utilization during this cycle (0–100), omitted when never observed.
 	quotaPeakPercent?: number;
 	markers: ViewMarker[];
 	models: DashboardActiveWindowModel[];
@@ -161,7 +159,7 @@ export interface UsageDashboardResponse {
 	models: DashboardModelSummary[];
 	providerBreakdown: DashboardProviderBreakdown[];
 	activeWindows: DashboardActiveWindow[];
-	/** Current open cycles first, followed by recent closed/ended-early cycles newest-first (capped at 40). */
+	// Current open cycles first, followed by recent closed/ended-early cycles newest-first (capped at 40).
 	quotaCycles: DashboardActiveWindow[];
 	clearInfo: Record<TrackedProvider, DashboardClearInfo>;
 	cleared: boolean;
@@ -456,7 +454,9 @@ function materializeDailySeries(
 	});
 }
 
-/** Build the complete Usage Dashboard response from loaded provider snapshots. */
+/**
+ * Build the complete Usage Dashboard response from loaded provider snapshots.
+ */
 export function buildUsageDashboard(
 	input: DashboardBuildInput,
 	query: UsageDashboardPayload = {},
@@ -490,7 +490,7 @@ export function buildUsageDashboard(
 		accounts: ProcessedAccount[];
 		clearedAt?: number;
 		preTracking: PreTrackingStatus;
-		/** Daily sums from before tracking started; no account can be named for them. */
+		// Daily sums from before tracking started; no account can be named for them.
 		preTrackingDays: DaySums;
 		observed: (account: string) => readonly ObservedWindow[];
 	}

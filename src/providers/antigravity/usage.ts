@@ -1,4 +1,4 @@
-/** Parse the provider's shared quota windows; never infer them from equal model percentages. */
+// Parse the provider's shared quota windows; never infer them from equal model percentages.
 import { antigravityQuotaScope } from "../../core/antigravity-model-id.js";
 import { isRecord } from "../../core/is-record.js";
 import type { UsageWindow } from "../../core/usage-types.js";

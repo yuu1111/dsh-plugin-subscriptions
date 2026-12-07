@@ -1,4 +1,4 @@
-/** Account scheduling shared by image generation and editing, independent of chat catalogs/quota. */
+// Account scheduling shared by image generation and editing, independent of chat catalogs/quota.
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { ACCOUNT_SUSPENDED_CODE, httpLlmError } from "../../core/errors.js";
 import type { RateLimitResetReader } from "../../core/rate-limit.js";
@@ -23,7 +23,7 @@ export interface ImageAccountRequest<S extends ImageSession> {
 	provider: ImageProvider;
 	tokens: AccountTokenManager<S>;
 	signal: AbortSignal;
-	/** Session object identity provides bounded-lifetime affinity, also across generate/edit. */
+	// Session object identity provides bounded-lifetime affinity, also across generate/edit.
 	owner?: object | undefined;
 	rateLimitReset: RateLimitResetReader;
 	send: (session: S) => Promise<Response>;
@@ -41,7 +41,7 @@ export class ImageAccountPool {
 		} = {},
 	) {}
 
-	/** Login/logout clears cooling image members and stale session affinity. */
+	// Login/logout clears cooling image members and stale session affinity.
 	clear(provider: ImageProvider, account?: string): void {
 		this.health.clear(provider, account);
 		this.sticky = new WeakMap();

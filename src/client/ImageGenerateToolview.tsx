@@ -45,7 +45,7 @@ interface ToolCallOwnerProps {
 
 declare module "@deepseek-ai/dsh-client-ui-slots" {
 	interface SlotMap {
-		/** Mirror of ui-tool's keyed atomic Tool view declaration (see the module header). */
+		// Mirror of ui-tool's keyed atomic Tool view declaration (see the module header).
 		"tool.call.toolview": {
 			kind: "keyed";
 			scope: "session";
@@ -54,9 +54,11 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 	}
 }
 
-/** Injected dependencies of {@link ImageGenerateToolview} (slot `inject`). */
+/**
+ * Injected dependencies of {@link ImageGenerateToolview} (slot `inject`).
+ */
 export interface ImageGenerateToolviewInjected {
-	/** Session-authorized image URL loader riding the `/subscriptions-auth` channel. */
+	// Session-authorized image URL loader riding the `/subscriptions-auth` channel.
 	load: ImageLoader;
 }
 
@@ -79,6 +81,7 @@ interface ImageEndpointResult {
 
 /**
  * Build the ImageGallery loader over the `image` endpoint.
+ *
  * @param rpc - Connection RPC caller.
  * @returns loader resolving an attachment ref to a data URL.
  */
@@ -187,6 +190,7 @@ const styles: Record<string, CSSProperties> = {
 
 /**
  * The `image_generate` keyed toolview component.
+ *
  * @param props - owner share, inject face, and locale seat (spread flat).
  * @returns the call row plus, once settled, the gallery / text / error body.
  */

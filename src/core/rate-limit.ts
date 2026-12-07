@@ -21,6 +21,7 @@ import { resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 
 /**
  * Reads the instant one provider's rate-limit window reopens off a 429.
+ *
  * @param response - the failed response, for its headers.
  * @param body - the complete response body (never truncated: readers parse JSON).
  * @param now - the current epoch milliseconds, injected so parsing is testable.
@@ -51,7 +52,9 @@ const EPOCH_MILLIS_FLOOR = 1_000_000_000_000;
 /** Node's maximum timer delay; a longer wait cannot be scheduled at all. */
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
-/** Default ceiling on a rate-limit wait: six hours covers a five-hour session window with slack. */
+/**
+ * Default ceiling on a rate-limit wait: six hours covers a five-hour session window with slack.
+ */
 export const DEFAULT_RATE_LIMIT_MAX_WAIT_MS = 6 * 60 * 60 * 1_000;
 
 /**
@@ -59,6 +62,7 @@ export const DEFAULT_RATE_LIMIT_MAX_WAIT_MS = 6 * 60 * 60 * 1_000;
  * shapes: epoch milliseconds, epoch seconds, or a delay in seconds. The
  * magnitude separates them unambiguously for any plausible value — an epoch in
  * seconds is ~1.8e9 today, while a delay of even a full week is ~6e5.
+ *
  * @param value - the raw numeric value.
  * @param now - the current epoch milliseconds.
  * @returns epoch milliseconds of the reset, or undefined when the value is unusable.
@@ -86,6 +90,7 @@ export function resetInstantFromNumber(
 /**
  * Parse a Go-style duration (`6m0s`, `1h2m3.5s`, `150ms`) into milliseconds —
  * the form OpenAI-compatible `x-ratelimit-reset-*` headers use.
+ *
  * @param text - the raw header value.
  * @returns the duration in milliseconds, or undefined when the text is not one.
  */
@@ -143,6 +148,7 @@ export function durationMs(text: string): number | undefined {
  * duration (`6m0s`), or a date — as the instant a window reopens. One reader
  * for every shape, so a provider that changes the encoding of a field it
  * already sends does not need a code change here.
+ *
  * @param value - the raw header value or JSON field.
  * @param now - the current epoch milliseconds.
  * @returns epoch milliseconds of the reset, or undefined when the value is unusable.
@@ -175,6 +181,7 @@ export function resetInstantFromValue(
 
 /**
  * Read a header carrying any of the {@link resetInstantFromValue} shapes.
+ *
  * @param response - the failed response.
  * @param name - the header to read.
  * @param now - the current epoch milliseconds.
@@ -191,6 +198,7 @@ export function resetInstantFromHeader(
 /**
  * Read the RFC 7231 `retry-after` header in both its forms: a delay in seconds
  * (never an epoch stamp, whatever its magnitude) or an HTTP-date.
+ *
  * @param response - the failed response.
  * @param now - the current epoch milliseconds.
  * @returns epoch milliseconds of the reset, or undefined when absent or unusable.
@@ -218,6 +226,7 @@ export function retryAfterInstant(
 /**
  * Parse a response body as JSON without throwing on the non-JSON bodies
  * providers occasionally return under load (an HTML gateway page, say).
+ *
  * @param body - the complete response body.
  * @returns the parsed value, or undefined when the body is not JSON.
  */
@@ -243,6 +252,7 @@ const MAX_BODY_DEPTH = 4;
  * field between containers (`detail`, `error`, top level) across endpoints and
  * versions, and a path-shaped reader silently stops working when they do. Only
  * the key list is provider-specific.
+ *
  * @param value - the parsed body, or any nested value.
  * @param keys - field names this provider uses for a reset or delay.
  * @param now - the current epoch milliseconds.
@@ -287,6 +297,7 @@ export function resetFromFields(
  * The earliest of several candidate reset instants, ignoring absent ones. The
  * earliest is the one that matters: it is the first moment any of the reported
  * limits allows a request again.
+ *
  * @param candidates - reset instants in no particular order.
  * @returns the earliest instant, or undefined when every candidate is absent.
  */
@@ -312,6 +323,7 @@ export function earliestReset(
  * retry plugin delegate immediately, failing the turn at once with the real
  * reset in the message, rather than clamping the wait down and burning the
  * retry budget against a window that is still closed.
+ *
  * @param instant - epoch milliseconds the window reopens.
  * @param now - the current epoch milliseconds.
  * @returns the wait in milliseconds, never below {@link MIN_WAIT_MS}.
@@ -332,6 +344,7 @@ const DIAGNOSTIC_HEADER = /rate-?limit|retry|reset|^x-codex-/i;
  * It is also where the per-bucket rollover snapshots land by design — no reader
  * parks a turn on one, because on a 429 they cannot say which bucket refused —
  * so the operator still sees what the provider disclosed.
+ *
  * @param response - the failed response.
  * @param body - the complete response body.
  * @returns a one-line diagnostic.
@@ -349,15 +362,17 @@ export function rateLimitDiagnostics(response: Response, body: string): string {
 	return `429 disclosed no reset time; headers [${rendered}]; body ${head.length > 0 ? head : "(empty)"}`;
 }
 
-/** Per-route retry shape a subscription adapter starts from. */
+/**
+ * Per-route retry shape a subscription adapter starts from.
+ */
 export interface RetryDefaults {
-	/** Retries after the first attempt. */
+	// Retries after the first attempt.
 	readonly maxRetries: number;
-	/** First local backoff delay. */
+	// First local backoff delay.
 	readonly initialDelayMs: number;
-	/** Local backoff ceiling, and the accepted-provider-delay ceiling when waiting is off. */
+	// Local backoff ceiling, and the accepted-provider-delay ceiling when waiting is off.
 	readonly maxDelayMs: number;
-	/** Symmetric jitter around each local delay. */
+	// Symmetric jitter around each local delay.
 	readonly jitterRatio: number;
 }
 
@@ -383,23 +398,29 @@ export const DEFAULT_RETRY: RetryDefaults = Object.freeze({
 	jitterRatio: 0.2,
 });
 
-/** How long a route may hold a turn open waiting for a rate-limit window. */
+/**
+ * How long a route may hold a turn open waiting for a rate-limit window.
+ */
 export interface RateLimitWait {
-	/** Whether a disclosed reset may be waited out at all. */
+	// Whether a disclosed reset may be waited out at all.
 	readonly wait: boolean;
-	/** Ceiling on one wait; a reset further out fails the turn instead. */
+	// Ceiling on one wait; a reset further out fails the turn instead.
 	readonly maxWaitMs: number;
 }
 
-/** Rate-limit waiting as the plugin config accepts it. */
+/**
+ * Rate-limit waiting as the plugin config accepts it.
+ */
 export interface RateLimitConfig {
-	/** Wait for a disclosed reset instead of failing the turn (default true). */
+	// Wait for a disclosed reset instead of failing the turn (default true).
 	wait?: boolean;
-	/** Ceiling on one wait in milliseconds (default six hours). */
+	// Ceiling on one wait in milliseconds (default six hours).
 	maxWaitMs?: number;
 }
 
-/** Waiting behavior a route falls back to when the plugin passed none (waiting on, six-hour ceiling). */
+/**
+ * Waiting behavior a route falls back to when the plugin passed none (waiting on, six-hour ceiling).
+ */
 export const DEFAULT_RATE_LIMIT_WAIT: RateLimitWait = Object.freeze({
 	wait: true,
 	maxWaitMs: DEFAULT_RATE_LIMIT_MAX_WAIT_MS,
@@ -407,6 +428,7 @@ export const DEFAULT_RATE_LIMIT_WAIT: RateLimitWait = Object.freeze({
 
 /**
  * Validate and default the rate-limit waiting config.
+ *
  * @param config - the raw plugin config section, when present.
  * @param path - diagnostic path naming the config that owns the value.
  * @returns the resolved, immutable behavior.
@@ -440,6 +462,7 @@ export function resolveRateLimitWait(
  * bounded by the finite retry budget — the claude route's ten retries reach
  * 512 s per attempt at most — and it only governs when the provider disclosed
  * nothing, which is exactly the case where a longer wait is the safer guess.
+ *
  * @param defaults - the route's retry shape.
  * @param rateLimit - resolved waiting behavior.
  * @param path - diagnostic path naming the provider route.

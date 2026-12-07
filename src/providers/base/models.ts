@@ -4,29 +4,30 @@
 
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
-/** One configured model catalog entry. */
+/**
+ * One configured model catalog entry.
+ */
 export interface ModelEntry {
-	/** Wire model id; must be non-empty. */
+	// Wire model id; must be non-empty.
 	id: string;
-	/** Selector label; defaults to the id. */
+	// Selector label; defaults to the id.
 	name?: string;
-	/** Known combined request/response context capacity. */
+	// Known combined request/response context capacity.
 	contextWindow?: number;
-	/** Per-request output cap for this model. */
+	// Per-request output cap for this model.
 	maxTokens?: number;
-	/** Accepted request modalities; when set, wins over the provider default. */
+	// Accepted request modalities; when set, wins over the provider default.
 	inputModalities?: ("text" | "image")[];
 
-	/**
-	 * Force this model's upstream protocol. Only the copilot adapter consumes
-	 * the semantics; the union is inlined here to avoid a circular import of
-	 * the copilot module's `CopilotWire`.
-	 */
+	// Force this model's upstream protocol. Only the copilot adapter consumes
+	// the semantics; the union is inlined here to avoid a circular import of
+	// the copilot module's `CopilotWire`.
 	wire?: "chat-completions" | "responses";
 }
 
 /**
  * Validate a configured model catalog (mirrors llm-deepseek's resolveModels).
+ *
  * @param models - raw configured entries.
  * @param label - diagnostic prefix naming the provider.
  * @returns the validated entries.
@@ -100,64 +101,66 @@ export function validateModels(
 	});
 }
 
-/** One model discovered from a provider's live model-list endpoint. */
+/**
+ * One model discovered from a provider's live model-list endpoint.
+ */
 export interface DiscoveredModel {
-	/** Account-specific server-advertised ceiling for local context overrides. */
+	// Account-specific server-advertised ceiling for local context overrides.
 	maxContextWindow?: number;
-	/** Wire model id. */
+	// Wire model id.
 	id: string;
-	/** Human-readable display name. */
+	// Human-readable display name.
 	name: string;
 	description?: string;
-	/** Advertised combined context capacity in tokens. */
+	// Advertised combined context capacity in tokens.
 	contextWindow?: number;
 
-	/**
-	 * Selectable context-window tiers the provider advertises, ascending and
-	 * deduplicated. Present only when the catalog offers more than one tier, so
-	 * an absent list means the advertised `contextWindow` is the only choice.
-	 */
+	// Selectable context-window tiers the provider advertises, ascending and
+	// deduplicated. Present only when the catalog offers more than one tier, so
+	// an absent list means the advertised `contextWindow` is the only choice.
 	contextWindowOptions?: number[];
-	/** Server-advertised per-request output token ceiling, when disclosed. */
+	// Server-advertised per-request output token ceiling, when disclosed.
 	maxOutputTokens?: number;
-	/** Provider sort hint; lower sorts earlier. */
+	// Provider sort hint; lower sorts earlier.
 	priority?: number;
-	/** Advertised reasoning efforts, when the provider discloses them. */
+	// Advertised reasoning efforts, when the provider discloses them.
 	reasoning?: {
 		efforts: { id: ReasoningEffortId; name: string; description?: string }[];
 		defaultEffort?: ReasoningEffortId;
 	};
-	/** Accepted request modalities the endpoint advertised (e.g. Copilot's vision support flag). */
+	// Accepted request modalities the endpoint advertised (e.g. Copilot's vision support flag).
 	inputModalities?: ("text" | "image")[];
-	/** Claude-specific: which extended-thinking wire shape this model accepts. */
+	// Claude-specific: which extended-thinking wire shape this model accepts.
 	thinkingType?: "enabled" | "adaptive";
-	/** Antigravity's selectable roster and fixed SKU thinking settings. */
+	// Antigravity's selectable roster and fixed SKU thinking settings.
 	antigravity?: {
 		visible: boolean;
 		thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
 		thinkingBudget?: number;
 	};
-	/** Codex-specific: the catalog advertises a fast (priority) service tier. */
+	// Codex-specific: the catalog advertises a fast (priority) service tier.
 	fastTier?: boolean;
-	/** Copilot-specific: which upstream protocol the model's endpoints speak. */
+	// Copilot-specific: which upstream protocol the model's endpoints speak.
 	copilotWire?: "chat-completions" | "responses";
 
-	/**
-	 * Copilot-specific: the catalog also lists `/responses` for this model
-	 * (dual-protocol entries, e.g. gpt-5.4), so a chat-wire request may reroute
-	 * there when it combines function tools with a reasoning effort.
-	 */
+	// Copilot-specific: the catalog also lists `/responses` for this model
+	// (dual-protocol entries, e.g. gpt-5.4), so a chat-wire request may reroute
+	// there when it combines function tools with a reasoning effort.
 	copilotResponses?: boolean;
 }
 
-/** Display name for a wire reasoning-effort identifier. */
+/**
+ * Display name for a wire reasoning-effort identifier.
+ */
 export function effortDisplayName(effort: string): string {
 	return effort === "xhigh"
 		? "Extra High"
 		: effort.charAt(0).toUpperCase() + effort.slice(1);
 }
 
-/** The reasoning-block shape every caller passes to {@link mergeReasoning}. */
+/**
+ * The reasoning-block shape every caller passes to {@link mergeReasoning}.
+ */
 export interface ReasoningBlock {
 	efforts: readonly {
 		id: ReasoningEffortId;
@@ -184,6 +187,7 @@ export interface ReasoningBlock {
  * fallback* rather than discovered truth (codex, whose static effort list is
  * known to trail the backend): there, appending the configured level is how a
  * newly shipped tier becomes selectable at all.
+ *
  * @param configuredDefault - the user-configured default effort id, or undefined.
  * @param base - the discovered/built-in reasoning block, or undefined.
  * @param options - `extendable` marks the base as a fallback that may be extended.

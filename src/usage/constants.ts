@@ -1,22 +1,30 @@
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 import type { UsageWindow } from "../core/usage-types.js";
 
-/** Subscription routes with usage statistics: every provider except Copilot. */
+/**
+ * Subscription routes with usage statistics: every provider except Copilot.
+ */
 export type TrackedProvider = Exclude<ProviderId, "copilot">;
 
-/** Providers whose usage is tracked; the one list every provider check uses. */
+/**
+ * Providers whose usage is tracked; the one list every provider check uses.
+ */
 export const USAGE_TRACKED_PROVIDERS: readonly TrackedProvider[] =
 	PROVIDER_IDS.filter(
 		(provider): provider is TrackedProvider => provider !== "copilot",
 	);
 
-/** Window kinds the view can show; `unclassified` stays hidden until its observed length classifies it. */
+/**
+ * Window kinds the view can show; `unclassified` stays hidden until its observed length classifies it.
+ */
 export type WindowKind = "5h" | "weekly" | "monthly" | "unclassified";
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Window lengths used for classification and the nominal start rule, in milliseconds. */
+/**
+ * Window lengths used for classification and the nominal start rule, in milliseconds.
+ */
 export const WINDOW_LENGTH_MS = {
 	fiveHour: 5 * HOUR_MS,
 	weekly: 7 * DAY_MS,
@@ -24,14 +32,18 @@ export const WINDOW_LENGTH_MS = {
 	monthlyMax: 31 * DAY_MS,
 } as const;
 
-/** Start rule 3: the nominal length of each kind that has one. Monthly has none. */
+/**
+ * Start rule 3: the nominal length of each kind that has one. Monthly has none.
+ */
 export const NOMINAL_LENGTH_MS: Readonly<Partial<Record<WindowKind, number>>> =
 	{
 		"5h": WINDOW_LENGTH_MS.fiveHour,
 		weekly: WINDOW_LENGTH_MS.weekly,
 	};
 
-/** How a provider-reported window kind maps onto a tracker kind; `other` is classified by length. */
+/**
+ * How a provider-reported window kind maps onto a tracker kind; `other` is classified by length.
+ */
 export const REPORTED_KIND: Readonly<
 	Record<Exclude<UsageWindow["kind"], "other">, WindowKind>
 > = {
@@ -54,7 +66,9 @@ export const DISCLOSED_START_SOURCE: Readonly<
 	codex: "length",
 };
 
-/** Kinds a Codex credit redeemed through the plugin resets at the redemption instant. */
+/**
+ * Kinds a Codex credit redeemed through the plugin resets at the redemption instant.
+ */
 export const REDEMPTION_RESET_KINDS: readonly WindowKind[] = ["5h", "weekly"];
 
 /**
@@ -76,7 +90,9 @@ export const REDEMPTION_RESET_KINDS: readonly WindowKind[] = ["5h", "weekly"];
  */
 export const RESET_MATCH_TOLERANCE_MS = 60_000;
 
-/** The only provider whose entries keep cache writes split by duration; others store no split. */
+/**
+ * The only provider whose entries keep cache writes split by duration; others store no split.
+ */
 export const CACHE_WRITE_SPLIT_PROVIDER: TrackedProvider = "claude";
 
 /**
@@ -102,7 +118,9 @@ export const USAGE_SAVE_DELAY_MS = 5_000;
  */
 export const USAGE_LOCK_STALE_MS = 10_000;
 
-/** How often shutdown and a clear re-try a held lock while they wait for it. */
+/**
+ * How often shutdown and a clear re-try a held lock while they wait for it.
+ */
 export const USAGE_LOCK_POLL_MS = 100;
 
 /**
@@ -119,7 +137,9 @@ export const USAGE_SHUTDOWN_LOCK_WAITS = 2;
  */
 export const USAGE_ADVANCE_INTERVAL_MS = 60_000;
 
-/** File names under the usage directory. */
+/**
+ * File names under the usage directory.
+ */
 export const USAGE_FILES = {
 	meta: "meta.json",
 	open: "open.json",
@@ -132,7 +152,9 @@ export const USAGE_FILES = {
 	corruptMark: ".corrupt-",
 } as const;
 
-/** The usage directory under the DSH home: `plugins/subscriptions/usage`. */
+/**
+ * The usage directory under the DSH home: `plugins/subscriptions/usage`.
+ */
 export const USAGE_DIR_SEGMENTS = [
 	"plugins",
 	"subscriptions",

@@ -9,7 +9,9 @@ import type {
 	StoredSession,
 } from "./store.js";
 
-/** The display account of a stored session, for the status endpoint. */
+/**
+ * The display account of a stored session, for the status endpoint.
+ */
 export function accountOf(
 	provider: ProviderId,
 	session: StoredSession | undefined,
@@ -37,7 +39,9 @@ export function accountOf(
 	}
 }
 
-/** The plan name a stored session carries, when the provider told us. */
+/**
+ * The plan name a stored session carries, when the provider told us.
+ */
 export function planOf(
 	provider: ProviderId,
 	session: StoredSession,

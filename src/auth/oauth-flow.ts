@@ -10,66 +10,70 @@ import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createPkce, type PkcePair, randomHex, randomToken } from "./pkce.js";
 
-/** Default attempt lifetime: three minutes for the user to complete login. */
+/**
+ * Default attempt lifetime: three minutes for the user to complete login.
+ */
 export const DEFAULT_FLOW_TIMEOUT_MS = 180_000;
 
-/** Where the temporary callback server listens; port 0 asks the OS for an ephemeral port. */
+/**
+ * Where the temporary callback server listens; port 0 asks the OS for an ephemeral port.
+ */
 export interface ListenSpec {
 	host: string;
-	/** Tried in order; the first free port wins (covers the codex 1455→1457 fallback). */
+	// Tried in order; the first free port wins (covers the codex 1455→1457 fallback).
 	ports: readonly number[];
 }
 
-/** Inputs an authorize-URL builder may need for one attempt. */
+/**
+ * Inputs an authorize-URL builder may need for one attempt.
+ */
 export interface AuthorizeInput {
-	/** Loopback redirect URI pointing at the temporary server. */
+	// Loopback redirect URI pointing at the temporary server.
 	redirectUri: string;
 	state: string;
 	pkce: PkcePair;
-	/** Random hex nonce; only providers that require one use it. */
+	// Random hex nonce; only providers that require one use it.
 	nonce: string;
 }
 
-/** Static per-provider flow facts. */
+/**
+ * Static per-provider flow facts.
+ */
 export interface FlowSpec {
-	/** Path the provider redirects to on the loopback server. */
+	// Path the provider redirects to on the loopback server.
 	callbackPath: string;
 	listen: ListenSpec;
 	timeoutMs?: number;
 
-	/**
-	 * Build the provider authorize URL for one attempt.
-	 * @param input - redirect URI, state, PKCE pair, and nonce minted for this attempt.
-	 * @returns the URL the user's browser should open.
-	 */
+	// Build the provider authorize URL for one attempt.
+	// @param input - redirect URI, state, PKCE pair, and nonce minted for this attempt.
+	// @returns the URL the user's browser should open.
 	buildAuthorizeUrl(input: AuthorizeInput): string;
 }
 
-/** One in-flight login attempt. */
+/**
+ * One in-flight login attempt.
+ */
 export interface OAuthAttempt {
-	/** URL to open in the user's browser. */
+	// URL to open in the user's browser.
 	readonly authorizeUrl: string;
-	/** Redirect URI registered for this attempt (echoed at the token exchange). */
+	// Redirect URI registered for this attempt (echoed at the token exchange).
 	readonly redirectUri: string;
-	/** PKCE pair minted for this attempt. */
+	// PKCE pair minted for this attempt.
 	readonly pkce: PkcePair;
-	/** State parameter minted for this attempt (some providers echo it at exchange). */
+	// State parameter minted for this attempt (some providers echo it at exchange).
 	readonly state: string;
 
-	/**
-	 * Wait for the authorization code from the browser callback or `manual`.
-	 * @returns the authorization code; rejects on timeout, provider error, or cancel.
-	 */
+	// Wait for the authorization code from the browser callback or `manual`.
+	// @returns the authorization code; rejects on timeout, provider error, or cancel.
 	waitCode(): Promise<string>;
 
-	/**
-	 * Feed a pasted full callback URL (code + state extracted and validated) or
-	 * a bare authorization code (state cannot be checked) into this attempt.
-	 * @param input - the pasted text.
-	 * @throws when the input carries no code or a mismatched state.
-	 */
+	// Feed a pasted full callback URL (code + state extracted and validated) or
+	// a bare authorization code (state cannot be checked) into this attempt.
+	// @param input - the pasted text.
+	// @throws when the input carries no code or a mismatched state.
 	manual(input: string): void;
-	/** Abort the attempt and close its callback server. */
+	// Abort the attempt and close its callback server.
 	cancel(): void;
 }
 
@@ -177,32 +181,26 @@ async function listen(
 export class OAuthFlowManager {
 	private attempts = new Map<string, OAuthAttempt>();
 
-	/**
-	 * Whether a login attempt is running for one provider.
-	 * @param provider - the provider route.
-	 * @returns true while an attempt is waiting for its code.
-	 */
+	// Whether a login attempt is running for one provider.
+	// @param provider - the provider route.
+	// @returns true while an attempt is waiting for its code.
 	isBusy(provider: string): boolean {
 		return this.attempts.has(provider);
 	}
 
-	/**
-	 * The pending attempt for one provider, when any.
-	 * @param provider - the provider route.
-	 * @returns the in-flight attempt, or `undefined`.
-	 */
+	// The pending attempt for one provider, when any.
+	// @param provider - the provider route.
+	// @returns the in-flight attempt, or `undefined`.
 	pending(provider: string): OAuthAttempt | undefined {
 		return this.attempts.get(provider);
 	}
 
-	/**
-	 * Start a login attempt: mint PKCE/state, open the loopback callback
-	 * server, and build the authorize URL.
-	 * @param provider - the provider route (one attempt at a time).
-	 * @param spec - static flow facts for this provider.
-	 * @returns the live attempt; its `waitCode()` settles the login.
-	 * @throws when an attempt is already running or no callback port is free.
-	 */
+	// Start a login attempt: mint PKCE/state, open the loopback callback
+	// server, and build the authorize URL.
+	// @param provider - the provider route (one attempt at a time).
+	// @param spec - static flow facts for this provider.
+	// @returns the live attempt; its `waitCode()` settles the login.
+	// @throws when an attempt is already running or no callback port is free.
 	async start(provider: string, spec: FlowSpec): Promise<OAuthAttempt> {
 		if (this.attempts.has(provider)) {
 			throw new Error(`a ${provider} login attempt is already in progress`);

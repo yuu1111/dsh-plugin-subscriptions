@@ -3,7 +3,9 @@ import type { UsageChunk } from "../core/request-end.js";
 import type { HostTokenUsage } from "./host-events.js";
 import type { TokenCounts } from "./window-tracker.js";
 
-/** Copy only the token buckets reported by DSH. No message or request data is retained. */
+/**
+ * Copy only the token buckets reported by DSH. No message or request data is retained.
+ */
 export function usageCounts(usage: HostTokenUsage): TokenCounts {
 	return {
 		inputTokens: usage.inputTokens,
@@ -18,7 +20,9 @@ export function requestCounts(chunk: UsageChunk): TokenCounts {
 	return usageCounts(chunk.usage);
 }
 
-/** Keep the actual model id, not the account-prefixed picker alias. */
+/**
+ * Keep the actual model id, not the account-prefixed picker alias.
+ */
 export function servedModel(model: string): string {
 	try {
 		return parseAccountModelId(model)?.model ?? model;

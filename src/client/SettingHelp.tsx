@@ -6,7 +6,9 @@ type Translate = (
 	params?: Record<string, unknown>,
 ) => string;
 
-/** A separate button avoids nesting interactive help inside a control label. */
+/**
+ * A separate button avoids nesting interactive help inside a control label.
+ */
 export function SettingHelp({
 	title,
 	hint,

@@ -62,15 +62,17 @@ import {
 
 export type { PreTrackingTotal } from "./usage-schema.js";
 
-/** What the fold of a whole history gives. */
+/**
+ * What the fold of a whole history gives.
+ */
 export interface PreTrackingFold {
-	/** Totals per provider and model, the sum of `days`. */
+	// Totals per provider and model, the sum of `days`.
 	totals: Record<TrackedProvider, ModelSums>;
-	/** Totals per provider, UTC day and model. */
+	// Totals per provider, UTC day and model.
 	days: Record<TrackedProvider, DaySums>;
-	/** Usage samples with no provider at all: in no total, reported as a diagnostic. */
+	// Usage samples with no provider at all: in no total, reported as a diagnostic.
 	unattributed: number;
-	/** Usage samples rejected whole: a bucket not a non-negative safe integer, or a sum past `MAX_SAFE_INTEGER`. */
+	// Usage samples rejected whole: a bucket not a non-negative safe integer, or a sum past `MAX_SAFE_INTEGER`.
 	invalid: number;
 }
 
@@ -87,7 +89,7 @@ interface Route {
 interface Slot {
 	turn: number;
 	step: number;
-	/** The provider, model and UTC day the sample was added to; absent when it was not counted. */
+	// The provider, model and UTC day the sample was added to; absent when it was not counted.
 	counted?: {
 		provider: TrackedProvider;
 		model: string;
@@ -101,16 +103,14 @@ const REJECTED = Symbol("rejected");
 
 /** How a scan failure or a skipped session's reason is told in a warning. */
 const FAILURE_REASON = {
-	/**
-	 * An error code shown as is: an identifier such as DSH's
-	 * `SESSION_QUERY_CORRUPT_SESSION` or Node's `ENOENT`. Anything else, and
-	 * every error message, could carry text from the session log or its path,
-	 * so it is replaced by {@link unknownReason}.
-	 */
+	// An error code shown as is: an identifier such as DSH's
+	// `SESSION_QUERY_CORRUPT_SESSION` or Node's `ENOENT`. Anything else, and
+	// every error message, could carry text from the session log or its path,
+	// so it is replaced by {@link unknownReason}.
 	codePattern: /^[A-Z][A-Z0-9_]*$/,
-	/** Also the reason of a scan failure, so it names no cause it cannot know. */
+	// Also the reason of a scan failure, so it names no cause it cannot know.
 	unknownReason: "no error code",
-	/** The code of the scan's own failure to take a provider's lock, so its warning still says why. */
+	// The code of the scan's own failure to take a provider's lock, so its warning still says why.
 	lockHeld: "USAGE_LOCK_HELD",
 } as const;
 
@@ -252,7 +252,7 @@ export class PreTrackingFolder {
 
 	constructor(private readonly trackingStartedAt: number) {}
 
-	/** Fold one session's complete log. */
+	// Fold one session's complete log.
 	add(log: HostSessionLog): void {
 		const inherited = Math.max(0, log.inheritedEventCount);
 		let context: Route | undefined;
@@ -291,7 +291,7 @@ export class PreTrackingFolder {
 		}
 	}
 
-	/** The totals so far: the daily sums, and their sum per model. */
+	// The totals so far: the daily sums, and their sum per model.
 	result(): PreTrackingFold {
 		// A replaced sample can leave a model at zero: no empty rows.
 		const days = Object.fromEntries(
@@ -314,7 +314,7 @@ export class PreTrackingFolder {
 		};
 	}
 
-	/** The usage sample of an assistant settlement, with its slot, route and event time; `undefined` for any other event or none. */
+	// The usage sample of an assistant settlement, with its slot, route and event time; `undefined` for any other event or none.
 	private sampleOf(
 		event: HostSessionEvent,
 		context: Route | undefined,
@@ -350,19 +350,17 @@ export class PreTrackingFolder {
 		};
 	}
 
-	/**
-	 * dsh-token-meter's `tokenUsage` rule: a sample in the same (turn,
-	 * step) slot as the previous one replaces it, so its counts are taken
-	 * out again before the new ones are added. A replaced sample that was not
-	 * counted here (inherited, at or after the start, unattributed or
-	 * rejected) has nothing to take out. A sample that is not counted itself
-	 * replaces nothing: at or after the tracking start it belongs to the
-	 * window entries, which count every request on its own, so the earlier
-	 * sample stays in this total. A rejected sample is skipped whole,
-	 * as if it were not logged: the slot and the sample it would replace stay
-	 *.
-	 * @returns the slot held after the sample.
-	 */
+	// dsh-token-meter's `tokenUsage` rule: a sample in the same (turn,
+	// step) slot as the previous one replaces it, so its counts are taken
+	// out again before the new ones are added. A replaced sample that was not
+	// counted here (inherited, at or after the start, unattributed or
+	// rejected) has nothing to take out. A sample that is not counted itself
+	// replaces nothing: at or after the tracking start it belongs to the
+	// window entries, which count every request on its own, so the earlier
+	// sample stays in this total. A rejected sample is skipped whole,
+	// as if it were not logged: the slot and the sample it would replace stay
+	// .
+	// @returns the slot held after the sample.
 	private place(
 		previous: Slot | undefined,
 		sample: Slot & { route?: Route; usage: HostTokenUsage; at: number },
@@ -393,7 +391,7 @@ export class PreTrackingFolder {
 		};
 	}
 
-	/** Add one sample to its provider's daily and model totals; `undefined` when it was not added, {@link REJECTED} when it was rejected whole. */
+	// Add one sample to its provider's daily and model totals; `undefined` when it was not added, {@link REJECTED} when it was rejected whole.
 	private count(
 		route: Route | undefined,
 		usage: HostTokenUsage | undefined,
@@ -440,7 +438,7 @@ export class PreTrackingFolder {
 		return { provider: route.provider, model, day, counts };
 	}
 
-	/** Put one counted sample back, into its day and into its provider's total. */
+	// Put one counted sample back, into its day and into its provider's total.
 	private addCounted(counted: NonNullable<Slot["counted"]>): void {
 		addModel(this.totals[counted.provider], counted.model, counted.counts);
 		addModel(
@@ -450,7 +448,7 @@ export class PreTrackingFolder {
 		);
 	}
 
-	/** Take one counted sample out again, dropping the day when its last model leaves. */
+	// Take one counted sample out again, dropping the day when its last model leaves.
 	private removeCounted(counted: NonNullable<Slot["counted"]>): void {
 		addModel(
 			this.totals[counted.provider],
@@ -521,7 +519,9 @@ function negate(counts: TokenCounts): TokenCounts {
 	};
 }
 
-/** Fold a whole history at once (see {@link PreTrackingFolder}). */
+/**
+ * Fold a whole history at once (see {@link PreTrackingFolder}).
+ */
 export function foldSessions(
 	logs: Iterable<HostSessionLog>,
 	trackingStartedAt: number,
@@ -533,24 +533,26 @@ export function foldSessions(
 	return fold.result();
 }
 
-/** What the before-tracking block of one provider shows. */
+/**
+ * What the before-tracking block of one provider shows.
+ */
 export type PreTrackingStatus =
-	/** The stored total. */
+	// The stored total.
 	| { state: "stored"; total: PreTrackingTotal }
-	/** The provider was cleared: the total is gone for good and never recomputed. */
+	// The provider was cleared: the total is gone for good and never recomputed.
 	| { state: "cleared" }
-	/** "Earlier history not computed yet": the scan has not stored a total yet (PRE-ONCE). */
+	// "Earlier history not computed yet": the scan has not stored a total yet (PRE-ONCE).
 	| { state: "not-computed" }
-	/** "Earlier history unavailable in this profile": no `sessionQuery` (PRE-HEADLESS). */
+	// "Earlier history unavailable in this profile": no `sessionQuery` (PRE-HEADLESS).
 	| { state: "unavailable" };
 
 export interface PreTrackingOptions {
-	/** Resolves the tracking start once the window store has loaded; `undefined` when tracking is disabled (no scan). */
+	// Resolves the tracking start once the window store has loaded; `undefined` when tracking is disabled (no scan).
 	trackingStartedAt: () => Promise<number | undefined>;
-	/** The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction. */
+	// The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction.
 	dir?: string;
 	fs?: UsageFileSystem;
-	/** The lock clock. */
+	// The lock clock.
 	now?: () => number;
 	onWarn?: (message: string) => void;
 	lockStaleMs?: number;
@@ -578,7 +580,7 @@ export class PreTracking {
 	private readonly warn: (message: string) => void;
 	private readonly lockStaleMs: number;
 	private readonly startedAt: () => Promise<number | undefined>;
-	/** The scan of the attachment that is current, if one is; a newer attachment aborts the older one's. */
+	// The scan of the attachment that is current, if one is; a newer attachment aborts the older one's.
 	private attached: AbortController | undefined;
 	private queue: Promise<void> = Promise.resolve();
 
@@ -591,15 +593,13 @@ export class PreTracking {
 		this.startedAt = options.trackingStartedAt;
 	}
 
-	/**
-	 * The session history became available: run the one-time scan in the
-	 * background if a total is missing. Never throws; failures are warnings.
-	 * @returns detach: aborts a running scan (one still reading writes
-	 *   nothing) and makes the history unavailable again. Its promise resolves
-	 *   once the scan has stopped, or after the shutdown bound with a warning
-	 *  : a session read cannot be cancelled on the host and the final
-	 *   writes wait for locks, so an unbounded wait could hang shutdown.
-	 */
+	// The session history became available: run the one-time scan in the
+	// background if a total is missing. Never throws; failures are warnings.
+	// @returns detach: aborts a running scan (one still reading writes
+	//   nothing) and makes the history unavailable again. Its promise resolves
+	//   once the scan has stopped, or after the shutdown bound with a warning
+	//  : a session read cannot be cancelled on the host and the final
+	//   writes wait for locks, so an unbounded wait could hang shutdown.
 	attach(query: HostSessionQuery): () => Promise<void> {
 		this.attached?.abort();
 		const controller = new AbortController();
@@ -637,7 +637,7 @@ export class PreTracking {
 		};
 	}
 
-	/** Resolves when no scan is running or queued. */
+	// Resolves when no scan is running or queued.
 	async settled(): Promise<void> {
 		for (let queue = this.queue; ; queue = this.queue) {
 			await queue;
@@ -647,10 +647,8 @@ export class PreTracking {
 		}
 	}
 
-	/**
-	 * The before-tracking block of `provider`. Reads only `meta.json` and the
-	 * provider's `pre-tracking.json`; never the session history (PRE-ONCE).
-	 */
+	// The before-tracking block of `provider`. Reads only `meta.json` and the
+	// provider's `pre-tracking.json`; never the session history (PRE-ONCE).
 	async status(provider: TrackedProvider): Promise<PreTrackingStatus> {
 		const meta = await readUsageMeta(this.fs, this.dir).catch(() => undefined);
 		if (meta?.clearedAt[provider] !== undefined) {
@@ -672,7 +670,7 @@ export class PreTracking {
 		return join(this.dir, provider, USAGE_FILES.preTracking);
 	}
 
-	/** The stored total, or `undefined` when there is none or it is invalid. */
+	// The stored total, or `undefined` when there is none or it is invalid.
 	private async readTotal(
 		provider: TrackedProvider,
 	): Promise<PreTrackingTotal | undefined> {
@@ -687,11 +685,9 @@ export class PreTracking {
 		}
 	}
 
-	/**
-	 * The providers still needing a total: tracked, never cleared, and with
-	 * no valid total folded up to this tracking start. A total for another
-	 * start (meta.json was recreated) does not count, so it is replaced.
-	 */
+	// The providers still needing a total: tracked, never cleared, and with
+	// no valid total folded up to this tracking start. A total for another
+	// start (meta.json was recreated) does not count, so it is replaced.
 	private async missing(meta: UsageMeta): Promise<TrackedProvider[]> {
 		const missing: TrackedProvider[] = [];
 		for (const provider of USAGE_TRACKED_PROVIDERS) {
@@ -766,16 +762,14 @@ export class PreTracking {
 		}
 	}
 
-	/**
-	 * One session's log, or `undefined` when it cannot be read: an
-	 * unreadable or corrupt session is skipped with one warning, and the scan
-	 * goes on. Failing the scan instead would fail every startup again on the
-	 * same file, so no total would ever be stored. The warning names the
-	 * session and the error's code only: DSH's message can quote the log or
-	 * its path. The id is JSON-quoted, as it comes from the stored header and
-	 * could hold a line break. An abort is not a read failure and still
-	 * stops the scan.
-	 */
+	// One session's log, or `undefined` when it cannot be read: an
+	// unreadable or corrupt session is skipped with one warning, and the scan
+	// goes on. Failing the scan instead would fail every startup again on the
+	// same file, so no total would ever be stored. The warning names the
+	// session and the error's code only: DSH's message can quote the log or
+	// its path. The id is JSON-quoted, as it comes from the stored header and
+	// could hold a line break. An abort is not a read failure and still
+	// stops the scan.
 	private async readOrSkip(
 		query: HostSessionQuery,
 		sessionId: string,
@@ -792,7 +786,7 @@ export class PreTracking {
 		}
 	}
 
-	/** Write one provider's total under its lock, unless it was cleared or stored meanwhile (another process). */
+	// Write one provider's total under its lock, unless it was cleared or stored meanwhile (another process).
 	private async store(
 		provider: TrackedProvider,
 		total: PreTrackingTotal,

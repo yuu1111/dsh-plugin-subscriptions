@@ -1,4 +1,4 @@
-/** Model-specific tool schemas for Antigravity's Gemini and custom-tool bridges. */
+// Model-specific tool schemas for Antigravity's Gemini and custom-tool bridges.
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 type Schema = Record<string, unknown>;
@@ -231,7 +231,9 @@ function custom(value: unknown): unknown {
 	return out;
 }
 
-/** Detach and normalize one tool's root object without changing the registry schema. */
+/**
+ * Detach and normalize one tool's root object without changing the registry schema.
+ */
 export function antigravityToolParameters(
 	parameters: Schema,
 	legacy: boolean,

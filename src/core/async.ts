@@ -1,10 +1,16 @@
-/** Fetch signature adapters accept for discovery calls (injectable for tests). */
+/**
+ * Fetch signature adapters accept for discovery calls (injectable for tests).
+ */
 export type FetchFn = typeof fetch;
 
-/** Bound on one account catalog fetch or usage poll — a hang must not block the picker. */
+/**
+ * Bound on one account catalog fetch or usage poll — a hang must not block the picker.
+ */
 export const DISCOVERY_TIMEOUT_MS = 10_000;
 
-/** Cancel one caller's wait without cancelling catalog work shared with other callers. */
+/**
+ * Cancel one caller's wait without cancelling catalog work shared with other callers.
+ */
 export async function withAbortSignal<T>(
 	work: () => Promise<T>,
 	signal?: AbortSignal,
@@ -70,20 +76,23 @@ export function withTimeout<T>(
 	]);
 }
 
-/** An idle watchdog: aborts its signal when no SSE activity arrives within the timeout. */
+/**
+ * An idle watchdog: aborts its signal when no SSE activity arrives within the timeout.
+ */
 export interface IdleWatchdog {
-	/** Signal to pass to fetch and body reads; aborts on caller cancel or idle expiry. */
+	// Signal to pass to fetch and body reads; aborts on caller cancel or idle expiry.
 	readonly signal: AbortSignal;
-	/** Reset the idle timer (call on every received SSE event). */
+	// Reset the idle timer (call on every received SSE event).
 	pulse(): void;
-	/** Stop the timer and detach from the caller signal. */
+	// Stop the timer and detach from the caller signal.
 	stop(): void;
-	/** Whether the last abort came from idle expiry rather than caller cancellation. */
+	// Whether the last abort came from idle expiry rather than caller cancellation.
 	timedOut(): boolean;
 }
 
 /**
  * Create an idle watchdog chained to the caller's signal.
+ *
  * @param caller - the request's own abort signal, when present.
  * @param timeoutMs - maximum idle interval while a stream read is outstanding.
  * @returns the watchdog; always {@link IdleWatchdog.stop} it when the stream ends.

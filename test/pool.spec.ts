@@ -209,7 +209,7 @@ void test("pool context intersects each account and each model, including same-p
 class FakeAdapter extends LlmAdapter implements AccountAwareAdapter {
 	calls = 0;
 	readonly accounts: string[] = [];
-	/** resolveModel calls that bypassed the own-model seam (must stay zero from the pool). */
+	// resolveModel calls that bypassed the own-model seam (must stay zero from the pool).
 	directResolves = 0;
 
 	constructor(

@@ -1,6 +1,8 @@
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 
-/** Tool names owned by this plugin and their collision fallbacks. */
+/**
+ * Tool names owned by this plugin and their collision fallbacks.
+ */
 export const TOOL_ALIASES = {
 	x_search: "dsh_subscriptions_x_search",
 	video_generate: "dsh_subscriptions_video_generate",
@@ -11,7 +13,9 @@ export interface ToolRegistry {
 	register(definition: ToolDefinition): () => void;
 }
 
-/** Register a tool under its canonical name, then a plugin-scoped alias. */
+/**
+ * Register a tool under its canonical name, then a plugin-scoped alias.
+ */
 export function registerWithAlias(
 	registry: ToolRegistry,
 	definition: ToolDefinition,

@@ -10,14 +10,16 @@ import type { Translate } from "./usage-format.js";
 
 export type SubscriptionsPageTab = "usage" | "settings";
 
-/** Injected dependencies of {@link SubscriptionsPage} (slot `main` inject). */
+/**
+ * Injected dependencies of {@link SubscriptionsPage} (slot `main` inject).
+ */
 export interface SubscriptionsPageInjected {
 	rpc: ConnectionHandle["rpc"];
 	t: Translate;
 }
 
 export type SubscriptionsPageProps = Partial<SubscriptionsPageInjected> & {
-	/** Initial active top tab (defaults to `'usage'`). */
+	// Initial active top tab (defaults to `'usage'`).
 	initialTab?: SubscriptionsPageTab;
 };
 

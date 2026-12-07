@@ -1,21 +1,19 @@
-/**
- * Per-model default reasoning effort overrides — the durable half of the
- * Settings page's per-model "default effort" pickers.
- *
- * The file lives at `~/.dsh/plugins/subscriptions/model-defaults.json`
- * (mode 0600, atomic replace). Shape: `{ "<provider>": { "<model id>": "<effort>" } }`.
- * An absent entry means "follow the provider's own default": the `Default`
- * chip the model picker shows when the discovered catalog advertises no
- * default at all.
- *
- * Writes are single-process and atomic, but *not* as serialised as the rest
- * of the page: the Settings page disables only the row being saved, so two
- * rows saved back to back can overlap. The write chain below serialises them,
- * so no update is lost to a read-modify-write race. Every read comes from the
- * in-memory snapshot, so the on-disk file only needs to survive a restart: a
- * malformed file reads as empty and is rewritten on the next save, never
- * taking the plugin down with it.
- */
+// Per-model default reasoning effort overrides — the durable half of the
+// Settings page's per-model "default effort" pickers.
+//
+// The file lives at `~/.dsh/plugins/subscriptions/model-defaults.json`
+// (mode 0600, atomic replace). Shape: `{ "<provider>": { "<model id>": "<effort>" } }`.
+// An absent entry means "follow the provider's own default": the `Default`
+// chip the model picker shows when the discovered catalog advertises no
+// default at all.
+//
+// Writes are single-process and atomic, but *not* as serialised as the rest
+// of the page: the Settings page disables only the row being saved, so two
+// rows saved back to back can overlap. The write chain below serialises them,
+// so no update is lost to a read-modify-write race. Every read comes from the
+// in-memory snapshot, so the on-disk file only needs to survive a restart: a
+// malformed file reads as empty and is rewritten on the next save, never
+// taking the plugin down with it.
 import {
 	chmod,
 	mkdir,
@@ -29,15 +27,22 @@ import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 
-/** One model id → its configured default reasoning effort id. */
+/**
+ * One model id → its configured default reasoning effort id.
+ */
 export type ModelDefaultMap = Readonly<Record<string, string>>;
-/** Provider route → model defaults. */
+
+/**
+ * Provider route → model defaults.
+ */
 
 export type ModelDefaults = Readonly<
 	Partial<Record<ProviderId, ModelDefaultMap>>
 >;
 
-/** Absolute path of the defaults file. */
+/**
+ * Absolute path of the defaults file.
+ */
 export function modelDefaultsFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "model-defaults.json");
 }
@@ -187,6 +192,7 @@ function sectionOf(
 
 /**
  * Ready the defaults store.
+ *
  * @internal Exported for tests; index.ts calls it at apply time so every
  * later synchronous read sees the persisted state.
  */
@@ -205,6 +211,7 @@ export function modelDefaultsLoadError(): unknown {
 /**
  * The configured default effort for one model, or undefined when none (the
  * picker then follows the provider's own default).
+ *
  * @internal Exported for the adapters' `defaultEffortOf` options.
  */
 export function defaultEffortOf(
@@ -222,7 +229,9 @@ export function defaultEffortOf(
 	return Object.hasOwn(section, model) ? section[model] : undefined;
 }
 
-/** A detached snapshot for the RPC surface (render + diffing). */
+/**
+ * A detached snapshot for the RPC surface (render + diffing).
+ */
 export function modelDefaultsSnapshot(): ModelDefaults {
 	const result: Partial<Record<ProviderId, ModelDefaultMap>> = {};
 	for (const provider of PROVIDER_IDS) {
@@ -238,6 +247,7 @@ export function modelDefaultsSnapshot(): ModelDefaults {
  * Set or clear one model's configured default effort, then persist. The
  * memory snapshot updates only after the atomic write succeeds, so a failed
  * write never leaves the live state ahead of the file.
+ *
  * @param provider - the subscription provider route.
  * @param model - the wire model id.
  * @param effort - the effort id, or undefined to clear the override.
@@ -279,6 +289,7 @@ export function setDefaultEffort(
 /**
  * Drop the in-memory state and the cached load. Test-only: lets a suite
  * unwind the lazy singleton before the next `loadModelDefaults`.
+ *
  * @internal Exported for tests only; not part of the plugin's public surface.
  */
 export async function resetModelDefaultsForTests(): Promise<void> {
@@ -294,6 +305,7 @@ export async function resetModelDefaultsForTests(): Promise<void> {
  * real write path. Proves a failed write propagates to the caller and does
  * not wedge the write chain (resetModelDefaultsForTests restores the real
  * implementation).
+ *
  * @internal Exported for tests only.
  */
 export function overridePersistForTests(

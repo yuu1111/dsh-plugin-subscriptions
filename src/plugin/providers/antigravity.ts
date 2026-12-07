@@ -16,7 +16,9 @@ import {
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 
-/** Builds the Antigravity token manager and adapter, then registers the route. */
+/**
+ * Builds the Antigravity token manager and adapter, then registers the route.
+ */
 export function createAntigravityProvider(runtime: Runtime): void {
 	const {
 		config,

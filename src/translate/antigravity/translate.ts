@@ -38,7 +38,9 @@ interface AntigravityReplayResponse {
 	wireModel?: string;
 }
 
-/** Minimal Gemini part shape used by v1internal. */
+/**
+ * Minimal Gemini part shape used by v1internal.
+ */
 export interface AntigravityPart {
 	text?: string;
 	thought?: boolean;
@@ -52,13 +54,17 @@ export interface AntigravityPart {
 	};
 }
 
-/** A response part: `inlineData` is unvalidated wire data until the image saver checks it. */
+/**
+ * A response part: `inlineData` is unvalidated wire data until the image saver checks it.
+ */
 export interface AntigravityResponsePart
 	extends Omit<AntigravityPart, "inlineData"> {
 	inlineData?: unknown;
 }
 
-/** Full Antigravity request envelope. */
+/**
+ * Full Antigravity request envelope.
+ */
 export interface AntigravityRequest {
 	project: string;
 	requestId: string;
@@ -169,7 +175,9 @@ function replayBlocks(
 	});
 }
 
-/** Map harness tool schemas to Gemini function declarations. */
+/**
+ * Map harness tool schemas to Gemini function declarations.
+ */
 export function toAntigravityTools(
 	tools: readonly ToolSchema[],
 	model = "gemini",
@@ -446,7 +454,9 @@ export function toAntigravityRequest(
 	};
 }
 
-/** Antigravity SSE/non-stream response subset. */
+/**
+ * Antigravity SSE/non-stream response subset.
+ */
 export interface AntigravityResponseEvent {
 	response?: {
 		candidates?: {
@@ -542,6 +552,7 @@ function isAntigravityResponseEvent(
 
 /**
  * Validate one decoded response frame.
+ *
  * @throws LlmError MALFORMED_RESPONSE when the frame does not have the shape the translator reads.
  */
 export function parseAntigravityEvent(
@@ -556,7 +567,9 @@ export function parseAntigravityEvent(
 	return value;
 }
 
-/** Map Gemini usage metadata to the harness's disjoint counters. */
+/**
+ * Map Gemini usage metadata to the harness's disjoint counters.
+ */
 export function mapAntigravityUsage(
 	metadata: NonNullable<
 		NonNullable<AntigravityResponseEvent["response"]>["usageMetadata"]
@@ -582,7 +595,9 @@ interface OpenBlock {
 	thoughtSignature?: string;
 }
 
-/** Push translator for both parsed SSE events and one non-stream response. */
+/**
+ * Push translator for both parsed SSE events and one non-stream response.
+ */
 export class AntigravityStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
 	private closed: AntigravityBlockReplay[] = [];
@@ -694,7 +709,7 @@ export class AntigravityStreamTranslator {
 		};
 	}
 
-	/** Process one decoded Antigravity response frame. */
+	// Process one decoded Antigravity response frame.
 	async push(event: AntigravityResponseEvent): Promise<StreamChunk[]> {
 		if (this.terminated) {
 			return [];
@@ -799,7 +814,9 @@ export class AntigravityStreamTranslator {
 	}
 }
 
-/** Consume Antigravity's SSE response into the DSH streaming contract. */
+/**
+ * Consume Antigravity's SSE response into the DSH streaming contract.
+ */
 export async function* streamAntigravity(
 	stream: ReadableStream<Uint8Array>,
 	onActivity?: () => void,
@@ -833,7 +850,9 @@ export async function* streamAntigravity(
 	}
 }
 
-/** Translate a non-stream generateContent response using the same state machine. */
+/**
+ * Translate a non-stream generateContent response using the same state machine.
+ */
 export async function parseAntigravityResponse(
 	event: AntigravityResponseEvent,
 	attachments?: AttachmentStore,

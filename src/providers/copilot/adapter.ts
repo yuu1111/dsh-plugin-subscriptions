@@ -101,13 +101,19 @@ export const COPILOT_TOKEN_URL =
 	"https://api.github.com/copilot_internal/v2/token";
 export const GITHUB_USER_URL = "https://api.github.com/user";
 export const COPILOT_API_URL = "https://api.githubcopilot.com/chat/completions";
-/** Responses endpoint for models whose catalog entry only lists `/responses`. */
+
+/**
+ * Responses endpoint for models whose catalog entry only lists `/responses`.
+ */
 export const COPILOT_RESPONSES_URL = "https://api.githubcopilot.com/responses";
 export const COPILOT_MODELS_URL = "https://api.githubcopilot.com/models";
 const COPILOT_SCOPE = "read:user";
 const COPILOT_CONTEXT_WINDOW = 128_000;
 const COPILOT_DEFAULT_MAX_TOKENS = 16_000;
-/** Refresh when the Copilot API token has less than this much life left. */
+
+/**
+ * Refresh when the Copilot API token has less than this much life left.
+ */
 export const COPILOT_PREEMPT_MS = 5 * 60_000;
 
 /**
@@ -118,7 +124,10 @@ export const COPILOT_PREEMPT_MS = 5 * 60_000;
  */
 export const VSCODE_RELEASES_URL =
 	"https://update.code.visualstudio.com/api/releases/stable";
-/** Last-known-good VS Code version when the feed is unreachable. */
+
+/**
+ * Last-known-good VS Code version when the feed is unreachable.
+ */
 export const FALLBACK_VSCODE_VERSION = "1.107.0";
 const VSCODE_VERSION_TTL_MS = 24 * 3_600_000;
 
@@ -129,6 +138,7 @@ let vscodeVersionInflight: Promise<string> | undefined;
  * Resolve the VS Code version presented as Editor-Version: the latest stable
  * from the update feed, cached for a day, falling back to a pinned version
  * when the feed fails. Concurrent resolves coalesce behind one fetch.
+ *
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param forceRefresh - bypass the cache (a 401 `IDE token expired` retry).
  * @returns a `major.minor.patch` version string.
@@ -177,6 +187,7 @@ export async function latestVsCodeVersion(
 
 /**
  * The device-flow facts for the auth controller's DeviceFlowManager.
+ *
  * @returns the flow spec for one attempt.
  */
 export function copilotDeviceFlow(): DeviceFlowSpec {
@@ -191,6 +202,7 @@ export function copilotDeviceFlow(): DeviceFlowSpec {
 /**
  * Header set presenting requests as the VS Code Copilot Chat extension; the
  * Copilot API rejects traffic without an editor identity.
+ *
  * @param hasVision - whether the request carries image input.
  * @param vscodeVersion - Editor-Version value from {@link latestVsCodeVersion}.
  * @returns headers to merge into Copilot API requests.
@@ -213,7 +225,7 @@ export function copilotHeaders(
 /** Copilot token-exchange response shape (subset). */
 interface CopilotTokenWire {
 	token?: string;
-	/** Epoch SECONDS at which the Copilot API token expires. */
+	// Epoch SECONDS at which the Copilot API token expires.
 	expires_at?: number;
 }
 
@@ -227,6 +239,7 @@ interface CopilotTokenPair {
  * Exchange a long-lived GitHub OAuth token for a short-lived Copilot API
  * token. A 401/403 means the GitHub token is revoked or the account lost its
  * Copilot subscription — permanent, re-login required.
+ *
  * @param githubToken - the GitHub OAuth token from the device flow.
  * @param fetchFn - fetch implementation (injectable for tests).
  * @returns the Copilot API token and its expiry.
@@ -271,6 +284,7 @@ export async function exchangeCopilotToken(
 /**
  * Complete a device-flow login: exchange the GitHub token for a Copilot API
  * token and read the GitHub login name for the status display.
+ *
  * @param githubToken - the GitHub OAuth token the device flow released.
  * @param fetchFn - fetch implementation (injectable for tests).
  * @returns the session to store.
@@ -314,6 +328,7 @@ export async function completeCopilotLogin(
 /**
  * Refresh a copilot session: re-exchange the long-lived GitHub token for a
  * fresh Copilot API token.
+ *
  * @param session - the stored session.
  * @param fetchFn - fetch implementation (injectable for tests).
  * @returns the fresh session to store.
@@ -333,6 +348,7 @@ export async function refreshCopilot(
 
 /**
  * Whether a copilot refresh failure means the login is permanently gone.
+ *
  * @param error - the thrown refresh error.
  * @returns true when re-login is the only fix (GitHub token revoked or the subscription lost).
  */
@@ -353,7 +369,7 @@ interface CopilotWireModel {
 	capabilities?: {
 		supports?: {
 			vision?: boolean | undefined;
-			/** Supported reasoning efforts, present only on models that reason. */
+			// Supported reasoning efforts, present only on models that reason.
 			reasoning_effort?: unknown[] | null | undefined;
 		};
 		limits?: {
@@ -462,6 +478,7 @@ function copilotReasoning(
  * support from the catalog becomes the model's input modalities, and a
  * non-empty `supports.reasoning_effort` array becomes the model's selectable
  * reasoning efforts (the endpoint discloses no default, so none is claimed).
+ *
  * @param session - the stored session (used as-is; never refreshed here).
  * @param fetchFn - fetch implementation (injectable for tests).
  * @param signal - caller cancellation (pool-assembly timeout).
@@ -555,13 +572,16 @@ export async function fetchCopilotModels(
 	return discovered;
 }
 
-/** Which upstream protocol one Copilot model speaks. */
+/**
+ * Which upstream protocol one Copilot model speaks.
+ */
 export type CopilotWire = "chat-completions" | "responses";
 
 /**
  * The wire protocol for one model: the discovered catalog entry's recorded
  * choice, defaulting to chat completions for unknown models (static-catalog
  * and no-discovery configurations, and models listing both endpoints).
+ *
  * @param entry - the discovered catalog entry, when known.
  * @returns the protocol the request for this model must speak.
  */
@@ -581,6 +601,7 @@ export function copilotWireFor(
  * observed on gpt-5.4) while /responses serves it. Effort 'none' stays on
  * the chat wire (the API allows the combination there), and models not
  * listing /responses never reroute.
+ *
  * @param entry - the discovered catalog entry, when known.
  * @param options - the harness generate options (tools + effort only).
  * @returns the protocol the request for this model must speak.
@@ -613,7 +634,9 @@ const COPILOT_RESPONSES_CALL_ID_MAX_LENGTH = 64;
 const COPILOT_CALL_ID_PREFIX = "call_";
 const COPILOT_CALL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
-/** Text marking a repaired tool output as an unknown outcome; the model must verify before retrying. */
+/**
+ * Text marking a repaired tool output as an unknown outcome; the model must verify before retrying.
+ */
 export const COPILOT_UNKNOWN_TOOL_OUTCOME =
 	"The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.";
 
@@ -753,6 +776,7 @@ function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
  *    the contiguous `tool` run; synthesize unknown-outcome `role: 'tool'`
  *    messages for missing call IDs and drop orphan/duplicate `role: 'tool'`
  *    messages.
+ *
  * @param messages - translated Chat Completions wire messages.
  * @returns sanitized wire messages ready for Copilot `/chat/completions`.
  */
@@ -926,6 +950,7 @@ export function sanitizeCopilotChatMessages(
  * ≤64 chars, prefix-stable and collision-safe), inserts an unknown-outcome
  * `function_call_output` immediately after any `function_call` missing one,
  * and drops orphan or duplicate `function_call_output` items.
+ *
  * @param input - translated Responses input items.
  * @returns sanitized and balanced Responses input items.
  */
@@ -1006,6 +1031,7 @@ export function sanitizeCopilotResponsesInput(
  * `max_completion_tokens` — the newer OpenAI-family models on Copilot reject
  * the legacy `max_tokens` parameter outright (HTTP 400 "Unsupported
  * parameter"), and the rest of the catalog accepts the new spelling.
+ *
  * @param options - the harness generate options.
  * @param messages - translated wire messages (images pre-resolved).
  * @returns the JSON body.
@@ -1044,6 +1070,7 @@ export function copilotChatRequestBody(
 /**
  * The Responses request body for one generation (the wire the `/responses`-
  * only model families speak). Usage arrives on `response.completed`.
+ *
  * @param options - the harness generate options.
  * @param resolved - translated instructions + input (images pre-resolved).
  * @returns the JSON body.
@@ -1133,16 +1160,14 @@ function completedReasoningItem(
 export class CopilotResponsesItemNormalizer {
 	private adds = 0;
 	private lastKey = "copilot-item-0";
-	/** Call ids and completed reasoning items collected for the open response. */
+	// Call ids and completed reasoning items collected for the open response.
 	private capturedCallIds: string[] = [];
 	private capturedReasoning: ReasoningReplayItem[] = [];
 
-	/**
-	 * @param onCaptured - fired at each `response.completed` that produced BOTH
-	 *   function calls and completed reasoning items, receiving the response's
-	 *   call ids and replayable reasoning items so the adapter can replay them
-	 *   on the next request.
-	 */
+	// @param onCaptured - fired at each `response.completed` that produced BOTH
+	//   function calls and completed reasoning items, receiving the response's
+	//   call ids and replayable reasoning items so the adapter can replay them
+	//   on the next request.
 	constructor(
 		private readonly onCaptured?: (
 			callIds: string[],
@@ -1150,24 +1175,20 @@ export class CopilotResponsesItemNormalizer {
 		) => void,
 	) {}
 
-	/**
-	 * [2026-08-23]-[a single arrival-order ordinal mis-buckets every event after
-	 * a second item's `added`, mangling interleaved parallel tool calls;
-	 * output_index is the only correlator the gateway keeps stable]-[changes
-	 * keys only for streams that carry output_index; no-index streams keep the
-	 * old last-added-key behavior byte for byte]
-	 */
+	// [2026-08-23]-[a single arrival-order ordinal mis-buckets every event after
+	// a second item's `added`, mangling interleaved parallel tool calls;
+	// output_index is the only correlator the gateway keeps stable]-[changes
+	// keys only for streams that carry output_index; no-index streams keep the
+	// old last-added-key behavior byte for byte]
 	private keyFor(event: ResponsesStreamEvent): string {
 		return event.output_index !== undefined
 			? `copilot-item-${String(event.output_index)}`
 			: this.lastKey;
 	}
 
-	/**
-	 * Rewrite one parsed Responses event.
-	 * @param event - the event as parsed off the wire.
-	 * @returns the event with a stable item key.
-	 */
+	// Rewrite one parsed Responses event.
+	// @param event - the event as parsed off the wire.
+	// @returns the event with a stable item key.
 	push(event: ResponsesStreamEvent): ResponsesStreamEvent {
 		if (event.type === "response.output_item.added") {
 			this.adds += 1;
@@ -1222,72 +1243,72 @@ export class CopilotResponsesItemNormalizer {
 	}
 }
 
-/** Constructor dependencies for {@link CopilotAdapter}. */
+/**
+ * Constructor dependencies for {@link CopilotAdapter}.
+ */
 export interface CopilotAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<CopilotSession>;
-	/** Late-bound pool facade (wired after adapter construction); pools list under their first member's provider. */
+	// Late-bound pool facade (wired after adapter construction); pools list under their first member's provider.
 	pool?: () => PoolAdapter | undefined;
-	/** Whether to fetch the live catalog when logged in (false when config `models` overrides). */
+	// Whether to fetch the live catalog when logged in (false when config `models` overrides).
 	discovery: boolean;
-	/** Warning sink for discovery failures that fall back to the static catalog. */
+	// Warning sink for discovery failures that fall back to the static catalog.
 	onWarn?: (message: string) => void;
-	/** Fetch implementation for discovery (defaults to the proxy-aware fetch). */
+	// Fetch implementation for discovery (defaults to the proxy-aware fetch).
 	fetchFn?: FetchFn;
-	/** Resolve the attachment service per request; absent means image requests fail loudly. */
+	// Resolve the attachment service per request; absent means image requests fail loudly.
 	resolveAttachments?: () => AttachmentStore | undefined;
-	/** Durable catalog store seeding capability metadata across restarts. */
+	// Durable catalog store seeding capability metadata across restarts.
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
 	accountCatalogStore?: (account: string) => CatalogPersistence;
-	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
+	// How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling.
 	rateLimit?: RateLimitWait;
 
-	/**
-	 * Per-model default reasoning effort override (the Settings page's picker).
-	 * Returns the user-configured default for one model, or undefined to follow
-	 * the provider's own default.
-	 */
+	// Per-model default reasoning effort override (the Settings page's picker).
+	// Returns the user-configured default for one model, or undefined to follow
+	// the provider's own default.
 	defaultEffortOf?: (model: string) => string | undefined;
 }
 
 /** One captured replay bundle: a response's completed reasoning items. */
 interface ReasoningReplayEntry {
-	/** Completed reasoning items in output order, replayed ahead of the response's first function call. */
+	// Completed reasoning items in output order, replayed ahead of the response's first function call.
 	items: ReasoningReplayItem[];
-	/** Capture time (epoch ms); entries older than the TTL answer as misses. */
+	// Capture time (epoch ms); entries older than the TTL answer as misses.
 	at: number;
 }
 
-/** Copilot wire adapter: one instance serves the `copilot` provider route. */
+/**
+ * Copilot wire adapter: one instance serves the `copilot` provider route.
+ */
 export class CopilotAdapter extends LlmAdapter {
 	private readonly catalog: ModelCatalogCache;
-	/** In-memory catalogs for non-default accounts (the persisted cache is the default's). */
+	// In-memory catalogs for non-default accounts (the persisted cache is the default's).
 	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
 	private accountCatalogsInvalidated = false;
 	private readonly invalidatedAccounts = new Set<string>();
-	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
+	// Account whose snapshot currently lives in {@link catalog}; cleared on default change.
 	private catalogOwner: string | undefined;
 
-	/**
-	 * [2026-08-23]-[a reasoning model continuing a tool chain must get its
-	 * reasoning back or it restarts from scratch every tool round trip; the
-	 * items live in ADAPTER memory because dsh-llm's reasoning ContentBlock is
-	 * a closed shape that cannot carry them through the harness]-[entries are
-	 * namespaced per ACCOUNT × CONVERSATION × MODEL, idle out via a sliding
-	 * TTL, and the whole store is dropped on auth transitions, so replay
-	 * degrades to the old behavior instead of leaking across contexts]
-	 */
+	// [2026-08-23]-[a reasoning model continuing a tool chain must get its
+	// reasoning back or it restarts from scratch every tool round trip; the
+	// items live in ADAPTER memory because dsh-llm's reasoning ContentBlock is
+	// a closed shape that cannot carry them through the harness]-[entries are
+	// namespaced per ACCOUNT × CONVERSATION × MODEL, idle out via a sliding
+	// TTL, and the whole store is dropped on auth transitions, so replay
+	// degrades to the old behavior instead of leaking across contexts]
 	private readonly replayByScope = new Map<
 		string,
 		Map<string, ReasoningReplayEntry>
 	>();
-	/** Call-id entries kept per scope; see {@link captureReasoning}. */
+	// Call-id entries kept per scope; see {@link captureReasoning}.
 	private static readonly REPLAY_CALL_LIMIT = 64;
-	/** Conversation scopes kept at once; bounds memory when many sessions interleave. */
+	// Conversation scopes kept at once; bounds memory when many sessions interleave.
 	private static readonly REPLAY_SCOPE_LIMIT = 32;
-	/** How long a captured entry stays replayable; tool round trips take minutes, not hours. */
+	// How long a captured entry stays replayable; tool round trips take minutes, not hours.
 	private static readonly REPLAY_TTL_MS = 30 * 60_000;
 
 	constructor(private readonly options: CopilotAdapterOptions) {
@@ -1299,7 +1320,7 @@ export class CopilotAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Discovery fetcher: resolves the session through the refresh-aware path. */
+	// Discovery fetcher: resolves the session through the refresh-aware path.
 	private async fetchCatalog(
 		account?: string,
 		signal?: AbortSignal,
@@ -1311,7 +1332,7 @@ export class CopilotAdapter extends LlmAdapter {
 		);
 	}
 
-	/** Drop cached catalogs after login/logout so the next list does not reuse a stale plan. */
+	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		if (account === undefined) {
 			this.accountCatalogsInvalidated = true;
@@ -1338,7 +1359,7 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 	}
 
-	/** Default and secondary accounts each seed their own persisted catalog. */
+	// Default and secondary accounts each seed their own persisted catalog.
 	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
 		const defaultKey = await this.options.tokens.defaultAccount();
 		const key = account ?? defaultKey;
@@ -1400,7 +1421,7 @@ export class CopilotAdapter extends LlmAdapter {
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	/** The provider's own catalog: union of every account, or one account when named. */
+	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -1471,12 +1492,10 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 	}
 
-	/**
-	 * The discovered entry for one model. Resolved through the cache's
-	 * stale-while-revalidate path: capability metadata must stay stable across
-	 * a long conversation — a mid-turn refetch must neither block nor fail the
-	 * call before provider I/O.
-	 */
+	// The discovered entry for one model. Resolved through the cache's
+	// stale-while-revalidate path: capability metadata must stay stable across
+	// a long conversation — a mid-turn refetch must neither block nor fail the
+	// call before provider I/O.
 	private async discovered(
 		model: string,
 	): Promise<DiscoveredModel | undefined> {
@@ -1493,13 +1512,11 @@ export class CopilotAdapter extends LlmAdapter {
 		});
 	}
 
-	/**
-	 * [2026-08-23]-[a manually configured responses-only model combined with
-	 * `discovery:false` left discovered() undefined, so copilotRequestWire
-	 * silently defaulted to /chat/completions and the request 404/400'd at the
-	 * gateway; an explicit config wire must win over catalog inference]-[config
-	 * `models[].wire` now routes the request even without discovery]
-	 */
+	// [2026-08-23]-[a manually configured responses-only model combined with
+	// `discovery:false` left discovered() undefined, so copilotRequestWire
+	// silently defaulted to /chat/completions and the request 404/400'd at the
+	// gateway; an explicit config wire must win over catalog inference]-[config
+	// `models[].wire` now routes the request even without discovery]
 	private configuredWireEntry(model: string): DiscoveredModel | undefined {
 		const configured = this.options.models.find((entry) => entry.id === model);
 		return configured?.wire === undefined
@@ -1511,17 +1528,15 @@ export class CopilotAdapter extends LlmAdapter {
 				};
 	}
 
-	/**
-	 * The replay scope isolating one ACCOUNT × CONVERSATION × MODEL. The
-	 * account identity is the session's long-lived GitHub token (stable across
-	 * Copilot-token refreshes, different per GitHub login); the conversation is
-	 * the loop-stamped `sessionId`, falling back to the first message's id
-	 * when a hand-built request carries no session stamp. Identity-free
-	 * requests have no replay scope; the model separates
-	 * wire families. A call id captured in one scope is invisible to every
-	 * other scope, so reused ids cannot leak reasoning across accounts,
-	 * conversations, or models.
-	 */
+	// The replay scope isolating one ACCOUNT × CONVERSATION × MODEL. The
+	// account identity is the session's long-lived GitHub token (stable across
+	// Copilot-token refreshes, different per GitHub login); the conversation is
+	// the loop-stamped `sessionId`, falling back to the first message's id
+	// when a hand-built request carries no session stamp. Identity-free
+	// requests have no replay scope; the model separates
+	// wire families. A call id captured in one scope is invisible to every
+	// other scope, so reused ids cannot leak reasoning across accounts,
+	// conversations, or models.
 	private replayScope(
 		tokenKey: string,
 		options: GenerateOptions,
@@ -1538,16 +1553,14 @@ export class CopilotAdapter extends LlmAdapter {
 		return `${tokenKey}\u0000${conversation}\u0000${options.model}`;
 	}
 
-	/**
-	 * Store one response's completed reasoning items behind every call id it
-	 * produced, inside one replay scope. Retention: a CONSUMED entry is kept —
-	 * every later round of the same conversation replays ALL its earlier
-	 * function_calls — until it idles out of the TTL (see {@link replayFor})
-	 * or the per-scope entry cap evicts it oldest-first. All calls of one
-	 * response share ONE entry object: toResponsesInput dedupes replays by
-	 * array reference, so parallel calls replay the items once instead of once
-	 * per call.
-	 */
+	// Store one response's completed reasoning items behind every call id it
+	// produced, inside one replay scope. Retention: a CONSUMED entry is kept —
+	// every later round of the same conversation replays ALL its earlier
+	// function_calls — until it idles out of the TTL (see {@link replayFor})
+	// or the per-scope entry cap evicts it oldest-first. All calls of one
+	// response share ONE entry object: toResponsesInput dedupes replays by
+	// array reference, so parallel calls replay the items once instead of once
+	// per call.
 	private captureReasoning(
 		scope: string | undefined,
 		callIds: readonly string[],
@@ -1595,14 +1608,12 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 	}
 
-	/**
-	 * The replay items for one call id in one scope, when still fresh. The TTL
-	 * bounds IDLE time, not total age: a hit refreshes the entry (and its
-	 * eviction recency), so an ongoing conversation keeps its chain alive
-	 * while a conversation that stopped asking forgets within the TTL. An
-	 * absent or aged-out entry answers `undefined` — the no-replay
-	 * degradation, never an error.
-	 */
+	// The replay items for one call id in one scope, when still fresh. The TTL
+	// bounds IDLE time, not total age: a hit refreshes the entry (and its
+	// eviction recency), so an ongoing conversation keeps its chain alive
+	// while a conversation that stopped asking forgets within the TTL. An
+	// absent or aged-out entry answers `undefined` — the no-replay
+	// degradation, never an error.
 	private replayFor(
 		scope: string | undefined,
 		callId: string,
@@ -1627,14 +1638,12 @@ export class CopilotAdapter extends LlmAdapter {
 		return entry.items;
 	}
 
-	/**
-	 * Drop every captured replay entry. Lookup correctness never depends on
-	 * the call — the scope already carries the account identity — but the host
-	 * wiring invokes this on every copilot auth transition (login, logout,
-	 * credential death) so a switched account's memory never holds the
-	 * previous account's encrypted reasoning at all; conversation teardown is
-	 * bounded by the TTL and the caps.
-	 */
+	// Drop every captured replay entry. Lookup correctness never depends on
+	// the call — the scope already carries the account identity — but the host
+	// wiring invokes this on every copilot auth transition (login, logout,
+	// credential death) so a switched account's memory never holds the
+	// previous account's encrypted reasoning at all; conversation teardown is
+	// bounded by the TTL and the caps.
 	clearReplayState(): void {
 		this.replayByScope.clear();
 	}
@@ -1653,7 +1662,7 @@ export class CopilotAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	/** Capability resolution of the provider's own models (the pool resolves members here). */
+	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -1702,7 +1711,7 @@ export class CopilotAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	/** Pool seam: stream through one specific account instead of the default. */
+	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,

@@ -14,7 +14,10 @@ export type UsageFetcher = (
 	account: string,
 	signal: AbortSignal,
 ) => Promise<ProviderUsage>;
-/** Per-provider per-account usage lookup; providers without a usage endpoint (copilot) are absent. */
+
+/**
+ * Per-provider per-account usage lookup; providers without a usage endpoint (copilot) are absent.
+ */
 
 export type UsageFetchers = Partial<Record<ProviderId, UsageFetcher>>;
 
@@ -32,6 +35,7 @@ export type SnapshotObserver = (
  * fetch caller, which always receives the fetcher's own snapshot.
  * Call it once per table: a second call wraps the wrappers, and every fetch
  * would then be observed twice.
+ *
  * @returns the same `fetchers` object.
  */
 export function observeUsageFetchers(

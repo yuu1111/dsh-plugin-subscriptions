@@ -1,4 +1,6 @@
-/** Sidebar navigation glyph for the Subscription Usage dashboard; the host shell supplies its size. */
+/**
+ * Sidebar navigation glyph for the Subscription Usage dashboard; the host shell supplies its size.
+ */
 export function UsageNavIcon({ size }: { size: number; active: boolean }) {
 	return (
 		<svg

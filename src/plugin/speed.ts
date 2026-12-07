@@ -12,7 +12,9 @@ export interface SpeedState {
 	selectedSpeed: (sessionId: string, model?: string) => SpeedTier;
 }
 
-/** Model-bound composer speed choices, kept apart from subagent defaults. */
+/**
+ * Model-bound composer speed choices, kept apart from subagent defaults.
+ */
 export function createSpeedState(
 	ctx: Context,
 	preferences: ProviderSettingsStore,

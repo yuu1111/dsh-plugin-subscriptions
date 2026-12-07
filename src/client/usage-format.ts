@@ -8,7 +8,9 @@ export type Translate = (
 	params?: Record<string, unknown>,
 ) => string;
 
-/** Display metadata for the four usage-tracked subscription providers. */
+/**
+ * Display metadata for the four usage-tracked subscription providers.
+ */
 export const TRACKED_PROVIDERS: readonly {
 	id: TrackedProvider;
 	name: string;
@@ -45,7 +47,9 @@ export function providerAccentColor(provider: TrackedProvider): string {
 	);
 }
 
-/** Locale keys for usage-window markers. */
+/**
+ * Locale keys for usage-window markers.
+ */
 export const MARKER_KEYS: Readonly<Record<ViewMarker, SubscriptionsKey>> = {
 	"window0-tracking-start": "usageMarkerWindow0TrackingStart",
 	"window0-cleared": "usageMarkerWindow0Cleared",
@@ -66,12 +70,16 @@ const KIND_KEYS: Readonly<Record<KindOption["kind"], SubscriptionsKey>> = {
 	pending: "usageNotObservedYet",
 };
 
-/** A token count in the browser locale. */
+/**
+ * A token count in the browser locale.
+ */
 export function formatTokens(count: number): string {
 	return Math.round(count).toLocaleString();
 }
 
-/** Compact human-readable token count (e.g. `12.4K`, `1.85M`, `2.3B`). */
+/**
+ * Compact human-readable token count (e.g. `12.4K`, `1.85M`, `2.3B`).
+ */
 export function formatCompactTokens(count: number): string {
 	if (!Number.isFinite(count) || count <= 0) {
 		return "0";
@@ -91,7 +99,9 @@ export function formatCompactTokens(count: number): string {
 	return `${val >= 100 ? Math.round(val) : Number(val.toFixed(2))}B`;
 }
 
-/** Share percentage string (`0%`, `<0.1%`, `12.4%`, `100%`). */
+/**
+ * Share percentage string (`0%`, `<0.1%`, `12.4%`, `100%`).
+ */
 export function formatPercent(share: number): string {
 	if (!Number.isFinite(share) || share <= 0) {
 		return "0%";
@@ -106,7 +116,9 @@ export function formatPercent(share: number): string {
 	return `${pct >= 10 ? pct.toFixed(1) : pct.toFixed(1)}%`;
 }
 
-/** An absolute instant in the browser locale. */
+/**
+ * An absolute instant in the browser locale.
+ */
 export function formatInstant(at: number): string {
 	return new Date(at).toLocaleString();
 }
@@ -140,7 +152,9 @@ export function formatShortUtcDate(isoDate: string): string {
 	return `${SHORT_MONTHS[month]} ${day}`;
 }
 
-/** "5-hour window", "Weekly · Opus", "Not observed yet". */
+/**
+ * "5-hour window", "Weekly · Opus", "Not observed yet".
+ */
 export function kindLabel(t: Translate, option: KindOption): string {
 	const base = t(KIND_KEYS[option.kind]);
 	return option.scope === undefined ? base : `${base} · ${option.scope}`;
@@ -158,7 +172,9 @@ function formatUtcMdHm(ts: number): { date: string; time: string } {
 	};
 }
 
-/** Compact, scannable UTC cycle range like `11-22 14:00 – 19:00 UTC` or `11-16 00:00 – 11-23 00:00 UTC`. */
+/**
+ * Compact, scannable UTC cycle range like `11-22 14:00 – 19:00 UTC` or `11-16 00:00 – 11-23 00:00 UTC`.
+ */
 export function formatCycleTimeRange(
 	t: Translate,
 	cycle: { startsAt?: number; countedFrom: number; endsAt?: number },
@@ -175,7 +191,9 @@ export function formatCycleTimeRange(
 	return `${start.date} ${start.time} – ${end.date} ${end.time} UTC`;
 }
 
-/** Compact relative duration like `3d 4h`, `2h 15m`, `45m`, `<1m`. */
+/**
+ * Compact relative duration like `3d 4h`, `2h 15m`, `45m`, `<1m`.
+ */
 export function formatRelativeDuration(ms: number): string {
 	if (!Number.isFinite(ms) || ms <= 0) {
 		return "<1m";
@@ -196,7 +214,9 @@ export function formatRelativeDuration(ms: number): string {
 	return `${minutes}m`;
 }
 
-/** Semantic severity tone for quota percentage consumption. */
+/**
+ * Semantic severity tone for quota percentage consumption.
+ */
 export function quotaProgressTone(percent: number): "ok" | "warn" | "danger" {
 	if (percent >= 90) {
 		return "danger";
@@ -207,7 +227,9 @@ export function quotaProgressTone(percent: number): "ok" | "warn" | "danger" {
 	return "ok";
 }
 
-/** Compact UTC axis label for a quota cycle (`11-22 14h` for 5h windows, `11-16` for weekly/monthly). */
+/**
+ * Compact UTC axis label for a quota cycle (`11-22 14h` for 5h windows, `11-16` for weekly/monthly).
+ */
 export function formatCycleAxisLabel(cycle: {
 	kind: KindOption["kind"];
 	startsAt?: number;
@@ -222,7 +244,9 @@ export function formatCycleAxisLabel(cycle: {
 	return md;
 }
 
-/** Compute 4–5 clean rounded Y-axis ticks from 0 to >= maxValue. */
+/**
+ * Compute 4–5 clean rounded Y-axis ticks from 0 to >= maxValue.
+ */
 export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 	if (!Number.isFinite(maxValue) || maxValue <= 0) {
 		return [0, 1];
@@ -249,7 +273,9 @@ export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 	return ticks;
 }
 
-/** Classify a day's token count into a 0..4 heatmap intensity level using sqrt scaling so moderate days remain distinct. */
+/**
+ * Classify a day's token count into a 0..4 heatmap intensity level using sqrt scaling so moderate days remain distinct.
+ */
 export function heatmapLevel(
 	tokens: number,
 	maxTokens: number,
@@ -282,7 +308,9 @@ export interface HeatmapGrid {
 	maxTokens: number;
 }
 
-/** Arrange chronological UTC daily buckets into Sun..Sat week columns for a GitHub-style calendar heatmap. */
+/**
+ * Arrange chronological UTC daily buckets into Sun..Sat week columns for a GitHub-style calendar heatmap.
+ */
 export function buildHeatmapWeeks(
 	days: readonly DashboardDailyBucket[],
 ): HeatmapGrid {

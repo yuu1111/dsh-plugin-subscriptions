@@ -61,24 +61,22 @@ export function llmErrorFromFailure(
 export const ACCOUNT_SUSPENDED_CODE =
 	"ACCOUNT_SUSPENDED" as ConstructorParameters<typeof LlmError>[1];
 
-/** Optional per-call hooks {@link httpLlmError} uses to read a rate-limit window or diagnostic headers. */
+/**
+ * Optional per-call hooks {@link httpLlmError} uses to read a rate-limit window or diagnostic headers.
+ */
 export interface HttpLlmErrorOptions {
-	/**
-	 * The calling provider's reader for the instant its rate-limit window
-	 * reopens. Consulted on a 429 only, and there ahead of the generic
-	 * `retry-after` header, because a provider's own field names the window while
-	 * `retry-after` often names a short backoff.
-	 */
+	// The calling provider's reader for the instant its rate-limit window
+	// reopens. Consulted on a 429 only, and there ahead of the generic
+	// `retry-after` header, because a provider's own field names the window while
+	// `retry-after` often names a short backoff.
 	rateLimitReset?: RateLimitResetReader;
-	/** Diagnostic sink for a 429 that disclosed no reset instant this code recognizes. */
+	// Diagnostic sink for a 429 that disclosed no reset instant this code recognizes.
 	onWarn?: (message: string) => void;
 
-	/**
-	 * Non-secret response header carrying a provider-issued request id (e.g.
-	 * `x-github-request-id` for Copilot). When present and non-empty, attached
-	 * to `LlmError.failure.requestId` and included in the error message for
-	 * diagnostics.
-	 */
+	// Non-secret response header carrying a provider-issued request id (e.g.
+	// `x-github-request-id` for Copilot). When present and non-empty, attached
+	// to `LlmError.failure.requestId` and included in the error message for
+	// diagnostics.
 	requestIdHeader?: string;
 }
 
@@ -111,6 +109,7 @@ function googleAccountSuspended(body: string): boolean {
  * distinguish: a subscription has no balance to top up, only a window that
  * reopens, and providers announce an exhausted window with wording
  * (`usage_limit_reached`) the shared classifier reads as permanent.
+ *
  * @param response - the failed response.
  * @param label - diagnostic prefix naming the provider API.
  * @param options - the calling provider's rate-limit reader and warning sink.
@@ -232,6 +231,7 @@ function googleQuotaReset(body: string, now: number): number | undefined {
 
 /**
  * Parse a response's `retry-after` header (seconds) into milliseconds.
+ *
  * @param response - the failed response.
  * @returns the delay in ms, or undefined when absent/unusable.
  */
@@ -248,6 +248,7 @@ export function parseRetryAfterMs(response: Response): number | undefined {
  * Classify a thrown fetch failure. Caller cancellation maps to ABORTED, idle
  * expiry to TIMEOUT, and everything else (DNS, TLS, refused connection) to
  * TRANSPORT with the cause chained.
+ *
  * @param label - diagnostic prefix naming the provider API.
  * @param error - the thrown value.
  * @param watchdog - the request's idle watchdog.

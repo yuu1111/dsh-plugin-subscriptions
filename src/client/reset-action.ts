@@ -1,4 +1,6 @@
-/** Explain client-side gating; the server independently revalidates before spending. */
+/**
+ * Explain client-side gating; the server independently revalidates before spending.
+ */
 export function resetActionBlock(
 	usage: {
 		windows?: {

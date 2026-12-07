@@ -11,10 +11,14 @@ import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic.js";
 
 export const name = "dsh-plugin-subscriptions";
 
-/** Default maximum provider idle time while one stream read is outstanding. */
+/**
+ * Default maximum provider idle time while one stream read is outstanding.
+ */
 export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
 
-/** Plugin config, validated by the same-named schemastery schema. */
+/**
+ * Plugin config, validated by the same-named schemastery schema.
+ */
 export interface Config {
 	codexClientVersion?: string;
 	providers?: ProviderId[];
@@ -188,7 +192,9 @@ const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 	],
 };
 
-/** Validate and detach the model catalog for every provider. */
+/**
+ * Validate and detach the model catalog for every provider.
+ */
 export function resolveCatalog(
 	models: Config["models"],
 ): Record<ProviderId, ModelEntry[]> {
