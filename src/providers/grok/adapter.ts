@@ -15,7 +15,7 @@ import type {
 import { decodeJwtPayload } from '../../auth/jwt.js'
 import type { FlowSpec } from '../../auth/oauth-flow.js'
 import type { GrokSession } from '../../auth/store.js'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import { resolveImages } from '../../translate/resolved.js'
@@ -30,7 +30,7 @@ import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from 
 import type { CatalogPersistence } from '../base/catalog-cache.js'
 import type { DiscoveredModel, ModelEntry } from '../base/models.js'
 import type { FetchFn } from '../../core/async.js'
-import type { ProviderUsage, UsageWindow } from '../base/usage-types.js'
+import type { ProviderUsage, UsageWindow } from '../../core/usage-types.js'
 import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,
@@ -38,8 +38,8 @@ import {
   jsonBody,
   resetFromFields,
   subscriptionRetryPolicy,
-} from '../base/rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from '../base/rate-limit.js'
+} from '../../core/rate-limit.js'
+import type { RateLimitResetReader, RateLimitWait } from '../../core/rate-limit.js'
 import { isRecord } from '../../core/is-record.js'
 
 export const GROK_CLIENT_ID = 'b1a00492-073a-47ea-816f-4c329264a828'

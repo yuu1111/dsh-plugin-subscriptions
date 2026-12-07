@@ -5,9 +5,9 @@
  * completed provider fetch is observed. The other pool fetchers report
  * separately, preserving their existing timeout and account lookup.
  */
-import type { ProviderId } from '../auth/store.js'
+import type { ProviderId } from '../core/provider-id.js'
 import { errorMessage } from '../core/http.js'
-import type { ProviderUsage } from '../providers/base/usage-types.js'
+import type { ProviderUsage } from '../core/usage-types.js'
 
 export type UsageFetcher = (account: string, signal: AbortSignal) => Promise<ProviderUsage>
 /** Per-provider per-account usage lookup; providers without a usage endpoint (copilot) are absent. */

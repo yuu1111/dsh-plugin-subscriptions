@@ -1,30 +1,15 @@
 import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { ProviderSettingsStore, AccountPreferences } from '../../settings/provider-settings.js'
 import type { AccountAwareAdapter } from '../base/accounts.js'
 import { DISCOVERY_TIMEOUT_MS, withAbortSignal, withTimeout } from '../../core/async.js'
 import type { PoolAdapter } from './adapter.js'
-import { streamAccountWithReplay, type RequestEndObserver } from '../base/replay.js'
-import { antigravityModelId, antigravitySelectionId } from '../antigravity/model-id.js'
+import { streamAccountWithReplay } from '../base/replay.js'
+import { type RequestEndObserver } from '../../core/request-end.js'
+import { antigravityModelId, antigravitySelectionId } from '../../core/antigravity-model-id.js'
+import { ACCOUNT_MODEL_PREFIX, accountModelId, parseAccountModelId } from '../../core/account-model-id.js'
 
-/** Reserved namespace, recognized even when malformed or no longer enabled. */
-export const ACCOUNT_MODEL_PREFIX = '~account:'
-export function accountModelId(account: string, model: string): string {
-  return `${ACCOUNT_MODEL_PREFIX}${encodeURIComponent(account)}:${encodeURIComponent(model)}`
-}
-export function parseAccountModelId(id: string): { account: string; model: string } | undefined {
-  if (!id.startsWith(ACCOUNT_MODEL_PREFIX)) return undefined
-  const parts = id.slice(ACCOUNT_MODEL_PREFIX.length).split(':')
-  try {
-    const [encodedAccount, encodedModel, ...rest] = parts
-    if (encodedAccount === undefined || encodedModel === undefined || rest.length > 0) throw new Error()
-    const account = decodeURIComponent(encodedAccount)
-    const model = decodeURIComponent(encodedModel)
-    if (!account || !model || accountModelId(account, model) !== id) throw new Error()
-    return { account, model }
-  } catch { throw new LlmError('Invalid independent account model id', 'NO_ADAPTER') }
-}
 export function accountAllowsPool(preferences: AccountPreferences | undefined, model: string, provider?: ProviderId, models: readonly { id: string }[] = []): boolean {
   if (preferences?.poolEnabled === false) return false
   const selected = preferences?.poolModels

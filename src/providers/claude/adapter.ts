@@ -15,7 +15,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import type { FlowSpec } from '../../auth/oauth-flow.js'
 import type { ClaudeSession } from '../../auth/store.js'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import { hostSupportsImageOffload, IMAGE_OFFLOAD_REQUIRED, requiredImageOffloadCount, resolveImages } from '../../translate/resolved.js'
@@ -40,7 +40,7 @@ import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from 
 import type { CatalogPersistence } from '../base/catalog-cache.js'
 import type { DiscoveredModel, ModelEntry } from '../base/models.js'
 import type { FetchFn } from '../../core/async.js'
-import type { ProviderUsage, UsageWindow } from '../base/usage-types.js'
+import type { ProviderUsage, UsageWindow } from '../../core/usage-types.js'
 import { proxiedFetch } from '../../core/http.js'
 import { compareVersions } from '../base/npm-cli-version.js'
 import type { CliVersion } from '../base/npm-cli-version.js'
@@ -52,8 +52,8 @@ import {
   resetFromFields,
   resetInstantFromHeader,
   subscriptionRetryPolicy,
-} from '../base/rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from '../base/rate-limit.js'
+} from '../../core/rate-limit.js'
+import type { RateLimitResetReader, RateLimitWait } from '../../core/rate-limit.js'
 import { isRecord } from '../../core/is-record.js'
 
 export const CLAUDE_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'

@@ -1,0 +1,13 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"extends": [
+		"@yuu1111/biome-config/biome"
+	],
+	"files": {
+		"includes": [
+			"**",
+			"!**/dist",
+			"!**/pnpm-lock.yaml"
+		]
+	}
+}

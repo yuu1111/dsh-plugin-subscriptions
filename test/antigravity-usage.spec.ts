@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseAntigravityQuotaSummary } from '../src/providers/antigravity/usage.js'
-import { antigravityQuotaApplies } from '../src/providers/antigravity/model-id.js'
+import { antigravityQuotaApplies } from '../src/core/antigravity-model-id.js'
 import { antigravityQuotaSummary } from './fixtures/antigravity-quota-summary.js'
 
 test('provider summary yields exactly the shared weekly/5h groups and Argon weekly limit', () => {

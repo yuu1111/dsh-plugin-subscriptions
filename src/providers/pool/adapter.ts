@@ -21,7 +21,7 @@ import type {
   PreparedAdapterCall,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { AccountAwareAdapter } from '../base/accounts.js'
 import type { ConcretePoolMember, PoolDefinition, PoolMemberRef } from './family.js'
 import { poolKey } from './family.js'
@@ -30,7 +30,8 @@ import type { MemberQuota, PoolUsageTracker } from './usage.js'
 import { llmErrorFromFailure } from '../../core/errors.js'
 import { withAbortSignal } from '../../core/async.js'
 
-import { streamAccountWithReplay, type RequestEndObserver } from '../base/replay.js'
+import { streamAccountWithReplay } from '../base/replay.js'
+import { type RequestEndObserver } from '../../core/request-end.js'
 
 /** Member-selection strategy: plain priority failover or quota-aware scheduling. */
 export type PoolStrategy = 'priority' | 'quota_aware' | 'quota_normalized'

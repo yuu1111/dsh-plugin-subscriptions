@@ -1,4 +1,4 @@
-import { ANTIGRAVITY_QUOTA_SCOPES, antigravityQuotaScope } from '../providers/antigravity/model-id.js'
+import { ANTIGRAVITY_QUOTA_SCOPES, antigravityQuotaScope } from '../core/antigravity-model-id.js'
 import type { SubscriptionsKey } from './locales.js'
 import { quotaPercent, quotaText } from './quota-display.js'
 import { usageBarColor, type UsageWindow } from './SubscriptionsSection.js'

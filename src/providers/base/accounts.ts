@@ -21,7 +21,8 @@ import {
   saveAccountSession,
   resolveAccountKey,
 } from '../../auth/store.js'
-import type { AccountEntry, ProviderId } from '../../auth/store.js'
+import type { AccountEntry } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 
 export { DISCOVERY_TIMEOUT_MS } from '../../core/async.js'
 

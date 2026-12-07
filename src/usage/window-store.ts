@@ -19,9 +19,9 @@
  */
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { join } from 'node:path'
-import type { ProviderUsage } from '../providers/base/usage-types.js'
+import type { ProviderUsage } from '../core/usage-types.js'
 
-import type { RequestEnd } from '../providers/base/replay.js'
+import type { RequestEnd } from '../core/request-end.js'
 import { errorMessage } from '../core/http.js'
 import { parseJsonText } from '../core/json-text.js'
 import {

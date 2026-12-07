@@ -19,7 +19,7 @@ import type { CompatibleMessage as Message } from '../../core/compat.js'
 import { decodeJwtPayload } from '../../auth/jwt.js'
 import type { FlowSpec } from '../../auth/oauth-flow.js'
 import type { CodexSession } from '../../auth/store.js'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import { resolveImages } from '../../translate/resolved.js'
@@ -35,7 +35,7 @@ import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from 
 import type { CatalogPersistence } from '../base/catalog-cache.js'
 import type { DiscoveredModel, ModelEntry } from '../base/models.js'
 import type { FetchFn } from '../../core/async.js'
-import type { CreditBalance, ProviderUsage, UsageWindow } from '../base/usage-types.js'
+import type { CreditBalance, ProviderUsage, UsageWindow } from '../../core/usage-types.js'
 import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,
@@ -43,9 +43,10 @@ import {
   jsonBody,
   resetFromFields,
   subscriptionRetryPolicy,
-} from '../base/rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from '../base/rate-limit.js'
+} from '../../core/rate-limit.js'
+import type { RateLimitResetReader, RateLimitWait } from '../../core/rate-limit.js'
 import { isRecord } from '../../core/is-record.js'
+import { matchesWindow } from '../../core/window-match.js'
 
 export const CODEX_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'
 export const CODEX_AUTHORIZE_URL = 'https://auth.openai.com/oauth/authorize'
@@ -357,17 +358,6 @@ const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60
  * The usage window tracker's 5-hour and weekly classification ranges
  * use it too, through {@link matchesWindow}.
  */
-const WINDOW_LENGTH_TOLERANCE = 0.05
-
-/**
- * Whether a reported duration approximately matches the expected window
- * length: within ±5%, both ends included. Unit-free (seconds here, ms in the
- * usage window tracker, which reuses it for classification).
- */
-export function matchesWindow(value: number, expected: number): boolean {
-  return value >= expected * (1 - WINDOW_LENGTH_TOLERANCE) && value <= expected * (1 + WINDOW_LENGTH_TOLERANCE)
-}
-
 /**
  * Classify a wham/usage window by its reported duration. The backend has been
  * observed to place the weekly lane in `primary_window` with no secondary

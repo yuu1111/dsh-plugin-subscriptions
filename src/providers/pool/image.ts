@@ -2,7 +2,7 @@
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { AccountTokenManager } from '../base/accounts.js'
 import { ACCOUNT_SUSPENDED_CODE, httpLlmError } from '../../core/errors.js'
-import type { RateLimitResetReader } from '../base/rate-limit.js'
+import type { RateLimitResetReader } from '../../core/rate-limit.js'
 import { AUTH_COOLDOWN_MS, DEFAULT_QUOTA_COOLDOWN_MS, TRANSIENT_COOLDOWN_MS, PoolHealthRegistry, memberKey } from './health.js'
 
 type ImageProvider = 'codex' | 'grok'

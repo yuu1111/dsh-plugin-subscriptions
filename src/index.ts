@@ -29,51 +29,28 @@ import { join } from 'node:path'
 import { readClaudeCodeCredentials, refreshClaudeSynced } from './auth/claude-code-creds.js'
 import { ResetRedemption } from './providers/codex/reset-redemption.js'
 import { BadRequest, registerAuthRpc } from './auth/rpc.js'
-import type {
-  AuthController,
-  ImageBytesResult,
-  LoginMethod,
-  ModelDefaultsCatalog,
-  ModelDefaultsController,
-  ModelDefaultView,
-  ProviderStatus,
-  SpeedController,
-  SpeedTier,
-  VideoBytesResult,
-} from './auth/rpc.js'
+import type { AuthController, ImageBytesResult, LoginMethod, ModelDefaultsCatalog, ModelDefaultsController, ModelDefaultView, ProviderStatus, SpeedController, VideoBytesResult } from './auth/rpc.js'
+import type { SpeedTier } from './core/speed-tier.js'
 import {
   defaultEffortOf,
   loadModelDefaults,
   setDefaultEffort,
 } from './settings/model-defaults.js'
-import {
-  accountKeyOf,
-  deleteAccountSession,
-  listAccounts,
-  saveAccountSession,
-  setDefaultAccount,
-  PROVIDER_IDS,
-} from './auth/store.js'
-import type {
-  ClaudeSession,
-  CodexSession,
-  CopilotSession,
-  AntigravitySession,
-  GrokSession,
-  ProviderId,
-  StoredSession,
-} from './auth/store.js'
+import { accountKeyOf, deleteAccountSession, listAccounts, saveAccountSession, setDefaultAccount } from './auth/store.js'
+import { PROVIDER_IDS } from './core/provider-id.js'
+import type { ClaudeSession, CodexSession, CopilotSession, AntigravitySession, GrokSession, StoredSession } from './auth/store.js'
+import type { ProviderId } from './core/provider-id.js'
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from './core/async.js'
 import { validateModels } from './providers/base/models.js'
 
 import { startCatalogRefresh } from './providers/base/catalog-refresh.js'
 import type { ModelEntry } from './providers/base/models.js'
-import type { ProviderUsage } from './providers/base/usage-types.js'
+import type { ProviderUsage } from './core/usage-types.js'
 
 import { AccountTokenManager } from './providers/base/accounts.js'
 import type { AccountAwareAdapter } from './providers/base/accounts.js'
-import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS, resolveRateLimitWait } from './providers/base/rate-limit.js'
-import type { RateLimitConfig } from './providers/base/rate-limit.js'
+import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS, resolveRateLimitWait } from './core/rate-limit.js'
+import type { RateLimitConfig } from './core/rate-limit.js'
 import { DEFAULT_PROMPT_CACHE_TTL } from './translate/anthropic.js'
 import type { PromptCacheTtl } from './translate/anthropic.js'
 import type { HostPathMapper } from './translate/resolved.js'
@@ -83,7 +60,8 @@ import type { CliVersion, NpmCliVersionCache } from './providers/base/npm-cli-ve
 import { CodexClientVersionCache } from './providers/codex/client-version.js'
 import { CodexWebSearchProvider } from './providers/codex/search.js'
 import { PoolAdapter } from './providers/pool/adapter.js'
-import { AccountPreferencesAdapter, accountAllowsPool, accountModelId, parseAccountModelId } from './providers/pool/account-preferences.js'
+import { AccountPreferencesAdapter, accountAllowsPool } from './providers/pool/account-preferences.js'
+import { accountModelId, parseAccountModelId } from './core/account-model-id.js'
 export type { AccountPreferences, ProviderPreferences } from './settings/provider-settings.js'
 import { ImageAccountPool } from './providers/pool/image.js'
 import { registerWithAlias } from './tools/registration.js'
@@ -97,7 +75,7 @@ import type { HostSessionQuery } from './usage/host-events.js'
 import { PreTracking } from './usage/pre-tracking.js'
 import { UsageService } from './usage/service.js'
 import { createUsageHistoryController } from './usage/usage-rpc.js'
-import type { RequestEnd } from './providers/base/replay.js'
+import type { RequestEnd } from './core/request-end.js'
 import {
   CodexAdapter,
   codexFlow,
@@ -155,10 +133,11 @@ import { ProviderSettingsStore, PROVIDER_TOOLS, validatePreferences } from './se
 import { ModelSpeeds } from './settings/model-speeds.js'
 
 export type { ModelEntry } from './providers/base/models.js'
-export type { ProviderUsage, UsageWindow } from './providers/base/usage-types.js'
-export type { RateLimitConfig, RateLimitWait } from './providers/base/rate-limit.js'
+export type { ProviderUsage, UsageWindow } from './core/usage-types.js'
+export type { RateLimitConfig, RateLimitWait } from './core/rate-limit.js'
 export type { ProviderStatus } from './auth/rpc.js'
-export type { AntigravitySession, ClaudeSession, CodexSession, CopilotSession, GrokSession, ProviderId } from './auth/store.js'
+export type { AntigravitySession, ClaudeSession, CodexSession, CopilotSession, GrokSession } from './auth/store.js'
+export type { ProviderId } from './core/provider-id.js'
 
 export const name = 'dsh-plugin-subscriptions'
 export const inject = ['llm']

@@ -17,8 +17,8 @@ import type { PoolDefinition, PoolMemberRef, ProviderPoolSource } from '../src/p
 import { accountKey, memberKey, PoolHealthRegistry } from '../src/providers/pool/health.js'
 import { PoolUsageTracker } from '../src/providers/pool/usage.js'
 import { OAuthEndpointError } from '../src/core/oauth-error.js'
-import type { ProviderUsage } from '../src/providers/base/usage-types.js'
-import type { ProviderId } from '../src/auth/store.js'
+import type { ProviderUsage } from '../src/core/usage-types.js'
+import type { ProviderId } from '../src/core/provider-id.js'
 import type { AccountAwareAdapter } from '../src/providers/base/accounts.js'
 
 /** Brand a string as a GenerateOptions sessionId (the loop-stamped session identity). */

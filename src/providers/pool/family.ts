@@ -7,7 +7,7 @@
  */
 
 import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 
 /** One pool member: an exact provider/account/model route. */
 export interface PoolMemberRef {

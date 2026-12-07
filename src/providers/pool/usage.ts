@@ -10,13 +10,13 @@
  * `quota_aware` strategy therefore prefers the highest-urgency member, which
  * over time converges on every window hitting zero right at its reset.
  */
-import { antigravityQuotaApplies } from '../antigravity/model-id.js'
 
 import { isMissingOrInvalidCredential } from '../base/catalog-cache.js'
 import { OAuthEndpointError } from '../../core/oauth-error.js'
-import type { ProviderUsage, UsageWindow } from '../base/usage-types.js'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderUsage, UsageWindow } from '../../core/usage-types.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { ConcretePoolMember } from './family.js'
+import { windowApplies } from '../../core/window-match.js'
 
 /** Near-full members are tried only after members below this fill level. */
 export const QUOTA_FULL_PERCENT = 95
@@ -332,18 +332,6 @@ function degradedQuota(error: unknown): MemberQuota {
 /** How long to hold a failure in the negative cache: the endpoint's own `retry-after`, or the default TTL. */
 function cooldownFor(error: unknown, defaultTtlMs: number): number {
   return error instanceof OAuthEndpointError && error.retryAfterMs !== undefined ? error.retryAfterMs : defaultTtlMs
-}
-
-/**
- * Whether a window constrains this model: unscoped windows always do; a
- * model-scoped window (Claude's Opus/Sonnet lanes) applies when its scope
- * names the model family. Exported for the usage window tracker, which
- * places request counts by the same rule routing scores quota by.
- */
-export function windowApplies(window: Pick<UsageWindow, 'scope'>, model: string, provider: ProviderId): boolean {
-  if (window.scope === undefined) return true
-  if (provider === 'antigravity' && antigravityQuotaApplies(window.scope, model)) return true
-  return model.toLowerCase().includes(window.scope.toLowerCase())
 }
 
 /** Dimensionless urgency for the opt-in strategy. Missing timing adds no reset bonus. */

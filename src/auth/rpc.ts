@@ -12,8 +12,8 @@ import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { RpcResult } from '../core/compat.js'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { PROVIDER_IDS, type ProviderId } from './store.js'
-import type { ProviderUsage } from '../providers/base/usage-types.js'
+import { PROVIDER_IDS, type ProviderId } from '../core/provider-id.js'
+import type { ProviderUsage } from '../core/usage-types.js'
 import type { ProxyConfigView, ProxyDraft, ProxyInput, ProxyTestResult } from '../core/http.js'
 import type { CliVersion } from '../providers/base/npm-cli-version.js'
 import type { TrackedProvider } from '../usage/constants.js'
@@ -29,6 +29,7 @@ import { isTrackedProvider } from '../usage/window-tracker.js'
 import { UsageUnavailable } from '../usage/service.js'
 import { VIEW_KINDS } from '../usage/window-view.js'
 import { isRecord } from '../core/is-record.js'
+import type { SpeedTier } from '../core/speed-tier.js'
 
 /** Internal endpoint dispatcher used after the host authenticates an exact Fetch route. */
 export type SubscriptionsRpcHandler = (
@@ -75,9 +76,6 @@ export interface VideoBytesResult {
 
 /** Bare MP4 file names the `video` endpoint accepts (no path separators). */
 const VIDEO_NAME_PATTERN = /^[\w.-]+\.mp4$/
-
-/** One session's speed choice: standard routing or the fast (priority) tier. */
-export type SpeedTier = 'standard' | 'fast'
 
 /** `speed` endpoint value: the session's choice plus the visibility list. */
 export interface SpeedState {

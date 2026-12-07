@@ -12,7 +12,7 @@
  */
 
 import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import { ACCOUNT_SUSPENDED_CODE } from '../../core/errors.js'
 
 /** Registry key for one pool member. */

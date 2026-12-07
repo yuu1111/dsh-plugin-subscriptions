@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { streamAccountWithReplay, type RequestEnd } from '../src/providers/base/replay.js'
+import { streamAccountWithReplay } from '../src/providers/base/replay.js'
+import { type RequestEnd } from '../src/core/request-end.js'
 import { requestCounts } from '../src/usage/request-counts.js'
 import { observeUsageFetchers, type UsageFetchers } from '../src/usage/snapshot-hook.js'
 

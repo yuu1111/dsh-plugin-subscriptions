@@ -1,27 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { GenerateOptions, ReplayEnvelope, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { AccountAwareAdapter } from './accounts.js'
+import type { RequestEndObserver, UsageChunk } from '../../core/request-end.js'
 
 const REPLAY_KIND = 'subscriptions-account-replay'
-
-/** A usage chunk as the adapters yield it. */
-export type UsageChunk = Extract<StreamChunk, { type: 'usage' }>
-
-/** One finished request on one account, for usage tracking. */
-export interface RequestEnd {
-  /** The route that served it (`options.provider`). */
-  provider: string
-  account: string
-  /** The served model, without the independent-entry account prefix. */
-  model: string
-  /** The last usage chunk the stream yielded. */
-  chunk: UsageChunk
-  /** Epoch ms when the stream ended. */
-  finishedAt: number
-}
-
-/** Receives finished requests; it must not block, and its errors are ignored. */
-export type RequestEndObserver = (end: RequestEnd) => void
 
 /**
  * Bind opaque provider replay to the concrete account/model behind a public route alias.

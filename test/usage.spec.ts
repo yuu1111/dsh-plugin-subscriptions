@@ -28,7 +28,7 @@ const { PoolUsageTracker } = await import('../src/providers/pool/usage.js')
 
 import { OAuthEndpointError } from '../src/core/oauth-error.js'
 import type { FetchFn } from '../src/core/async.js'
-import type { ProviderUsage } from '../src/providers/base/usage-types.js'
+import type { ProviderUsage } from '../src/core/usage-types.js'
 import type { ClaudeSession, CodexSession, GrokSession } from '../src/auth/store.js'
 
 const codexSession: CodexSession = {

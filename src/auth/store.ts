@@ -20,12 +20,7 @@ import { dirname } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { parseJsonText } from '../core/json-text.js'
 import { isRecord } from '../core/is-record.js'
-
-/** Provider routes this plugin can serve. */
-export type ProviderId = 'codex' | 'claude' | 'grok' | 'copilot' | 'antigravity'
-
-/** Every provider route, in display order. */
-export const PROVIDER_IDS: readonly ProviderId[] = ['codex', 'claude', 'grok', 'copilot', 'antigravity']
+import { PROVIDER_IDS, type ProviderId } from '../core/provider-id.js'
 
 /** Stored ChatGPT/Codex subscription session. */
 export interface CodexSession {

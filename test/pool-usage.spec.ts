@@ -11,9 +11,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { OAuthEndpointError } from '../src/core/oauth-error.js'
-import type { ProviderUsage } from '../src/providers/base/usage-types.js'
+import type { ProviderUsage } from '../src/core/usage-types.js'
 import { normalizedWindowUrgency, PoolUsageTracker } from '../src/providers/pool/usage.js'
-import type { ProviderId } from '../src/auth/store.js'
+import type { ProviderId } from '../src/core/provider-id.js'
 
 const MEMBER = { provider: 'claude' as const, account: 'a1', model: 'claude-opus-5' }
 const CODEX_MEMBER = { provider: 'codex' as const, account: 'a1', model: 'gpt-5.4' }

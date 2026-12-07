@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import type { SpeedTier } from '../auth/rpc.js'
+import type { SpeedTier } from '../core/speed-tier.js'
 
 /** Per-model composer preferences; publish changes only after the atomic save. */
 export class ModelSpeeds {

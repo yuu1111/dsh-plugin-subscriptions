@@ -22,7 +22,7 @@ import {
   retryAfterInstant,
   subscriptionRetryPolicy,
   waitFromReset,
-} from '../src/providers/base/rate-limit.js'
+} from '../src/core/rate-limit.js'
 import { claudeRateLimitReset, ClaudeAdapter } from '../src/providers/claude/adapter.js'
 import { codexRateLimitReset, CodexAdapter } from '../src/providers/codex/adapter.js'
 import { grokRateLimitReset, GrokAdapter } from '../src/providers/grok/adapter.js'

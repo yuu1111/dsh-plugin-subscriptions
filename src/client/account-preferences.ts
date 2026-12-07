@@ -1,6 +1,6 @@
 import type { AccountPreferences, ProviderPreferences } from '../settings/provider-settings.js'
-import type { ProviderId } from '../auth/store.js'
-import { antigravitySelectionId } from '../providers/antigravity/model-id.js'
+import type { ProviderId } from '../core/provider-id.js'
+import { antigravitySelectionId } from '../core/antigravity-model-id.js'
 
 export interface AccountCatalogRow {
   key: string

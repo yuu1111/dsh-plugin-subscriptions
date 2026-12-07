@@ -25,7 +25,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import type { DeviceFlowSpec } from '../../auth/device-flow.js'
 import type { CopilotSession } from '../../auth/store.js'
-import type { ProviderId } from '../../auth/store.js'
+import type { ProviderId } from '../../core/provider-id.js'
 import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import { resolveImages } from '../../translate/resolved.js'
@@ -55,8 +55,8 @@ import {
   DEFAULT_RATE_LIMIT_WAIT,
   DEFAULT_RETRY,
   subscriptionRetryPolicy,
-} from '../base/rate-limit.js'
-import type { RateLimitWait } from '../base/rate-limit.js'
+} from '../../core/rate-limit.js'
+import type { RateLimitWait } from '../../core/rate-limit.js'
 import { isRecord } from '../../core/is-record.js'
 
 /**
