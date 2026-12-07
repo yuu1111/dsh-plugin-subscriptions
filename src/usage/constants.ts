@@ -20,7 +20,6 @@ const DAY_MS = 24 * HOUR_MS;
 export const WINDOW_LENGTH_MS = {
 	fiveHour: 5 * HOUR_MS,
 	weekly: 7 * DAY_MS,
-	/** The monthly range is closed on both ends. */
 	monthlyMin: 28 * DAY_MS,
 	monthlyMax: 31 * DAY_MS,
 } as const;

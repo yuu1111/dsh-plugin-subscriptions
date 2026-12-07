@@ -18,27 +18,10 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
 export interface Config {
 	codexClientVersion?: string;
 	providers?: ProviderId[];
-	/** Maximum provider idle time while one stream read is outstanding (default five minutes). */
 	streamIdleTimeoutMs?: number;
-	/**
-	 * How long Anthropic keeps the Claude conversation cache after its last use:
-	 * `'5m'` (default, the API's own default) or `'1h'`. One hour writes cache
-	 * entries at 2× the input price instead of 1.25×, and pays off when you
-	 * regularly pause longer than five minutes between messages. Claude only;
-	 * compaction and session-title requests always stay on five minutes.
-	 */
 	claudePromptCacheTtl?: PromptCacheTtl;
-	/**
-	 * Claude only: tool-name patterns sent with `defer_loading: true`, with the
-	 * server-side tool search tool added, so the model loads those definitions
-	 * on demand instead of carrying them in every request. A pattern is a
-	 * literal name or a prefix ending in `*` (`mcp__*`). Default empty: the
-	 * request body is unchanged.
-	 */
 	claudeDeferTools?: string[];
-	/** Whether and how long a route waits out a closed rate-limit window. */
 	rateLimit?: RateLimitConfig;
-	/** Advisory model catalogs overriding the built-in defaults, per provider. */
 	models?: {
 		codex?: ModelEntry[];
 		claude?: ModelEntry[];
@@ -46,28 +29,16 @@ export interface Config {
 		copilot?: ModelEntry[];
 		antigravity?: ModelEntry[];
 	};
-	/** Antigravity-specific OAuth and endpoint configuration. */
 	antigravity?: AntigravityRuntimeConfig & {
-		/** Google OAuth client id. May instead be supplied as ANTIGRAVITY_CLIENT_ID. */
 		clientId?: string;
-		/** Google OAuth client secret, when required by the client registration. */
 		clientSecret?: string;
 	};
-	/** Same-subscription account pools (and optional extra tier models). */
 	pool?: {
-		/** Enable account pooling (default true; needs ≥2 accounts of one provider). */
 		enabled?: boolean;
-		/** Member selection: plain priority failover, or quota-aware urgency scheduling. */
 		strategy?: "priority" | "quota_aware" | "quota_normalized";
-		/** A challenger must out-score the sticky member by this factor to take over (default 2). */
 		switchMargin?: number;
-		/** Auto-pool every catalog model across a provider's logged-in accounts (default true). */
 		autoAccounts?: boolean;
-		/** @deprecated Use {@link autoAccounts}. */
-		autoFamilies?: boolean;
-		/** Explicit account lists for one catalog model (same provider); replaces the auto pool. */
 		families?: Record<string, PoolMemberRef[]>;
-		/** Extra picker entries with heterogeneous fallbacks, listed under the first member's provider. */
 		tiers?: Record<string, PoolMemberRef[]>;
 	};
 }
@@ -130,7 +101,6 @@ export const Config: z<Config> = z.object({
 			.default("quota_aware"),
 		switchMargin: z.number().min(1).default(2),
 		autoAccounts: z.boolean().default(true),
-		autoFamilies: z.boolean(),
 		families: z.dict(z.array(poolMemberSchema)),
 		tiers: z.dict(z.array(poolMemberSchema)),
 	}),
@@ -179,8 +149,6 @@ const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 		{ id: "grok-4-fast-reasoning", name: "Grok 4 Fast Reasoning" },
 		{ id: "grok-code-fast-1", name: "Grok Code Fast 1" },
 	],
-	// Static fallback only: the live /models catalog (with per-model vision
-	// flags and context windows) wins whenever discovery succeeds.
 	copilot: [
 		{ id: "gpt-4.1", name: "GPT-4.1", inputModalities: ["text", "image"] },
 		{ id: "gpt-4o", name: "GPT-4o", inputModalities: ["text", "image"] },
@@ -225,8 +193,6 @@ export function resolveCatalog(
 	models: Config["models"],
 ): Record<ProviderId, ModelEntry[]> {
 	const resolve = (provider: ProviderId): ModelEntry[] => {
-		// Schemastery injects `[]` for omitted array fields, so an empty list
-		// cannot be told apart from an absent one: both mean the built-ins.
 		const configured = models?.[provider];
 		const entries =
 			configured !== undefined && configured.length > 0

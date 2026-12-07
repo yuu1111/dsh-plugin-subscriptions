@@ -300,7 +300,11 @@ export function createUsageHistoryController(
 			if (clearedAt === undefined) {
 				throw firstFailure instanceof Error
 					? firstFailure
-					: new Error(String(firstFailure ?? "failed to clear usage history"));
+					: new Error(
+							typeof firstFailure === "string"
+								? firstFailure
+								: "failed to clear usage history",
+						);
 			}
 			return { clearedAt, errors };
 		},

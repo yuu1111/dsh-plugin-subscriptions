@@ -46,7 +46,7 @@ export interface UsageDashboardPayload {
 	/** Provider filter; omitted or 'all' aggregates all tracked providers. */
 	provider?: TrackedProvider | "all";
 	/** Account filter; omitted or 'all' aggregates all accounts. */
-	account?: string | "all";
+	account?: string;
 	/** Time range for KPI summary, daily trend, models, and providerBreakdown; defaults to '30d'. */
 	range?: DashboardRange;
 }
@@ -151,7 +151,7 @@ export interface UsageDashboardResponse {
 	range: DashboardRange;
 	filters: {
 		provider: TrackedProvider | "all";
-		account: string | "all";
+		account: string;
 	};
 	providers: DashboardProviderInfo[];
 	summary: DashboardSummary;

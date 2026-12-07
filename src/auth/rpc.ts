@@ -1003,10 +1003,10 @@ export function registerAuthRpc(
 	ctx: Context,
 	controller: AuthController,
 	speed: SpeedController,
-	proxy: ProxyConfigController | undefined = undefined,
-	modelDefaults: ModelDefaultsController | undefined = undefined,
-	providerSettings: ProviderSettingsController | undefined = undefined,
-	usageHistory: UsageHistoryController | undefined = undefined,
+	proxy?: ProxyConfigController,
+	modelDefaults?: ModelDefaultsController,
+	providerSettings?: ProviderSettingsController,
+	usageHistory?: UsageHistoryController,
 ): void {
 	ctx.inject(["connection"], (ctx) => {
 		const connection = ctx.get("connection") as HostConnectionHandle;
@@ -1031,10 +1031,12 @@ export function registerAuthRpc(
 				return failure(error);
 			}
 		};
-		const register: FetchRegisterCompat = connection.fetch.register;
 		for (const endpoint of SUBSCRIPTIONS_AUTH_ENDPOINTS) {
 			ctx.effect(
-				() => register(fetchRouteFor(endpoint, handler)),
+				() =>
+					(connection.fetch as { register: FetchRegisterCompat }).register(
+						fetchRouteFor(endpoint, handler),
+					),
 				`dsh-plugin-subscriptions: /api/${SUBSCRIPTIONS_AUTH_PREFIX}${endpoint} route`,
 			);
 		}

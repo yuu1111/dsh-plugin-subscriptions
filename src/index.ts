@@ -11,11 +11,18 @@ import type {} from "@deepseek-ai/dsh-tools";
 import type {} from "@deepseek-ai/dsh-web";
 import { accountOf } from "./auth/accounts.js";
 import { resolveConfig } from "./plugin/resolve-config.js";
+import { createSpeedState } from "./plugin/speed.js";
+import { createUsageTracking } from "./plugin/usage.js";
 import {
 	startCatalogRefreshEffect,
 	startClaudeKeychainSync,
 } from "./plugin/background.js";
-import type { Runtime } from "./plugin/runtime.js";
+import { createAntigravityProvider } from "./plugin/providers/antigravity.js";
+import { createClaudeProvider } from "./plugin/providers/claude.js";
+import { createCodexProvider } from "./plugin/providers/codex.js";
+import { createCopilotProvider } from "./plugin/providers/copilot.js";
+import { createGrokProvider } from "./plugin/providers/grok.js";
+import { createRuntime } from "./plugin/runtime.js";
 import {
 	registerCodexWebSearch,
 	registerSubscriptionTools,
@@ -173,410 +180,54 @@ export function apply(ctx: Context, config: Config): void {
 		"dsh-plugin-subscriptions: connect attempt timeout",
 	);
 	const preferences = new ProviderSettingsStore();
-	const codexVersion = new CodexClientVersionCache();
-	const claudeVersion = new ClaudeCliVersionCache();
 	const resolved = resolveConfig(config);
 	const flows = new OAuthFlowManager();
 	const deviceFlows = new DeviceFlowManager();
-	const onWarn = (message: string): void => {
+	void loadModelDefaults();
+	const speedState = createSpeedState(ctx, preferences);
+	const usage = createUsageTracking(ctx, (message) => {
 		ctx.logger.warn(`dsh-plugin-subscriptions: ${message}`);
-	};
-	const resolveAttachments = (): AttachmentStore | undefined =>
-		ctx.get("attachments") as AttachmentStore | undefined;
-	const resolveHostPathMapper = (): HostPathMapper | undefined => {
-		const fs = ctx.get("fs") as
-			| { processPathFromHostPath?: HostPathMapper }
-			| undefined;
-		const map = fs?.processPathFromHostPath;
-		return typeof map === "function"
-			? (hostPath) => map.call(fs, hostPath)
-			: undefined;
-	};
-	const handles = new Map<string, AdapterRegistrationHandle>();
-	const adapters = new Map<ProviderId, AccountAwareAdapter>();
-	const accountTokens = new Map<
-		ProviderId,
-		AccountTokenManager<StoredSession>
-	>();
-	const imagePool = new ImageAccountPool({
-		enabled:
-			config.pool?.enabled !== false &&
-			(config.pool?.autoAccounts ?? config.pool?.autoFamilies ?? true),
-		onWarn,
 	});
-	const usageFetchers: UsageFetchers = {};
-	const memberAdapters = new Map<ProviderId, AccountAwareAdapter>();
-	const runtime: Runtime = {
+	const runtime = createRuntime(
 		ctx,
 		config,
 		resolved,
 		preferences,
+		speedState,
+		usage,
+	);
+	const {
 		codexVersion,
 		claudeVersion,
 		onWarn,
 		resolveAttachments,
-		resolveHostPathMapper,
 		handles,
 		adapters,
 		memberAdapters,
 		accountTokens,
 		usageFetchers,
-		imagePool,
-	};
-	const catalogChanged = (): void => {
-		runtime.poolAdapter?.invalidate();
-		for (const [route, handle] of handles) {
-			handle.replace([route]);
-		}
-	};
-	const authChanged = (provider: ProviderId, account?: string): void => {
-		if (provider === "codex" || provider === "grok") {
-			imagePool.clear(provider, account);
-		}
-		if (provider === "copilot") {
-			runtime.copilotAdapter?.clearReplayState();
-		}
-		adapters.get(provider)?.clearAccountCatalog(account);
-		runtime.poolHealth?.clear(provider, account);
-		runtime.poolUsage?.invalidate(provider, account);
-		runtime.poolAdapter?.invalidate();
-		for (const [route, handle] of handles) {
-			handle.replace([route]);
-		}
-	};
-	void loadModelDefaults();
-	const modelSpeeds = new ModelSpeeds();
-	const speedBySession = new Map<string, SpeedTier>();
-	const speedBySessionModel = new Map<string, Map<string, SpeedTier>>();
-	const selectedSpeed = (sessionId: string, model?: string): SpeedTier => {
-		if (model !== undefined) {
-			model = parseAccountModelId(model)?.model ?? model;
-		}
-		const explicit =
-			(model === undefined
-				? undefined
-				: speedBySessionModel.get(sessionId)?.get(model)) ??
-			speedBySession.get(sessionId);
-		if (explicit !== undefined) {
-			return explicit;
-		}
-		const agent = ctx
-			.get("agents")
-			?.get(sessionId as NonNullable<GenerateOptions["sessionId"]>);
-		if (model !== undefined && agent?.session.header.origin === "subagent") {
-			return preferences.subagentSpeed(
-				parseAccountModelId(model)?.model ?? model,
-			);
-		}
-		return model === undefined
-			? "standard"
-			: (modelSpeeds.get(model) ?? "standard");
-	};
-	const usageStore = new WindowStore({ onWarn });
-	ctx.effect(
-		() => () => usageStore.dispose(),
-		"dsh-plugin-subscriptions: usage window store",
-	);
-	const preTracking = new PreTracking({
-		onWarn,
-		trackingStartedAt: async () => {
-			await usageStore.ready;
-			return usageStore.trackingStartedAt;
-		},
-	});
-	ctx.inject(["sessionQuery", "sessionPersistence"], (queryCtx) => {
-		queryCtx.effect(
-			() =>
-				preTracking.attach(queryCtx.get("sessionQuery") as HostSessionQuery),
-			"dsh-plugin-subscriptions: earlier usage history scan",
-		);
-	});
-	const usageService = new UsageService({ store: usageStore, preTracking });
-	ctx.effect(
-		() => () => {
-			usageService.dispose();
-		},
-		"dsh-plugin-subscriptions: usage service",
-	);
-	const onRequestEnd = (end: RequestEnd): void => {
-		usageStore.recordRequest(end);
-	};
-	const register = (
-		provider: ProviderId,
-		adapter: AccountAwareAdapter,
-	): AdapterRegistrationHandle => {
-		const route = new AccountPreferencesAdapter({
-			provider,
-			adapter,
-			settings: preferences,
-			pool: () => runtime.poolAdapter,
-			onRequestEnd,
-			enabled: () => preferences.providerEnabled(provider),
-			accounts: async () =>
-				((await accountTokens.get(provider)?.list()) ?? []).map(
-					({ key, session }) => ({
-						key,
-						label: accountOf(provider, session) ?? key,
-					}),
-				),
-		});
-		memberAdapters.set(provider, route.poolMember());
-		return ctx.llm.registerAdapter([provider], route);
-	};
+		authChanged,
+	} = runtime;
+	const { modelSpeeds, speedBySession, speedBySessionModel, selectedSpeed } =
+		speedState;
+	const { usageStore, usageService, onRequestEnd } = usage;
 	for (const provider of resolved.providers) {
 		switch (provider) {
-			case "codex": {
-				const tokens = new AccountTokenManager<CodexSession>({
-					provider: "codex",
-					displayName: "ChatGPT (Codex)",
-					makeOptions: () => ({
-						preemptMs: CODEX_PREEMPT_MS,
-						refresh: refreshCodex,
-						isPermanent: isCodexPermanentRefreshError,
-					}),
-					onAccountRemoved: (account) => {
-						authChanged("codex", account);
-					},
-				});
-				runtime.codexTokens = tokens;
-				accountTokens.set(
-					"codex",
-					tokens as AccountTokenManager<StoredSession>,
-				);
-				usageFetchers.codex = async (account, signal) => {
-					const session = await tokens.session(account);
-					const usage = await fetchCodexUsage(session, proxiedFetch, signal);
-					try {
-						const resetCredits = await fetchCodexResetCredits(
-							session,
-							proxiedFetch,
-							signal,
-						);
-						return { ...usage, resetCredits };
-					} catch (error) {
-						// Reset credits are an optional private endpoint; preserve ordinary usage.
-						const message =
-							error instanceof Error ? error.message : String(error);
-						return { ...usage, resetCreditsError: message };
-					}
-				};
-				let adapter!: CodexAdapter;
-				adapter = new CodexAdapter({
-					...(config.codexClientVersion === undefined
-						? {}
-						: { clientVersion: config.codexClientVersion }),
-					resolveClientVersion: () => codexVersion.resolve(),
-					models: resolved.catalog.codex,
-					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
-					rateLimit: resolved.rateLimit,
-					tokens,
-					discovery: !resolved.overridden.has("codex"),
-					onWarn,
-					resolveAttachments,
-					catalogStore: catalogStore("codex"),
-					onCatalogChanged: catalogChanged,
-					accountCatalogStore: (account) =>
-						accountCatalogStore("codex", account),
-					defaultEffortOf: (model: string) => defaultEffortOf("codex", model),
-					contextWindowOf: (model) => preferences.contextWindow("codex", model),
-					defaultContextWindow: () => preferences.get("codex").contextWindow,
-					defaultMaxTokens: () => preferences.get("codex").defaultMaxTokens,
-					pool: () => runtime.poolAdapter,
-					speedFor: (
-						sessionId: string | undefined,
-						model: string,
-					): boolean | Promise<boolean> =>
-						sessionId !== undefined &&
-						selectedSpeed(sessionId, model) === "fast" &&
-						adapter.supportsFastTier(model),
-				});
-				runtime.codexAdapter = adapter;
-				adapters.set("codex", adapter);
-				handles.set("codex", register("codex", adapter));
+			case "codex":
+				createCodexProvider(runtime);
 				break;
-			}
-			case "claude": {
-				const tokens = new AccountTokenManager<ClaudeSession>({
-					provider: "claude",
-					displayName: "Claude (Subscription)",
-					makeOptions: () => ({
-						preemptMs: CLAUDE_PREEMPT_MS,
-						refresh: (session) =>
-							session.keychainBound === true
-								? refreshClaudeSynced(session, refreshClaude)
-								: refreshClaude(session),
-						isPermanent: isClaudePermanentRefreshError,
-					}),
-					onAccountRemoved: (account) => {
-						authChanged("claude", account);
-					},
-				});
-				runtime.claudeTokens = tokens;
-				accountTokens.set(
-					"claude",
-					tokens as AccountTokenManager<StoredSession>,
-				);
-				usageFetchers.claude = async (account, signal) =>
-					fetchClaudeUsage(
-						await tokens.session(account),
-						proxiedFetch,
-						signal,
-						() => claudeVersion.resolve(),
-					);
-				const adapter = new ClaudeAdapter({
-					models: resolved.catalog.claude,
-					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
-					rateLimit: resolved.rateLimit,
-					tokens,
-					discovery: !resolved.overridden.has("claude"),
-					onWarn,
-					resolveAttachments,
-					resolveHostPathMapper,
-					catalogStore: catalogStore("claude"),
-					onCatalogChanged: catalogChanged,
-					accountCatalogStore: (account) =>
-						accountCatalogStore("claude", account),
-					defaultEffortOf: (model: string) => defaultEffortOf("claude", model),
-					resolveCliVersion: () => claudeVersion.resolve(),
-					promptCacheTtl: resolved.claudePromptCacheTtl,
-					promptCacheTtlOverride: () => preferences.promptCacheTtl(),
-					deferToolPatterns: () => resolved.claudeDeferTools,
-					pool: () => runtime.poolAdapter,
-				});
-				adapters.set("claude", adapter);
-				handles.set("claude", register("claude", adapter));
+			case "claude":
+				createClaudeProvider(runtime);
 				break;
-			}
-			case "grok": {
-				const tokens = new AccountTokenManager<GrokSession>({
-					provider: "grok",
-					displayName: "Grok (Subscription)",
-					makeOptions: () => ({
-						preemptMs: GROK_PREEMPT_MS,
-						refresh: refreshGrok,
-						isPermanent: isGrokPermanentRefreshError,
-					}),
-					onAccountRemoved: (account) => {
-						authChanged("grok", account);
-					},
-				});
-				runtime.grokTokens = tokens;
-				accountTokens.set("grok", tokens as AccountTokenManager<StoredSession>);
-				usageFetchers.grok = async (account, signal) =>
-					fetchGrokUsage(await tokens.session(account), proxiedFetch, signal);
-				const adapter = new GrokAdapter({
-					models: resolved.catalog.grok,
-					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
-					rateLimit: resolved.rateLimit,
-					tokens,
-					discovery: !resolved.overridden.has("grok"),
-					onWarn,
-					resolveAttachments,
-					// Durable catalog: capability metadata (reasoning efforts) survives
-					// restarts, so a resumed session's selected effort keeps resolving.
-					catalogStore: catalogStore("grok"),
-					onCatalogChanged: catalogChanged,
-					accountCatalogStore: (account) =>
-						accountCatalogStore("grok", account),
-					defaultEffortOf: (model: string) => defaultEffortOf("grok", model),
-					// Catalog-driven context tiers (issue #149): the Settings page
-					// offers the window list and the adapter caps the request here.
-					contextWindowOf: (model) => preferences.contextWindow("grok", model),
-					pool: () => runtime.poolAdapter,
-				});
-				runtime.grokAdapter = adapter;
-				adapters.set("grok", adapter);
-				handles.set("grok", register("grok", adapter));
+			case "grok":
+				createGrokProvider(runtime);
 				break;
-			}
-			case "copilot": {
-				const tokens = new AccountTokenManager<CopilotSession>({
-					provider: "copilot",
-					displayName: "GitHub Copilot",
-					makeOptions: () => ({
-						preemptMs: COPILOT_PREEMPT_MS,
-						refresh: refreshCopilot,
-						isPermanent: isCopilotPermanentRefreshError,
-					}),
-					onAccountRemoved: (account) => {
-						authChanged("copilot", account);
-					},
-				});
-				accountTokens.set(
-					"copilot",
-					tokens as AccountTokenManager<StoredSession>,
-				);
-				runtime.copilotAdapter = new CopilotAdapter({
-					models: resolved.catalog.copilot,
-					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
-					rateLimit: resolved.rateLimit,
-					tokens,
-					discovery: !resolved.overridden.has("copilot"),
-					onWarn,
-					resolveAttachments,
-					// Durable catalog: capability metadata (per-model vision support,
-					// context windows) survives restarts and network failures.
-					catalogStore: catalogStore("copilot"),
-					onCatalogChanged: catalogChanged,
-					accountCatalogStore: (account) =>
-						accountCatalogStore("copilot", account),
-					defaultEffortOf: (model: string) => defaultEffortOf("copilot", model),
-					pool: () => runtime.poolAdapter,
-				});
-				adapters.set("copilot", runtime.copilotAdapter);
-				handles.set("copilot", register("copilot", runtime.copilotAdapter));
+			case "copilot":
+				createCopilotProvider(runtime);
 				break;
-			}
-			case "antigravity": {
-				const tokens = new AccountTokenManager<AntigravitySession>({
-					provider: "antigravity",
-					displayName: "Google Antigravity",
-					makeOptions: () => ({
-						preemptMs: ANTIGRAVITY_PREEMPT_MS,
-						refresh: (session) =>
-							refreshAntigravity(
-								session,
-								resolveAntigravityOAuthConfig(config.antigravity),
-							),
-						isPermanent: isAntigravityPermanentRefreshError,
-					}),
-					onAccountRemoved: (account) => {
-						authChanged("antigravity", account);
-					},
-				});
-				accountTokens.set(
-					"antigravity",
-					tokens as AccountTokenManager<StoredSession>,
-				);
-				usageFetchers.antigravity = async (account, signal) =>
-					fetchAntigravityUsage(
-						await tokens.session(account),
-						config.antigravity,
-						proxiedFetch,
-						signal,
-					);
-				const adapter = new AntigravityAdapter({
-					models: resolved.catalog.antigravity,
-					streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
-					rateLimit: resolved.rateLimit,
-					tokens,
-					discovery: !resolved.overridden.has("antigravity"),
-					...(config.antigravity === undefined
-						? {}
-						: { runtime: config.antigravity }),
-					onWarn,
-					resolveAttachments,
-					catalogStore: catalogStore("antigravity"),
-					onCatalogChanged: catalogChanged,
-					accountCatalogStore: (account) =>
-						accountCatalogStore("antigravity", account),
-					defaultEffortOf: (model) => defaultEffortOf("antigravity", model),
-					pool: () => runtime.poolAdapter,
-				});
-				adapters.set("antigravity", adapter);
-				handles.set("antigravity", register("antigravity", adapter));
+			case "antigravity":
+				createAntigravityProvider(runtime);
 				break;
-			}
 		}
 	}
 
@@ -594,8 +245,7 @@ export function apply(ctx: Context, config: Config): void {
 	// Configured tiers are extra picker rows. Built whenever enabled; a
 	// provider with fewer than two accounts simply has nothing to pool.
 	const poolConfig = config.pool;
-	const autoAccounts =
-		poolConfig?.autoAccounts ?? poolConfig?.autoFamilies ?? true;
+	const autoAccounts = poolConfig?.autoAccounts ?? true;
 	if (poolConfig?.enabled !== false && adapters.size >= 1) {
 		// Every poll gets a hard timeout: a cold usage cache AWAITS the first
 		// fetch during member selection, and a hanging usage endpoint must
@@ -800,7 +450,8 @@ export function apply(ctx: Context, config: Config): void {
 
 	const speed: SpeedController = {
 		async speed(sessionId, model) {
-			const fastModels = (await runtime.codexAdapter?.fastCapableModels()) ?? [];
+			const fastModels =
+				(await runtime.codexAdapter?.fastCapableModels()) ?? [];
 			const accountPreferences = preferences.get("codex").accounts;
 			for (const { key } of (await runtime.codexTokens?.list()) ?? []) {
 				if (
@@ -860,7 +511,7 @@ export function apply(ctx: Context, config: Config): void {
 				}
 			}
 			const visible = new Set(
-				(await ctx.llm.listProviders()).map((provider) => provider.id),
+				ctx.llm.listProviders().map((provider) => provider.id),
 			);
 			const catalog: ModelDefaultsCatalog[] = [];
 			for (const provider of PROVIDER_IDS) {

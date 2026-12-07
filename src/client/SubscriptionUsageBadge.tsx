@@ -433,9 +433,14 @@ function fallbackTranslate(
 	key: SubscriptionsKey,
 	params?: Record<string, unknown>,
 ): string {
-	return en[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-		String(params?.[name] ?? ""),
-	);
+	return en[key].replace(/\{(\w+)\}/g, (_, name: string) => {
+		const value = params?.[name];
+		return typeof value === "string" ||
+			typeof value === "number" ||
+			typeof value === "boolean"
+			? String(value)
+			: "";
+	});
 }
 
 type Translate = (

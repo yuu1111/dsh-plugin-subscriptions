@@ -219,7 +219,7 @@ try {
 				fetchFn: async (url, init) => {
 					assert.equal(new URL(url).origin, "https://fixture.invalid");
 					requestContents = JSON.parse(init.body).request.contents;
-					return String(url).includes("streamGenerateContent")
+					return new URL(url).pathname.includes("streamGenerateContent")
 						? new Response(`data: ${JSON.stringify(event)}\n\n`, {
 								headers: { "content-type": "text/event-stream" },
 							})

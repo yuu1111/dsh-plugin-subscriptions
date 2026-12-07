@@ -188,8 +188,17 @@ export function describeFetchError(error: unknown): string {
 				}
 			}
 		}
-		let text = layer instanceof Error ? layer.message : String(node);
 		const code = layer.code;
+		let text = "";
+		if (layer instanceof Error) {
+			text = layer.message;
+		} else if (
+			typeof node === "string" ||
+			typeof node === "number" ||
+			typeof node === "boolean"
+		) {
+			text = String(node);
+		}
 		if (typeof code === "string" && code !== "") {
 			if (text === "") {
 				text = code;

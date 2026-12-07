@@ -126,7 +126,7 @@ export class SubscriptionsAuthController implements AuthController {
 		 * page can no longer re-hit an endpoint that is still cooling down from
 		 * a 429.
 		 */
-		private readonly poolUsage: PoolUsageTracker | undefined = undefined,
+		private readonly poolUsage?: PoolUsageTracker,
 		/** Antigravity OAuth/runtime configuration. */
 		private readonly antigravityConfig: Config["antigravity"] = {},
 		/** The CLI version each route presents, shown beside the provider in Settings. */

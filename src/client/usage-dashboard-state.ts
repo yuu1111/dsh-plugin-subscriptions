@@ -9,7 +9,7 @@ export type DistributionMode = "model" | "provider";
 
 export interface UsageDashboardRequest {
 	provider: ProviderFilter;
-	account: string | "all";
+	account: string;
 	range: DashboardRange;
 }
 
@@ -30,7 +30,7 @@ export type UsageDashboardAction =
 	| { type: "loaded"; response: UsageDashboardResponse }
 	| { type: "failed"; message: string }
 	| { type: "provider"; provider: ProviderFilter }
-	| { type: "account"; account: string | "all" }
+	| { type: "account"; account: string }
 	| { type: "providerAccount"; provider: TrackedProvider; account: string }
 	| { type: "range"; range: DashboardRange }
 	| { type: "resetFilters" }
