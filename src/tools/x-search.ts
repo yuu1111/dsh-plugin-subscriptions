@@ -8,9 +8,9 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { GrokSession } from '../auth/store.js'
-import { httpLlmError } from '../providers/base/common.js'
+import { httpLlmError } from '../core/errors.js'
 import { AccountTokenManager } from '../providers/base/accounts.js'
-import type { FetchFn } from '../providers/base/common.js'
+import type { FetchFn } from '../core/async.js'
 import { proxiedFetch } from '../core/http.js'
 import { isRecord } from '../core/is-record.js'
 

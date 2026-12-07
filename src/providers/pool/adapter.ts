@@ -27,7 +27,9 @@ import type { ConcretePoolMember, PoolDefinition, PoolMemberRef } from './family
 import { poolKey } from './family.js'
 import { accountKey, classifyPoolFailure, memberKey, PoolHealthRegistry } from './health.js'
 import type { MemberQuota, PoolUsageTracker } from './usage.js'
-import { llmErrorFromFailure, withAbortSignal } from '../base/common.js'
+import { llmErrorFromFailure } from '../../core/errors.js'
+import { withAbortSignal } from '../../core/async.js'
+
 import { streamAccountWithReplay, type RequestEndObserver } from '../base/replay.js'
 
 /** Member-selection strategy: plain priority failover or quota-aware scheduling. */

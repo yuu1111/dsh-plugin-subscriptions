@@ -15,7 +15,8 @@ import { saveAccountSession } from '../src/auth/store.js'
 import * as plugin from '../src/index.js'
 import { createFakeConnection } from './fake-connection.js'
 import type { AntigravitySession } from '../src/auth/store.js'
-import type { CatalogSnapshot, FetchFn } from '../src/providers/base/common.js'
+import type { CatalogSnapshot } from '../src/providers/base/catalog-cache.js'
+import type { FetchFn } from '../src/core/async.js'
 
 function memoryStore(at = 1) {
   let value: CatalogSnapshot | undefined = { at, models: [{ id: 'gemini-cached', name: 'Cached', contextWindow: 1000 }] }

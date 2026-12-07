@@ -6,7 +6,7 @@
  * base64 data.
  */
 
-import { llmErrorFromFailure } from '../providers/base/common.js'
+import { llmErrorFromFailure } from '../core/errors.js'
 import * as llm from '@deepseek-ai/dsh-llm'
 import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message, LegacyToolResultBlock as ToolResultBlock } from '../core/compat.js'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'

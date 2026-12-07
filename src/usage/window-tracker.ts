@@ -22,7 +22,7 @@
  *   until the next snapshot opens a window.
  */
 import { errorMessage } from '../core/http.js'
-import type { ProviderUsage, UsageWindow } from '../providers/base/common.js'
+import type { ProviderUsage, UsageWindow } from '../providers/base/usage-types.js'
 import { matchesWindow } from '../providers/codex/adapter.js'
 import { windowApplies } from '../providers/pool/usage.js'
 import {

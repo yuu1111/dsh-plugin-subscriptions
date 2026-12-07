@@ -7,7 +7,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { httpLlmError } from '../src/providers/base/common.js'
+import { httpLlmError } from '../src/core/errors.js'
 import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import {
   DEFAULT_RATE_LIMIT_MAX_WAIT_MS,

@@ -41,26 +41,15 @@ import {
 } from '../../translate/copilot-gemini-schema.js'
 import { streamResponses, toResponsesInput, toResponsesTools } from '../../translate/responses.js'
 import type { ReasoningReplayItem, ResponsesRequestInput, ResponsesStreamEvent } from '../../translate/responses.js'
-import {
-  httpLlmError,
-  idleWatchdog,
-  mapFetchFailure,
-  mergeReasoning,
-  ModelCatalogCache,
-  discoverAcrossAccounts,
-  discoverOrRetryAuth,
-  isDiscoveryAborted,
-  isMissingOrInvalidCredential,
-  oauthEndpointError,
-  OAuthEndpointError,
-} from '../base/common.js'
+import { httpLlmError, mapFetchFailure } from '../../core/errors.js'
+import { idleWatchdog } from '../../core/async.js'
+import { mergeReasoning, discoverAcrossAccounts } from '../base/models.js'
+import { ModelCatalogCache, discoverOrRetryAuth, isDiscoveryAborted, isMissingOrInvalidCredential } from '../base/catalog-cache.js'
+import { oauthEndpointError, OAuthEndpointError } from '../../core/oauth-error.js'
 import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
-import type {
-  CatalogPersistence,
-  DiscoveredModel,
-  FetchFn,
-  ModelEntry,
-} from '../base/common.js'
+import type { CatalogPersistence } from '../base/catalog-cache.js'
+import type { DiscoveredModel, ModelEntry } from '../base/models.js'
+import type { FetchFn } from '../../core/async.js'
 import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,

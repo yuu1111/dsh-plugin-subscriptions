@@ -3,7 +3,7 @@ import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelIn
 import type { ProviderId } from '../../auth/store.js'
 import type { ProviderSettingsStore, AccountPreferences } from '../../settings/provider-settings.js'
 import type { AccountAwareAdapter } from '../base/accounts.js'
-import { DISCOVERY_TIMEOUT_MS, withAbortSignal, withTimeout } from '../base/common.js'
+import { DISCOVERY_TIMEOUT_MS, withAbortSignal, withTimeout } from '../../core/async.js'
 import type { PoolAdapter } from './adapter.js'
 import { streamAccountWithReplay, type RequestEndObserver } from '../base/replay.js'
 import { antigravityModelId, antigravitySelectionId } from '../antigravity/model-id.js'

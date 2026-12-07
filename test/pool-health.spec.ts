@@ -9,7 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { ACCOUNT_SUSPENDED_CODE } from '../src/providers/base/common.js'
+import { ACCOUNT_SUSPENDED_CODE } from '../src/core/errors.js'
 import {
   accountKey,
   AUTH_COOLDOWN_MS,

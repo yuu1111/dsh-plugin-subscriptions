@@ -26,7 +26,8 @@ import { AccountTokenManager } from '../providers/base/accounts.js'
 import { ImageAccountPool } from '../providers/pool/image.js'
 import { codexRateLimitReset } from '../providers/codex/adapter.js'
 import { grokRateLimitReset } from '../providers/grok/adapter.js'
-import type { FetchFn } from '../providers/base/common.js'
+import type { FetchFn } from '../core/async.js'
+
 import { proxiedFetch } from '../core/http.js'
 
 /** Endpoint the codex generation request is posted to. */

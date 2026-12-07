@@ -1,5 +1,5 @@
 import { claudeCliVersionFloor } from './adapter.js'
-import type { FetchFn } from '../base/common.js'
+import type { FetchFn } from '../../core/async.js'
 import { NpmCliVersionCache } from '../base/npm-cli-version.js'
 
 /**

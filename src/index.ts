@@ -63,9 +63,13 @@ import type {
   ProviderId,
   StoredSession,
 } from './auth/store.js'
-import { DISCOVERY_TIMEOUT_MS, validateModels, withTimeout } from './providers/base/common.js'
+import { DISCOVERY_TIMEOUT_MS, withTimeout } from './core/async.js'
+import { validateModels } from './providers/base/models.js'
+
 import { startCatalogRefresh } from './providers/base/catalog-refresh.js'
-import type { ModelEntry, ProviderUsage } from './providers/base/common.js'
+import type { ModelEntry } from './providers/base/models.js'
+import type { ProviderUsage } from './providers/base/usage-types.js'
+
 import { AccountTokenManager } from './providers/base/accounts.js'
 import type { AccountAwareAdapter } from './providers/base/accounts.js'
 import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS, resolveRateLimitWait } from './providers/base/rate-limit.js'
@@ -150,7 +154,8 @@ import { ensureConnectAttemptTimeout, proxiedFetch, proxyGetConfig, proxySetConf
 import { ProviderSettingsStore, PROVIDER_TOOLS, validatePreferences } from './settings/provider-settings.js'
 import { ModelSpeeds } from './settings/model-speeds.js'
 
-export type { ModelEntry, ProviderUsage, UsageWindow } from './providers/base/common.js'
+export type { ModelEntry } from './providers/base/models.js'
+export type { ProviderUsage, UsageWindow } from './providers/base/usage-types.js'
 export type { RateLimitConfig, RateLimitWait } from './providers/base/rate-limit.js'
 export type { ProviderStatus } from './auth/rpc.js'
 export type { AntigravitySession, ClaudeSession, CodexSession, CopilotSession, GrokSession, ProviderId } from './auth/store.js'

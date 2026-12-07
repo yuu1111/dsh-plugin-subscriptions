@@ -26,8 +26,9 @@ const { OAuthFlowManager } = await import('../src/auth/oauth-flow.js')
 const { DeviceFlowManager } = await import('../src/auth/device-flow.js')
 const { PoolUsageTracker } = await import('../src/providers/pool/usage.js')
 
-import { OAuthEndpointError } from '../src/providers/base/common.js'
-import type { FetchFn, ProviderUsage } from '../src/providers/base/common.js'
+import { OAuthEndpointError } from '../src/core/oauth-error.js'
+import type { FetchFn } from '../src/core/async.js'
+import type { ProviderUsage } from '../src/providers/base/usage-types.js'
 import type { ClaudeSession, CodexSession, GrokSession } from '../src/auth/store.js'
 
 const codexSession: CodexSession = {

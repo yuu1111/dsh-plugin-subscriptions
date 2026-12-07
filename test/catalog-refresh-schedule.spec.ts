@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ModelCatalogCache } from '../src/providers/base/common.js'
+import { ModelCatalogCache } from '../src/providers/base/catalog-cache.js'
 import { CATALOG_REFRESH_INTERVAL_MS, startCatalogRefresh } from '../src/providers/base/catalog-refresh.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'

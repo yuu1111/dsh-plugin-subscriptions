@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ResetRedemption } from '../src/providers/codex/reset-redemption.js'
 import { consumeCodexResetCredit } from '../src/providers/codex/adapter.js'
-import type { ProviderUsage } from '../src/providers/base/common.js'
+import type { ProviderUsage } from '../src/providers/base/usage-types.js'
 
 function usage(percent = 90): ProviderUsage {
   return { supported: true, windows: [{ kind: 'weekly', usedPercent: percent, resetsAt: Date.now() + 60000 }], resetCredits: [{ id: 'later', expiresAt: Date.now() + 60000 }, { id: 'first', expiresAt: Date.now() + 30000 }] }

@@ -7,7 +7,7 @@
  */
 import type { ProviderId } from '../auth/store.js'
 import { errorMessage } from '../core/http.js'
-import type { ProviderUsage } from '../providers/base/common.js'
+import type { ProviderUsage } from '../providers/base/usage-types.js'
 
 export type UsageFetcher = (account: string, signal: AbortSignal) => Promise<ProviderUsage>
 /** Per-provider per-account usage lookup; providers without a usage endpoint (copilot) are absent. */

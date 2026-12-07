@@ -1,7 +1,7 @@
 /** Account scheduling shared by image generation and editing, independent of chat catalogs/quota. */
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { AccountTokenManager } from '../base/accounts.js'
-import { ACCOUNT_SUSPENDED_CODE, httpLlmError } from '../base/common.js'
+import { ACCOUNT_SUSPENDED_CODE, httpLlmError } from '../../core/errors.js'
 import type { RateLimitResetReader } from '../base/rate-limit.js'
 import { AUTH_COOLDOWN_MS, DEFAULT_QUOTA_COOLDOWN_MS, TRANSIENT_COOLDOWN_MS, PoolHealthRegistry, memberKey } from './health.js'
 

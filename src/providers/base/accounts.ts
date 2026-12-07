@@ -11,8 +11,9 @@
 
 import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { TokenManager, withTimeout } from './common.js'
-import type { TokenManagerOptions } from './common.js'
+import { TokenManager } from './token-manager.js'
+import { withTimeout } from '../../core/async.js'
+import type { TokenManagerOptions } from './token-manager.js'
 import {
   deleteAccountSession,
   getAccountSession,
@@ -22,7 +23,7 @@ import {
 } from '../../auth/store.js'
 import type { AccountEntry, ProviderId } from '../../auth/store.js'
 
-export { DISCOVERY_TIMEOUT_MS } from './common.js'
+export { DISCOVERY_TIMEOUT_MS } from '../../core/async.js'
 
 /** Minimal session shape the token managers need (mirrors common.ts). */
 interface TimedSession {

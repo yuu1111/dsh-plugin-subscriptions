@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ProviderUsage } from '../base/common.js'
+import type { ProviderUsage } from '../base/usage-types.js'
 
 export interface ResetConfirmation {
   ticket: string

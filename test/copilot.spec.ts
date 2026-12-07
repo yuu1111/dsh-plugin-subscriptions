@@ -36,9 +36,11 @@ import {
   VSCODE_RELEASES_URL,
 } from '../src/providers/copilot/adapter.js'
 import { toChatMessages } from '../src/translate/chat-completions.js'
-import { OAuthEndpointError, validateModels } from '../src/providers/base/common.js'
+import { OAuthEndpointError } from '../src/core/oauth-error.js'
+import { validateModels } from '../src/providers/base/models.js'
 import { AccountTokenManager } from '../src/providers/base/accounts.js'
-import type { DiscoveredModel, FetchFn, ModelEntry } from '../src/providers/base/common.js'
+import type { DiscoveredModel, ModelEntry } from '../src/providers/base/models.js'
+import type { FetchFn } from '../src/core/async.js'
 import type { CopilotSession } from '../src/auth/store.js'
 import { streamResponses } from '../src/translate/responses.js'
 import type { ReasoningReplayItem, ResponsesStreamEvent } from '../src/translate/responses.js'

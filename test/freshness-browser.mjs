@@ -11,7 +11,7 @@ delete process.env.DSH_PROFILE_DIR
 const { Context } = await import('@deepseek-ai/cordis')
 const { SubscriptionsAuthController } = await import('../src/index.js')
 const { PoolUsageTracker } = await import('../src/providers/pool/usage.js')
-const { OAuthEndpointError } = await import('../src/providers/base/common.js')
+const { OAuthEndpointError } = await import('../src/core/oauth-error.js')
 const { OAuthFlowManager } = await import('../src/auth/oauth-flow.js')
 const { DeviceFlowManager } = await import('../src/auth/device-flow.js')
 const { registerAuthRpc } = await import('../src/auth/rpc.js')

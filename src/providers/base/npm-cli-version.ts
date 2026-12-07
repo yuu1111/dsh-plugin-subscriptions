@@ -1,5 +1,5 @@
 import { proxiedFetch } from '../../core/http.js'
-import type { FetchFn } from './common.js'
+import type { FetchFn } from '../../core/async.js'
 
 /** Stable `major.minor.patch` only: prerelease and platform tags are not client versions. */
 const STABLE_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/

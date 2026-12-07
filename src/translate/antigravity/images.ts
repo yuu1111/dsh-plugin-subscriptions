@@ -1,5 +1,5 @@
 import type { AttachmentStore, ImageMediaType } from '@deepseek-ai/dsh-attachment'
-import { llmErrorFromFailure } from '../../providers/base/common.js'
+import { llmErrorFromFailure } from '../../core/errors.js'
 import type { ImageBlock } from '@deepseek-ai/dsh-llm'
 
 const MEDIA_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']

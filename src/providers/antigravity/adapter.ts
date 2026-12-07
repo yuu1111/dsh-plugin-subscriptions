@@ -27,28 +27,15 @@ import {
   toAntigravityRequest,
 } from '../../translate/antigravity/translate.js'
 import type { AntigravityRequest } from '../../translate/antigravity/translate.js'
-import {
-  ACCOUNT_SUSPENDED_CODE,
-  httpLlmError,
-  idleWatchdog,
-  mapFetchFailure,
-  mergeReasoning,
-  ModelCatalogCache,
-  discoverOrRetryAuth,
-  isMissingOrInvalidCredential,
-  oauthEndpointError,
-  OAuthEndpointError,
-  discoverAcrossAccounts,
-  isDiscoveryAborted,
-} from '../base/common.js'
-import type {
-  CatalogPersistence,
-  DiscoveredModel,
-  FetchFn,
-  ModelEntry,
-  ProviderUsage,
-  UsageWindow,
-} from '../base/common.js'
+import { ACCOUNT_SUSPENDED_CODE, httpLlmError, mapFetchFailure } from '../../core/errors.js'
+import { idleWatchdog } from '../../core/async.js'
+import { mergeReasoning, discoverAcrossAccounts } from '../base/models.js'
+import { ModelCatalogCache, discoverOrRetryAuth, isMissingOrInvalidCredential, isDiscoveryAborted } from '../base/catalog-cache.js'
+import { oauthEndpointError, OAuthEndpointError } from '../../core/oauth-error.js'
+import type { CatalogPersistence } from '../base/catalog-cache.js'
+import type { DiscoveredModel, ModelEntry } from '../base/models.js'
+import type { FetchFn } from '../../core/async.js'
+import type { ProviderUsage, UsageWindow } from '../base/usage-types.js'
 import { proxiedFetch } from '../../core/http.js'
 import { ANTIGRAVITY_DEFAULT_CLIENT_ID, ANTIGRAVITY_DEFAULT_CLIENT_SECRET } from './oauth-client.js'
 import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'

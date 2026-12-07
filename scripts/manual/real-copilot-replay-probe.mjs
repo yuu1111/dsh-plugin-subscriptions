@@ -36,7 +36,7 @@ import {
   isCopilotPermanentRefreshError,
   refreshCopilot,
 } from '../../src/providers/copilot/adapter.ts'
-import { TokenManager } from '../../src/providers/base/common.ts'
+import { TokenManager } from '../../src/providers/base/token-manager.ts'
 import { catalogStore } from '../../src/providers/base/catalog-store.ts'
 import { deleteSession, getSession, saveSession } from '../../src/auth/store.ts'
 

@@ -31,21 +31,16 @@ import {
   toAnthropicToolsDeferred,
 } from '../../translate/anthropic.js'
 import type { PromptCacheTtl, ThinkingBinding } from '../../translate/anthropic.js'
-import {
-  httpLlmError,
-  idleWatchdog,
-  mapFetchFailure,
-  mergeReasoning,
-  ModelCatalogCache,
-  discoverAcrossAccounts,
-  discoverOrRetryAuth,
-  isDiscoveryAborted,
-  isMissingOrInvalidCredential,
-  oauthEndpointError,
-  OAuthEndpointError,
-} from '../base/common.js'
+import { httpLlmError, mapFetchFailure } from '../../core/errors.js'
+import { idleWatchdog } from '../../core/async.js'
+import { mergeReasoning, discoverAcrossAccounts } from '../base/models.js'
+import { ModelCatalogCache, discoverOrRetryAuth, isDiscoveryAborted, isMissingOrInvalidCredential } from '../base/catalog-cache.js'
+import { oauthEndpointError, OAuthEndpointError } from '../../core/oauth-error.js'
 import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
-import type { CatalogPersistence, DiscoveredModel, FetchFn, ModelEntry, ProviderUsage, UsageWindow } from '../base/common.js'
+import type { CatalogPersistence } from '../base/catalog-cache.js'
+import type { DiscoveredModel, ModelEntry } from '../base/models.js'
+import type { FetchFn } from '../../core/async.js'
+import type { ProviderUsage, UsageWindow } from '../base/usage-types.js'
 import { proxiedFetch } from '../../core/http.js'
 import { compareVersions } from '../base/npm-cli-version.js'
 import type { CliVersion } from '../base/npm-cli-version.js'

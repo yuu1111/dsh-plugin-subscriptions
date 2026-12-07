@@ -12,8 +12,9 @@
  */
 import { antigravityQuotaApplies } from '../antigravity/model-id.js'
 
-import { isMissingOrInvalidCredential, OAuthEndpointError } from '../base/common.js'
-import type { ProviderUsage, UsageWindow } from '../base/common.js'
+import { isMissingOrInvalidCredential } from '../base/catalog-cache.js'
+import { OAuthEndpointError } from '../../core/oauth-error.js'
+import type { ProviderUsage, UsageWindow } from '../base/usage-types.js'
 import type { ProviderId } from '../../auth/store.js'
 import type { ConcretePoolMember } from './family.js'
 

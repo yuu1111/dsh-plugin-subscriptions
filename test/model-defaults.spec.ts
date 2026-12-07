@@ -22,7 +22,7 @@ const {
   resetModelDefaultsForTests,
   setDefaultEffort,
 } = await import('../src/settings/model-defaults.js')
-const { effortDisplayName, mergeReasoning } = await import('../src/providers/base/common.js')
+const { effortDisplayName, mergeReasoning } = await import('../src/providers/base/models.js')
 
 /**
  * Wipe the module state and the file, with DSH_HOME pointed at this spec's

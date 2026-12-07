@@ -25,32 +25,17 @@ import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import { resolveImages } from '../../translate/resolved.js'
 import { streamResponses, toResponsesInput, toResponsesTools } from '../../translate/responses.js'
 import type { ResponsesRequestInput } from '../../translate/responses.js'
-import {
-  deterministicSessionId,
-  effortDisplayName,
-  httpLlmError,
-  idleWatchdog,
-  mapFetchFailure,
-  mergeReasoning,
-  ModelCatalogCache,
-  discoverAcrossAccounts,
-  discoverOrRetryAuth,
-  isDiscoveryAborted,
-  isDiscoveryAuthFailure,
-  isMissingOrInvalidCredential,
-  oauthEndpointError,
-  OAuthEndpointError,
-} from '../base/common.js'
+import { deterministicSessionId } from './session-id.js'
+import { effortDisplayName, mergeReasoning, discoverAcrossAccounts } from '../base/models.js'
+import { httpLlmError, mapFetchFailure } from '../../core/errors.js'
+import { idleWatchdog } from '../../core/async.js'
+import { ModelCatalogCache, discoverOrRetryAuth, isDiscoveryAborted, isDiscoveryAuthFailure, isMissingOrInvalidCredential } from '../base/catalog-cache.js'
+import { oauthEndpointError, OAuthEndpointError } from '../../core/oauth-error.js'
 import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
-import type {
-  CatalogPersistence,
-  DiscoveredModel,
-  FetchFn,
-  ModelEntry,
-  CreditBalance,
-  ProviderUsage,
-  UsageWindow,
-} from '../base/common.js'
+import type { CatalogPersistence } from '../base/catalog-cache.js'
+import type { DiscoveredModel, ModelEntry } from '../base/models.js'
+import type { FetchFn } from '../../core/async.js'
+import type { CreditBalance, ProviderUsage, UsageWindow } from '../base/usage-types.js'
 import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,

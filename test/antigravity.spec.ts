@@ -21,7 +21,9 @@ import {
   refreshAntigravity,
   requestAntigravityContent,
 } from '../src/providers/antigravity/adapter.js'
-import type { CatalogSnapshot, FetchFn } from '../src/providers/base/common.js'
+import type { CatalogSnapshot } from '../src/providers/base/catalog-cache.js'
+import type { FetchFn } from '../src/core/async.js'
+
 import {
   AntigravityStreamTranslator,
   streamAntigravity,
