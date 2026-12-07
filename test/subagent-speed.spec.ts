@@ -96,13 +96,15 @@ test("main speed and per-model subagent defaults stay independent through RPC, r
 			});
 			register("ordinary-fork", { parentSession: "parent", isSeeded: true });
 		}
+		const codexAdapter = adapterMap.get("codex");
+		assert.ok(codexAdapter);
 		const stream = async (
 			id: string | undefined,
 			expected: "priority" | undefined,
 			model = "fast-model",
 		) => {
 			const before = requests.length;
-			for await (const chunk of adapterMap.get("codex")?.stream({
+			for await (const chunk of codexAdapter.stream({
 				provider: "codex",
 				model,
 				messages: [],

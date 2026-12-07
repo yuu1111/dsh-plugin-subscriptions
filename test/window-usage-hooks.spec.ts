@@ -84,9 +84,11 @@ test("quota capture reports successful fetches but adds no extra fetch or failur
 		() => 123,
 	);
 	const signal = new AbortController().signal;
-	assert.equal(await fetchers.codex?.("acct", signal), snapshot);
+	const codex = fetchers.codex;
+	assert.ok(codex);
+	assert.equal(await codex("acct", signal), snapshot);
 	await assert.rejects(
-		() => fetchers.codex?.("failed", signal),
+		() => codex("failed", signal),
 		(error) => error === rejected,
 	);
 	assert.equal(fetched, 2);

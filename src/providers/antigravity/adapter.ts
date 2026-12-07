@@ -1,9 +1,3 @@
-/**
- * Google Antigravity subscription provider. This is intentionally separate
- * from Gemini CLI: it uses Antigravity OAuth scopes, project discovery, and
- * the daily-cloudcode-pa v1internal request envelope.
- */
-
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type {
 	GenerateOptions,

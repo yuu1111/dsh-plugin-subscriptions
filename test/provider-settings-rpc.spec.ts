@@ -17,6 +17,11 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 	process.env.DSH_HOME = home;
 	const ctx = new Context();
 	const adapters = new Map<string, AccountAwareAdapter>();
+	const adapterOf = (route: string) => {
+		const adapter = adapters.get(route);
+		assert.ok(adapter);
+		return adapter;
+	};
 	const tools = new Set<string>();
 	const llm = new LlmRuntime(ctx);
 	const registerAdapter = llm.registerAdapter.bind(llm);
@@ -109,13 +114,13 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 			true,
 		);
 		assert.deepEqual(
-			(await adapters.get("codex")?.listModels("codex")).map(
+			(await adapterOf("codex").listModels("codex")).map(
 				(model) => model.id,
 			),
 			["m1"],
 		);
 		assert.equal(
-			(await adapters.get("codex")?.resolveModel("codex", "m2")).id,
+			(await adapterOf("codex").resolveModel("codex", "m2")).id,
 			"m2",
 		);
 		unavailable = true;
@@ -207,7 +212,7 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 			"我的 Codex",
 		);
 		assert.equal(
-			(await adapters.get("codex")?.listModels("codex"))[0]?.name,
+			(await adapterOf("codex").listModels("codex"))[0]?.name,
 			"主力模型",
 		);
 		const fresh = await call("providerSettings", {
@@ -228,7 +233,7 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 			llm.listProviders().find((provider) => provider.id === "codex")?.name,
 			"我的 Codex",
 		);
-		const renamed = await adapters.get("codex")?.resolveModel("codex", "m1");
+		const renamed = await adapterOf("codex").resolveModel("codex", "m1");
 		assert.equal(renamed.id, "m1");
 		assert.equal(renamed.name, "主力模型");
 		assert.deepEqual(
@@ -292,7 +297,7 @@ test("provider settings RPC edits picker visibility without losing the editor ca
 			llm.listProviders().find((provider) => provider.id === "codex")?.name,
 			"ChatGPT (Codex)",
 		);
-		assert.equal((await adapters.get("codex")?.listModels("codex")).length, 2);
+		assert.equal((await adapterOf("codex").listModels("codex")).length, 2);
 	} finally {
 		try {
 			await runtime.dispose();
@@ -717,7 +722,7 @@ test("Antigravity cached roster remains available immediately after clearing and
 			).ok,
 		);
 		assert.deepEqual(
-			await adapters.get("antigravity")?.listModels("antigravity"),
+			await adapterOf("antigravity").listModels("antigravity"),
 			[],
 		);
 		assert.ok(
@@ -729,7 +734,7 @@ test("Antigravity cached roster remains available immediately after clearing and
 			).ok,
 		);
 		assert.deepEqual(
-			(await adapters.get("antigravity")?.listModels("antigravity")).map(
+			(await adapterOf("antigravity").listModels("antigravity")).map(
 				(model) => model.id,
 			),
 			ids,

@@ -1,12 +1,3 @@
-/**
- * GitHub OAuth device-authorization flow (RFC 8628) for providers that cannot
- * use the loopback redirect engine: no redirect URI, no PKCE, no client
- * secret. The user opens a verification URL and types a short code while the
- * plugin polls the token endpoint until GitHub releases the access token.
- * The management model (one attempt per provider, `isBusy`/`pending`/`cancel`)
- * mirrors {@link OAuthFlowManager} so the auth controller can treat both
- * engines uniformly.
- */
 import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
 

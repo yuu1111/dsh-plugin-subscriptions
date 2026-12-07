@@ -202,9 +202,11 @@ test("Codex exhaustion notice renders localized credits and reset guidance only 
 		};
 		assert.ok(render().includes(dictionary.usageBadgeAllCodexExhausted));
 		delete d.accounts[0]?.usage;
-		d.accounts[1]?.windows[0]!.usedPercent = 99.99;
+			const secondWindow = d.accounts[1]?.windows[0];
+		assert.ok(secondWindow);
+		secondWindow.usedPercent = 99.99;
 		assert.equal(render(), "", "do not treat rounded 100% as exhaustion");
-		d.accounts[1]?.windows[0]!.usedPercent = Infinity;
+		secondWindow.usedPercent = Infinity;
 		assert.equal(
 			render(),
 			"",
@@ -628,7 +630,9 @@ test("the compact readout keeps the percentage mode and unknown values, and leav
 		compactSegment(d, undefined, undefined, "remaining"),
 		"Claude · 72% remaining",
 	);
-	d.accounts[0]?.windows[0]!.usedPercent = NaN;
+	const firstWindow = d.accounts[0]?.windows[0];
+	assert.ok(firstWindow);
+	firstWindow.usedPercent = NaN;
 	assert.equal(
 		compactSegment(d, undefined, undefined, "remaining"),
 		"Claude · Unknown quota",

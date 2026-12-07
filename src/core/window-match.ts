@@ -1,7 +1,3 @@
-/**
- * Window-length and window-scope matching shared by routing and the usage tracker.
- */
-
 import { antigravityQuotaApplies } from "./antigravity-model-id.js";
 import type { ProviderId } from "./provider-id.js";
 import type { UsageWindow } from "./usage-types.js";

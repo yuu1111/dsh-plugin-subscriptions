@@ -35,9 +35,6 @@ const DEFAULT_SCOPES =
 	"user:profile user:inference user:sessions:claude_code user:mcp_servers";
 
 function toSession(data: RawCreds): ClaudeSession | undefined {
-	// Empty-string tokens (seen from a corrupted Keychain item left by a Claude
-	// Code logout) pass the typeof gate but are useless and would poison the
-	// auth store — a single such entry fails every provider's status read.
 	if (
 		typeof data.accessToken !== "string" ||
 		data.accessToken.length === 0 ||

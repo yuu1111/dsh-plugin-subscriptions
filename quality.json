@@ -1,0 +1,56 @@
+{
+	"$schema": "./node_modules/@yuu1111/quality-check/schema.json",
+	"failOnWarnings": true,
+	"baseline": false,
+	"biome": true,
+	"oxlint": {
+		"args": [
+			"--type-aware",
+			"--max-warnings=0",
+			"."
+		]
+	},
+	"oxfmt": true,
+	"typecheck": {
+		"tool": "tsc",
+		"projects": [
+			"tsconfig.json",
+			"tsconfig.test.json"
+		]
+	},
+	"knip": true,
+	"code": {
+		"includes": [
+			"**",
+			"!dist/**"
+		]
+	},
+	"comment": {
+		"includes": [
+			"**",
+			"!dist/**"
+		],
+		"rules": {
+			"cramped-comment": "on",
+			"japanese-period": "on"
+		}
+	},
+	"markdown": {
+		"includes": [
+			"**",
+			"!dist/**"
+		],
+		"rules": {
+			"preset": "all"
+		}
+	},
+	"tsdoc": {
+		"includes": [
+			"**",
+			"!dist/**"
+		],
+		"rules": {
+			"preset": "all"
+		}
+	}
+}

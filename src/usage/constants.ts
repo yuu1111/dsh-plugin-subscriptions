@@ -1,9 +1,3 @@
-/**
- * Fixed domain constants of the usage-details feature.
- *
- * The window tracker's values come first; the window store's
- * save delay, lock limits and file names follow.
- */
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 import type { UsageWindow } from "../core/usage-types.js";
 

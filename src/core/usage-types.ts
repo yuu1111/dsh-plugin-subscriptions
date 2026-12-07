@@ -1,7 +1,3 @@
-/**
- * Shapes of a provider usage report: windows, reset credits and credit balances.
- */
-
 /** One rate-limit window reported by a provider's usage endpoint. */
 export interface UsageWindow {
 	/** Window kind: `session` for the short rolling window, `weekly` for the 7-day one. */

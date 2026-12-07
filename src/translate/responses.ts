@@ -1,10 +1,3 @@
-/**
- * Translate between the harness message vocabulary and the OpenAI Responses
- * API wire format shared by the codex and grok providers: request input
- * assembly, tool schema mapping, and a push-model SSE-event → StreamChunk
- * state machine ({@link ResponsesStreamTranslator}) so tests need no streams.
- */
-
 import type {
 	ContentBlock,
 	StreamChunk,
@@ -30,9 +23,7 @@ import { parseSse } from "./sse.js";
 
 /** Assembled `instructions` + `input` pair for one Responses request. */
 export interface ResponsesRequestInput {
-	/** System text for the top-level `instructions` field; absent when there is none. */
 	instructions?: string;
-	/** Responses `input` items in conversation order. */
 	input: Record<string, unknown>[];
 }
 

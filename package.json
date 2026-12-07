@@ -40,7 +40,8 @@
 		"prepare": "tsdown",
 		"lint": "oxlint && biome lint",
 		"format": "biome check --write --unsafe . && oxfmt --write .",
-		"knip": "knip"
+		"knip": "knip",
+		"check:quality": "quality-check"
 	},
 	"peerDependencies": {
 		"@deepseek-ai/cordis": "^4.1.0-0",
@@ -84,10 +85,12 @@
 		"@yuu1111/biome-config": "^3.1.0",
 		"@yuu1111/knip-config": "^2.1.0",
 		"@yuu1111/oxc-config": "^0.2.0",
+		"@yuu1111/quality-check": "^8.1.0",
 		"@yuu1111/tsconfig": "^1.1.0",
 		"knip": "^6.53.0",
 		"oxfmt": "^0.82.0",
 		"oxlint": "^1.97.0",
+		"oxlint-tsgolint": "^7.0.2009",
 		"react": "^18.2.0",
 		"react-dom": "^18.2.0",
 		"semver": "^7.8.6",

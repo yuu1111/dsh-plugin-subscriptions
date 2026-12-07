@@ -1,14 +1,3 @@
-/**
- * Multi-account token plumbing: one {@link AccountTokenManager} per provider
- * owns a lazily-built {@link TokenManager} per account, so refresh coalescing
- * (`inflight`) and permanent-failure removal stay scoped to ONE account —
- * a revoked account deletes itself without touching its siblings.
- *
- * {@link AccountAwareAdapter} is the internal interface the pool uses to
- * stream through a specific account. A catalog model listed by several
- * accounts failovers; one listed by a single account is pinned to it.
- */
-
 import type {
 	GenerateOptions,
 	LlmModelInfo,
@@ -40,52 +29,31 @@ interface TimedSession {
 
 /** An adapter that can stream through a named account (the pool's seam). */
 export interface AccountAwareAdapter extends LlmAdapter {
-	/** Stream using the given account's credentials instead of the default. */
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
 	): AsyncIterable<StreamChunk>;
-	/**
-	 * The provider's own catalog: one account when `account` is set, otherwise
-	 * the union of every logged-in account (default first; later duplicates
-	 * dropped). The picker uses the union; pool assembly lists each account.
-	 * `preferCached` serves saved metadata without starting an interactive refresh.
-	 */
 	listOwnModels(
 		provider: string,
 		account?: string,
 		signal?: AbortSignal,
 		preferCached?: boolean,
 	): Promise<readonly LlmModelInfo[]>;
-	/**
-	 * The last catalog one account successfully listed, with no network.
-	 * Routing falls back to it when a live `listOwnModels` times out.
-	 */
 	lastKnownOwnModels?(
 		provider: string,
 		account: string,
 	): Promise<readonly LlmModelInfo[] | undefined>;
-	/**
-	 * Capability resolution of the provider's OWN models, bypassing the pool
-	 * delegation. The pool resolves its members through this — an account pool
-	 * reuses the catalog wire id (e.g. `gpt-5.4`), so resolveModel would
-	 * otherwise bounce straight back into the pool forever. The optional account
-	 * lets adapters with account-specific limits resolve that member conservatively.
-	 */
 	resolveOwnModel(
 		provider: string,
 		model: string,
 		account?: string,
 	): Promise<LlmResolvedModelInfo>;
-	/** Drop cached catalogs: one account, or every account when omitted (login/logout). */
 	clearAccountCatalog(account?: string): void;
 }
 
 /** Options for {@link unionAccountCatalogs}. */
 export interface UnionAccountCatalogsOptions {
-	/** Per-account bound; a hang sits that account out instead of blocking the picker. */
 	timeoutMs?: number;
-	/** Caller cancellation; aborting drops the whole union. */
 	signal?: AbortSignal;
 }
 
@@ -132,7 +100,6 @@ export async function unionAccountCatalogs(
 				);
 				return models ?? [];
 			} catch (error: unknown) {
-				// One expired or failing account must not hide models the others list.
 				if (caller?.aborted === true) {
 					throw error;
 				}
