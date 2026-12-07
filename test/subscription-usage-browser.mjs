@@ -297,7 +297,10 @@ try {
 		"70%: compact Antigravity, cross-tab hiding and persisted preference verified",
 	);
 	await page.evaluate(() => {
-		window.savedSetItem = Storage.prototype.setItem;
+		window.savedSetItem = Object.getOwnPropertyDescriptor(
+			Storage.prototype,
+			"setItem",
+		).value;
 		Storage.prototype.setItem = function (key, value) {
 			if (key === "dsh.subscriptions.usageBadgeMode") {
 				throw new DOMException("full", "QuotaExceededError");

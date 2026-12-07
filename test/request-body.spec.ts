@@ -22,6 +22,8 @@ import {
 	grokRequestBody,
 } from "../src/providers/grok/adapter.js";
 import { toResponsesInput } from "../src/translate/responses.js";
+import { drain as drainStream } from "./drain.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 function parseJsonObject(text: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(text);
@@ -199,8 +201,8 @@ for (const provider of ["codex", "grok"] as const) {
 			"fetch",
 			async (url: RequestInfo | URL, init?: RequestInit) => {
 				requests.push({
-					url: String(url),
-					body: parseJsonObject(String(init?.body)),
+					url: requestUrl(url),
+					body: parseJsonObject(requestBody(init)),
 				});
 				return new Response(
 					'data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\ndata: [DONE]\n\n',
@@ -223,9 +225,7 @@ for (const provider of ["codex", "grok"] as const) {
 					},
 				],
 			};
-			for await (const chunk of adapter.stream(request)) {
-				void chunk;
-			}
+			await drainStream(adapter.stream(request));
 		}
 		assert.equal(requests.length, 3);
 		for (const [index, { url, body }] of requests.entries()) {

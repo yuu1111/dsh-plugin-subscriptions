@@ -9,6 +9,7 @@ import { test } from "node:test";
 import "./keep-alive.js";
 import type { DeviceFlowSpec } from "../src/auth/device-flow.js";
 import { DeviceFlowManager } from "../src/auth/device-flow.js";
+import { requestUrl } from "./request-info.js";
 
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -27,7 +28,7 @@ function fakeFetch(script: Record<string, unknown[]>): {
 	);
 	const bodies = new Map<string, string[]>();
 	const fetchFn = ((input: RequestInfo | URL, init?: RequestInit) => {
-		const url = String(input);
+		const url = requestUrl(input);
 		const queue = queues.get(url);
 		if (queue === undefined || queue.length === 0) {
 			return Promise.reject(new Error(`unexpected fetch to ${url}`));

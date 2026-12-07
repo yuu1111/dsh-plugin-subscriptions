@@ -13,6 +13,8 @@ import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../src/auth/store.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import { GROK_API_URL, GrokAdapter } from "../src/providers/grok/adapter.js";
+import { drain as drainStream } from "./drain.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 const grokSession: GrokSession = {
 	accessToken: "at",
@@ -83,17 +85,17 @@ const COMPLETED_SSE = `${[
  */
 function recordingSseFetch(): {
 	calls: { url: string; body: Record<string, unknown> }[];
-	restore(): void;
+	restore: () => void;
 } {
 	const original = globalThis.fetch;
 	const calls: { url: string; body: Record<string, unknown> }[] = [];
 	globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-		const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+		const body: unknown = JSON.parse(requestBody(init));
 		assert.ok(
 			typeof body === "object" && body !== null && !Array.isArray(body),
 			"request body must be a JSON object",
 		);
-		calls.push({ url: String(input), body: { ...body } });
+		calls.push({ url: requestUrl(input), body: { ...body } });
 		return Promise.resolve(new Response(COMPLETED_SSE));
 	}) as typeof globalThis.fetch;
 	return {
@@ -136,9 +138,7 @@ async function drain(
 	adapter: GrokAdapter,
 	options: GenerateOptions,
 ): Promise<void> {
-	for await (const chunk of adapter.stream(options)) {
-		void chunk;
-	}
+	await drainStream(adapter.stream(options));
 }
 
 void test("the request carries prompt_cache_key = sessionId when the harness supplies one", async () => {

@@ -13,7 +13,9 @@ import { saveAccountSession } from "../src/auth/store.js";
 import { accountModelId } from "../src/core/account-model-id.js";
 import * as plugin from "../src/index.js";
 import type { AccountAwareAdapter } from "../src/providers/base/accounts.js";
+import { drain as drainStream } from "./drain.js";
 import { createFakeConnection } from "./fake-connection.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 void test("main speed and per-model subagent defaults stay independent through RPC, routing and restart", async (t) => {
 	const home = await mkdtemp(join(tmpdir(), "subagent-speed-rpc-"));
@@ -25,7 +27,7 @@ void test("main speed and per-model subagent defaults stay independent through R
 		globalThis,
 		"fetch",
 		async (input: RequestInfo | URL, init?: RequestInit) => {
-			const url = String(input);
+			const url = requestUrl(input);
 			if (url.includes("/codex/models")) {
 				return new Response(
 					JSON.stringify({
@@ -41,7 +43,7 @@ void test("main speed and per-model subagent defaults stay independent through R
 				);
 			}
 			if (url.endsWith("/codex/responses")) {
-				requests.push(JSON.parse(String(init?.body)));
+				requests.push(JSON.parse(requestBody(init)));
 				return new Response(
 					'data: {"type":"response.output_text.delta","delta":"OK"}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\ndata: [DONE]\n\n',
 				);
@@ -104,16 +106,16 @@ void test("main speed and per-model subagent defaults stay independent through R
 			model = "fast-model",
 		) => {
 			const before = requests.length;
-			for await (const chunk of codexAdapter.stream({
-				provider: "codex",
-				model,
-				messages: [],
-				...(id === undefined
-					? {}
-					: { sessionId: id as NonNullable<GenerateOptions["sessionId"]> }),
-			})) {
-				void chunk;
-			}
+			await drainStream(
+				codexAdapter.stream({
+					provider: "codex",
+					model,
+					messages: [],
+					...(id === undefined
+						? {}
+						: { sessionId: id as NonNullable<GenerateOptions["sessionId"]> }),
+				}),
+			);
 			assert.equal(requests.length, before + 1);
 			assert.equal(requests.at(-1)?.service_tier, expected, `${id}/${model}`);
 		};

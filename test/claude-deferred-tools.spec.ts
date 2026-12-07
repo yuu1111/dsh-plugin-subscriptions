@@ -31,6 +31,7 @@ import {
 	toAnthropicToolsDeferred,
 } from "../src/translate/anthropic.js";
 import { claudeToolSearchStream } from "./fixtures/claude-tool-search-stream.js";
+import { requestBody } from "./request-info.js";
 
 const schema = (name: string, extra: Partial<ToolSchema> = {}): ToolSchema => ({
 	name,
@@ -210,7 +211,7 @@ async function sentTools(
 	const original = globalThis.fetch;
 	let sent = "";
 	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-		sent = String(init?.body);
+		sent = requestBody(init);
 		return new Response(
 			JSON.stringify({
 				type: "error",

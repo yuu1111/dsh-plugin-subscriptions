@@ -1,11 +1,3 @@
-/**
- * The controller behind the `usageDashboard`, `accountUsage` and
- * `clearUsageHistory` endpoints. `src/auth/rpc.ts` validates the payload shape
- * and the provider; this module resolves accounts, aggregates dashboard data,
- * checks the kind and scope against what the provider reports, and calls the
- * usage service. It lives here rather than in `index.ts` so it can be tested
- * without a cordis boot; `index.ts` only supplies the account list.
- */
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "./constants.js";
 import type {
 	AccountUsageQuery,

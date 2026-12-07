@@ -14,6 +14,7 @@ import { isRecord } from "../src/core/is-record.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../src/providers/claude/adapter.js";
 import type { PromptCacheTtl } from "../src/translate/anthropic.js";
+import { requestBody } from "./request-info.js";
 
 const session: ClaudeSession = {
 	accessToken: "at",
@@ -83,7 +84,7 @@ async function sentBody(
 	const original = globalThis.fetch;
 	let body = "";
 	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-		body = String(init?.body);
+		body = requestBody(init);
 		return new Response(
 			JSON.stringify({
 				type: "error",

@@ -18,7 +18,10 @@ import type { RpcResult } from "../src/core/compat.js";
 import { CodexAdapter } from "../src/providers/codex/adapter.js";
 import { createFakeConnection } from "./fake-connection.js";
 
-const clearCodexCatalog = CodexAdapter.prototype.clearAccountCatalog;
+const clearCodexCatalog = Object.getOwnPropertyDescriptor(
+	CodexAdapter.prototype,
+	"clearAccountCatalog",
+)?.value as (this: CodexAdapter, account?: string) => void;
 
 const HOME = mkdtempSync(join(tmpdir(), "model-defaults-rpc-test-"));
 
@@ -65,7 +68,7 @@ async function mount(
 		listed.push({ id: options.tier, name: options.tier });
 	}
 	const fakeLlm = {
-		listProviders: async (): Promise<{ id: string; name: string }[]> => [
+		listProviders: (): { id: string; name: string }[] => [
 			{ id: "codex", name: "Codex (ChatGPT)" },
 		],
 		listModels: async (): Promise<{ id: string; name: string }[]> => listed,

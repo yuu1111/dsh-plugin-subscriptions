@@ -264,5 +264,5 @@ void test("an explicit override equal to the advertised default is not persisted
 	const protoKept = pruneDefaultContextOverrides(protoInput, models);
 	assert.equal(Object.hasOwn(protoKept, "__proto__"), true);
 	assert.equal(protoKept.__proto__, 500_000);
-	assert.equal(protoKept.toString, 256_000);
+	assert.equal(protoKept["toString"], 256_000);
 });

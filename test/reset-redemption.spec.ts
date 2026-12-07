@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ProviderUsage } from "../src/core/usage-types.js";
 import { consumeCodexResetCredit } from "../src/providers/codex/adapter.js";
 import { ResetRedemption } from "../src/providers/codex/reset-redemption.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 function usage(percent = 90): ProviderUsage {
 	return {
@@ -159,9 +160,9 @@ void test("consume request is single POST with explicit credit and request IDs",
 		"request",
 		async (url, init) => {
 			calls++;
-			assert.ok(String(url).endsWith("/rate-limit-reset-credits/consume"));
+			assert.ok(requestUrl(url).endsWith("/rate-limit-reset-credits/consume"));
 			assert.equal(init?.method, "POST");
-			assert.deepEqual(JSON.parse(String(init?.body)), {
+			assert.deepEqual(JSON.parse(requestBody(init)), {
 				credit_id: "credit",
 				redeem_request_id: "request",
 			});

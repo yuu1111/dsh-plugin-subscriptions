@@ -147,7 +147,7 @@ void test("sanitizeSnapshot rejects invalid output token limits", () => {
 				],
 			}),
 			undefined,
-			`Invalid maxOutputTokens: ${String(maxOutputTokens)}`,
+			`Invalid maxOutputTokens: ${JSON.stringify(maxOutputTokens)}`,
 		);
 	}
 });

@@ -19,6 +19,7 @@ import {
 	requiredImageOffloadCount,
 	resolveImages,
 } from "../src/translate/resolved.js";
+import { requestBody } from "./request-info.js";
 
 const LIMIT = { maxEdge: 2000, maxBytes: 3_750_000 };
 const WIDE = {
@@ -571,8 +572,8 @@ void test("Claude passes the host-path mapper to offloaded image placeholders", 
 	const { attachments } = store({ hostPath: "host/small.png" });
 	let body = "";
 	const original = globalThis.fetch;
-	globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
-		body = String(init?.body ?? "");
+	globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+		body = requestBody(init);
 		return new Response("{}", { status: 400 });
 	}) as typeof globalThis.fetch;
 	try {

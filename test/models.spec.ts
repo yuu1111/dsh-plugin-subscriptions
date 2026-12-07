@@ -49,6 +49,7 @@ import { poolKey } from "../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../src/providers/pool/usage.js";
 import { toResponsesInput } from "../src/translate/responses.js";
+import { requestUrl } from "./request-info.js";
 
 const STATIC_CODEX = [{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" }];
 const STATIC_CLAUDE = [{ id: "claude-opus-4-5", name: "Claude Opus 4.5" }];
@@ -486,7 +487,7 @@ void test("codex catalog version gates GPT-6 and supports an explicit compatibil
 	const seen: string[] = [];
 	const fetchFn: FetchFn = async (input) => {
 		const version =
-			new URL(String(input)).searchParams.get("client_version") ?? "";
+			new URL(requestUrl(input)).searchParams.get("client_version") ?? "";
 		seen.push(version);
 		return new Response(
 			JSON.stringify({
@@ -539,10 +540,10 @@ void test("codex catalog refresh invalidates all accounts and preserves configur
 		}),
 		fetchFn: async (input) => {
 			assert.equal(
-				new URL(String(input)).searchParams.get("client_version"),
+				new URL(requestUrl(input)).searchParams.get("client_version"),
 				"0.154.0-alpha.3",
 			);
-			calls.push(String(input));
+			calls.push(requestUrl(input));
 			return new Response(
 				JSON.stringify({
 					models: [{ slug: fresh ? "gpt-6-astra" : "gpt-5.6-sol" }],
@@ -585,7 +586,7 @@ void test("codex adapter uses the automatic compatibility version for catalog re
 		},
 		fetchFn: async (input) => {
 			assert.equal(
-				new URL(String(input)).searchParams.get("client_version"),
+				new URL(requestUrl(input)).searchParams.get("client_version"),
 				"0.155.0",
 			);
 			return Response.json({ models: [{ slug: "gpt-6-astra" }] });
@@ -1544,7 +1545,10 @@ void test("the plugin Config accepts 5m and 1h for claudePromptCacheTtl, default
 		if (result.issues !== undefined) {
 			throw new Error(
 				result.issues
-					.map((issue) => `${issue.path?.join(".") ?? ""} ${issue.message}`)
+					.map(
+						(issue) =>
+							`${(issue.path ?? []).map((segment) => (typeof segment === "object" ? segment.key : segment)).join(".")} ${issue.message}`,
+					)
 					.join("; "),
 			);
 		}

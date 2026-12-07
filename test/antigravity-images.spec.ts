@@ -29,6 +29,7 @@ import {
 	toAntigravityContents,
 } from "../src/translate/antigravity/translate.js";
 import { resolveImages } from "../src/translate/resolved.js";
+import { requestUrl } from "./request-info.js";
 
 const PNG =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=";
@@ -185,7 +186,7 @@ function adapter(
 		resolveAttachments: () => store,
 		fetchFn: async (url, init) => {
 			calls.push(new Headers(init?.headers).get("authorization") ?? "");
-			return String(url).includes("streamGenerateContent")
+			return requestUrl(url).includes("streamGenerateContent")
 				? new Response(bytes(sse(frames)), {
 						headers: { "content-type": "text/event-stream" },
 					})

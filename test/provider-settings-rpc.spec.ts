@@ -39,7 +39,12 @@ void test("provider settings RPC edits picker visibility without losing the edit
 			return () => {};
 		},
 	});
-	const originalResolve = CodexAdapter.prototype.resolveOwnModel;
+	const resolveDescriptor = Object.getOwnPropertyDescriptor(
+		CodexAdapter.prototype,
+		"resolveOwnModel",
+	);
+	const originalResolve =
+		resolveDescriptor?.value as CodexAdapter["resolveOwnModel"];
 	let unavailable = false;
 	CodexAdapter.prototype.resolveOwnModel = async (provider, model) => {
 		if (unavailable && model === "m2") {
@@ -564,7 +569,8 @@ void test("Antigravity registers the real multi-account adapter with provider se
 		);
 		// Status carries local visibility without fetching a catalog. Closing the
 		// manager refreshes status, so the usage panel can re-filter cached quotas.
-		const originalList = adapter.listOwnModels;
+		const hadOwnList = Object.hasOwn(adapter, "listOwnModels");
+		const savedList = Object.getOwnPropertyDescriptor(adapter, "listOwnModels");
 		adapter.listOwnModels = async () => {
 			throw new Error("status must not discover models");
 		};
@@ -607,7 +613,11 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			);
 			assert.equal(Object.hasOwn(await selection(), "visibleModels"), false);
 		} finally {
-			adapter.listOwnModels = originalList;
+			if (hadOwnList && savedList !== undefined) {
+				Object.defineProperty(adapter, "listOwnModels", savedList);
+			} else {
+				Reflect.deleteProperty(adapter, "listOwnModels");
+			}
 		}
 		assert.equal(
 			(

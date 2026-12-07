@@ -11,6 +11,7 @@ import {
 } from "../src/client/quota-display.js";
 import { callSubscriptionsAuth } from "../src/client/subscriptions-rpc.js";
 import { readUsageCache, subscribeUsage } from "../src/client/usage-cache.js";
+import { interpolate } from "./interpolate.js";
 
 void test("used/remaining handles bounds and unknown telemetry without inventing allowance", () => {
 	for (const [used, remaining] of [
@@ -45,9 +46,7 @@ void test("credit balance formatting stays separate from reset cards and both lo
 	assert.equal(formatCreditBalance("not-a-number"), "not-a-number");
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
-			dictionary[key].replace(/\{(\w+)\}/g, (_, name) =>
-				String(params?.[name] ?? ""),
-			);
+			interpolate(dictionary[key], params);
 		assert.equal(creditBalanceText(undefined, t), undefined);
 		assert.equal(
 			creditBalanceText(
@@ -201,9 +200,7 @@ void test("freshness messages distinguish unsupported, empty, failed and legacy 
 	const windows = [{ kind: "weekly" as const, usedPercent: 28 }];
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
-			dictionary[key].replace(/\{(\w+)\}/g, (_, name) =>
-				String(params?.[name] ?? ""),
-			);
+			interpolate(dictionary[key], params);
 		assert.equal(
 			usageFreshnessText({ supported: false }, false, t),
 			t("quotaUnsupported"),

@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../src/auth/rpc.js";
 import { createFakeConnection } from "./fake-connection.js";
+import { requestUrl } from "./request-info.js";
 
 process.env.DSH_HOME ??= mkdtempSync(join(tmpdir(), "router-usage-test-"));
 
@@ -75,7 +76,7 @@ function fakeFetch(
 		new Headers(init?.headers).forEach((value, key) => {
 			headers[key] = value;
 		});
-		requests.push({ url: String(url), headers });
+		requests.push({ url: requestUrl(url), headers });
 		return Promise.resolve(new Response(JSON.stringify(payload), { status }));
 	}) as FetchFn;
 	return { fetchFn, requests };

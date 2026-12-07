@@ -10,6 +10,7 @@ import {
 	CodexWebSearchProvider,
 	normalizeCodexSearchResponse,
 } from "../src/providers/codex/search.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 const session: CodexSession = {
 	accessToken: "secret",
@@ -43,7 +44,7 @@ function provider(fetchFn: typeof fetch, sessionFn = async () => session) {
 void test("Codex Web Search sends the standalone contract and normalizes citations", async () => {
 	let captured: RequestInit | undefined;
 	const search = provider(async (url, init) => {
-		assert.equal(String(url), CODEX_SEARCH_URL);
+		assert.equal(requestUrl(url), CODEX_SEARCH_URL);
 		captured = init;
 		return new Response(
 			JSON.stringify({
@@ -70,7 +71,7 @@ void test("Codex Web Search sends the standalone contract and normalizes citatio
 	// value is not a client ChatGPT's Codex backend knows.
 	assert.equal(headers.get("originator"), "codex_cli_rs");
 	assert.match(String(headers.get("user-agent")), /\S/);
-	assert.deepEqual(JSON.parse(String(captured?.body)), {
+	assert.deepEqual(JSON.parse(requestBody(captured)), {
 		id: "request-1",
 		model: CODEX_SEARCH_MODEL,
 		input: "DeepSeek Harness",

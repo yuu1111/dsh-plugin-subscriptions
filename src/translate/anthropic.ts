@@ -1,10 +1,3 @@
-/**
- * Translate between the harness message vocabulary and the Anthropic Messages
- * API wire format used by the claude provider: request message assembly, tool
- * schema mapping, and a push-model SSE-event → StreamChunk state machine
- * ({@link AnthropicStreamTranslator}) so tests need no streams.
- */
-
 import { createHash, type Hash } from "node:crypto";
 import type {
 	ContentBlock,

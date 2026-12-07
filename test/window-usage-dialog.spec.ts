@@ -25,6 +25,7 @@ import {
 	quotaProgressTone,
 } from "../src/client/usage-format.js";
 import type { UsageDashboardResponse } from "../src/usage/usage-dashboard.js";
+import { interpolate } from "./interpolate.js";
 
 const { SubscriptionsPage } = await import(
 	"../src/client/SubscriptionsPage.js"
@@ -34,10 +35,10 @@ const { SubscriptionsSection } = await import(
 );
 
 const tEn = (key: SubscriptionsKey, params: Record<string, unknown> = {}) =>
-	en[key].replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ""));
+	interpolate(en[key], params);
 
 const tZh = (key: SubscriptionsKey, params: Record<string, unknown> = {}) =>
-	zh[key].replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ""));
+	interpolate(zh[key], params);
 
 function sampleResponse(
 	overrides: Partial<UsageDashboardResponse> = {},

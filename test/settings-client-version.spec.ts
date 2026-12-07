@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { interpolate } from "./interpolate.js";
 
 const { ClientVersionTag } = await import(
 	"../src/client/SubscriptionsSection.js"
@@ -12,9 +13,7 @@ import { en, zh } from "../src/client/locales.js";
 const translator =
 	(dictionary: typeof en) =>
 	(key: keyof typeof en, params?: Record<string, unknown>) =>
-		dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-			String(params?.[name] ?? ""),
-		);
+		interpolate(dictionary[key], params);
 
 void test("Settings shows the presented CLI version and its source beside the provider", () => {
 	const render = (

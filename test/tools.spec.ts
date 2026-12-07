@@ -36,6 +36,7 @@ import {
 	createXSearchTool,
 	parseXSearchResponse,
 } from "../src/tools/x-search.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 /** Mint an unsigned JWT carrying the given payload. */
 function unsignedJwt(payload: Record<string, unknown>): string {
@@ -83,7 +84,7 @@ function jsonFetch(
 ): { fetchFn: FetchFn; lastBody: () => unknown } {
 	let body: unknown;
 	const fetchFn: FetchFn = ((_url: string, init?: RequestInit) => {
-		body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
+		body = init?.body === undefined ? undefined : JSON.parse(requestBody(init));
 		return Promise.resolve(new Response(JSON.stringify(payload), { status }));
 	}) as FetchFn;
 	return { fetchFn, lastBody: () => body };
@@ -347,7 +348,10 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 	const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
 	const requests: { url: string; body: unknown }[] = [];
 	const fetchFn: FetchFn = ((url: string, init?: RequestInit) => {
-		requests.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+		requests.push({
+			url: requestUrl(url),
+			body: JSON.parse(requestBody(init)),
+		});
 		return Promise.resolve(
 			new Response(
 				JSON.stringify({ data: [{ b64_json: jpeg.toString("base64") }] }),
@@ -448,7 +452,7 @@ void test("image_generate excludes disabled providers from preferred and fallbac
 	const dir = mkdtempSync(join(tmpdir(), "image-policy-"));
 	const urls: string[] = [];
 	const fetchFn = (async (url: string | URL | Request) => {
-		urls.push(String(url));
+		urls.push(requestUrl(url));
 		return new Response(
 			JSON.stringify({
 				data: [
@@ -717,7 +721,7 @@ function sequenceFetch(responses: Response[]): {
 			method: init?.method ?? "GET",
 			...(init?.body === undefined
 				? {}
-				: { body: JSON.parse(String(init.body)) }),
+				: { body: JSON.parse(requestBody(init)) }),
 		});
 		const next = queue.shift();
 		if (next === undefined) {

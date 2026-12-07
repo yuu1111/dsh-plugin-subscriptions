@@ -7,6 +7,7 @@ import type { SubscriptionUsageBadgeInjected } from "../src/client/SubscriptionU
 import { SubscriptionUsageBadge } from "../src/client/SubscriptionUsageBadge.js";
 import { callSubscriptionsAuth } from "../src/client/subscriptions-rpc.js";
 import { UsageBadgeDisplaySetting } from "../src/client/UsageBadgeDisplaySetting.js";
+import { interpolate } from "./interpolate.js";
 
 const selections = {
 	api: { provider: "deepseek", model: "deepseek-chat" },
@@ -134,9 +135,7 @@ function App() {
 	const [locale, setLocale] = useState<"en" | "zh">("en");
 	const dictionary = locale === "en" ? en : zh;
 	const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
-		dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-			String(params?.[name] ?? ""),
-		);
+		interpolate(dictionary[key], params);
 	return (
 		<>
 			<style>{`:root { font-family: system-ui; --dsw-alias-bg-layer-1: #f3f4f6; --dsw-alias-bg-layer-2: white; --dsw-specific-menu: white; --dsw-elevation-prominent: 0 4px 20px #0003;

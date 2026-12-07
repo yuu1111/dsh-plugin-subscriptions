@@ -23,6 +23,7 @@ import {
 	toChatTools,
 } from "../src/translate/chat-completions.js";
 import type { TranslatableMessage } from "../src/translate/resolved.js";
+import { drain as drainStream } from "./drain.js";
 
 let messageCounter = 0;
 
@@ -580,9 +581,7 @@ void test("streamChatCompletions: a stream without a finish chunk throws STREAM_
 	]);
 	await assert.rejects(
 		async () => {
-			for await (const chunk of streamChatCompletions(stream)) {
-				void chunk;
-			}
+			await drainStream(streamChatCompletions(stream));
 		},
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "STREAM_CLOSED",
@@ -593,9 +592,7 @@ void test("streamChatCompletions: malformed payload throws MALFORMED_RESPONSE", 
 	const stream = byteStream(["data: {not json\n\n"]);
 	await assert.rejects(
 		async () => {
-			for await (const chunk of streamChatCompletions(stream)) {
-				void chunk;
-			}
+			await drainStream(streamChatCompletions(stream));
 		},
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "MALFORMED_RESPONSE",

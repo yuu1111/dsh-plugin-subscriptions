@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { PartialArguments } from "@deepseek-ai/dsh-util-values";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { interpolate } from "./interpolate.js";
 
 const {
 	AccountWindows,
@@ -246,10 +247,7 @@ void test("native shared account panel follows used/remaining quota display mode
 		const translate = (
 			key: keyof typeof en,
 			params?: Record<string, unknown>,
-		) =>
-			dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-				String(params?.[name] ?? ""),
-			);
+		) => interpolate(dictionary[key], params);
 		const usedHtml = renderToStaticMarkup(
 			createElement(AccountWindows, {
 				windows: filtered,
@@ -399,10 +397,7 @@ void test("rendered account keeps other windows in a closed native disclosure wi
 		const translate = (
 			key: keyof typeof en,
 			params?: Record<string, unknown>,
-		) =>
-			dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-				String(params?.[name] ?? ""),
-			);
+		) => interpolate(dictionary[key], params);
 		const html = renderToStaticMarkup(
 			createElement(AccountWindows, {
 				windows,
@@ -425,9 +420,7 @@ void test("Google dialog previews and disclosure counts only include selected mo
 		"gemini-model-59",
 	]);
 	const translate = (key: keyof typeof en, params?: Record<string, unknown>) =>
-		en[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-			String(params?.[name] ?? ""),
-		);
+		interpolate(en[key], params);
 	const html = renderToStaticMarkup(
 		createElement(AccountWindows, {
 			windows: filtered,
@@ -561,9 +554,7 @@ void test("Antigravity previews only the exact current model, retaining all hidd
 
 void test("inactive Antigravity renders every model inside a closed disclosure", () => {
 	const translate = (key: keyof typeof en, params?: Record<string, unknown>) =>
-		en[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-			String(params?.[name] ?? ""),
-		);
+		interpolate(en[key], params);
 	const html = renderToStaticMarkup(
 		createElement(AccountWindows, {
 			windows,

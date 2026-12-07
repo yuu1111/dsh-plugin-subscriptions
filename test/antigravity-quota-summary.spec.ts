@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { interpolate } from "./interpolate.js";
 
 const { AntigravityQuotaSummary } = await import(
 	"../src/client/AntigravityQuotaSummary.js"
@@ -27,9 +28,7 @@ void test("quota bars use the same horizontal track and follow used/remaining di
 		},
 	];
 	const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
-		en[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-			String(params?.[name] ?? ""),
-		);
+		interpolate(en[key], params);
 
 	const usedHtml = renderToStaticMarkup(
 		createElement(AntigravityQuotaSummary, { windows, t }),
@@ -64,9 +63,7 @@ void test("quota bars use the same horizontal track and follow used/remaining di
 void test("mixed summary keeps explicit model quotas visible without inventing a weekly window in both modes", () => {
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
-			dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-				String(params?.[name] ?? ""),
-			);
+			interpolate(dictionary[key], params);
 		const windows = [
 			{
 				kind: "weekly" as const,
@@ -106,9 +103,7 @@ void test("summary renders the three provider groups with accessible indicators 
 	const windows = parseAntigravityQuotaSummary(antigravityQuotaSummary());
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
-			dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-				String(params?.[name] ?? ""),
-			);
+			interpolate(dictionary[key], params);
 		const usedHtml = renderToStaticMarkup(
 			createElement(AntigravityQuotaSummary, { windows, t }),
 		);

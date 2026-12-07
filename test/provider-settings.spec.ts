@@ -270,7 +270,7 @@ void test("provider settings reject invalid contexts and unsupported tools; ids 
 		JSON.parse('{"contextWindows":{"__proto__":512000,"toString":123}}'),
 	);
 	assert.equal(prefs.contextWindows?.__proto__, 512000);
-	assert.equal(prefs.contextWindows?.toString, 123);
+	assert.equal(prefs.contextWindows?.["toString"], 123);
 });
 
 void test("failed persistence leaves live settings unchanged and permits a later retry", async () => {

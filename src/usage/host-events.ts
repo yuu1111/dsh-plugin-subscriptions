@@ -1,19 +1,3 @@
-/**
- * Structural mirrors of the DSH session-history types the pre-tracking fold
- * reads.
- *
- * Why mirrors instead of importing `@deepseek-ai/dsh-session-query` and
- * `@deepseek-ai/dsh-session`: neither is a plugin peer, and adding a runtime
- * `dsh-*` peer is kept to a minimum. Their declarations are
- * identical on 0.2.1-rc.5 and 0.2.2-rc.1 for every field used here. Only
- * the fields the fold reads are named, as wide as the host's own types, so
- * the host's `SessionQueryEngine` is assignable to {@link HostSessionQuery}
- * (branded ids and seqs are a string and a number at runtime).
- *
- * Event payloads stay `unknown`: a stored log carries whatever an earlier
- * DSH wrote, so `pre-tracking.ts` checks every field it reads.
- */
-
 /** DSH `TokenUsage` (dsh-llm): disjoint buckets; reasoning is a subset of output. */
 export interface HostTokenUsage {
 	inputTokens: number;

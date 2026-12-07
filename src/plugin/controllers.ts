@@ -16,7 +16,10 @@ import { PROVIDER_IDS } from "../core/provider-id.js";
 import type { SpeedTier } from "../core/speed-tier.js";
 import { consumeCodexResetCredit } from "../providers/codex/adapter.js";
 import { ResetRedemption } from "../providers/codex/reset-redemption.js";
-import { defaultEffortOf, setDefaultEffort } from "../settings/model-defaults.js";
+import {
+	defaultEffortOf,
+	setDefaultEffort,
+} from "../settings/model-defaults.js";
 import type { Runtime } from "./runtime.js";
 import type { SpeedState } from "./speed.js";
 import type { UsageTracking } from "./usage.js";
@@ -73,10 +76,10 @@ export function createSpeedController(
 	};
 }
 
-	// Per-model default effort overrides (the Settings page's model pickers).
-	// The catalog re-reads the live model info per model — same source as the
-	// session model picker, so the offered effort levels match the picker
-	// exactly, and the configured default merges in through the adapters.
+// Per-model default effort overrides (the Settings page's model pickers).
+// The catalog re-reads the live model info per model — same source as the
+// session model picker, so the offered effort levels match the picker
+// exactly, and the configured default merges in through the adapters.
 export function createModelDefaultsController(
 	runtime: Runtime,
 	poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>,
@@ -98,7 +101,7 @@ export function createModelDefaultsController(
 				}
 			}
 			const visible = new Set(
-				(await ctx.llm.listProviders()).map((provider) => provider.id),
+				ctx.llm.listProviders().map((provider) => provider.id),
 			);
 			const catalog: ModelDefaultsCatalog[] = [];
 			for (const provider of PROVIDER_IDS) {

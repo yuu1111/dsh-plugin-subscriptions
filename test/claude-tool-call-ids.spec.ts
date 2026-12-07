@@ -458,8 +458,7 @@ void test("normalized ids repeat on every request, so the cached prefix and Clau
 	assertPaired(after);
 });
 
-
-test("a text block with nothing in it never reaches the wire", () => {
+void test("a text block with nothing in it never reaches the wire", () => {
 	const id = codexCallId(1);
 	const body = claude([
 		user("run it"),

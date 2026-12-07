@@ -8,6 +8,8 @@ import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import { CODEX_API_URL, CodexAdapter } from "../src/providers/codex/adapter.js";
 import { deterministicSessionId } from "../src/providers/codex/session-id.js";
 import { GROK_API_URL, GrokAdapter } from "../src/providers/grok/adapter.js";
+import { drain as drainStream } from "./drain.js";
+import { requestUrl } from "./request-info.js";
 
 const UUID_RE =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -86,7 +88,7 @@ for (const provider of ["codex", "grok"] as const) {
 			"fetch",
 			async (url: RequestInfo | URL, init?: RequestInit) => {
 				calls.push({
-					url: String(url),
+					url: requestUrl(url),
 					headers: new Headers(init?.headers),
 					body: parseBody(init?.body),
 				});
@@ -120,9 +122,7 @@ for (const provider of ["codex", "grok"] as const) {
 					},
 				],
 			};
-			for await (const chunk of adapter.stream(options)) {
-				void chunk;
-			}
+			await drainStream(adapter.stream(options));
 		}
 		assert.equal(calls.length, ids.length);
 		for (const [index, call] of calls.entries()) {

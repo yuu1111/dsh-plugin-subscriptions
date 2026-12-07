@@ -14,6 +14,7 @@ import {
 } from "../src/providers/base/catalog-refresh.js";
 import { catalogStore } from "../src/providers/base/catalog-store.js";
 import { createFakeConnection } from "./fake-connection.js";
+import { requestUrl } from "./request-info.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const now = 1_800_000_000_000;
@@ -192,8 +193,8 @@ void test("registered plugin refreshes at startup and hourly, while menus and di
 	const originalFetch = globalThis.fetch;
 	let requests = 0;
 	globalThis.fetch = (async (input: RequestInfo | URL) => {
-		if (!String(input).includes("/codex/models")) {
-			throw new Error(`Unexpected outbound request: ${String(input)}`);
+		if (!requestUrl(input).includes("/codex/models")) {
+			throw new Error(`Unexpected outbound request: ${requestUrl(input)}`);
 		}
 		requests++;
 		return new Response(

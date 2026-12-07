@@ -1273,10 +1273,9 @@ void test("stream: a caller abandoning the stream closes the member stream", asy
 		}
 	}
 	const { pool } = makePool({ codex: new FakeAdapter(() => longServe()) });
-	for await (const chunk of pool.stream(OPTIONS)) {
-		void chunk;
-		break;
-	}
+	const iterator = pool.stream(OPTIONS)[Symbol.asyncIterator]();
+	await iterator.next();
+	await iterator.return?.();
 	assert.equal(closed, true);
 });
 

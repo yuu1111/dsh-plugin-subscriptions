@@ -37,6 +37,7 @@ import {
 	toAntigravityRequest,
 } from "../src/translate/antigravity/translate.js";
 import type { TranslatableMessage } from "../src/translate/resolved.js";
+import { requestBody, requestUrl } from "./request-info.js";
 
 const oauth = {
 	clientId: "test-client.apps.example.invalid",
@@ -62,11 +63,11 @@ interface RecordedCall {
 
 /** URL-routed injected fetch with call recording. */
 function routed(
-	routes: Record<string, unknown | Response>,
+	routes: Record<string, unknown>,
 	calls: RecordedCall[] = [],
 ): FetchFn {
 	return async (input, init) => {
-		const url = String(input);
+		const url = requestUrl(input);
 		calls.push({ url, ...(init === undefined ? {} : { init }) });
 		const value = routes[url];
 		if (value instanceof Response) {
@@ -181,7 +182,7 @@ void test("exchangeAntigravityCode stores tokens, project, account, and plan wit
 	assert.equal(result.plan, "Google AI Pro");
 	const [tokenCall] = calls;
 	assert.ok(tokenCall);
-	const tokenForm = new URLSearchParams(String(tokenCall.init?.body));
+	const tokenForm = new URLSearchParams(requestBody(tokenCall.init));
 	assert.equal(tokenForm.get("client_id"), oauth.clientId);
 	assert.equal(tokenForm.get("client_secret"), oauth.clientSecret);
 	assert.equal(tokenForm.get("code_verifier"), "verifier-1");
@@ -205,7 +206,7 @@ void test("refreshAntigravity preserves a rotating-token omission and account me
 	assert.equal(result.account, session.account);
 	const [refreshCall] = calls;
 	assert.ok(refreshCall);
-	const form = new URLSearchParams(String(refreshCall.init?.body));
+	const form = new URLSearchParams(requestBody(refreshCall.init));
 	assert.equal(form.get("grant_type"), "refresh_token");
 	assert.equal(form.get("refresh_token"), session.refreshToken);
 });
@@ -1009,7 +1010,7 @@ void test("Antigravity retries a 401 with the selected account and refreshed pro
 		fetchFn: async (_input, init) => {
 			calls.push({
 				token: new Headers(init?.headers).get("authorization"),
-				project: JSON.parse(String(init?.body)).project,
+				project: JSON.parse(requestBody(init)).project,
 			});
 			if (calls.length === 1) {
 				return new Response("", { status: 401 });
@@ -1547,8 +1548,8 @@ void test("Antigravity falls back from daily to production before streaming on e
 		true,
 		{},
 		async (input, init) => {
-			calls.push(String(input));
-			assert.deepEqual(JSON.parse(String(init?.body)), payload);
+			calls.push(requestUrl(input));
+			assert.deepEqual(JSON.parse(requestBody(init)), payload);
 			return calls.length === 1
 				? new Response("unavailable", { status: 503 })
 				: new Response("ok");
@@ -1586,7 +1587,7 @@ void test("Antigravity does not route around auth, quota, explicit endpoints, or
 		runtime,
 		async (input) => {
 			calls++;
-			assert.ok(String(input).startsWith(runtime.baseURL));
+			assert.ok(requestUrl(input).startsWith(runtime.baseURL));
 			return new Response("", { status: 503 });
 		},
 	);
@@ -1611,7 +1612,7 @@ void test("Antigravity does not route around auth, quota, explicit endpoints, or
 void test("Antigravity catalog discovery shares endpoint fallback", async () => {
 	const calls: string[] = [];
 	const models = await fetchAntigravityModels(session, {}, async (input) => {
-		calls.push(String(input));
+		calls.push(requestUrl(input));
 		if (calls.length === 1) {
 			throw new TypeError("network failure");
 		}
@@ -1974,11 +1975,11 @@ void test("group selections send the actual variant and advertised thinking conf
 		runtime,
 		defaultEffortOf: () => "medium",
 		fetchFn: async (url, init) => {
-			if (String(url).endsWith("fetchAvailableModels")) {
+			if (requestUrl(url).endsWith("fetchAvailableModels")) {
 				return Response.json(antigravityCatalog());
 			}
-			sent.push(JSON.parse(String(init?.body)));
-			return String(url).includes("streamGenerateContent")
+			sent.push(JSON.parse(requestBody(init)));
+			return requestUrl(url).includes("streamGenerateContent")
 				? new Response(byteStream(`data: ${JSON.stringify(event)}\n\n`))
 				: Response.json(event);
 		},
@@ -2183,7 +2184,7 @@ void test("refresh removes unavailable efforts without silently substituting a n
 		runtime,
 		defaultEffortOf: () => "low",
 		fetchFn: async (url) => {
-			if (!String(url).endsWith("fetchAvailableModels")) {
+			if (!requestUrl(url).endsWith("fetchAvailableModels")) {
 				generated++;
 				return Response.json({});
 			}
