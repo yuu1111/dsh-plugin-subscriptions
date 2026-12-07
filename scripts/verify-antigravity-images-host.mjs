@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { pathToFileURL } from 'node:url'
-import { parseAntigravityResponse, streamAntigravity, toAntigravityContents } from '../lib-test/src/translate/antigravity.js'
-import { AntigravityAdapter } from '../lib-test/src/providers/antigravity.js'
-import { resolveImages } from '../lib-test/src/translate/resolved.js'
+import { parseAntigravityResponse, streamAntigravity, toAntigravityContents } from '../src/translate/antigravity.js'
+import { AntigravityAdapter } from '../src/providers/antigravity.js'
+import { resolveImages } from '../src/translate/resolved.js'
 
 const hostRoot = process.argv[2]
 assert.ok(hostRoot, 'Pass an isolated npm prefix containing the documented host packages')

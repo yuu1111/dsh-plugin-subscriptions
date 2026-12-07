@@ -35,10 +35,10 @@ import {
   fetchCopilotModels,
   isCopilotPermanentRefreshError,
   refreshCopilot,
-} from '../../lib/providers/copilot.js'
-import { TokenManager } from '../../lib/providers/common.js'
-import { catalogStore } from '../../lib/providers/catalog-store.js'
-import { deleteSession, getSession, saveSession } from '../../lib/auth/store.js'
+} from '../../dist/providers/copilot.js'
+import { TokenManager } from '../../dist/providers/common.js'
+import { catalogStore } from '../../dist/providers/catalog-store.js'
+import { deleteSession, getSession, saveSession } from '../../dist/auth/store.js'
 
 const BUDGET = Number(process.env.PROBE_BUDGET ?? 4) // hard cap on api.githubcopilot.com requests
 const MAX_TOKENS = 800

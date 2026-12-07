@@ -4,7 +4,7 @@
  * function clientConfig) for this out-of-tree plugin: the bundle calls
  * window.__ModuleLoader__.load({id, factory}) and resolves externals through
  * the injected require (the shell's loader module table). The node half
- * (lib/index.js) is bundled by the same config; type declarations come from
+ * (dist/index.js) is bundled by the same config; type declarations come from
  * tsc, so `clean` stays off to keep them.
  */
 import { defineConfig } from 'tsdown'
@@ -22,6 +22,7 @@ const CLIENT_EXTERNALS: readonly string[] = [
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-web-react',
   '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
   '@deepseek-ai/dsh-client-ui-attachment',
   '@deepseek-ai/dsh-client-schema-form',
 ]
@@ -41,12 +42,12 @@ const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 const client = defineConfig({
   name: 'dsh-plugin-subscriptions/client',
   entry: { client: 'src/client/index.ts' },
-  // Single lib/ artifact dir shared with the node half and tsc declarations;
-  // entryFileNames pins the bundle at exactly lib/client.js.
-  outDir: 'lib',
+  // Single dist/ artifact dir shared with the node half and tsc declarations;
+  // entryFileNames pins the bundle at exactly dist/client.js.
+  outDir: 'dist',
   format: 'cjs',
   platform: 'browser',
-  // Types ship from tsc (lib/client/index.d.ts); dts here would wrap the
+  // Types ship from tsc (dist/client/index.d.ts); dts here would wrap the
   // banner/footer into .d.cts and break parsing.
   dts: false,
   sourcemap: true,
@@ -90,7 +91,7 @@ const client = defineConfig({
 const node = defineConfig({
   name: 'dsh-plugin-subscriptions',
   entry: { index: 'src/index.ts' },
-  outDir: 'lib',
+  outDir: 'dist',
   format: ['esm'],
   platform: 'node',
   target: 'es2024',

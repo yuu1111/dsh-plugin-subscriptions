@@ -7,7 +7,7 @@
 			"DOM"
 		],
 		"stripInternal": true,
-		"outDir": "lib",
+		"outDir": "dist",
 		"rootDir": "src",
 		"types": [
 			"node"

@@ -2,20 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { registerHooks } from 'node:module'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-// The host primitives ship CSS modules; Node needs only their empty class map
-// for these pure-logic / server-render tests, not a browser stylesheet loader.
-const css = registerHooks({ load(url, context, nextLoad) {
-  return url.endsWith('.css')
-    ? { format: 'module', source: 'export default {}', shortCircuit: true }
-    : nextLoad(url, context)
-} })
 const { AccountWindows, CodexExhaustionNotice, compactSegment, createCurrentModelReader, enabledBadgeRoster, previewWindows,
   collapsedDisplays, expandedDisplays, retainSubscriptionSelection, usageBadgeIcon } = await import('../src/client/SubscriptionUsageBadge.js')
 const { ImageGenerateToolview } = await import('../src/client/ImageGenerateToolview.js')
 const { VideoGenerateToolview } = await import('../src/client/VideoGenerateToolview.js')
-css.deregister()
 import type { ProviderUsageDisplay } from '../src/client/SubscriptionUsageBadge.js'
 import type { UsageWindow } from '../src/client/SubscriptionsSection.js'
 import { en, zh } from '../src/client/locales.js'

@@ -6,8 +6,7 @@
 		"./node_modules/@yuu1111/oxc-config/oxlint/network.json"
 	],
 	"ignorePatterns": [
-		"lib",
-		"lib-test",
+		"dist",
 		"node_modules"
 	]
 }

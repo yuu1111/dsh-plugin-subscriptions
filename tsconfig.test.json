@@ -2,11 +2,10 @@
 	"extends": "./tsconfig.json",
 	"compilerOptions": {
 		"rootDir": ".",
-		"outDir": "lib-test",
-		"declaration": false,
-		"declarationMap": false,
+		"noEmit": true,
 		"emitDeclarationOnly": false,
-		"noEmit": false
+		"declaration": false,
+		"declarationMap": false
 	},
 	"include": [
 		"src/**/*.ts",

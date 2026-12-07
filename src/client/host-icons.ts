@@ -6,7 +6,7 @@
  * slot (React error #130).
  */
 import type { ComponentType } from 'react'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** A decorative glyph the host lacks renders nothing rather than crashing. */
 const NoIcon: ComponentType<IconProps> = () => null
