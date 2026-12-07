@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
+import { defined } from "../src/core/defined.js";
 import { OAuthEndpointError } from "../src/core/oauth-error.js";
 import type { ProviderId } from "../src/core/provider-id.js";
 import type { ProviderUsage } from "../src/core/usage-types.js";
@@ -578,8 +579,11 @@ void test("display snapshots preserve timestamps across failure/expiry and leave
 		MEMBER.account,
 	);
 	assert.equal(first.stale, false);
-	assert.ok(first.fetchedAt! > 0);
-	assert.equal(first.staleAt, first.fetchedAt! + 10);
+	assert.ok(defined(first.fetchedAt, "first.fetchedAt is missing") > 0);
+	assert.equal(
+		first.staleAt,
+		defined(first.fetchedAt, "first.fetchedAt is missing") + 10,
+	);
 	assert.equal((await tracker.quotaFor(MEMBER)).exhausted, true);
 	assert.equal(await tracker.snapshotFor(MEMBER.provider, MEMBER.account), raw);
 	failed = true;
@@ -591,7 +595,10 @@ void test("display snapshots preserve timestamps across failure/expiry and leave
 	assert.equal(second.fetchedAt, first.fetchedAt);
 	assert.equal(second.stale, true);
 	assert.equal(second.refreshFailed, true);
-	assert.ok(second.retryAt! >= second.fetchedAt!);
+	assert.ok(
+		defined(second.retryAt, "second.retryAt is missing") >=
+			defined(second.fetchedAt, "second.fetchedAt is missing"),
+	);
 	assert.equal("error" in second, false);
 	assert.equal((await tracker.quotaFor(MEMBER)).exhausted, true);
 	assert.deepEqual(
@@ -615,7 +622,10 @@ void test("display snapshots preserve timestamps across failure/expiry and leave
 	assert.equal(recovered.stale, false);
 	assert.equal(recovered.refreshFailed, false);
 	assert.equal(recovered.retryAt, undefined);
-	assert.ok(recovered.fetchedAt! > first.fetchedAt!);
+	assert.ok(
+		defined(recovered.fetchedAt, "recovered.fetchedAt is missing") >
+			defined(first.fetchedAt, "first.fetchedAt is missing"),
+	);
 	assert.deepEqual(raw, {
 		supported: true,
 		windows: [{ kind: "weekly", usedPercent: 100 }],

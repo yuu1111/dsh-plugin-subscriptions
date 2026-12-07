@@ -34,6 +34,22 @@ interface CredentialBlob {
 const DEFAULT_SCOPES =
 	"user:profile user:inference user:sessions:claude_code user:mcp_servers";
 
+/**
+ * 保存された scopes を空白区切りの文字列へ正規化する
+ *
+ * @param scopes - 配列、文字列、または未設定の scopes
+ * @returns 空白区切りの scopes 文字列
+ */
+function scopesToString(scopes: RawCreds["scopes"]): string {
+	if (Array.isArray(scopes)) {
+		return scopes.join(" ");
+	}
+	if (typeof scopes === "string") {
+		return scopes;
+	}
+	return DEFAULT_SCOPES;
+}
+
 function toSession(data: RawCreds): ClaudeSession | undefined {
 	if (
 		typeof data.accessToken !== "string" ||
@@ -45,16 +61,11 @@ function toSession(data: RawCreds): ClaudeSession | undefined {
 	) {
 		return undefined;
 	}
-	const scopes = Array.isArray(data.scopes)
-		? data.scopes.join(" ")
-		: typeof data.scopes === "string"
-			? data.scopes
-			: DEFAULT_SCOPES;
 	return {
 		accessToken: data.accessToken,
 		refreshToken: data.refreshToken,
 		expiresAt: Math.trunc(data.expiresAt),
-		scopes,
+		scopes: scopesToString(data.scopes),
 		...(typeof data.emailAddress === "string"
 			? { emailAddress: data.emailAddress }
 			: {}),

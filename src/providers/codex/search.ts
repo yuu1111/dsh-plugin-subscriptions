@@ -98,24 +98,8 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 		const retryBaseMs = this.options.retryBaseMs ?? RETRY_BASE_MS;
 		for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			throwIfAborted(signal);
-			let response: Response;
-			try {
-				response = await fetchFn(CODEX_SEARCH_URL, {
-					method: "POST",
-					headers: {
-						authorization: `Bearer ${session.accessToken}`,
-						"chatgpt-account-id": session.accountId,
-						"content-type": "application/json",
-						originator: "codex_cli_rs",
-						...attributionHeaders(),
-					},
-					body: JSON.stringify(body),
-					...(signal === undefined ? {} : { signal }),
-				});
-			} catch (cause) {
-				if (signal?.aborted) {
-					throw cancelled(cause);
-				}
+			const sent = await postSearch(fetchFn, body, session, signal);
+			if ("failure" in sent) {
 				if (attempt < MAX_ATTEMPTS) {
 					await abortableDelay(retryBaseMs * 2 ** (attempt - 1), signal);
 					continue;
@@ -123,48 +107,144 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 				throw new WebError(
 					"Codex Web Search failed after five transport attempts",
 					"CODEX_SEARCH_NETWORK",
-					{ cause },
+					{ cause: sent.failure },
 				);
 			}
-			if (response.status === 429) {
-				await discard(response);
-				throw new WebError(
-					"Codex Web Search was rate-limited; retry later",
-					"CODEX_SEARCH_RATE_LIMIT",
-				);
-			}
-			if (
-				response.status >= 500 &&
-				response.status <= 599 &&
-				attempt < MAX_ATTEMPTS
-			) {
-				await discard(response);
+			if ((await checkSearchStatus(sent.response, attempt)) === "retry") {
 				await abortableDelay(retryBaseMs * 2 ** (attempt - 1), signal);
 				continue;
 			}
-			if (!response.ok) {
-				await discard(response);
-				throw new WebError(
-					`Codex Web Search returned HTTP ${response.status}`,
-					"CODEX_SEARCH_UPSTREAM",
-				);
-			}
-			const text = await boundedText(response, signal);
-			try {
-				return JSON.parse(text) as unknown;
-			} catch (cause) {
-				throw new WebError(
-					"Codex Web Search returned invalid JSON",
-					"CODEX_SEARCH_RESPONSE",
-					{ cause },
-				);
-			}
+			return parseSearchJson(await boundedText(sent.response, signal));
 		}
 		throw new WebError(
 			"Codex Web Search exhausted its retry policy",
 			"CODEX_SEARCH_UPSTREAM",
 		);
 	}
+}
+
+/**
+ * 検索リクエストを 1 回送る
+ *
+ * @param fetchFn - fetch の実装
+ * @param body - リクエスト本文
+ * @param session - Codex のセッション
+ * @param signal - 呼び出し元のキャンセル信号
+ * @returns レスポンス、通信に失敗したときはその原因
+ */
+async function postSearch(
+	fetchFn: typeof fetch,
+	body: object,
+	session: CodexSession,
+	signal?: AbortSignal,
+): Promise<{ response: Response } | { failure: unknown }> {
+	try {
+		const response = await fetchFn(CODEX_SEARCH_URL, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${session.accessToken}`,
+				"chatgpt-account-id": session.accountId,
+				"content-type": "application/json",
+				originator: "codex_cli_rs",
+				...attributionHeaders(),
+			},
+			body: JSON.stringify(body),
+			...(signal === undefined ? {} : { signal }),
+		});
+		return { response };
+	} catch (cause) {
+		if (signal?.aborted) {
+			throw cancelled(cause);
+		}
+		return { failure: cause };
+	}
+}
+
+/**
+ * レスポンスのステータスを検査し、再試行すべきか判定する
+ *
+ * @param response - 検索のレスポンス
+ * @param attempt - 何回目の試行か
+ * @returns 本文を読めるなら "ok"、再試行すべきなら "retry"
+ */
+async function checkSearchStatus(
+	response: Response,
+	attempt: number,
+): Promise<"ok" | "retry"> {
+	if (response.status === 429) {
+		await discard(response);
+		throw new WebError(
+			"Codex Web Search was rate-limited; retry later",
+			"CODEX_SEARCH_RATE_LIMIT",
+		);
+	}
+	if (
+		response.status >= 500 &&
+		response.status <= 599 &&
+		attempt < MAX_ATTEMPTS
+	) {
+		await discard(response);
+		return "retry";
+	}
+	if (!response.ok) {
+		await discard(response);
+		throw new WebError(
+			`Codex Web Search returned HTTP ${response.status}`,
+			"CODEX_SEARCH_UPSTREAM",
+		);
+	}
+	return "ok";
+}
+
+/**
+ * レスポンス本文を JSON として解析する
+ *
+ * @param text - レスポンス本文
+ * @returns 解析した値
+ */
+function parseSearchJson(text: string): unknown {
+	try {
+		return JSON.parse(text) as unknown;
+	} catch (cause) {
+		throw new WebError(
+			"Codex Web Search returned invalid JSON",
+			"CODEX_SEARCH_RESPONSE",
+			{ cause },
+		);
+	}
+}
+
+/**
+ * 検索結果の 1 件を出典へ変換する
+ *
+ * @param candidate - レスポンスの results の 1 件
+ * @param seen - 採用済みの URL
+ * @returns 出典、使えない・重複する場合は undefined
+ */
+function toSearchSource(
+	candidate: unknown,
+	seen: Set<string>,
+): WebSearchSource | undefined {
+	if (!record(candidate)) {
+		return undefined;
+	}
+	const rawUrl =
+		safeString(candidate.url, 8192) ?? safeString(candidate.source_url, 8192);
+	const url = rawUrl === undefined ? undefined : httpUrl(rawUrl);
+	if (url === undefined || seen.has(url)) {
+		return undefined;
+	}
+	seen.add(url);
+	const title =
+		safeString(candidate.title, 1000) ??
+		safeString(candidate.source_title, 1000);
+	const snippet =
+		safeString(candidate.snippet, 4000) ?? safeString(candidate.text, 4000);
+	return {
+		url,
+		...(title ? { title } : {}),
+		...(snippet ? { snippet } : {}),
+	};
 }
 
 /**
@@ -184,27 +264,10 @@ export function normalizeCodexSearchResponse(value: unknown): WebSearchResult {
 	const seen = new Set<string>();
 	if (Array.isArray(value.results)) {
 		for (const candidate of value.results) {
-			if (!record(candidate)) {
-				continue;
+			const source = toSearchSource(candidate, seen);
+			if (source !== undefined) {
+				sources.push(source);
 			}
-			const rawUrl =
-				safeString(candidate.url, 8192) ??
-				safeString(candidate.source_url, 8192);
-			const url = rawUrl === undefined ? undefined : httpUrl(rawUrl);
-			if (url === undefined || seen.has(url)) {
-				continue;
-			}
-			seen.add(url);
-			const title =
-				safeString(candidate.title, 1000) ??
-				safeString(candidate.source_title, 1000);
-			const snippet =
-				safeString(candidate.snippet, 4000) ?? safeString(candidate.text, 4000);
-			sources.push({
-				url,
-				...(title ? { title } : {}),
-				...(snippet ? { snippet } : {}),
-			});
 		}
 	}
 	return { content: value.output, sources, truncated: false };

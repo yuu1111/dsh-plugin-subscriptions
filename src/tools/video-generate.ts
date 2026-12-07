@@ -148,6 +148,23 @@ export type VideoStatus =
 	| { status: "failed" | "expired"; detail?: string };
 
 /**
+ * Pick the failure message out of a failed or expired poll response.
+ *
+ * @param body - the decoded poll response body
+ * @returns the message, or undefined when the response carried none
+ */
+function failureDetail(body: Record<string, unknown>): string | undefined {
+	const error = isRecord(body.error) ? body.error : {};
+	if (typeof error.message === "string" && error.message.length > 0) {
+		return error.message;
+	}
+	if (typeof body.error === "string" && body.error.length > 0) {
+		return body.error;
+	}
+	return undefined;
+}
+
+/**
  * Decode one poll response. A `done` payload without a video URL and an
  * unrecognized status both throw (the poll loop cannot make progress on
  * either).
@@ -177,13 +194,7 @@ export function parseVideoStatusResponse(payload: unknown): VideoStatus {
 		}
 		case "failed":
 		case "expired": {
-			const error = isRecord(body.error) ? body.error : {};
-			const detail =
-				typeof error.message === "string" && error.message.length > 0
-					? error.message
-					: typeof body.error === "string" && body.error.length > 0
-						? body.error
-						: undefined;
+			const detail = failureDetail(body);
 			return {
 				status: body.status,
 				...(detail === undefined ? {} : { detail }),
@@ -247,6 +258,83 @@ interface VideoGenerateValue {
 	path: string;
 	url: string;
 	duration?: number;
+}
+
+/** Inputs of the status poll loop. */
+interface PollParams {
+	fetchFn: FetchFn;
+	headers: Record<string, string>;
+	requestId: string;
+	signal: AbortSignal;
+	pollIntervalMs: number;
+	maxWaitMs: number;
+}
+
+/**
+ * Poll the generation request until it completes.
+ *
+ * @param params - the poll inputs
+ * @returns the completed response's video URL and duration
+ */
+async function pollUntilDone(
+	params: PollParams,
+): Promise<{ url: string; duration?: number }> {
+	const { fetchFn, headers, requestId, signal, pollIntervalMs, maxWaitMs } =
+		params;
+	const deadline = Date.now() + maxWaitMs;
+	for (;;) {
+		await sleep(pollIntervalMs, signal);
+		const poll = await fetchFn(videoStatusUrl(requestId), {
+			method: "GET",
+			headers,
+			signal,
+		});
+		if (!poll.ok) {
+			throw await httpLlmError(poll, "video_generate");
+		}
+		const status = parseVideoStatusResponse(await poll.json());
+		if (status.status === "done") {
+			return status;
+		}
+		if (status.status === "failed" || status.status === "expired") {
+			throw new Error(
+				`video_generate: generation ${status.status} (request ${requestId})` +
+					(status.detail === undefined ? "" : `: ${status.detail}`),
+			);
+		}
+		if (Date.now() >= deadline) {
+			throw new Error(
+				`video_generate: timed out after ${String(maxWaitMs)}ms waiting for request ${requestId}`,
+			);
+		}
+	}
+}
+
+/**
+ * Download the finished MP4 and save it under a fresh file name.
+ *
+ * @param fetchFn - fetch implementation
+ * @param url - temporary signed MP4 URL
+ * @param signal - abort signal of the tool call
+ * @param directory - directory to save into
+ * @returns the saved file path
+ */
+async function downloadVideo(
+	fetchFn: FetchFn,
+	url: string,
+	signal: AbortSignal,
+	directory: string,
+): Promise<string> {
+	// The MP4 lives on a separate signed host: no auth header on purpose.
+	const download = await fetchFn(url, { method: "GET", signal });
+	if (!download.ok) {
+		throw await httpLlmError(download, "video_generate download");
+	}
+	const data = Buffer.from(await download.arrayBuffer());
+	await mkdir(directory, { recursive: true });
+	const path = join(directory, videoFileName());
+	await writeFile(path, data);
+	return path;
 }
 
 /**
@@ -347,50 +435,20 @@ export function createVideoGenerateTool(
 				throw await httpLlmError(submit, "video_generate");
 			}
 			const requestId = parseVideoStartResponse(await submit.json());
-
-			const deadline = Date.now() + maxWaitMs;
-			let done: { url: string; duration?: number };
-			for (;;) {
-				await sleep(pollIntervalMs, exec.signal);
-				const poll = await fetchFn(videoStatusUrl(requestId), {
-					method: "GET",
-					headers,
-					signal: exec.signal,
-				});
-				if (!poll.ok) {
-					throw await httpLlmError(poll, "video_generate");
-				}
-				const status = parseVideoStatusResponse(await poll.json());
-				if (status.status === "done") {
-					done = status;
-					break;
-				}
-				if (status.status === "failed" || status.status === "expired") {
-					throw new Error(
-						`video_generate: generation ${status.status} (request ${requestId})` +
-							(status.detail === undefined ? "" : `: ${status.detail}`),
-					);
-				}
-				if (Date.now() >= deadline) {
-					throw new Error(
-						`video_generate: timed out after ${String(maxWaitMs)}ms waiting for request ${requestId}`,
-					);
-				}
-			}
-
-			// The MP4 lives on a separate signed host: no auth header on purpose.
-			const download = await fetchFn(done.url, {
-				method: "GET",
+			const done = await pollUntilDone({
+				fetchFn,
+				headers,
+				requestId,
 				signal: exec.signal,
+				pollIntervalMs,
+				maxWaitMs,
 			});
-			if (!download.ok) {
-				throw await httpLlmError(download, "video_generate download");
-			}
-			const data = Buffer.from(await download.arrayBuffer());
-			const directory = options.videosDir ?? videosDirectory();
-			await mkdir(directory, { recursive: true });
-			const path = join(directory, videoFileName());
-			await writeFile(path, data);
+			const path = await downloadVideo(
+				fetchFn,
+				done.url,
+				exec.signal,
+				options.videosDir ?? videosDirectory(),
+			);
 
 			const value: VideoGenerateValue = {
 				path,

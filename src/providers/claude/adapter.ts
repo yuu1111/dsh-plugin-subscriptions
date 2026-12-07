@@ -550,30 +550,54 @@ function claudeLimitsWindows(value: unknown): UsageWindow[] {
 	}
 	const windows: UsageWindow[] = [];
 	for (const raw of value) {
-		if (typeof raw !== "object" || raw === null) {
-			continue;
+		const window = claudeLimitWindow(raw);
+		if (window !== undefined) {
+			windows.push(window);
 		}
-		const entry = raw as ClaudeLimitEntry;
-		if (typeof entry.percent !== "number" || !Number.isFinite(entry.percent)) {
-			continue;
-		}
-		const kind: UsageWindow["kind"] =
-			entry.kind === "session"
-				? "session"
-				: entry.kind === "weekly_all" || entry.kind === "weekly_scoped"
-					? "weekly"
-					: "other";
-		const scope = entry.scope?.model?.display_name;
-		const resetsAt = claudeResetsAt(entry.resets_at);
-		windows.push({
-			kind,
-			...(typeof scope === "string" && scope.length > 0 ? { scope } : {}),
-			usedPercent: entry.percent,
-			...(kind === "weekly" ? { durationMs: 7 * 24 * 3600_000 } : {}),
-			...(resetsAt === undefined ? {} : { resetsAt }),
-		});
 	}
 	return windows;
+}
+
+/**
+ * Claude の limits 配列の 1 要素を使用量ウィンドウへ変換する
+ *
+ * @param raw - 信頼できない limits の要素
+ * @returns 変換したウィンドウ、利用できない要素は undefined
+ */
+function claudeLimitWindow(raw: unknown): UsageWindow | undefined {
+	if (typeof raw !== "object" || raw === null) {
+		return undefined;
+	}
+	const entry = raw as ClaudeLimitEntry;
+	if (typeof entry.percent !== "number" || !Number.isFinite(entry.percent)) {
+		return undefined;
+	}
+	const kind = claudeLimitKind(entry.kind);
+	const scope = entry.scope?.model?.display_name;
+	const resetsAt = claudeResetsAt(entry.resets_at);
+	return {
+		kind,
+		...(typeof scope === "string" && scope.length > 0 ? { scope } : {}),
+		usedPercent: entry.percent,
+		...(kind === "weekly" ? { durationMs: 7 * 24 * 3600_000 } : {}),
+		...(resetsAt === undefined ? {} : { resetsAt }),
+	};
+}
+
+/**
+ * limits 要素の種別をウィンドウ種別へ対応づける
+ *
+ * @param kind - limits 要素の kind
+ * @returns ウィンドウ種別
+ */
+function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
+	if (kind === "session") {
+		return "session";
+	}
+	if (kind === "weekly_all" || kind === "weekly_scoped") {
+		return "weekly";
+	}
+	return "other";
 }
 
 /**
@@ -721,28 +745,41 @@ export async function fetchClaudeModels(
 	}
 	const models: DiscoveredModel[] = [];
 	for (const m of data) {
-		if (!isRecord(m) || typeof m.id !== "string") {
-			continue;
+		const model = claudeDiscoveredModel(m);
+		if (model !== undefined) {
+			models.push(model);
 		}
-		const thinkingType = claudeThinkingType(m.capabilities);
-		const reasoning = claudeReasoning(m.capabilities);
-		// The endpoint advertises each model's limits; carrying them through keeps
-		// the route current for models newer than the bundled catalog (#101).
-		const contextWindow = positiveTokenCount(m.max_input_tokens);
-		const maxOutputTokens = positiveTokenCount(m.max_tokens);
-		models.push({
-			id: m.id,
-			name: typeof m.display_name === "string" ? m.display_name : m.id,
-			...(contextWindow === undefined ? {} : { contextWindow }),
-			...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
-			...(thinkingType === undefined ? {} : { thinkingType }),
-			...(reasoning === undefined ? {} : { reasoning }),
-		});
 	}
 	if (models.length === 0) {
 		throw new Error("claude models API returned an empty catalog");
 	}
 	return models;
+}
+
+/**
+ * モデルカタログの 1 要素を発見済みモデルへ変換する
+ *
+ * @param m - 信頼できないカタログ要素
+ * @returns 変換したモデル、id を持たない要素は undefined
+ */
+function claudeDiscoveredModel(m: unknown): DiscoveredModel | undefined {
+	if (!isRecord(m) || typeof m.id !== "string") {
+		return undefined;
+	}
+	const thinkingType = claudeThinkingType(m.capabilities);
+	const reasoning = claudeReasoning(m.capabilities);
+	// The endpoint advertises each model's limits; carrying them through keeps
+	// the route current for models newer than the bundled catalog (#101).
+	const contextWindow = positiveTokenCount(m.max_input_tokens);
+	const maxOutputTokens = positiveTokenCount(m.max_tokens);
+	return {
+		id: m.id,
+		name: typeof m.display_name === "string" ? m.display_name : m.id,
+		...(contextWindow === undefined ? {} : { contextWindow }),
+		...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+		...(thinkingType === undefined ? {} : { thinkingType }),
+		...(reasoning === undefined ? {} : { reasoning }),
+	};
 }
 
 /**
@@ -889,6 +926,31 @@ export function withThinkingBinding(
 }
 
 /**
+ * リクエストのツール定義を Anthropic 形式へ変換する 遅延読み込み指定があれば遅延形式を使う
+ *
+ * @param requestTools - リクエストのツール定義
+ * @param deferToolPatterns - 遅延読み込みにするツール名パターン
+ * @returns Anthropic の tools 配列、ツールがなければ undefined
+ */
+function buildAnthropicTools(
+	requestTools: GenerateOptions<string>["tools"],
+	deferToolPatterns: readonly string[],
+): Record<string, unknown>[] | undefined {
+	if (requestTools === undefined || requestTools.length === 0) {
+		return undefined;
+	}
+	if (
+		deferToolPatterns.length === 0 &&
+		!requestTools.some((tool) => tool.deferLoading === true)
+	) {
+		return toAnthropicTools(requestTools);
+	}
+	return toAnthropicToolsDeferred(requestTools, {
+		deferPatterns: deferToolPatterns,
+	});
+}
+
+/**
  * Assemble the Anthropic request body.
  *
  * Extracted from the adapter so the wire shape — cache breakpoints above all —
@@ -960,15 +1022,7 @@ export function claudeRequest(
 } {
 	const ttl = options.purpose === undefined ? cacheTtl : undefined;
 	const system = toAnthropicSystem(options.system, messages, ttl);
-	const tools =
-		options.tools !== undefined && options.tools.length > 0
-			? deferToolPatterns.length === 0 &&
-				!options.tools.some((tool) => tool.deferLoading === true)
-				? toAnthropicTools(options.tools)
-				: toAnthropicToolsDeferred(options.tools, {
-						deferPatterns: deferToolPatterns,
-					})
-			: undefined;
+	const tools = buildAnthropicTools(options.tools, deferToolPatterns);
 	// Signed thinking goes back only to the route and model that produced it,
 	// and only while its prefix is unchanged; the account pool has already
 	// narrowed replay to the same account.

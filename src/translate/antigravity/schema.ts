@@ -85,56 +85,90 @@ function stringChoices(schema: Schema): string[] | undefined {
 }
 
 /**
+ * 代替スキーマの type を 1 つにまとめる
+ *
+ * @param members - 代替スキーマの一覧
+ * @returns 共通の type、数値型だけなら number、まとめられなければ undefined
+ */
+function widenedType(members: readonly Schema[]): unknown {
+	const types = new Set(members.map((member) => member.type));
+	if (types.size === 1) {
+		return [...types][0];
+	}
+	return [...types].every(
+		(entry) => typeof entry === "string" && NUMERIC.has(entry),
+	)
+		? "number"
+		: undefined;
+}
+
+/**
+ * 代替スキーマの properties を和集合にまとめる
+ *
+ * @param members - 代替スキーマの一覧
+ * @returns まとめた properties
+ */
+function widenProperties(members: readonly Schema[]): Schema {
+	const properties: Schema = {};
+	for (const member of members) {
+		if (!object(member.properties)) {
+			continue;
+		}
+		for (const [name, property] of Object.entries(member.properties)) {
+			properties[name] =
+				!Object.hasOwn(properties, name) ||
+				JSON.stringify(properties[name]) === JSON.stringify(property)
+					? property
+					: widen([properties[name], property]);
+		}
+	}
+	return properties;
+}
+
+/**
+ * 代替スキーマのオブジェクトを 1 つの形にまとめる
+ *
+ * @param members - type が object の代替スキーマの一覧
+ * @returns まとめたオブジェクトスキーマ
+ */
+function widenObject(members: readonly Schema[]): Schema {
+	const properties = widenProperties(members);
+	const required = members
+		.map((member) =>
+			Array.isArray(member.required)
+				? member.required.filter((entry) => typeof entry === "string")
+				: [],
+		)
+		.reduce((shared, next) => shared.filter((name) => next.includes(name)));
+	return {
+		type: "object",
+		...(Object.keys(properties).length === 0 ? {} : { properties }),
+		...(required.length === 0 ? {} : { required }),
+	};
+}
+
+/**
  * Fold schema alternatives into one shape this bridge can express, never
  * narrower than any alternative: picking one branch would make the tool
  * uncallable with the others' values, which is worse than a looser contract
  * the tool still validates. Objects keep the union of their properties and
  * only the fields every alternative requires; scalars of one type keep that
  * type (and a string choice union); anything heterogeneous is unconstrained.
+ *
+ * @param variants - 代替スキーマの一覧
+ * @returns まとめたスキーマ
  */
 function widen(variants: readonly unknown[]): Schema {
 	const members = variants.filter(object);
 	if (members.length === 0 || members.length !== variants.length) {
 		return {};
 	}
-	const types = new Set(members.map((member) => member.type));
-	const type =
-		types.size === 1
-			? [...types][0]
-			: [...types].every(
-						(entry) => typeof entry === "string" && NUMERIC.has(entry),
-					)
-				? "number"
-				: undefined;
+	const type = widenedType(members);
 	if (typeof type !== "string") {
 		return {};
 	}
 	if (type === "object") {
-		const properties: Schema = {};
-		for (const member of members) {
-			if (!object(member.properties)) {
-				continue;
-			}
-			for (const [name, property] of Object.entries(member.properties)) {
-				properties[name] =
-					!Object.hasOwn(properties, name) ||
-					JSON.stringify(properties[name]) === JSON.stringify(property)
-						? property
-						: widen([properties[name], property]);
-			}
-		}
-		const required = members
-			.map((member) =>
-				Array.isArray(member.required)
-					? member.required.filter((entry) => typeof entry === "string")
-					: [],
-			)
-			.reduce((shared, next) => shared.filter((name) => next.includes(name)));
-		return {
-			type,
-			...(Object.keys(properties).length === 0 ? {} : { properties }),
-			...(required.length === 0 ? {} : { required }),
-		};
+		return widenObject(members);
 	}
 	if (type === "array") {
 		return { type, items: widen(members.map((member) => member.items ?? {})) };
@@ -165,20 +199,28 @@ function absorb(schema: Schema, extra: Schema): void {
 	}
 }
 
-/** Keep property names intact while reducing schema keywords for Claude/GPT-OSS. */
-function custom(value: unknown): unknown {
-	if (!object(value)) {
-		return value;
+/**
+ * allOf の各メンバーの制約を取り込む
+ *
+ * @param schema - 取り込み先のスキーマ
+ */
+function absorbAllOf(schema: Schema): void {
+	if (!Array.isArray(schema.allOf)) {
+		return;
 	}
-	const schema = { ...value };
-	// An intersection holds every member's constraints at once.
-	if (Array.isArray(schema.allOf)) {
-		const members = schema.allOf.filter(object);
-		delete schema.allOf;
-		for (const member of members) {
-			absorb(schema, member);
-		}
+	const members = schema.allOf.filter(object);
+	delete schema.allOf;
+	for (const member of members) {
+		absorb(schema, member);
 	}
+}
+
+/**
+ * anyOf と oneOf を 1 つの形に畳んで取り込む
+ *
+ * @param schema - 取り込み先のスキーマ
+ */
+function absorbAlternatives(schema: Schema): void {
 	for (const keyword of ["anyOf", "oneOf"]) {
 		if (!Array.isArray(schema[keyword])) {
 			continue;
@@ -194,38 +236,65 @@ function custom(value: unknown): unknown {
 				: widen(variants),
 		);
 	}
-	const out: Schema = {};
-	for (const [key, value] of Object.entries(schema)) {
-		if (!CUSTOM_KEYS.has(key)) {
-			continue;
+}
+
+/**
+ * 配列で指定された type から null を除いて 1 つにまとめる
+ *
+ * @param value - type の配列
+ * @returns まとめた type、まとめられなければ undefined
+ */
+function collapseTypeList(value: unknown[]): unknown {
+	const types = value.filter((type) => type !== "null");
+	if (types.length === 1) {
+		return types[0];
+	}
+	return types.length > 0 &&
+		types.every((entry) => NUMERIC.has(entry as string))
+		? "number"
+		: undefined;
+}
+
+/**
+ * 許可されたキーを 1 つ出力スキーマへ写す
+ *
+ * @param out - 出力スキーマ
+ * @param key - スキーマのキー
+ * @param value - キーの値
+ */
+function copyCustomKey(out: Schema, key: string, value: unknown): void {
+	if (key === "properties" && object(value)) {
+		out[key] = Object.fromEntries(
+			Object.entries(value).map(([name, property]) => [name, custom(property)]),
+		);
+	} else if (key === "items") {
+		out[key] = custom(value);
+	} else if (key === "type" && Array.isArray(value)) {
+		const type = collapseTypeList(value);
+		if (type !== undefined) {
+			out[key] = type;
 		}
-		if (key === "properties" && object(value)) {
-			out[key] = Object.fromEntries(
-				Object.entries(value).map(([name, property]) => [
-					name,
-					custom(property),
-				]),
-			);
-		} else if (key === "items") {
-			out[key] = custom(value);
-		} else if (key === "type" && Array.isArray(value)) {
-			const types = value.filter((type) => type !== "null");
-			const type =
-				types.length === 1
-					? types[0]
-					: types.length > 0 &&
-							types.every((entry) => NUMERIC.has(entry as string))
-						? "number"
-						: undefined;
-			if (type !== undefined) {
-				out[key] = type;
-			}
-		} else if (
-			key !== "enum" ||
-			(Array.isArray(value) &&
-				value.every((entry) => typeof entry === "string"))
-		) {
-			out[key] = value;
+	} else if (
+		key !== "enum" ||
+		(Array.isArray(value) && value.every((entry) => typeof entry === "string"))
+	) {
+		out[key] = value;
+	}
+}
+
+/** Keep property names intact while reducing schema keywords for Claude/GPT-OSS. */
+function custom(value: unknown): unknown {
+	if (!object(value)) {
+		return value;
+	}
+	const schema = { ...value };
+	// An intersection holds every member's constraints at once.
+	absorbAllOf(schema);
+	absorbAlternatives(schema);
+	const out: Schema = {};
+	for (const [key, item] of Object.entries(schema)) {
+		if (CUSTOM_KEYS.has(key)) {
+			copyCustomKey(out, key, item);
 		}
 	}
 	return out;

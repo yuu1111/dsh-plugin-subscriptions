@@ -16,6 +16,7 @@ import {
 	accountModelId,
 	parseAccountModelId,
 } from "../src/core/account-model-id.js";
+import { defined } from "../src/core/defined.js";
 import { noop } from "../src/core/noop.js";
 import { groupAntigravityModels } from "../src/providers/antigravity/models.js";
 import {
@@ -348,8 +349,12 @@ void test("account preferences validate, persist and distinguish absent and empt
 				'{"__proto__":{"alias":"  Work  ","poolEnabled":false,"independentEntry":true,"poolModels":[]},"b":{}}',
 			),
 		});
-		const prefs = new ProviderSettingsStore(store.path).get("codex").accounts!;
-		const protoPrefs = prefs.__proto__;
+		const prefs = defined(
+			new ProviderSettingsStore(store.path).get("codex").accounts,
+			"codex accounts are missing",
+		);
+		const protoPrefs = Object.getOwnPropertyDescriptor(prefs, "__proto__")
+			?.value as (typeof prefs)[string] | undefined;
 		assert.ok(protoPrefs, "an own __proto__ key survives the round trip");
 		assert.equal(protoPrefs.alias, "Work");
 		assert.equal(accountAllowsPool(protoPrefs, "m"), false);

@@ -82,9 +82,24 @@ function singleFit(attachment: ImageAttachmentRef): {
 	return {
 		width: Math.max(1, Math.round(box.width * scale)),
 		height: Math.max(1, Math.round(box.height * scale)),
-		objectPosition:
-			natural < 0.25 ? "center top" : natural > 4 ? "left center" : "center",
+		objectPosition: objectPositionFor(natural),
 	};
+}
+
+/**
+ * 極端な縦長・横長の画像で見せる位置を選ぶ
+ *
+ * @param natural - 画像の幅 / 高さ
+ * @returns CSS の object-position 値
+ */
+function objectPositionFor(natural: number): string {
+	if (natural < 0.25) {
+		return "center top";
+	}
+	if (natural > 4) {
+		return "left center";
+	}
+	return "center";
 }
 
 const styles: Record<string, CSSProperties> = {

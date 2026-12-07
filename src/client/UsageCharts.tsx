@@ -36,6 +36,48 @@ const PAD_BOTTOM = 28;
 const PLOT_W = CHART_W - PAD_LEFT - PAD_RIGHT;
 const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
 
+/**
+ * X 軸に目盛りを置く日のインデックスを均等に選ぶ
+ *
+ * @param length - 日数
+ * @returns 目盛りを置くインデックスの昇順配列
+ */
+function xTickIndicesFor(length: number): number[] {
+	const indices: number[] = [];
+	if (length === 0) {
+		return indices;
+	}
+	const target = Math.min(6, length);
+	if (target === 1) {
+		indices.push(0);
+		return indices;
+	}
+	for (let i = 0; i < target; i++) {
+		const idx = Math.round((i * (length - 1)) / (target - 1));
+		if (indices[indices.length - 1] !== idx) {
+			indices.push(idx);
+		}
+	}
+	return indices;
+}
+
+/**
+ * X 軸ラベルのテキストアンカーを位置から決める
+ *
+ * @param idx - 日のインデックス
+ * @param length - 日数
+ * @returns 先頭は start、末尾は end、それ以外は middle
+ */
+function tickAnchor(idx: number, length: number): "start" | "end" | "middle" {
+	if (idx === 0) {
+		return "start";
+	}
+	if (idx === length - 1) {
+		return "end";
+	}
+	return "middle";
+}
+
 function DailyTrendChart({
 	daily,
 	onSelectDate,
@@ -56,20 +98,7 @@ function DailyTrendChart({
 		}
 		const niceTicks = computeNiceTicks(max, 4);
 		const top = niceTicks[niceTicks.length - 1] ?? 1;
-		const indices: number[] = [];
-		if (daily.length > 0) {
-			const target = Math.min(6, daily.length);
-			if (target === 1) {
-				indices.push(0);
-			} else {
-				for (let i = 0; i < target; i++) {
-					const idx = Math.round((i * (daily.length - 1)) / (target - 1));
-					if (indices[indices.length - 1] !== idx) {
-						indices.push(idx);
-					}
-				}
-			}
-		}
+		const indices = xTickIndicesFor(daily.length);
 		return {
 			maxVal: top,
 			ticks: niceTicks,
@@ -236,12 +265,7 @@ function DailyTrendChart({
 								return null;
 							}
 							const x = PAD_LEFT + idx * step + step / 2;
-							const anchor =
-								idx === 0
-									? "start"
-									: idx === daily.length - 1
-										? "end"
-										: "middle";
+							const anchor = tickAnchor(idx, daily.length);
 							return (
 								<text
 									key={day.date}

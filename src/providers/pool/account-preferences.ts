@@ -297,37 +297,71 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 		const catalogs = settled.flatMap((outcome) =>
 			outcome.status === "fulfilled" ? [outcome.value] : [],
 		);
-		for (const { key, label, models } of catalogs) {
-			const preferences = this.preference(key);
-			for (const model of models) {
-				if (model.id.startsWith(ACCOUNT_MODEL_PREFIX)) {
-					continue;
-				}
-				if (
-					accountAllowsPool(
-						preferences,
-						model.id,
-						this.options.provider,
-						models,
-					) &&
-					this.options.settings.visible(this.options.provider, model.id) &&
-					!result.has(model.id)
-				) {
-					result.set(model.id, model);
-				}
-				if (
-					preferences?.independentEntry === true &&
-					this.options.settings.visible(this.options.provider, model.id)
-				) {
-					const id = accountModelId(key, model.id);
-					result.set(id, {
-						...model,
-						id,
-						name: `${preferences.alias || label} · ${this.options.settings.modelName(this.options.provider, model.id, model.name)}`,
-					});
-				}
+		for (const catalog of catalogs) {
+			this.addAccountModels(result, catalog);
+		}
+		await this.addPoolModels(result, provider);
+		const priority = (model: LlmModelInfo): number =>
+			(model as LlmModelInfo & { priority?: number }).priority ??
+			Number.MAX_SAFE_INTEGER;
+		return [...result.values()]
+			.map((model) => ({
+				...model,
+				name: this.options.settings.modelName(
+					this.options.provider,
+					model.id,
+					model.name,
+				),
+			}))
+			.sort((left, right) => priority(left) - priority(right));
+	}
+
+	// 1 アカウント分のモデルを結果へ加える
+	private addAccountModels(
+		result: Map<string, LlmModelInfo>,
+		{
+			key,
+			label,
+			models,
+		}: { key: string; label: string; models: readonly LlmModelInfo[] },
+	): void {
+		const preferences = this.preference(key);
+		for (const model of models) {
+			if (model.id.startsWith(ACCOUNT_MODEL_PREFIX)) {
+				continue;
+			}
+			const visible = this.options.settings.visible(
+				this.options.provider,
+				model.id,
+			);
+			if (
+				accountAllowsPool(
+					preferences,
+					model.id,
+					this.options.provider,
+					models,
+				) &&
+				visible &&
+				!result.has(model.id)
+			) {
+				result.set(model.id, model);
+			}
+			if (preferences?.independentEntry === true && visible) {
+				const id = accountModelId(key, model.id);
+				result.set(id, {
+					...model,
+					id,
+					name: `${preferences.alias || label} · ${this.options.settings.modelName(this.options.provider, model.id, model.name)}`,
+				});
 			}
 		}
+	}
+
+	// プールが提供するモデルのうち解決できるものを結果へ加える
+	private async addPoolModels(
+		result: Map<string, LlmModelInfo>,
+		provider: string,
+	): Promise<void> {
 		for (const model of (await this.options
 			.pool()
 			?.modelsForProvider(this.options.provider)) ?? []) {
@@ -344,19 +378,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 				/* excluded tier */
 			}
 		}
-		const priority = (model: LlmModelInfo): number =>
-			(model as LlmModelInfo & { priority?: number }).priority ??
-			Number.MAX_SAFE_INTEGER;
-		return [...result.values()]
-			.map((model) => ({
-				...model,
-				name: this.options.settings.modelName(
-					this.options.provider,
-					model.id,
-					model.name,
-				),
-			}))
-			.sort((left, right) => priority(left) - priority(right));
 	}
 
 	override async resolveModel(

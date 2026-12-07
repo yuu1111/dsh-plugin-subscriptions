@@ -13,7 +13,7 @@
  */
 
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefObject } from "react";
 import {
 	useCallback,
 	useEffect,
@@ -45,7 +45,10 @@ import {
 	SubscriptionsAuthError,
 } from "./subscriptions-rpc.js";
 import { UsageBadgeDisplaySetting } from "./UsageBadgeDisplaySetting.js";
-import { useQuotaDisplayMode } from "./usage-badge-preferences.js";
+import {
+	type QuotaDisplayMode,
+	useQuotaDisplayMode,
+} from "./usage-badge-preferences.js";
 import { readUsageCache, subscribeUsage } from "./usage-cache.js";
 import { visibleUsageWindows } from "./usage-window-filter.js";
 
@@ -683,12 +686,12 @@ function usageWindowLabel(
 	t: SubscriptionsSectionInjected["t"],
 	window: UsageWindow,
 ): string {
-	const base =
-		window.kind === "session"
-			? t("usageSession")
-			: window.kind === "weekly"
-				? t("usageWeekly")
-				: t("usageWindow");
+	let base = t("usageWindow");
+	if (window.kind === "session") {
+		base = t("usageSession");
+	} else if (window.kind === "weekly") {
+		base = t("usageWeekly");
+	}
 	return window.scope !== undefined && window.scope !== ""
 		? `${base} · ${window.scope}`
 		: base;
@@ -857,6 +860,1429 @@ export function modelDefaultsSignature(
 	).join("|");
 }
 
+type SectionTranslate = SubscriptionsSectionInjected["t"];
+
+/**
+ * Reset-time suffix of one usage window, with the expired marker once the reset passed.
+ *
+ * @param t - section translate.
+ * @param window - the reported window.
+ * @param now - 現在のエポックミリ秒
+ * @returns the text after the usage figure, or undefined when no reset time is known.
+ */
+function usageResetText(
+	t: SectionTranslate,
+	window: UsageWindow,
+	now: number,
+): string | undefined {
+	if (window.resetsAt === undefined) {
+		return undefined;
+	}
+	const date = new Date(window.resetsAt).toLocaleString();
+	const expired = window.resetsAt <= now ? ` · ${t("quotaExpiredWindow")}` : "";
+	return ` · ${t("usageResets", { date })}${expired}`;
+}
+
+/**
+ * Proxy test outcome as a localized line.
+ *
+ * @param t - section translate.
+ * @param result - the probe result.
+ * @returns the success, direct-success, or failure message.
+ */
+function proxyTestText(t: SectionTranslate, result: ProxyTestResult): string {
+	if (!result.ok) {
+		return t("proxyTestFail", { message: result.error ?? "" });
+	}
+	const params = {
+		status: String(result.status),
+		ms: String(result.latencyMs),
+	};
+	return result.viaProxy
+		? t("proxyTestOk", params)
+		: t("proxyTestOkDirect", params);
+}
+
+/**
+ * Password field of a `proxySet` request: cleared, replaced, or left untouched.
+ *
+ * @param clear - whether the stored password is to be removed.
+ * @param password - the newly typed password.
+ * @returns the fields to spread into the request.
+ */
+function proxyPasswordField(
+	clear: boolean,
+	password: string,
+): { password?: string | null } {
+	if (clear) {
+		return { password: null };
+	}
+	if (password !== "") {
+		return { password };
+	}
+	return {};
+}
+
+/**
+ * Remove a provider's pending device-flow code, keeping the same object when none is stored.
+ *
+ * @param codes - the pending codes by provider.
+ * @param provider - the provider whose attempt settled.
+ * @returns the codes without that provider.
+ */
+function withoutDeviceCode<T>(
+	codes: Partial<Record<SubscriptionProvider, T>>,
+	provider: SubscriptionProvider,
+): Partial<Record<SubscriptionProvider, T>> {
+	if (codes[provider] === undefined) {
+		return codes;
+	}
+	const next = { ...codes };
+	delete next[provider];
+	return next;
+}
+
+/**
+ * Optimistically mark a provider busy so Cancel and the manual fallback show before the first poll.
+ *
+ * @param statuses - the current statuses.
+ * @param provider - the provider whose login started.
+ * @returns the statuses with that provider busy.
+ */
+function markProviderBusy(
+	statuses: Partial<Record<SubscriptionProvider, ProviderStatus>>,
+	provider: SubscriptionProvider,
+): Partial<Record<SubscriptionProvider, ProviderStatus>> {
+	return {
+		...statuses,
+		[provider]: {
+			accounts: statuses[provider]?.accounts ?? [],
+			...statuses[provider],
+			busy: true,
+		},
+	};
+}
+
+/**
+ * The device-flow code a login answered with, when it carries one.
+ *
+ * @param response - the `login` endpoint value.
+ * @returns the code and verification page, or undefined for a plain redirect flow.
+ */
+function deviceCodeOf(
+	response: LoginResponse,
+): { userCode: string; verificationUrl: string } | undefined {
+	if (typeof response.userCode !== "string" || response.userCode === "") {
+		return undefined;
+	}
+	return {
+		userCode: response.userCode,
+		verificationUrl: response.authorizeUrl,
+	};
+}
+
+/**
+ * The focused element inside a provider panel, so a status refresh can restore focus.
+ *
+ * @returns the focused element with its provider, or null.
+ */
+function captureProviderFocus(): {
+	element: HTMLElement;
+	provider: SubscriptionProvider;
+} | null {
+	const focused = document.activeElement;
+	if (!(focused instanceof HTMLElement)) {
+		return null;
+	}
+	const provider = focused.closest<HTMLElement>("[data-subscription-provider]")
+		?.dataset.subscriptionProvider as SubscriptionProvider | undefined;
+	return provider ? { element: focused, provider } : null;
+}
+
+interface ProviderActionsProps {
+	id: SubscriptionProvider;
+	providerDisabled: boolean;
+	busy: boolean;
+	accountCount: number;
+	toggleBusy: boolean;
+	t: SectionTranslate;
+	onEnable: () => void;
+	onLogin: (method?: "oauth" | "keychain") => void;
+	onManage: () => void;
+	onDisable: () => void;
+	onCancel: () => void;
+}
+
+/**
+ * The login buttons of a provider that is not mid-login.
+ *
+ * @param props - the provider, its account count, and the login callback.
+ * @returns the login or add-account controls.
+ */
+function AddAccountButtons(props: ProviderActionsProps) {
+	const { id, t, onLogin } = props;
+	if (props.accountCount === 0) {
+		return (
+			<button
+				type="button"
+				onClick={() => {
+					onLogin();
+				}}
+			>
+				{t("login")}
+			</button>
+		);
+	}
+	if (id === "claude") {
+		return (
+			<>
+				<div className="dsh-subscription-add-account">
+					<SettingHelp
+						title={t("addAccountOAuth")}
+						hint={t("addAccountHint")}
+						t={t}
+					/>
+					<button
+						type="button"
+						onClick={() => {
+							onLogin("oauth");
+						}}
+					>
+						<ProviderActionIcon icon="add" />
+						{t("addAccountOAuth")}
+					</button>
+				</div>
+				<button
+					type="button"
+					onClick={() => {
+						onLogin("keychain");
+					}}
+				>
+					{t("addAccountKeychain")}
+				</button>
+			</>
+		);
+	}
+	return (
+		<div className="dsh-subscription-add-account">
+			<SettingHelp title={t("addAccount")} hint={t("addAccountHint")} t={t} />
+			<button
+				type="button"
+				onClick={() => {
+					onLogin();
+				}}
+			>
+				<ProviderActionIcon icon="add" />
+				{t("addAccount")}
+			</button>
+		</div>
+	);
+}
+
+/**
+ * The action buttons in a provider card header.
+ *
+ * @param props - the provider state and action callbacks.
+ * @returns the header action row.
+ */
+function ProviderActions(props: ProviderActionsProps) {
+	const { id, providerDisabled, busy, toggleBusy, t } = props;
+	if (providerDisabled) {
+		return (
+			<div className="dsh-subscription-provider-actions">
+				<button
+					type="button"
+					disabled={toggleBusy}
+					aria-haspopup="dialog"
+					onClick={props.onEnable}
+				>
+					{t("antigravityEnable")}
+				</button>
+			</div>
+		);
+	}
+	return (
+		<div className="dsh-subscription-provider-actions">
+			{!busy && <AddAccountButtons {...props} />}
+			{/* 与同排其它按钮一致：登录/取消进行中不开第二个写配置的弹窗. */}
+			{!busy && (
+				<button type="button" aria-haspopup="dialog" onClick={props.onManage}>
+					<ProviderActionIcon icon="manage" />
+					{t("accountsManage")}
+				</button>
+			)}
+			{!busy && id === "antigravity" && (
+				<button type="button" disabled={toggleBusy} onClick={props.onDisable}>
+					{t("antigravityDisable")}
+				</button>
+			)}
+			{busy && (
+				<button type="button" onClick={props.onCancel}>
+					{t("cancel")}
+				</button>
+			)}
+		</div>
+	);
+}
+
+/**
+ * Rows of one account's usage windows, or the Antigravity quota summary when it applies.
+ *
+ * @param props - the visible windows and the quota display state.
+ * @returns the usage rows.
+ */
+function UsageWindowRows(props: {
+	providerId: SubscriptionProvider;
+	windows: UsageWindow[];
+	quotaMode: QuotaDisplayMode;
+	quotaNow: number;
+	t: SectionTranslate;
+}) {
+	const { providerId, windows, quotaMode, quotaNow, t } = props;
+	if (
+		providerId === "antigravity" &&
+		windows.some((window) => antigravityQuotaScope(window.scope))
+	) {
+		return <AntigravityQuotaSummary windows={windows} t={t} mode={quotaMode} />;
+	}
+	return (
+		<>
+			{keyedUsageWindows(windows).map(({ window, key }) => {
+				const percent = quotaPercent(window.usedPercent, quotaMode);
+				return (
+					<div key={key} style={styles.usageRow}>
+						<div style={styles.usageMeta}>
+							<span>{usageWindowLabel(t, window)}</span>
+							<span style={{ color: usageBarColor(window.usedPercent) }}>
+								{quotaText(window.usedPercent, quotaMode, t)}
+								{usageResetText(t, window, quotaNow)}
+							</span>
+						</div>
+						<div style={styles.usageTrack} aria-hidden>
+							<div
+								style={{
+									...styles.usageFill,
+									width: `${percent ?? 0}%`,
+									background: usageBarColor(window.usedPercent),
+								}}
+							/>
+						</div>
+					</div>
+				);
+			})}
+		</>
+	);
+}
+
+type ResetCredit = NonNullable<ProviderUsage["resetCredits"]>[number];
+
+/**
+ * One reset credit row, with the redeem button on the next-to-expire credit.
+ *
+ * @param props - the credit and the redeem button state.
+ * @returns the row.
+ */
+function ResetCreditRow(props: {
+	credit: ResetCredit;
+	isNext: boolean;
+	resetBusy: boolean;
+	checking: boolean;
+	resetBlock: ReturnType<typeof resetActionBlock>;
+	onPrepareReset: () => void;
+	t: SectionTranslate;
+}) {
+	const { credit, isNext, resetBusy, checking, resetBlock, onPrepareReset, t } =
+		props;
+	const resetDisabled = resetBusy || resetBlock !== undefined;
+	return (
+		<div className="subscriptions-reset-row">
+			<span>
+				{credit.expiresAt === undefined
+					? t("resetCreditExpiryUnknown")
+					: t("resetCreditExpires", {
+							date: new Date(credit.expiresAt).toLocaleString(),
+						})}
+			</span>
+			{isNext && (
+				<button
+					type="button"
+					aria-disabled={resetDisabled}
+					title={t(
+						resetBusy ? "resetUseChecking" : (resetBlock ?? "resetUseReady"),
+					)}
+					style={{
+						height: 22,
+						minHeight: 22,
+						padding: "0 7px",
+						opacity: resetDisabled ? 0.35 : 1,
+						cursor: resetDisabled ? "not-allowed" : "pointer",
+					}}
+					onClick={() => {
+						if (!resetDisabled) {
+							onPrepareReset();
+						}
+					}}
+				>
+					{checking ? t("resetUseChecking") : t("resetUseButton")}
+				</button>
+			)}
+		</div>
+	);
+}
+
+interface CodexCreditsProps {
+	usage: ProviderUsage | undefined;
+	accountKey: string;
+	resetBusy: boolean;
+	resetAccount: string | undefined;
+	resetMessage: string;
+	onPrepareReset: () => void;
+	t: SectionTranslate;
+}
+
+/**
+ * The collapsible list of redeemable reset credits for one Codex account.
+ *
+ * @param props - the credit state and redeem callbacks.
+ * @returns the details element.
+ */
+function ResetCreditList(
+	props: Omit<CodexCreditsProps, "resetMessage"> & {
+		balance: string | undefined;
+		resetCount: string;
+	},
+) {
+	const {
+		usage,
+		accountKey,
+		resetBusy,
+		resetAccount,
+		onPrepareReset,
+		balance,
+		resetCount,
+		t,
+	} = props;
+	const sortedCredits = [...(usage?.resetCredits ?? [])].sort(
+		(a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity),
+	);
+	const nextReset = sortedCredits.find(
+		(c) => c.expiresAt === undefined || c.expiresAt > Date.now(),
+	);
+	const resetBlock = usage ? resetActionBlock(usage) : "resetUseRefresh";
+	return (
+		<details className="subscriptions-reset-credits">
+			<summary>
+				{balance !== undefined && <span>{balance}</span>}
+				<span className="subscriptions-reset-count">
+					<span>{resetCount}</span>
+					<span className="subscriptions-reset-disclosure">
+						<span className="subscriptions-reset-expand">
+							{t("modelsExpand")}
+						</span>
+						<span className="subscriptions-reset-collapse">
+							{t("modelsCollapse")}
+						</span>
+						<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16">
+							<path
+								d="m4 6 4 4 4-4"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.5"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+							/>
+						</svg>
+					</span>
+				</span>
+			</summary>
+			<div className="subscriptions-reset-list">
+				{sortedCredits.map((credit, index) => (
+					<ResetCreditRow
+						key={credit.id ?? index}
+						credit={credit}
+						isNext={credit === nextReset}
+						resetBusy={resetBusy}
+						checking={resetBusy && resetAccount === accountKey}
+						resetBlock={resetBlock}
+						onPrepareReset={onPrepareReset}
+						t={t}
+					/>
+				))}
+			</div>
+		</details>
+	);
+}
+
+/**
+ * Codex credit balance and reset-credit summary for one account.
+ *
+ * @param props - the usage snapshot and reset state.
+ * @returns the summary block, or null when there is nothing to show.
+ */
+function CodexCredits(props: CodexCreditsProps) {
+	const { usage, accountKey, resetAccount, resetMessage, t } = props;
+	const balance = creditBalanceText(usage?.credits, t);
+	const hasCreditInfo =
+		balance !== undefined || usage?.resetCredits !== undefined;
+	const showMessage = resetAccount === accountKey && !!resetMessage;
+	if (!hasCreditInfo && !showMessage) {
+		return null;
+	}
+	const creditCount = usage?.resetCredits?.length ?? 0;
+	const resetCount =
+		creditCount === 1
+			? t("resetCreditAvailable")
+			: t("resetCreditsAvailable", { count: creditCount });
+	return (
+		<div className="subscriptions-credit-summary" style={styles.statusLine}>
+			{creditCount > 0 ? (
+				<ResetCreditList {...props} balance={balance} resetCount={resetCount} />
+			) : (
+				hasCreditInfo && (
+					<div className="subscriptions-credit-line">
+						{balance !== undefined && <span>{balance}</span>}
+						{usage?.resetCredits !== undefined && (
+							<span className="subscriptions-reset-count">{resetCount}</span>
+						)}
+					</div>
+				)
+			)}
+			{showMessage && (
+				<p role="status" style={styles.statusLine}>
+					{resetMessage}
+				</p>
+			)}
+		</div>
+	);
+}
+
+interface AccountRowProps {
+	providerId: SubscriptionProvider;
+	account: AccountStatus;
+	visibleModels: string[] | undefined;
+	usage: ProviderUsage | undefined;
+	usageError: string | undefined;
+	usageLoading: boolean;
+	quotaMode: QuotaDisplayMode;
+	quotaNow: number;
+	resetBusy: boolean;
+	resetAccount: string | undefined;
+	resetMessage: string;
+	t: SectionTranslate;
+	onSetDefault: () => void;
+	onLogout: (display: string) => void;
+	onRefreshUsage: () => void;
+	onPrepareReset: () => void;
+}
+
+/**
+ * Status lines of the usage block: loading, failure, and the empty-filter notice.
+ *
+ * @param props - the usage snapshot, error, and visible window count.
+ * @returns the status paragraphs.
+ */
+function UsageStatusLines(props: {
+	usage: ProviderUsage | undefined;
+	usageError: string | undefined;
+	shownCount: number;
+	t: SectionTranslate;
+}) {
+	const { usage, usageError, shownCount, t } = props;
+	const hasWindows = usage?.windows !== undefined && usage.windows.length > 0;
+	return (
+		<>
+			{usage === undefined && usageError === undefined && (
+				<p style={styles.statusLine}>{t("usageLoading")}</p>
+			)}
+			{usageError !== undefined && (
+				<p style={styles.errorLine}>
+					{t("usageError", { message: usageError })}
+				</p>
+			)}
+			{hasWindows && shownCount === 0 && (
+				<p style={styles.statusLine}>{t("usageNoVisibleModels")}</p>
+			)}
+		</>
+	);
+}
+
+/**
+ * The usage block of one account: header, freshness, windows, and Codex credits.
+ *
+ * @param props - the account row props.
+ * @returns the usage block.
+ */
+function AccountUsage(props: AccountRowProps) {
+	const { providerId, account, usage, usageError, usageLoading, t } = props;
+	const shownWindows = visibleUsageWindows(
+		providerId,
+		usage?.windows,
+		props.visibleModels,
+	);
+	return (
+		<div style={styles.usage}>
+			<div style={styles.usageHeader}>
+				<span style={styles.usageTitle}>{t("usageTitle")}</span>
+				{usage?.plan !== undefined && (
+					<span style={styles.usagePlan}>
+						{t("usagePlan", { plan: usage.plan })}
+					</span>
+				)}
+				{usage?.supported !== false && (
+					<ProviderRefreshButton
+						label={t("usageRefresh")}
+						disabled={usageLoading}
+						onClick={props.onRefreshUsage}
+					/>
+				)}
+			</div>
+			{usage && <UsageFreshness usage={usage} t={t} />}
+			<UsageStatusLines
+				usage={usage}
+				usageError={usageError}
+				shownCount={shownWindows.length}
+				t={t}
+			/>
+			<UsageWindowRows
+				providerId={providerId}
+				windows={shownWindows}
+				quotaMode={props.quotaMode}
+				quotaNow={props.quotaNow}
+				t={t}
+			/>
+			{providerId === "codex" && (
+				<CodexCredits
+					usage={usage}
+					accountKey={account.key}
+					resetBusy={props.resetBusy}
+					resetAccount={props.resetAccount}
+					resetMessage={props.resetMessage}
+					onPrepareReset={props.onPrepareReset}
+					t={t}
+				/>
+			)}
+			{providerId === "codex" && usage?.resetCreditsError !== undefined && (
+				<p style={styles.errorLine}>
+					{t("resetCreditsError", { message: usage.resetCreditsError })}
+				</p>
+			)}
+		</div>
+	);
+}
+
+/**
+ * One logged-in account: default star, name, plan, expiry, logout, and its usage block.
+ *
+ * @param props - the account, its usage state, and action callbacks.
+ * @returns the account row.
+ */
+function AccountRow(props: AccountRowProps) {
+	const { account, usage, usageError, usageLoading, t } = props;
+	const display = account.account ?? account.key;
+	const showUsage =
+		usage !== undefined || usageError !== undefined || usageLoading;
+	return (
+		<div style={styles.accountRow}>
+			<div style={styles.accountHeader}>
+				<button
+					type="button"
+					style={styles.starButton}
+					title={account.isDefault ? t("defaultBadge") : t("setDefault")}
+					onClick={() => {
+						if (!account.isDefault) {
+							props.onSetDefault();
+						}
+					}}
+				>
+					{account.isDefault ? "★" : "☆"}
+				</button>
+				<span style={styles.accountName}>{display}</span>
+				{account.plan !== undefined && (
+					<span style={styles.usagePlan}>{account.plan}</span>
+				)}
+				{account.expiresAt !== undefined && (
+					<span style={styles.statusLine}>
+						{t("accountExpires", {
+							date: new Date(account.expiresAt).toLocaleString(),
+						})}
+					</span>
+				)}
+				<button
+					type="button"
+					style={{ marginLeft: "auto", flexShrink: 0 }}
+					onClick={() => {
+						props.onLogout(display);
+					}}
+				>
+					{t("logout")}
+				</button>
+			</div>
+			{showUsage && <AccountUsage {...props} />}
+		</div>
+	);
+}
+
+/**
+ * Saved accounts of a disabled provider, shown with a logout button only.
+ *
+ * @param props - the accounts and the logout callback.
+ * @returns the notice and account rows, or null when there are none.
+ */
+function SavedAccounts(props: {
+	accounts: AccountStatus[];
+	t: SectionTranslate;
+	onLogout: (account: string, display: string) => void;
+}) {
+	const { accounts, t, onLogout } = props;
+	if (accounts.length === 0) {
+		return null;
+	}
+	return (
+		<>
+			<p style={styles.statusLine}>
+				{t("antigravitySavedAccounts", { count: accounts.length })}
+			</p>
+			{accounts.map((account) => {
+				const display = account.account ?? account.key;
+				return (
+					<div key={account.key} style={styles.accountRow}>
+						<div style={styles.accountHeader}>
+							<span style={styles.accountName}>{display}</span>
+							<button
+								type="button"
+								style={{ marginLeft: "auto", flexShrink: 0 }}
+								onClick={() => {
+									onLogout(account.key, display);
+								}}
+							>
+								{t("logout")}
+							</button>
+						</div>
+					</div>
+				);
+			})}
+		</>
+	);
+}
+
+/**
+ * The pending device-flow code with its copy and open-page buttons.
+ *
+ * @param props - the code, its copied flag, and the copy callback.
+ * @returns the code card.
+ */
+function DeviceCodeCard(props: {
+	deviceCode: { userCode: string; verificationUrl: string };
+	copied: boolean;
+	t: SectionTranslate;
+	onCopy: () => void;
+}) {
+	const { deviceCode, copied, t, onCopy } = props;
+	return (
+		<div style={styles.deviceCode}>
+			<span style={styles.statusLine}>{t("deviceCodePrompt")}</span>
+			<span style={styles.deviceCodeText}>{deviceCode.userCode}</span>
+			<div style={styles.actions}>
+				<button type="button" onClick={onCopy}>
+					{copied ? t("deviceCodeCopied") : t("deviceCodeCopy")}
+				</button>
+				<button
+					type="button"
+					onClick={() => {
+						window.open(deviceCode.verificationUrl, "_blank", "noopener");
+					}}
+				>
+					{t("deviceCodeOpenPage")}
+				</button>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * The manual-paste fallback shown while a login attempt is busy without a device code.
+ *
+ * @param props - the draft value and its callbacks.
+ * @returns the collapsible manual entry.
+ */
+function ManualLogin(props: {
+	value: string;
+	t: SectionTranslate;
+	onChange: (value: string) => void;
+	onSubmit: () => void;
+}) {
+	const { value, t, onChange, onSubmit } = props;
+	return (
+		<details style={styles.manual}>
+			<summary>{t("manualSummary")}</summary>
+			<div style={styles.manualRow}>
+				<input
+					style={styles.manualInput}
+					value={value}
+					placeholder={t("manualPlaceholder")}
+					onChange={(event) => onChange(event.target.value)}
+				/>
+				<button type="button" onClick={onSubmit}>
+					{t("submit")}
+				</button>
+			</div>
+		</details>
+	);
+}
+
+/**
+ * Proxy settings state: the loaded config, the dialog drafts, and the save/test actions.
+ *
+ * @param rpc - the logical-RPC caller, absent while the face is missing.
+ * @param t - section translate.
+ * @returns the state and handlers the proxy card and dialog render from.
+ */
+function useProxySettings(
+	rpc: SubscriptionsSectionInjected["rpc"] | undefined,
+	t: SectionTranslate,
+) {
+	// Proxy config as last answered by `proxyGet`/`proxySet`.
+	const [proxy, setProxy] = useState<ProxyConfigView | undefined>(undefined);
+	const [proxyLoadError, setProxyLoadError] = useState<string | undefined>(
+		undefined,
+	);
+	// Proxy dialog state (draft fields; the password never pre-fills).
+	const [proxyOpen, setProxyOpen] = useState(false);
+	const [proxyEnabled, setProxyEnabled] = useState(false);
+	const [proxyUrl, setProxyUrl] = useState("");
+	const [proxyUsername, setProxyUsername] = useState("");
+	const [proxyPassword, setProxyPassword] = useState("");
+	const [proxyClearPassword, setProxyClearPassword] = useState(false);
+	const [proxyBypass, setProxyBypass] = useState("");
+	const [proxySaving, setProxySaving] = useState(false);
+	const [proxyTesting, setProxyTesting] = useState(false);
+	const [proxyMessage, setProxyMessage] = useState<
+		{ tone: "success" | "error"; text: string } | undefined
+	>(undefined);
+	const [proxyTestResult, setProxyTestResult] = useState<
+		ProxyTestResult | undefined
+	>(undefined);
+	// Proxy configuration: load once on mount; the dialog drives proxySet/proxyTest.
+	useEffect(() => {
+		if (rpc === undefined) {
+			return;
+		}
+		let alive = true;
+		void callSubscriptionsAuth<ProxyConfigView>(rpc, "proxyGet", {})
+			.then((view) => {
+				if (!alive) {
+					return;
+				}
+				setProxy(view);
+				setProxyLoadError(undefined);
+			})
+			.catch((error) => {
+				if (alive) {
+					setProxyLoadError(messageOf(error));
+				}
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+
+	useEffect(() => {
+		if (!proxyOpen) {
+			return;
+		}
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key === "Escape") {
+				setProxyOpen(false);
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [proxyOpen]);
+
+	const openProxyDialog = useCallback((): void => {
+		if (proxy === undefined) {
+			return;
+		}
+		setProxyEnabled(proxy.enabled);
+		setProxyUrl(proxy.url);
+		setProxyUsername(proxy.username ?? "");
+		setProxyPassword("");
+		setProxyClearPassword(false);
+		setProxyBypass(proxy.bypass.join(", "));
+		setProxyMessage(undefined);
+		setProxyTestResult(undefined);
+		setProxyOpen(true);
+	}, [proxy]);
+
+	const saveProxy = useCallback(async (): Promise<void> => {
+		if (rpc === undefined) {
+			return;
+		}
+		setProxySaving(true);
+		setProxyMessage(undefined);
+		try {
+			const view = await callSubscriptionsAuth<ProxyConfigView>(
+				rpc,
+				"proxySet",
+				{
+					enabled: proxyEnabled,
+					url: proxyUrl.trim(),
+					username: proxyUsername,
+					...proxyPasswordField(proxyClearPassword, proxyPassword),
+					bypass: proxyBypass
+						.split(/[, \n]/)
+						.map((entry) => entry.trim())
+						.filter((entry) => entry !== ""),
+				},
+			);
+			setProxy(view);
+			setProxyLoadError(undefined);
+			setProxyMessage({ tone: "success", text: t("proxySaved") });
+			setProxyOpen(false);
+		} catch (error) {
+			setProxyMessage({
+				tone: "error",
+				text: t("proxySaveFailed", { message: messageOf(error) }),
+			});
+		} finally {
+			setProxySaving(false);
+		}
+	}, [
+		rpc,
+		proxyEnabled,
+		proxyUrl,
+		proxyUsername,
+		proxyPassword,
+		proxyClearPassword,
+		proxyBypass,
+		t,
+	]);
+
+	const testProxy = useCallback(async (): Promise<void> => {
+		if (rpc === undefined || proxyTesting) {
+			return;
+		}
+		setProxyTesting(true);
+		setProxyTestResult(undefined);
+		try {
+			// Test the dialog's current inputs (they do not need to be saved first);
+			// the host builds a throwaway agent for the probe.
+			setProxyTestResult(
+				await callSubscriptionsAuth<ProxyTestResult>(rpc, "proxyTest", {
+					proxy: {
+						url: proxyUrl.trim(),
+						...(proxyUsername.trim() !== ""
+							? { username: proxyUsername.trim() }
+							: {}),
+						...(proxyPassword !== "" ? { password: proxyPassword } : {}),
+					},
+				}),
+			);
+		} catch (error) {
+			setProxyTestResult({
+				ok: false,
+				viaProxy: false,
+				error: messageOf(error),
+			});
+		} finally {
+			setProxyTesting(false);
+		}
+	}, [rpc, proxyTesting, proxyUrl, proxyUsername, proxyPassword]);
+
+	return {
+		proxy,
+		proxyLoadError,
+		proxyOpen,
+		setProxyOpen,
+		proxyEnabled,
+		setProxyEnabled,
+		proxyUrl,
+		setProxyUrl,
+		proxyUsername,
+		setProxyUsername,
+		proxyPassword,
+		setProxyPassword,
+		proxyClearPassword,
+		setProxyClearPassword,
+		proxyBypass,
+		setProxyBypass,
+		proxySaving,
+		proxyTesting,
+		proxyMessage,
+		proxyTestResult,
+		openProxyDialog,
+		saveProxy,
+		testProxy,
+	};
+}
+
+interface ResetConfirmation {
+	account: string;
+	ticket: string;
+	expiresAt: number;
+	creditExpiresAt?: number;
+	weeklyUsedPercent: number;
+}
+
+/**
+ * Confirmation dialog before a Codex usage-limit reset credit is spent.
+ *
+ * @param props - the pending confirmation, its acknowledgement state, and callbacks.
+ * @returns the modal dialog.
+ */
+function ResetConfirmDialog(props: {
+	dialogRef: RefObject<HTMLDialogElement>;
+	confirmation: ResetConfirmation | undefined;
+	accountLabel: string | undefined;
+	acknowledged: boolean;
+	busy: boolean;
+	t: SectionTranslate;
+	onAcknowledge: (value: boolean) => void;
+	onDismiss: () => void;
+	onConfirm: () => void;
+}) {
+	const {
+		dialogRef,
+		confirmation,
+		accountLabel,
+		acknowledged,
+		busy,
+		t,
+		onAcknowledge,
+		onDismiss,
+		onConfirm,
+	} = props;
+	return (
+		<dialog
+			ref={dialogRef}
+			className="subscriptions-reset-dialog"
+			aria-labelledby="subscriptions-reset-title"
+			onCancel={onDismiss}
+			onClose={onDismiss}
+			style={{
+				...styles.modal,
+				display: confirmation ? "flex" : "none",
+				margin: "auto",
+				color: "var(--dsw-alias-label-primary)",
+			}}
+		>
+			{confirmation && (
+				<>
+					<h3
+						id="subscriptions-reset-title"
+						style={{ ...styles.modalTitle, margin: 0 }}
+					>
+						{t("resetUseConfirmTitle")}
+					</h3>
+					<p style={{ ...styles.statusLine, overflowWrap: "anywhere" }}>
+						{accountLabel ?? confirmation.account}
+					</p>
+					<div style={{ ...styles.usageMeta, gap: 12 }}>
+						<span>{t("usageWeekly")}</span>
+						<strong>{Math.round(confirmation.weeklyUsedPercent)}%</strong>
+					</div>
+					<div style={styles.usageMeta}>
+						<span>
+							{confirmation.creditExpiresAt === undefined
+								? t("resetCreditExpiryUnknown")
+								: t("resetCreditExpires", {
+										date: new Date(
+											confirmation.creditExpiresAt,
+										).toLocaleString(),
+									})}
+						</span>
+					</div>
+					<p style={{ ...styles.statusLine, margin: "4px 0" }}>
+						{t("resetUseWarning")}
+					</p>
+					<label
+						style={{
+							display: "flex",
+							gap: 8,
+							alignItems: "flex-start",
+							fontSize: 12,
+						}}
+					>
+						<input
+							type="checkbox"
+							checked={acknowledged}
+							onChange={(e) => onAcknowledge(e.target.checked)}
+						/>
+						{t("resetUseAcknowledge")}
+					</label>
+					<div
+						className="dsh-subscription-dialog-actions"
+						style={{
+							...styles.actions,
+							justifyContent: "flex-end",
+							marginTop: 8,
+						}}
+					>
+						<button type="button" onClick={onDismiss}>
+							{t("cancel")}
+						</button>
+						<button
+							type="button"
+							className="dsh-subscription-primary"
+							style={{
+								opacity: acknowledged ? 1 : 0.35,
+								cursor: acknowledged ? "pointer" : "not-allowed",
+							}}
+							disabled={!acknowledged || busy}
+							onClick={onConfirm}
+						>
+							{t("resetUseConfirm")}
+						</button>
+					</div>
+				</>
+			)}
+		</dialog>
+	);
+}
+
+/**
+ * Confirmation dialog before the opt-in Antigravity provider is enabled.
+ *
+ * @param props - the open flag, its acknowledgement state, and callbacks.
+ * @returns the modal dialog.
+ */
+function AntigravityEnableDialog(props: {
+	dialogRef: RefObject<HTMLDialogElement>;
+	open: boolean;
+	acknowledged: boolean;
+	busy: boolean;
+	t: SectionTranslate;
+	onAcknowledge: (value: boolean) => void;
+	onDismiss: () => void;
+	onConfirm: () => void;
+}) {
+	const {
+		dialogRef,
+		open,
+		acknowledged,
+		busy,
+		t,
+		onAcknowledge,
+		onDismiss,
+		onConfirm,
+	} = props;
+	return (
+		<dialog
+			ref={dialogRef}
+			className="subscriptions-reset-dialog"
+			aria-labelledby="subscriptions-antigravity-enable-title"
+			onCancel={onDismiss}
+			onClose={onDismiss}
+			style={{
+				...styles.modal,
+				display: open ? "flex" : "none",
+				margin: "auto",
+				color: "var(--dsw-alias-label-primary)",
+			}}
+		>
+			{open && (
+				<>
+					<h3
+						id="subscriptions-antigravity-enable-title"
+						style={{ ...styles.modalTitle, margin: 0 }}
+					>
+						{t("antigravityEnableConfirmTitle")}
+					</h3>
+					<p
+						style={{
+							...styles.statusLine,
+							margin: "4px 0",
+							color: "var(--dsw-alias-label-secondary)",
+						}}
+					>
+						{t("antigravityEnableConfirmBody")}
+					</p>
+					<label
+						style={{
+							display: "flex",
+							gap: 8,
+							alignItems: "flex-start",
+							fontSize: 12,
+						}}
+					>
+						<input
+							type="checkbox"
+							checked={acknowledged}
+							onChange={(e) => onAcknowledge(e.target.checked)}
+						/>
+						{t("antigravityEnableAcknowledge")}
+					</label>
+					<div
+						className="dsh-subscription-dialog-actions"
+						style={{
+							...styles.actions,
+							justifyContent: "flex-end",
+							marginTop: 8,
+						}}
+					>
+						<button type="button" onClick={onDismiss}>
+							{t("cancel")}
+						</button>
+						<button
+							type="button"
+							className="dsh-subscription-primary"
+							style={{
+								opacity: acknowledged ? 1 : 0.35,
+								cursor: acknowledged ? "pointer" : "not-allowed",
+							}}
+							disabled={!acknowledged || busy}
+							onClick={onConfirm}
+						>
+							{t("antigravityEnableConfirm")}
+						</button>
+					</div>
+				</>
+			)}
+		</dialog>
+	);
+}
+
+/**
+ * The proxy configuration modal: draft fields plus test, save, and cancel.
+ *
+ * @param props - the proxy settings state and the section translate.
+ * @returns the modal overlay.
+ */
+function ProxyDialog(props: {
+	settings: ReturnType<typeof useProxySettings>;
+	t: SectionTranslate;
+}) {
+	const { settings, t } = props;
+	const {
+		setProxyOpen,
+		proxyEnabled,
+		setProxyEnabled,
+		proxyUrl,
+		setProxyUrl,
+		proxyUsername,
+		setProxyUsername,
+		proxyPassword,
+		setProxyPassword,
+		proxyClearPassword,
+		setProxyClearPassword,
+		proxyBypass,
+		setProxyBypass,
+		proxySaving,
+		proxyTesting,
+		proxyMessage,
+		proxyTestResult,
+		saveProxy,
+		testProxy,
+	} = settings;
+	return (
+		<div style={styles.modalOverlay}>
+			<button
+				type="button"
+				tabIndex={-1}
+				aria-hidden="true"
+				style={styles.modalBackdrop}
+				onClick={() => setProxyOpen(false)}
+			/>
+			<div style={styles.modal}>
+				<div style={styles.modalHeader}>
+					<span style={styles.modalTitle}>{t("proxyDialogTitle")}</span>
+					<button
+						type="button"
+						style={{ marginLeft: "auto" }}
+						onClick={() => setProxyOpen(false)}
+					>
+						{t("proxyDialogClose")}
+					</button>
+				</div>
+				<label style={styles.proxyCheck}>
+					<input
+						type="checkbox"
+						checked={proxyEnabled}
+						onChange={(event) => setProxyEnabled(event.target.checked)}
+					/>
+					<span>{t("proxyEnabled")}</span>
+				</label>
+				<label style={styles.proxyField}>
+					<span style={styles.proxyLabel}>{t("proxyUrl")}</span>
+					<input
+						style={styles.proxyInput}
+						value={proxyUrl}
+						placeholder={t("proxyUrlPlaceholder")}
+						onChange={(event) => setProxyUrl(event.target.value)}
+					/>
+					<p style={styles.proxyHint}>{t("proxyUrlHint")}</p>
+				</label>
+				<label style={styles.proxyField}>
+					<span style={styles.proxyLabel}>{t("proxyUsername")}</span>
+					<input
+						style={styles.proxyInput}
+						value={proxyUsername}
+						placeholder={t("proxyUsernamePlaceholder")}
+						onChange={(event) => setProxyUsername(event.target.value)}
+					/>
+				</label>
+				<div style={styles.proxyField}>
+					<span style={styles.proxyLabel}>{t("proxyPassword")}</span>
+					<input
+						type="password"
+						style={styles.proxyInput}
+						value={proxyPassword}
+						placeholder={t("proxyPasswordPlaceholder")}
+						onChange={(event) => setProxyPassword(event.target.value)}
+					/>
+					<label style={styles.proxyCheck}>
+						<input
+							type="checkbox"
+							checked={proxyClearPassword}
+							onChange={(event) => setProxyClearPassword(event.target.checked)}
+						/>
+						<span>{t("proxyClearPassword")}</span>
+					</label>
+				</div>
+				<label style={styles.proxyField}>
+					<span style={styles.proxyLabel}>{t("proxyBypass")}</span>
+					<input
+						style={styles.proxyInput}
+						value={proxyBypass}
+						placeholder={t("proxyBypassPlaceholder")}
+						onChange={(event) => setProxyBypass(event.target.value)}
+					/>
+					<p style={styles.proxyHint}>{t("proxyBypassHint")}</p>
+				</label>
+				<p style={styles.proxyHint}>{t("proxyNote")}</p>
+				{proxyMessage !== undefined && (
+					<p
+						style={{
+							...styles.proxyMessage,
+							color: messageColor(proxyMessage.tone),
+						}}
+					>
+						{proxyMessage.text}
+					</p>
+				)}
+				{proxyTestResult !== undefined && (
+					<p
+						style={{
+							...styles.proxyMessage,
+							color: proxyTestResult.ok
+								? "var(--dsw-alias-state-success-primary)"
+								: "var(--dsw-alias-state-error-primary)",
+						}}
+					>
+						{proxyTestText(t, proxyTestResult)}
+					</p>
+				)}
+				<div
+					className="dsh-subscription-dialog-actions"
+					style={styles.proxyActions}
+				>
+					<button
+						type="button"
+						disabled={proxyTesting}
+						onClick={() => {
+							void testProxy();
+						}}
+					>
+						{proxyTesting ? t("proxyTesting") : t("proxyTest")}
+					</button>
+					<button
+						type="button"
+						className="dsh-subscription-primary"
+						disabled={proxySaving}
+						onClick={() => {
+							void saveProxy();
+						}}
+					>
+						{proxySaving ? t("proxySaving") : t("proxySave")}
+					</button>
+					<button type="button" onClick={() => setProxyOpen(false)}>
+						{t("proxyCancel")}
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * The handler that opens the usage dashboard and closes the Settings panel, when one applies.
+ *
+ * @param openUsageDashboard - the layout service's page selector, absent on hosts without it.
+ * @param embedded - whether the section is already hosted inside the dashboard page.
+ * @param close - closes the Settings panel.
+ * @returns the click handler, or undefined when the dashboard cannot be opened from here.
+ */
+function dashboardOpener(
+	openUsageDashboard: (() => void) | undefined,
+	embedded: boolean,
+	close: (() => void) | undefined,
+): (() => void) | undefined {
+	if (openUsageDashboard === undefined || embedded) {
+		return undefined;
+	}
+	return (): void => {
+		openUsageDashboard();
+		close?.();
+	};
+}
+
+/**
+ * Put focus back after a status refresh re-rendered the panel the user was in.
+ *
+ * @param previous - the element and provider that held focus before the refresh.
+ * @param tabs - the provider tab buttons, the fallback target.
+ */
+function restoreProviderFocus(
+	previous: { element: HTMLElement; provider: SubscriptionProvider } | null,
+	tabs: Partial<Record<SubscriptionProvider, HTMLButtonElement>>,
+): void {
+	if (
+		!previous ||
+		(document.activeElement !== document.body &&
+			document.activeElement !== previous.element)
+	) {
+		return;
+	}
+	if (previous.element.isConnected) {
+		previous.element.focus();
+	} else {
+		tabs[previous.provider]?.focus();
+	}
+}
+
+/**
+ * Keep a `<dialog>` modal while `open` holds and closed otherwise.
+ *
+ * @param ref - the dialog element.
+ * @param open - whether the dialog should be shown.
+ */
+function useModalDialog(
+	ref: RefObject<HTMLDialogElement>,
+	open: boolean,
+): void {
+	useEffect(() => {
+		if (open) {
+			ref.current?.showModal();
+		} else {
+			ref.current?.close();
+		}
+	}, [ref, open]);
+}
+
+/**
+ * Providers whose login attempt has settled: they serve an account or are no longer busy.
+ *
+ * @param providers - the `status` endpoint's providers.
+ * @returns the settled provider ids.
+ */
+function settledProviders(
+	providers: Record<SubscriptionProvider, ProviderStatus>,
+): SubscriptionProvider[] {
+	return PROVIDERS.map(({ id }) => id).filter(
+		(id) => providers[id].accounts.length > 0 || !providers[id].busy,
+	);
+}
+
 /**
  * The Subscriptions settings page component.
  *
@@ -877,13 +2303,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	// Settings → Subscriptions must stay a way into the dashboard once the
 	// sidebar launcher is hidden; the shell owns the Settings dialog, so the
 	// section closes it after asking the layout service for the page.
-	const openDashboard =
-		openUsageDashboard === undefined || embedded
-			? undefined
-			: (): void => {
-					openUsageDashboard();
-					close?.();
-				};
+	const openDashboard = dashboardOpener(openUsageDashboard, embedded, close);
 	const [statuses, setStatuses] = useState<
 		Partial<Record<SubscriptionProvider, ProviderStatus>>
 	>({});
@@ -901,18 +2321,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	useLayoutEffect(() => {
 		const previous = focusToRestore.current;
 		focusToRestore.current = null;
-		if (
-			!previous ||
-			(document.activeElement !== document.body &&
-				document.activeElement !== previous.element)
-		) {
-			return;
-		}
-		if (previous.element.isConnected) {
-			previous.element.focus();
-		} else {
-			tabRefs.current[previous.provider]?.focus();
-		}
+		restoreProviderFocus(previous, tabRefs.current);
 	}, []);
 	const sortedProviders = sortedSubscriptionProviders(statuses);
 	const activeProvider = selectedProvider ?? sortedProviders[0].id;
@@ -944,36 +2353,19 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const [usages, setUsages] = useState<Record<string, ProviderUsage>>({});
 	const [usageErrors, setUsageErrors] = useState<Record<string, string>>({});
 	const [usageLoading, setUsageLoading] = useState<Record<string, boolean>>({});
-	const [resetConfirmation, setResetConfirmation] = useState<{
-		account: string;
-		ticket: string;
-		expiresAt: number;
-		creditExpiresAt?: number;
-		weeklyUsedPercent: number;
-	}>();
+	const [resetConfirmation, setResetConfirmation] =
+		useState<ResetConfirmation>();
 	const [resetBusy, setResetBusy] = useState(false);
 	const [resetAcknowledged, setResetAcknowledged] = useState(false);
 	const [resetMessage, setResetMessage] = useState("");
 	const [resetAccount, setResetAccount] = useState<string>();
 	const resetDialogRef = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		if (resetConfirmation) {
-			resetDialogRef.current?.showModal();
-		} else {
-			resetDialogRef.current?.close();
-		}
-	}, [resetConfirmation]);
+	useModalDialog(resetDialogRef, resetConfirmation !== undefined);
 	const [antigravityConfirmOpen, setAntigravityConfirmOpen] = useState(false);
 	const [antigravityAcknowledged, setAntigravityAcknowledged] = useState(false);
 	const [antigravityToggleBusy, setAntigravityToggleBusy] = useState(false);
 	const antigravityDialogRef = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		if (antigravityConfirmOpen) {
-			antigravityDialogRef.current?.showModal();
-		} else {
-			antigravityDialogRef.current?.close();
-		}
-	}, [antigravityConfirmOpen]);
+	useModalDialog(antigravityDialogRef, antigravityConfirmOpen);
 	const resetInflight = useRef(false);
 	const mountedRef = useRef(true);
 	const pollersRef = useRef(
@@ -981,31 +2373,12 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	);
 	/** Accounts with a `usage` call in flight; guards the auto-fetch effect against re-entry. */
 	const usageInflightRef = useRef(new Set<string>());
-	// Proxy config as last answered by `proxyGet`/`proxySet`.
-	const [proxy, setProxy] = useState<ProxyConfigView | undefined>(undefined);
-	const [proxyLoadError, setProxyLoadError] = useState<string | undefined>(
-		undefined,
-	);
-	// Proxy dialog state (draft fields; the password never pre-fills).
-	const [proxyOpen, setProxyOpen] = useState(false);
+	const proxySettings = useProxySettings(rpc, t);
+	const { proxy, proxyLoadError, openProxyDialog } = proxySettings;
 	const [managedProvider, setManagedProvider] = useState<{
 		id: SubscriptionProvider;
 		name: string;
 	}>();
-	const [proxyEnabled, setProxyEnabled] = useState(false);
-	const [proxyUrl, setProxyUrl] = useState("");
-	const [proxyUsername, setProxyUsername] = useState("");
-	const [proxyPassword, setProxyPassword] = useState("");
-	const [proxyClearPassword, setProxyClearPassword] = useState(false);
-	const [proxyBypass, setProxyBypass] = useState("");
-	const [proxySaving, setProxySaving] = useState(false);
-	const [proxyTesting, setProxyTesting] = useState(false);
-	const [proxyMessage, setProxyMessage] = useState<
-		{ tone: "success" | "error"; text: string } | undefined
-	>(undefined);
-	const [proxyTestResult, setProxyTestResult] = useState<
-		ProxyTestResult | undefined
-	>(undefined);
 	const setProviderError = useCallback(
 		(provider: SubscriptionProvider, message: string | undefined): void => {
 			if (!mountedRef.current) {
@@ -1044,7 +2417,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 			// A failed poll must not kill the page; busy providers keep polling and
 			// the action paths report their own errors. But staying silent turns a
 			// persistent failure into an endless "Checking…" — show it instead.
-			const message = error instanceof Error ? error.message : String(error);
+			const message = messageOf(error);
 			for (const { id } of PROVIDERS) {
 				setProviderError(id, message);
 			}
@@ -1053,16 +2426,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 		if (!mountedRef.current) {
 			return;
 		}
-		const focused = document.activeElement;
-		const provider =
-			focused instanceof HTMLElement
-				? (focused.closest<HTMLElement>("[data-subscription-provider]")?.dataset
-						.subscriptionProvider as SubscriptionProvider | undefined)
-				: undefined;
-		focusToRestore.current =
-			focused instanceof HTMLElement && provider
-				? { element: focused, provider }
-				: null;
+		focusToRestore.current = captureProviderFocus();
 		setStatuses(response.providers);
 		setSelectedProvider(
 			(current) =>
@@ -1072,20 +2436,10 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 		for (const { id } of PROVIDERS) {
 			setProviderError(id, undefined);
 		}
-		for (const { id } of PROVIDERS) {
-			const status = response.providers[id];
-			if (status.accounts.length > 0 || !status.busy) {
-				stopPolling(id);
-				// The attempt settled (success, timeout, or cancel): drop the code card.
-				setDeviceCodes((prev) => {
-					if (prev[id] === undefined) {
-						return prev;
-					}
-					const next = { ...prev };
-					delete next[id];
-					return next;
-				});
-			}
+		for (const id of settledProviders(response.providers)) {
+			stopPolling(id);
+			// The attempt settled (success, timeout, or cancel): drop the code card.
+			setDeviceCodes((prev) => withoutDeviceCode(prev, id));
 		}
 	}, [rpc, stopPolling, setProviderError]);
 
@@ -1342,30 +2696,14 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 				if (!mountedRef.current) {
 					return;
 				}
-				// Optimistic busy so Cancel and the manual fallback appear before the first poll tick.
-				setStatuses((prev) => ({
-					...prev,
-					[provider]: {
-						accounts: prev[provider]?.accounts ?? [],
-						...prev[provider],
-						busy: true,
-					},
-				}));
-				if (
-					typeof response.userCode === "string" &&
-					response.userCode.length > 0
-				) {
+				setStatuses((prev) => markProviderBusy(prev, provider));
+				const deviceCode = deviceCodeOf(response);
+				if (deviceCode === undefined) {
+					window.open(response.authorizeUrl, "_blank", "noopener");
+				} else {
 					// Device flow: show the code card instead of opening the page blind —
 					// the user copies the code first, then opens the verification page.
-					setDeviceCodes((prev) => ({
-						...prev,
-						[provider]: {
-							userCode: response.userCode as string,
-							verificationUrl: response.authorizeUrl,
-						},
-					}));
-				} else {
-					window.open(response.authorizeUrl, "_blank", "noopener");
+					setDeviceCodes((prev) => ({ ...prev, [provider]: deviceCode }));
 				}
 				startPolling(provider);
 			} catch (error) {
@@ -1489,137 +2827,6 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 		[],
 	);
 
-	// Proxy configuration: load once on mount; the dialog drives proxySet/proxyTest.
-	useEffect(() => {
-		if (rpc === undefined) {
-			return;
-		}
-		let alive = true;
-		void callSubscriptionsAuth<ProxyConfigView>(rpc, "proxyGet", {})
-			.then((view) => {
-				if (!alive) {
-					return;
-				}
-				setProxy(view);
-				setProxyLoadError(undefined);
-			})
-			.catch((error) => {
-				if (alive) {
-					setProxyLoadError(messageOf(error));
-				}
-			});
-		return () => {
-			alive = false;
-		};
-	}, [rpc]);
-
-	useEffect(() => {
-		if (!proxyOpen) {
-			return;
-		}
-		const onKey = (event: KeyboardEvent): void => {
-			if (event.key === "Escape") {
-				setProxyOpen(false);
-			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [proxyOpen]);
-
-	const openProxyDialog = useCallback((): void => {
-		if (proxy === undefined) {
-			return;
-		}
-		setProxyEnabled(proxy.enabled);
-		setProxyUrl(proxy.url);
-		setProxyUsername(proxy.username ?? "");
-		setProxyPassword("");
-		setProxyClearPassword(false);
-		setProxyBypass(proxy.bypass.join(", "));
-		setProxyMessage(undefined);
-		setProxyTestResult(undefined);
-		setProxyOpen(true);
-	}, [proxy]);
-
-	const saveProxy = useCallback(async (): Promise<void> => {
-		if (rpc === undefined) {
-			return;
-		}
-		setProxySaving(true);
-		setProxyMessage(undefined);
-		try {
-			const view = await callSubscriptionsAuth<ProxyConfigView>(
-				rpc,
-				"proxySet",
-				{
-					enabled: proxyEnabled,
-					url: proxyUrl.trim(),
-					username: proxyUsername,
-					...(proxyClearPassword
-						? { password: null }
-						: proxyPassword !== ""
-							? { password: proxyPassword }
-							: {}),
-					bypass: proxyBypass
-						.split(/[,\n]/)
-						.map((entry) => entry.trim())
-						.filter((entry) => entry !== ""),
-				},
-			);
-			setProxy(view);
-			setProxyLoadError(undefined);
-			setProxyMessage({ tone: "success", text: t("proxySaved") });
-			setProxyOpen(false);
-		} catch (error) {
-			setProxyMessage({
-				tone: "error",
-				text: t("proxySaveFailed", { message: messageOf(error) }),
-			});
-		} finally {
-			setProxySaving(false);
-		}
-	}, [
-		rpc,
-		proxyEnabled,
-		proxyUrl,
-		proxyUsername,
-		proxyPassword,
-		proxyClearPassword,
-		proxyBypass,
-		t,
-	]);
-
-	const testProxy = useCallback(async (): Promise<void> => {
-		if (rpc === undefined || proxyTesting) {
-			return;
-		}
-		setProxyTesting(true);
-		setProxyTestResult(undefined);
-		try {
-			// Test the dialog's current inputs (they do not need to be saved first);
-			// the host builds a throwaway agent for the probe.
-			setProxyTestResult(
-				await callSubscriptionsAuth<ProxyTestResult>(rpc, "proxyTest", {
-					proxy: {
-						url: proxyUrl.trim(),
-						...(proxyUsername.trim() !== ""
-							? { username: proxyUsername.trim() }
-							: {}),
-						...(proxyPassword !== "" ? { password: proxyPassword } : {}),
-					},
-				}),
-			);
-		} catch (error) {
-			setProxyTestResult({
-				ok: false,
-				viaProxy: false,
-				error: messageOf(error),
-			});
-		} finally {
-			setProxyTesting(false);
-		}
-	}, [rpc, proxyTesting, proxyUrl, proxyUsername, proxyPassword]);
-
 	if (rpc === undefined) {
 		return <p style={styles.intro}>{t("unavailable")}</p>;
 	}
@@ -1652,112 +2859,28 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 							</div>
 							<p style={styles.statusLine}>{statusText(t, status)}</p>
 						</div>
-						<div className="dsh-subscription-provider-actions">
-							{providerDisabled ? (
-								<button
-									type="button"
-									disabled={antigravityToggleBusy}
-									aria-haspopup="dialog"
-									onClick={() => {
-										setAntigravityAcknowledged(false);
-										setAntigravityConfirmOpen(true);
-									}}
-								>
-									{t("antigravityEnable")}
-								</button>
-							) : (
-								<>
-									{!busy && accounts.length === 0 && (
-										<button
-											type="button"
-											onClick={() => {
-												void login(id);
-											}}
-										>
-											{t("login")}
-										</button>
-									)}
-									{!busy && accounts.length > 0 && id === "claude" && (
-										<>
-											<div className="dsh-subscription-add-account">
-												<SettingHelp
-													title={t("addAccountOAuth")}
-													hint={t("addAccountHint")}
-													t={t}
-												/>
-												<button
-													type="button"
-													onClick={() => {
-														void login(id, "oauth");
-													}}
-												>
-													<ProviderActionIcon icon="add" />
-													{t("addAccountOAuth")}
-												</button>
-											</div>
-											<button
-												type="button"
-												onClick={() => {
-													void login(id, "keychain");
-												}}
-											>
-												{t("addAccountKeychain")}
-											</button>
-										</>
-									)}
-									{!busy && accounts.length > 0 && id !== "claude" && (
-										<div className="dsh-subscription-add-account">
-											<SettingHelp
-												title={t("addAccount")}
-												hint={t("addAccountHint")}
-												t={t}
-											/>
-											<button
-												type="button"
-												onClick={() => {
-													void login(id);
-												}}
-											>
-												<ProviderActionIcon icon="add" />
-												{t("addAccount")}
-											</button>
-										</div>
-									)}
-									{/* 与同排其它按钮一致：登录/取消进行中不开第二个写配置的弹窗. */}
-									{!busy && (
-										<button
-											type="button"
-											aria-haspopup="dialog"
-											onClick={() => setManagedProvider({ id, name })}
-										>
-											<ProviderActionIcon icon="manage" />
-											{t("accountsManage")}
-										</button>
-									)}
-									{!busy && id === "antigravity" && (
-										<button
-											type="button"
-											disabled={antigravityToggleBusy}
-											onClick={() => {
-												void toggleProviderEnabled("antigravity", false);
-											}}
-										>
-											{t("antigravityDisable")}
-										</button>
-									)}
-									{busy && (
-										<button
-											type="button"
-											onClick={() => {
-												void cancel(id);
-											}}
-										>
-											{t("cancel")}
-										</button>
-									)}
-								</>
-							)}
-						</div>
+						<ProviderActions
+							id={id}
+							providerDisabled={providerDisabled}
+							busy={busy}
+							accountCount={accounts.length}
+							toggleBusy={antigravityToggleBusy}
+							t={t}
+							onEnable={() => {
+								setAntigravityAcknowledged(false);
+								setAntigravityConfirmOpen(true);
+							}}
+							onLogin={(method) => {
+								void login(id, method);
+							}}
+							onManage={() => setManagedProvider({ id, name })}
+							onDisable={() => {
+								void toggleProviderEnabled("antigravity", false);
+							}}
+							onCancel={() => {
+								void cancel(id);
+							}}
+						/>
 					</div>
 					{id === "antigravity" && <AntigravityRiskNotice t={t} />}
 					{!providerDisabled &&
@@ -1768,368 +2891,69 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 					{errors[id] !== undefined && (
 						<p style={styles.errorLine}>{errors[id]}</p>
 					)}
-					{providerDisabled && accounts.length > 0 && (
-						<>
-							<p style={styles.statusLine}>
-								{t("antigravitySavedAccounts", { count: accounts.length })}
-							</p>
-							{accounts.map((account) => {
-								const display = account.account ?? account.key;
-								return (
-									<div key={account.key} style={styles.accountRow}>
-										<div style={styles.accountHeader}>
-											<span style={styles.accountName}>{display}</span>
-											<button
-												type="button"
-												style={{ marginLeft: "auto", flexShrink: 0 }}
-												onClick={() => {
-													void logout(id, account.key, display, name);
-												}}
-											>
-												{t("logout")}
-											</button>
-										</div>
-									</div>
-								);
-							})}
-						</>
+					{providerDisabled && (
+						<SavedAccounts
+							accounts={accounts}
+							t={t}
+							onLogout={(account, display) => {
+								void logout(id, account, display, name);
+							}}
+						/>
 					)}
 					{!providerDisabled &&
 						accounts.map((account) => {
 							const usageKey = `${id}:${account.key}`;
-							const usage = usages[usageKey];
-							const shownWindows = visibleUsageWindows(
-								id,
-								usage?.windows,
-								status?.visibleModels,
-							);
-							const usageError = usageErrors[usageKey];
-							const display = account.account ?? account.key;
-							const sortedCredits = [...(usage?.resetCredits ?? [])].sort(
-								(a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity),
-							);
-							const balance =
-								id === "codex"
-									? creditBalanceText(usage?.credits, t)
-									: undefined;
-							const resetCount =
-								sortedCredits.length === 1
-									? t("resetCreditAvailable")
-									: t("resetCreditsAvailable", { count: sortedCredits.length });
-							const nextReset = sortedCredits.find(
-								(c) => c.expiresAt === undefined || c.expiresAt > Date.now(),
-							);
-							const resetBlock = usage
-								? resetActionBlock(usage)
-								: "resetUseRefresh";
-							const resetDisabled = resetBusy || resetBlock !== undefined;
-							const showUsage =
-								usage !== undefined ||
-								usageError !== undefined ||
-								usageLoading[usageKey] === true;
 							return (
-								<div key={account.key} style={styles.accountRow}>
-									<div style={styles.accountHeader}>
-										<button
-											type="button"
-											style={styles.starButton}
-											title={
-												account.isDefault ? t("defaultBadge") : t("setDefault")
-											}
-											onClick={() => {
-												if (!account.isDefault) {
-													void setDefault(id, account.key);
-												}
-											}}
-										>
-											{account.isDefault ? "★" : "☆"}
-										</button>
-										<span style={styles.accountName}>{display}</span>
-										{account.plan !== undefined && (
-											<span style={styles.usagePlan}>{account.plan}</span>
-										)}
-										{account.expiresAt !== undefined && (
-											<span style={styles.statusLine}>
-												{t("accountExpires", {
-													date: new Date(account.expiresAt).toLocaleString(),
-												})}
-											</span>
-										)}
-										<button
-											type="button"
-											style={{ marginLeft: "auto", flexShrink: 0 }}
-											onClick={() => {
-												void logout(id, account.key, display, name);
-											}}
-										>
-											{t("logout")}
-										</button>
-									</div>
-									{showUsage && (
-										<div style={styles.usage}>
-											<div style={styles.usageHeader}>
-												<span style={styles.usageTitle}>{t("usageTitle")}</span>
-												{usage?.plan !== undefined && (
-													<span style={styles.usagePlan}>
-														{t("usagePlan", { plan: usage.plan })}
-													</span>
-												)}
-												{usage?.supported !== false && (
-													<ProviderRefreshButton
-														label={t("usageRefresh")}
-														disabled={usageLoading[usageKey] === true}
-														onClick={() => {
-															void loadUsage(id, account.key, true);
-														}}
-													/>
-												)}
-											</div>
-											{usage && <UsageFreshness usage={usage} t={t} />}
-											{usage === undefined && usageError === undefined && (
-												<p style={styles.statusLine}>{t("usageLoading")}</p>
-											)}
-											{usageError !== undefined && (
-												<p style={styles.errorLine}>
-													{t("usageError", { message: usageError })}
-												</p>
-											)}
-											{usage?.windows !== undefined &&
-												usage.windows.length > 0 &&
-												shownWindows.length === 0 && (
-													<p style={styles.statusLine}>
-														{t("usageNoVisibleModels")}
-													</p>
-												)}
-											{id === "antigravity" &&
-											shownWindows.some((window) =>
-												antigravityQuotaScope(window.scope),
-											) ? (
-												<AntigravityQuotaSummary
-													windows={shownWindows}
-													t={t}
-													mode={quotaMode}
-												/>
-											) : (
-												keyedUsageWindows(shownWindows).map(
-													({ window, key }) => {
-														const percent = quotaPercent(
-															window.usedPercent,
-															quotaMode,
-														);
-														return (
-															<div key={key} style={styles.usageRow}>
-																<div style={styles.usageMeta}>
-																	<span>{usageWindowLabel(t, window)}</span>
-																	<span
-																		style={{
-																			color: usageBarColor(window.usedPercent),
-																		}}
-																	>
-																		{quotaText(
-																			window.usedPercent,
-																			quotaMode,
-																			t,
-																		)}
-																		{window.resetsAt !== undefined &&
-																			` · ${t("usageResets", { date: new Date(window.resetsAt).toLocaleString() })}${window.resetsAt <= quotaNow ? ` · ${t("quotaExpiredWindow")}` : ""}`}
-																	</span>
-																</div>
-																<div style={styles.usageTrack} aria-hidden>
-																	<div
-																		style={{
-																			...styles.usageFill,
-																			width: `${percent ?? 0}%`,
-																			background: usageBarColor(
-																				window.usedPercent,
-																			),
-																		}}
-																	/>
-																</div>
-															</div>
-														);
-													},
-												)
-											)}
-											{id === "codex" &&
-												(balance !== undefined ||
-													usage?.resetCredits !== undefined ||
-													(resetAccount === account.key && !!resetMessage)) && (
-													<div
-														className="subscriptions-credit-summary"
-														style={styles.statusLine}
-													>
-														{sortedCredits.length > 0 ? (
-															<details className="subscriptions-reset-credits">
-																<summary>
-																	{balance !== undefined && (
-																		<span>{balance}</span>
-																	)}
-																	<span className="subscriptions-reset-count">
-																		<span>{resetCount}</span>
-																		<span className="subscriptions-reset-disclosure">
-																			<span className="subscriptions-reset-expand">
-																				{t("modelsExpand")}
-																			</span>
-																			<span className="subscriptions-reset-collapse">
-																				{t("modelsCollapse")}
-																			</span>
-																			<svg
-																				aria-hidden="true"
-																				width="12"
-																				height="12"
-																				viewBox="0 0 16 16"
-																			>
-																				<path
-																					d="m4 6 4 4 4-4"
-																					fill="none"
-																					stroke="currentColor"
-																					strokeWidth="1.5"
-																					strokeLinecap="round"
-																					strokeLinejoin="round"
-																				/>
-																			</svg>
-																		</span>
-																	</span>
-																</summary>
-																<div className="subscriptions-reset-list">
-																	{sortedCredits.map((credit, index) => (
-																		<div
-																			key={credit.id ?? index}
-																			className="subscriptions-reset-row"
-																		>
-																			<span>
-																				{credit.expiresAt === undefined
-																					? t("resetCreditExpiryUnknown")
-																					: t("resetCreditExpires", {
-																							date: new Date(
-																								credit.expiresAt,
-																							).toLocaleString(),
-																						})}
-																			</span>
-																			{credit === nextReset && (
-																				<button
-																					type="button"
-																					aria-disabled={resetDisabled}
-																					title={t(
-																						resetBusy
-																							? "resetUseChecking"
-																							: (resetBlock ?? "resetUseReady"),
-																					)}
-																					style={{
-																						height: 22,
-																						minHeight: 22,
-																						padding: "0 7px",
-																						opacity: resetDisabled ? 0.35 : 1,
-																						cursor: resetDisabled
-																							? "not-allowed"
-																							: "pointer",
-																					}}
-																					onClick={() => {
-																						if (!resetDisabled) {
-																							void prepareReset(account.key);
-																						}
-																					}}
-																				>
-																					{resetBusy &&
-																					resetAccount === account.key
-																						? t("resetUseChecking")
-																						: t("resetUseButton")}
-																				</button>
-																			)}
-																		</div>
-																	))}
-																</div>
-															</details>
-														) : (
-															(balance !== undefined ||
-																usage?.resetCredits !== undefined) && (
-																<div className="subscriptions-credit-line">
-																	{balance !== undefined && (
-																		<span>{balance}</span>
-																	)}
-																	{usage?.resetCredits !== undefined && (
-																		<span className="subscriptions-reset-count">
-																			{resetCount}
-																		</span>
-																	)}
-																</div>
-															)
-														)}
-														{resetAccount === account.key && resetMessage && (
-															<p role="status" style={styles.statusLine}>
-																{resetMessage}
-															</p>
-														)}
-													</div>
-												)}
-											{id === "codex" &&
-												usage?.resetCreditsError !== undefined && (
-													<p style={styles.errorLine}>
-														{t("resetCreditsError", {
-															message: usage.resetCreditsError,
-														})}
-													</p>
-												)}
-										</div>
-									)}
-								</div>
+								<AccountRow
+									key={account.key}
+									providerId={id}
+									account={account}
+									visibleModels={status?.visibleModels}
+									usage={usages[usageKey]}
+									usageError={usageErrors[usageKey]}
+									usageLoading={usageLoading[usageKey] === true}
+									quotaMode={quotaMode}
+									quotaNow={quotaNow}
+									resetBusy={resetBusy}
+									resetAccount={resetAccount}
+									resetMessage={resetMessage}
+									t={t}
+									onSetDefault={() => {
+										void setDefault(id, account.key);
+									}}
+									onLogout={(display) => {
+										void logout(id, account.key, display, name);
+									}}
+									onRefreshUsage={() => {
+										void loadUsage(id, account.key, true);
+									}}
+									onPrepareReset={() => {
+										void prepareReset(account.key);
+									}}
+								/>
 							);
 						})}
 					{busy && deviceCode !== undefined && (
-						<div style={styles.deviceCode}>
-							<span style={styles.statusLine}>{t("deviceCodePrompt")}</span>
-							<span style={styles.deviceCodeText}>{deviceCode.userCode}</span>
-							<div style={styles.actions}>
-								<button
-									type="button"
-									onClick={() => {
-										copyDeviceCode(id, deviceCode.userCode);
-									}}
-								>
-									{copiedCode === id
-										? t("deviceCodeCopied")
-										: t("deviceCodeCopy")}
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										window.open(
-											deviceCode.verificationUrl,
-											"_blank",
-											"noopener",
-										);
-									}}
-								>
-									{t("deviceCodeOpenPage")}
-								</button>
-							</div>
-						</div>
+						<DeviceCodeCard
+							deviceCode={deviceCode}
+							copied={copiedCode === id}
+							t={t}
+							onCopy={() => {
+								copyDeviceCode(id, deviceCode.userCode);
+							}}
+						/>
 					)}
 					{busy && deviceCode === undefined && (
-						<details style={styles.manual}>
-							<summary>{t("manualSummary")}</summary>
-							<div style={styles.manualRow}>
-								<input
-									style={styles.manualInput}
-									value={manualDrafts[id]}
-									placeholder={t("manualPlaceholder")}
-									onChange={(event) =>
-										setManualDrafts((prev) => ({
-											...prev,
-											[id]: event.target.value,
-										}))
-									}
-								/>
-								<button
-									type="button"
-									onClick={() => {
-										void submitManual(id);
-									}}
-								>
-									{t("submit")}
-								</button>
-							</div>
-						</details>
+						<ManualLogin
+							value={manualDrafts[id]}
+							t={t}
+							onChange={(value) =>
+								setManualDrafts((prev) => ({ ...prev, [id]: value }))
+							}
+							onSubmit={() => {
+								void submitManual(id);
+							}}
+						/>
 					)}
 				</div>
 			</div>
@@ -2274,317 +3098,37 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 					".subscriptions-reset-dialog::backdrop { background: var(--dsw-alias-bg-mask-1, #0006); backdrop-filter: var(--dsw-mask-blur, none); }"
 				}
 			</style>
-			<dialog
-				ref={resetDialogRef}
-				className="subscriptions-reset-dialog"
-				aria-labelledby="subscriptions-reset-title"
-				onCancel={() => setResetConfirmation(undefined)}
-				onClose={() => setResetConfirmation(undefined)}
-				style={{
-					...styles.modal,
-					display: resetConfirmation ? "flex" : "none",
-					margin: "auto",
-					color: "var(--dsw-alias-label-primary)",
+			<ResetConfirmDialog
+				dialogRef={resetDialogRef}
+				confirmation={resetConfirmation}
+				accountLabel={
+					statuses.codex?.accounts.find(
+						(a) => a.key === resetConfirmation?.account,
+					)?.account
+				}
+				acknowledged={resetAcknowledged}
+				busy={resetBusy}
+				t={t}
+				onAcknowledge={setResetAcknowledged}
+				onDismiss={() => setResetConfirmation(undefined)}
+				onConfirm={() => {
+					void consumeReset();
 				}}
-			>
-				{resetConfirmation && (
-					<>
-						<h3
-							id="subscriptions-reset-title"
-							style={{ ...styles.modalTitle, margin: 0 }}
-						>
-							{t("resetUseConfirmTitle")}
-						</h3>
-						<p style={{ ...styles.statusLine, overflowWrap: "anywhere" }}>
-							{statuses.codex?.accounts.find(
-								(a) => a.key === resetConfirmation.account,
-							)?.account ?? resetConfirmation.account}
-						</p>
-						<div style={{ ...styles.usageMeta, gap: 12 }}>
-							<span>{t("usageWeekly")}</span>
-							<strong>
-								{Math.round(resetConfirmation.weeklyUsedPercent)}%
-							</strong>
-						</div>
-						<div style={styles.usageMeta}>
-							<span>
-								{resetConfirmation.creditExpiresAt === undefined
-									? t("resetCreditExpiryUnknown")
-									: t("resetCreditExpires", {
-											date: new Date(
-												resetConfirmation.creditExpiresAt,
-											).toLocaleString(),
-										})}
-							</span>
-						</div>
-						<p style={{ ...styles.statusLine, margin: "4px 0" }}>
-							{t("resetUseWarning")}
-						</p>
-						<label
-							style={{
-								display: "flex",
-								gap: 8,
-								alignItems: "flex-start",
-								fontSize: 12,
-							}}
-						>
-							<input
-								type="checkbox"
-								checked={resetAcknowledged}
-								onChange={(e) => setResetAcknowledged(e.target.checked)}
-							/>
-							{t("resetUseAcknowledge")}
-						</label>
-						<div
-							className="dsh-subscription-dialog-actions"
-							style={{
-								...styles.actions,
-								justifyContent: "flex-end",
-								marginTop: 8,
-							}}
-						>
-							<button
-								type="button"
-								onClick={() => setResetConfirmation(undefined)}
-							>
-								{t("cancel")}
-							</button>
-							<button
-								type="button"
-								className="dsh-subscription-primary"
-								style={{
-									opacity: resetAcknowledged ? 1 : 0.35,
-									cursor: resetAcknowledged ? "pointer" : "not-allowed",
-								}}
-								disabled={!resetAcknowledged || resetBusy}
-								onClick={() => {
-									void consumeReset();
-								}}
-							>
-								{t("resetUseConfirm")}
-							</button>
-						</div>
-					</>
-				)}
-			</dialog>
-			<dialog
-				ref={antigravityDialogRef}
-				className="subscriptions-reset-dialog"
-				aria-labelledby="subscriptions-antigravity-enable-title"
-				onCancel={() => setAntigravityConfirmOpen(false)}
-				onClose={() => setAntigravityConfirmOpen(false)}
-				style={{
-					...styles.modal,
-					display: antigravityConfirmOpen ? "flex" : "none",
-					margin: "auto",
-					color: "var(--dsw-alias-label-primary)",
+			/>
+			<AntigravityEnableDialog
+				dialogRef={antigravityDialogRef}
+				open={antigravityConfirmOpen}
+				acknowledged={antigravityAcknowledged}
+				busy={antigravityToggleBusy}
+				t={t}
+				onAcknowledge={setAntigravityAcknowledged}
+				onDismiss={() => setAntigravityConfirmOpen(false)}
+				onConfirm={() => {
+					void toggleProviderEnabled("antigravity", true);
 				}}
-			>
-				{antigravityConfirmOpen && (
-					<>
-						<h3
-							id="subscriptions-antigravity-enable-title"
-							style={{ ...styles.modalTitle, margin: 0 }}
-						>
-							{t("antigravityEnableConfirmTitle")}
-						</h3>
-						<p
-							style={{
-								...styles.statusLine,
-								margin: "4px 0",
-								color: "var(--dsw-alias-label-secondary)",
-							}}
-						>
-							{t("antigravityEnableConfirmBody")}
-						</p>
-						<label
-							style={{
-								display: "flex",
-								gap: 8,
-								alignItems: "flex-start",
-								fontSize: 12,
-							}}
-						>
-							<input
-								type="checkbox"
-								checked={antigravityAcknowledged}
-								onChange={(e) => setAntigravityAcknowledged(e.target.checked)}
-							/>
-							{t("antigravityEnableAcknowledge")}
-						</label>
-						<div
-							className="dsh-subscription-dialog-actions"
-							style={{
-								...styles.actions,
-								justifyContent: "flex-end",
-								marginTop: 8,
-							}}
-						>
-							<button
-								type="button"
-								onClick={() => setAntigravityConfirmOpen(false)}
-							>
-								{t("cancel")}
-							</button>
-							<button
-								type="button"
-								className="dsh-subscription-primary"
-								style={{
-									opacity: antigravityAcknowledged ? 1 : 0.35,
-									cursor: antigravityAcknowledged ? "pointer" : "not-allowed",
-								}}
-								disabled={!antigravityAcknowledged || antigravityToggleBusy}
-								onClick={() => {
-									void toggleProviderEnabled("antigravity", true);
-								}}
-							>
-								{t("antigravityEnableConfirm")}
-							</button>
-						</div>
-					</>
-				)}
-			</dialog>
-			{proxyOpen && (
-				<div style={styles.modalOverlay}>
-					<button
-						type="button"
-						tabIndex={-1}
-						aria-hidden="true"
-						style={styles.modalBackdrop}
-						onClick={() => setProxyOpen(false)}
-					/>
-					<div style={styles.modal}>
-						<div style={styles.modalHeader}>
-							<span style={styles.modalTitle}>{t("proxyDialogTitle")}</span>
-							<button
-								type="button"
-								style={{ marginLeft: "auto" }}
-								onClick={() => setProxyOpen(false)}
-							>
-								{t("proxyDialogClose")}
-							</button>
-						</div>
-						<label style={styles.proxyCheck}>
-							<input
-								type="checkbox"
-								checked={proxyEnabled}
-								onChange={(event) => setProxyEnabled(event.target.checked)}
-							/>
-							<span>{t("proxyEnabled")}</span>
-						</label>
-						<label style={styles.proxyField}>
-							<span style={styles.proxyLabel}>{t("proxyUrl")}</span>
-							<input
-								style={styles.proxyInput}
-								value={proxyUrl}
-								placeholder={t("proxyUrlPlaceholder")}
-								onChange={(event) => setProxyUrl(event.target.value)}
-							/>
-							<p style={styles.proxyHint}>{t("proxyUrlHint")}</p>
-						</label>
-						<label style={styles.proxyField}>
-							<span style={styles.proxyLabel}>{t("proxyUsername")}</span>
-							<input
-								style={styles.proxyInput}
-								value={proxyUsername}
-								placeholder={t("proxyUsernamePlaceholder")}
-								onChange={(event) => setProxyUsername(event.target.value)}
-							/>
-						</label>
-						<div style={styles.proxyField}>
-							<span style={styles.proxyLabel}>{t("proxyPassword")}</span>
-							<input
-								type="password"
-								style={styles.proxyInput}
-								value={proxyPassword}
-								placeholder={t("proxyPasswordPlaceholder")}
-								onChange={(event) => setProxyPassword(event.target.value)}
-							/>
-							<label style={styles.proxyCheck}>
-								<input
-									type="checkbox"
-									checked={proxyClearPassword}
-									onChange={(event) =>
-										setProxyClearPassword(event.target.checked)
-									}
-								/>
-								<span>{t("proxyClearPassword")}</span>
-							</label>
-						</div>
-						<label style={styles.proxyField}>
-							<span style={styles.proxyLabel}>{t("proxyBypass")}</span>
-							<input
-								style={styles.proxyInput}
-								value={proxyBypass}
-								placeholder={t("proxyBypassPlaceholder")}
-								onChange={(event) => setProxyBypass(event.target.value)}
-							/>
-							<p style={styles.proxyHint}>{t("proxyBypassHint")}</p>
-						</label>
-						<p style={styles.proxyHint}>{t("proxyNote")}</p>
-						{proxyMessage !== undefined && (
-							<p
-								style={{
-									...styles.proxyMessage,
-									color: messageColor(proxyMessage.tone),
-								}}
-							>
-								{proxyMessage.text}
-							</p>
-						)}
-						{proxyTestResult !== undefined && (
-							<p
-								style={{
-									...styles.proxyMessage,
-									color: proxyTestResult.ok
-										? "var(--dsw-alias-state-success-primary)"
-										: "var(--dsw-alias-state-error-primary)",
-								}}
-							>
-								{proxyTestResult.ok
-									? proxyTestResult.viaProxy
-										? t("proxyTestOk", {
-												status: String(proxyTestResult.status),
-												ms: String(proxyTestResult.latencyMs),
-											})
-										: t("proxyTestOkDirect", {
-												status: String(proxyTestResult.status),
-												ms: String(proxyTestResult.latencyMs),
-											})
-									: t("proxyTestFail", {
-											message: proxyTestResult.error ?? "",
-										})}
-							</p>
-						)}
-						<div
-							className="dsh-subscription-dialog-actions"
-							style={styles.proxyActions}
-						>
-							<button
-								type="button"
-								disabled={proxyTesting}
-								onClick={() => {
-									void testProxy();
-								}}
-							>
-								{proxyTesting ? t("proxyTesting") : t("proxyTest")}
-							</button>
-							<button
-								type="button"
-								className="dsh-subscription-primary"
-								disabled={proxySaving}
-								onClick={() => {
-									void saveProxy();
-								}}
-							>
-								{proxySaving ? t("proxySaving") : t("proxySave")}
-							</button>
-							<button type="button" onClick={() => setProxyOpen(false)}>
-								{t("proxyCancel")}
-							</button>
-						</div>
-					</div>
-				</div>
+			/>
+			{proxySettings.proxyOpen && (
+				<ProxyDialog settings={proxySettings} t={t} />
 			)}
 		</div>
 	);

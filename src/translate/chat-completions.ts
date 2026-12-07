@@ -28,6 +28,183 @@ function toolResultText(block: ResolvedToolResultBlock): string {
 		.join("");
 }
 
+type ChatMessage = Record<string, unknown>;
+
+/**
+ * Turn a tool-role message into one `tool` wire message.
+ *
+ * @param message - the tool-role message.
+ * @returns the wire message.
+ */
+function toolRoleMessage(message: TranslatableMessage): ChatMessage {
+	const callId =
+		message.toolCallId ??
+		message.tool_call_id ??
+		(message.source?.kind === "tool"
+			? String(message.source.callId)
+			: undefined);
+	if (callId === undefined) {
+		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
+	}
+	return {
+		role: "tool",
+		tool_call_id: callId,
+		content: message.content
+			.map((block) => (block.type === "text" ? block.text : ""))
+			.join(""),
+	};
+}
+
+/**
+ * Turn a developer-role message into a `developer` wire message.
+ *
+ * @param message - the developer-role message.
+ * @returns the wire message, or undefined when it carries no text.
+ */
+function developerRoleMessage(
+	message: TranslatableMessage,
+): ChatMessage | undefined {
+	const content = message.content
+		.filter((block) => block.type === "text")
+		.map((block) => block.text)
+		.join("");
+	return content.length > 0 ? { role: "developer", content } : undefined;
+}
+
+/**
+ * Turn a user-role message into wire messages. Tool results ride inside
+ * user-role messages; they become their own `tool` messages while ordinary
+ * blocks accumulate into one user entry.
+ *
+ * @param message - the user-role message.
+ * @returns the wire messages in order.
+ */
+function userRoleMessages(message: TranslatableMessage): ChatMessage[] {
+	const out: ChatMessage[] = [];
+	let texts: string[] = [];
+	let parts: ChatMessage[] = [];
+	const flushUser = (): void => {
+		if (parts.length > 0) {
+			if (texts.length > 0) {
+				parts.unshift({ type: "text", text: texts.join("\n") });
+			}
+			out.push({ role: "user", content: parts });
+		} else if (texts.length > 0) {
+			out.push({ role: "user", content: texts.join("\n") });
+		}
+		texts = [];
+		parts = [];
+	};
+	for (const block of message.content) {
+		switch (block.type) {
+			case "text":
+				if (parts.length > 0) {
+					parts.push({ type: "text", text: block.text });
+				} else {
+					texts.push(block.text);
+				}
+				break;
+			case "image":
+				if ("dataBase64" in block) {
+					parts.push({
+						type: "image_url",
+						image_url: {
+							url: `data:${block.mediaType};base64,${block.dataBase64}`,
+						},
+					});
+				}
+				break;
+			case "tool-result":
+				flushUser();
+				out.push({
+					role: "tool",
+					tool_call_id: String(block.toolCallId),
+					content: toolResultText(block),
+				});
+				break;
+			default:
+				break;
+		}
+	}
+	flushUser();
+	return out;
+}
+
+/**
+ * Turn an assistant message into a wire message: text becomes content, tool
+ * calls become the tool_calls array.
+ *
+ * @param message - the assistant message.
+ * @returns the wire message, or undefined when it carries neither.
+ */
+function assistantRoleMessage(
+	message: TranslatableMessage,
+): ChatMessage | undefined {
+	const texts: string[] = [];
+	const toolCalls: ChatMessage[] = [];
+	for (const block of message.content) {
+		switch (block.type) {
+			case "text":
+				texts.push(block.text);
+				break;
+			case "tool-call":
+				toolCalls.push({
+					id: String(block.id),
+					type: "function",
+					function: { name: block.name, arguments: block.arguments },
+				});
+				break;
+			default:
+				// reasoning (not replayed), unknown blocks.
+				break;
+		}
+	}
+	if (texts.length === 0 && toolCalls.length === 0) {
+		return undefined;
+	}
+	return {
+		role: "assistant",
+		content: texts.join("\n"),
+		...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+	};
+}
+
+/**
+ * Collect the text blocks of a system-role message.
+ *
+ * @param message - the system-role message.
+ * @returns its text blocks in order.
+ */
+function systemMessageTexts(message: TranslatableMessage): string[] {
+	const texts: string[] = [];
+	for (const block of message.content) {
+		if (block.type === "text") {
+			texts.push(block.text);
+		}
+	}
+	return texts;
+}
+
+/**
+ * Turn one non-system message into its wire messages.
+ *
+ * @param message - a tool, developer, user or assistant message.
+ * @returns the wire messages in order (possibly none).
+ */
+function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
+	if (message.role === "tool") {
+		return [toolRoleMessage(message)];
+	}
+	if (message.role === "user") {
+		return userRoleMessages(message);
+	}
+	const single =
+		message.role === "developer"
+			? developerRoleMessage(message)
+			: assistantRoleMessage(message);
+	return single === undefined ? [] : [single];
+}
+
 /**
  * Convert harness messages into chat completions `messages`. System-role
  * messages become one leading `system` message; an explicit `system` argument
@@ -45,125 +222,14 @@ export function toChatMessages(
 	messages: readonly TranslatableMessage[],
 	system?: string,
 ): Record<string, unknown>[] {
-	const out: Record<string, unknown>[] = [];
+	const out: ChatMessage[] = [];
 	const systemTexts: string[] = [];
 	for (const message of withToolResultImages(messages)) {
 		if (message.role === "system") {
-			for (const block of message.content) {
-				if (block.type === "text") {
-					systemTexts.push(block.text);
-				}
-			}
-			continue;
+			systemTexts.push(...systemMessageTexts(message));
+		} else {
+			out.push(...nonSystemMessages(message));
 		}
-		if (message.role === "tool") {
-			const callId =
-				message.toolCallId ??
-				message.tool_call_id ??
-				(message.source?.kind === "tool"
-					? String(message.source.callId)
-					: undefined);
-			if (callId === undefined) {
-				throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-			}
-			out.push({
-				role: "tool",
-				tool_call_id: callId,
-				content: message.content
-					.map((block) => (block.type === "text" ? block.text : ""))
-					.join(""),
-			});
-			continue;
-		}
-		if (message.role === "developer") {
-			const content = message.content
-				.filter((block) => block.type === "text")
-				.map((block) => block.text)
-				.join("");
-			if (content.length > 0) {
-				out.push({ role: "developer", content });
-			}
-			continue;
-		}
-		if (message.role === "user") {
-			// Tool results ride inside user-role messages; they become their own
-			// `tool` messages while ordinary blocks accumulate into one user entry.
-			let texts: string[] = [];
-			let parts: Record<string, unknown>[] = [];
-			const flushUser = (): void => {
-				if (parts.length > 0) {
-					if (texts.length > 0) {
-						parts.unshift({ type: "text", text: texts.join("\n") });
-					}
-					out.push({ role: "user", content: parts });
-				} else if (texts.length > 0) {
-					out.push({ role: "user", content: texts.join("\n") });
-				}
-				texts = [];
-				parts = [];
-			};
-			for (const block of message.content) {
-				switch (block.type) {
-					case "text":
-						if (parts.length > 0) {
-							parts.push({ type: "text", text: block.text });
-						} else {
-							texts.push(block.text);
-						}
-						break;
-					case "image":
-						if ("dataBase64" in block) {
-							parts.push({
-								type: "image_url",
-								image_url: {
-									url: `data:${block.mediaType};base64,${block.dataBase64}`,
-								},
-							});
-						}
-						break;
-					case "tool-result":
-						flushUser();
-						out.push({
-							role: "tool",
-							tool_call_id: String(block.toolCallId),
-							content: toolResultText(block),
-						});
-						break;
-					default:
-						break;
-				}
-			}
-			flushUser();
-			continue;
-		}
-		// assistant: text becomes content, tool calls become the tool_calls array.
-		const texts: string[] = [];
-		const toolCalls: Record<string, unknown>[] = [];
-		for (const block of message.content) {
-			switch (block.type) {
-				case "text":
-					texts.push(block.text);
-					break;
-				case "tool-call":
-					toolCalls.push({
-						id: String(block.id),
-						type: "function",
-						function: { name: block.name, arguments: block.arguments },
-					});
-					break;
-				default:
-					// reasoning (not replayed), unknown blocks.
-					break;
-			}
-		}
-		if (texts.length === 0 && toolCalls.length === 0) {
-			continue;
-		}
-		out.push({
-			role: "assistant",
-			content: texts.join("\n"),
-			...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
-		});
 	}
 	const systemText =
 		system ?? (systemTexts.length > 0 ? systemTexts.join("\n\n") : undefined);
@@ -304,6 +370,24 @@ function closeBlock(block: OpenBlock): ContentBlock {
 }
 
 /**
+ * Read the reasoning text of a delta; Copilot's Gemini models use `reasoning_text`.
+ *
+ * @param delta - the choice delta.
+ * @returns the reasoning text, or undefined when the delta has none.
+ */
+function reasoningOf(delta: {
+	reasoning_content?: string | null;
+	reasoning_text?: string | null;
+}): string | undefined {
+	if (typeof delta.reasoning_content === "string") {
+		return delta.reasoning_content;
+	}
+	return typeof delta.reasoning_text === "string"
+		? delta.reasoning_text
+		: undefined;
+}
+
+/**
  * Push-model chat completions SSE translator: feed each parsed chunk object
  * to {@link push} and collect the emitted harness StreamChunks. The terminal
  * `finish_reason` chunk closes every block but only ARMS the finish chunk —
@@ -422,6 +506,86 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
+	// Emit text, reasoning and tool-call deltas of one chunk's delta.
+	// @param delta - the choice delta.
+	// @param chunks - output list the produced chunks are appended to.
+	private pushDelta(
+		delta: NonNullable<
+			NonNullable<ChatCompletionsStreamEvent["choices"]>[number]["delta"]
+		>,
+		chunks: StreamChunk[],
+	): void {
+		if (typeof delta.content === "string" && delta.content.length > 0) {
+			const block =
+				this.blocks.get("content") ?? this.open("content", "text", chunks);
+			block.text += delta.content;
+			chunks.push({
+				type: "text-delta",
+				index: block.index,
+				text: delta.content,
+			});
+		}
+		const reasoning = reasoningOf(delta);
+		if (reasoning !== undefined && reasoning.length > 0) {
+			const block =
+				this.blocks.get("reasoning") ??
+				this.open("reasoning", "reasoning", chunks);
+			block.text += reasoning;
+			chunks.push({
+				type: "reasoning-delta",
+				index: block.index,
+				text: reasoning,
+			});
+		}
+		for (const call of delta.tool_calls ?? []) {
+			this.pushToolCall(call, chunks);
+		}
+	}
+
+	// Emit the deltas of one streamed tool call, opening its block on first sight.
+	// @param call - the streamed tool-call fragment.
+	// @param chunks - output list the produced chunks are appended to.
+	private pushToolCall(
+		call: NonNullable<
+			NonNullable<
+				NonNullable<ChatCompletionsStreamEvent["choices"]>[number]["delta"]
+			>["tool_calls"]
+		>[number],
+		chunks: StreamChunk[],
+	): void {
+		const key = `call:${String(call.index ?? 0)}`;
+		let block = this.blocks.get(key);
+		if (block === undefined) {
+			this.sawToolCall = true;
+			block = this.open(
+				key,
+				"tool-call",
+				chunks,
+				call.id ?? "",
+				call.function?.name,
+			);
+			chunks.push({
+				type: "tool-call-delta",
+				index: block.index,
+				id: ToolCallId(block.callId),
+				...(block.name === undefined ? {} : { name: block.name }),
+				argumentsDelta: "",
+			});
+		}
+		if (
+			call.function?.arguments !== undefined &&
+			call.function.arguments.length > 0
+		) {
+			block.text += call.function.arguments;
+			chunks.push({
+				type: "tool-call-delta",
+				index: block.index,
+				id: ToolCallId(block.callId),
+				argumentsDelta: call.function.arguments,
+			});
+		}
+	}
+
 	// Process one parsed chat-completion chunk.
 	// @param event - the parsed chunk object.
 	// @returns the StreamChunks this event produced (possibly none).
@@ -438,66 +602,7 @@ export class ChatCompletionsStreamTranslator {
 		const choice = event.choices?.[0];
 		const delta = choice?.delta;
 		if (delta !== undefined) {
-			if (typeof delta.content === "string" && delta.content.length > 0) {
-				const block =
-					this.blocks.get("content") ?? this.open("content", "text", chunks);
-				block.text += delta.content;
-				chunks.push({
-					type: "text-delta",
-					index: block.index,
-					text: delta.content,
-				});
-			}
-			const reasoning =
-				typeof delta.reasoning_content === "string"
-					? delta.reasoning_content
-					: typeof delta.reasoning_text === "string"
-						? delta.reasoning_text
-						: undefined;
-			if (reasoning !== undefined && reasoning.length > 0) {
-				const block =
-					this.blocks.get("reasoning") ??
-					this.open("reasoning", "reasoning", chunks);
-				block.text += reasoning;
-				chunks.push({
-					type: "reasoning-delta",
-					index: block.index,
-					text: reasoning,
-				});
-			}
-			for (const call of delta.tool_calls ?? []) {
-				const key = `call:${String(call.index ?? 0)}`;
-				let block = this.blocks.get(key);
-				if (block === undefined) {
-					this.sawToolCall = true;
-					block = this.open(
-						key,
-						"tool-call",
-						chunks,
-						call.id ?? "",
-						call.function?.name,
-					);
-					chunks.push({
-						type: "tool-call-delta",
-						index: block.index,
-						id: ToolCallId(block.callId),
-						...(block.name === undefined ? {} : { name: block.name }),
-						argumentsDelta: "",
-					});
-				}
-				if (
-					call.function?.arguments !== undefined &&
-					call.function.arguments.length > 0
-				) {
-					block.text += call.function.arguments;
-					chunks.push({
-						type: "tool-call-delta",
-						index: block.index,
-						id: ToolCallId(block.callId),
-						argumentsDelta: call.function.arguments,
-					});
-				}
-			}
+			this.pushDelta(delta, chunks);
 		}
 		if (choice?.finish_reason !== undefined && choice.finish_reason !== null) {
 			this.closeAll(chunks);
@@ -551,10 +656,11 @@ export async function* streamChatCompletions(
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(sseEvent.data);
-		} catch {
+		} catch (error) {
 			throw new LlmError(
 				`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`,
 				"MALFORMED_RESPONSE",
+				{ cause: error },
 			);
 		}
 		if (!isStreamEvent(parsed)) {

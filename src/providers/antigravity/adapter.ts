@@ -21,6 +21,7 @@ import {
 } from "../../core/antigravity-model-id.js";
 import type { FetchFn } from "../../core/async.js";
 import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
+import { defined } from "../../core/defined.js";
 import {
 	ACCOUNT_SUSPENDED_CODE,
 	httpLlmError,
@@ -438,6 +439,76 @@ function parseLoadCodeAssist(value: unknown): LoadCodeAssistResponse {
 }
 
 /**
+ * Poll onboardUser until the project is provisioned or the attempts run out.
+ *
+ * @param onboardBody - onboardUser のリクエスト本文
+ * @param accessToken - アクセストークン
+ * @param runtime - 実行時設定
+ * @param fetchFn - 通信に使う fetch 関数
+ * @returns 発行されたプロジェクト ID、完了しなければ undefined
+ */
+async function onboardAntigravityProject(
+	onboardBody: { tierId: string; metadata: Record<string, string> },
+	accessToken: string,
+	runtime: AntigravityRuntimeConfig,
+	fetchFn: FetchFn,
+): Promise<string | undefined> {
+	for (let attempt = 0; attempt < 10; attempt++) {
+		const result = await callInternal(
+			"onboardUser",
+			onboardBody,
+			accessToken,
+			runtime,
+			fetchFn,
+		);
+		if (isRecord(result) && result.done === true) {
+			return projectIdOf(
+				isRecord(result.response)
+					? result.response.cloudaicompanionProject
+					: undefined,
+			);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+	}
+	return undefined;
+}
+
+/**
+ * Read the account email for display; any failure leaves it undefined.
+ *
+ * @param accessToken - アクセストークン
+ * @param fetchFn - 通信に使う fetch 関数
+ * @returns メールアドレス、取得できなければ undefined
+ */
+async function fetchAntigravityEmail(
+	accessToken: string,
+	fetchFn: FetchFn,
+): Promise<string | undefined> {
+	try {
+		const profileResponse = await fetchFn(ANTIGRAVITY_USERINFO_URL, {
+			headers: {
+				authorization: `Bearer ${accessToken}`,
+				accept: "application/json",
+			},
+		});
+		if (!profileResponse.ok) {
+			return undefined;
+		}
+		const profile: unknown = await profileResponse.json();
+		if (
+			isRecord(profile) &&
+			typeof profile.email === "string" &&
+			profile.email.length > 0
+		) {
+			return profile.email;
+		}
+	} catch {
+		// Identity is display-only; project discovery is the login boundary.
+	}
+	return undefined;
+}
+
+/**
  * Read (and, when enabled, initialize) the Antigravity project/account.
  *
  * @param accessToken - アクセストークン
@@ -468,25 +539,12 @@ export async function discoverAntigravityAccount(
 	if (projectId === undefined && runtime.onboard !== false) {
 		const tierId =
 			load.allowedTiers?.find((tier) => tier.isDefault)?.id ?? "LEGACY";
-		const onboardBody = { tierId, metadata };
-		for (let attempt = 0; attempt < 10; attempt++) {
-			const result = await callInternal(
-				"onboardUser",
-				onboardBody,
-				accessToken,
-				runtime,
-				fetchFn,
-			);
-			if (isRecord(result) && result.done === true) {
-				projectId = projectIdOf(
-					isRecord(result.response)
-						? result.response.cloudaicompanionProject
-						: undefined,
-				);
-				break;
-			}
-			await new Promise((resolve) => setTimeout(resolve, 1_000));
-		}
+		projectId = await onboardAntigravityProject(
+			{ tierId, metadata },
+			accessToken,
+			runtime,
+			fetchFn,
+		);
 	}
 	if (projectId === undefined) {
 		throw new Error(
@@ -494,27 +552,7 @@ export async function discoverAntigravityAccount(
 		);
 	}
 
-	let account: string | undefined;
-	try {
-		const profileResponse = await fetchFn(ANTIGRAVITY_USERINFO_URL, {
-			headers: {
-				authorization: `Bearer ${accessToken}`,
-				accept: "application/json",
-			},
-		});
-		if (profileResponse.ok) {
-			const profile: unknown = await profileResponse.json();
-			if (
-				isRecord(profile) &&
-				typeof profile.email === "string" &&
-				profile.email.length > 0
-			) {
-				account = profile.email;
-			}
-		}
-	} catch {
-		// Identity is display-only; project discovery is the login boundary.
-	}
+	const account = await fetchAntigravityEmail(accessToken, fetchFn);
 	const plan =
 		load.paidTier?.name ??
 		load.paidTier?.id ??
@@ -868,50 +906,32 @@ export async function fetchAntigravityModels(
 	// tieredModelIds also contains category-only routes (e.g. pro, flashLite).
 	// Only agentModelSorts describes the native selector's inventory.
 	const selectable = ordered.length ? new Set(ordered) : undefined;
-	const levels = ["LOW", "MEDIUM", "HIGH"] as const;
 	const models = Object.entries(payload.models).map(
-		([id, model]): DiscoveredModel => {
-			const position = ordered.indexOf(id);
-			return {
-				id,
-				antigravity: {
-					visible:
-						model.isInternal !== true &&
-						model.disabled !== true &&
-						model.selectable !== false &&
-						!nonChat.has(id) &&
-						(selectable === undefined
-							? isAntigravityChatModel(id)
-							: selectable.has(id)),
-					...(Number.isInteger(model.thinkingLevel) &&
-					model.thinkingLevel! >= 1 &&
-					model.thinkingLevel! <= 3
-						? { thinkingLevel: levels[model.thinkingLevel! - 1] }
-						: {}),
-					...(Number.isSafeInteger(model.thinkingBudget) &&
-					model.thinkingBudget! >= -1
-						? { thinkingBudget: model.thinkingBudget! }
-						: {}),
-				},
-				...(ordered.length
-					? { priority: position < 0 ? ordered.length : position }
-					: {}),
-				name: catalogName(id, model),
-				...(model.description === undefined
-					? {}
-					: { description: model.description }),
-				contextWindow:
-					model.inputTokenLimit ??
-					model.maxInputTokens ??
-					ANTIGRAVITY_CONTEXT_WINDOW,
-				...(typeof model.maxOutputTokens === "number" &&
-				Number.isSafeInteger(model.maxOutputTokens) &&
-				model.maxOutputTokens > 0
-					? { maxOutputTokens: model.maxOutputTokens }
-					: {}),
-				inputModalities: ["text", "image"],
-			};
-		},
+		([id, model]): DiscoveredModel => ({
+			id,
+			antigravity: {
+				visible:
+					model.isInternal !== true &&
+					model.disabled !== true &&
+					model.selectable !== false &&
+					!nonChat.has(id) &&
+					(selectable === undefined
+						? isAntigravityChatModel(id)
+						: selectable.has(id)),
+				...thinkingFields(model),
+			},
+			...(ordered.length ? { priority: priorityOf(ordered, id) } : {}),
+			name: catalogName(id, model),
+			...(model.description === undefined
+				? {}
+				: { description: model.description }),
+			contextWindow:
+				model.inputTokenLimit ??
+				model.maxInputTokens ??
+				ANTIGRAVITY_CONTEXT_WINDOW,
+			...maxOutputFields(model),
+			inputModalities: ["text", "image"],
+		}),
 	);
 	if (models.length === 0) {
 		throw new Error("Antigravity models endpoint returned an empty catalog");
@@ -921,6 +941,68 @@ export async function fetchAntigravityModels(
 			(a.priority ?? Number.MAX_SAFE_INTEGER) -
 			(b.priority ?? Number.MAX_SAFE_INTEGER),
 	);
+}
+
+/**
+ * Sort priority of a model: its position in the native selector, or after all of them.
+ *
+ * @param ordered - セレクタ順のモデル ID
+ * @param id - 対象のモデル ID
+ * @returns 優先度
+ */
+function priorityOf(ordered: readonly string[], id: string): number {
+	const position = ordered.indexOf(id);
+	return position < 0 ? ordered.length : position;
+}
+
+/**
+ * Thinking level and budget advertised by the model, when they are valid.
+ *
+ * @param model - 取得したモデル情報
+ * @returns thinkingLevel と thinkingBudget のうち有効なもの
+ */
+function thinkingFields(model: AntigravityWireModel): {
+	thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
+	thinkingBudget?: number;
+} {
+	const levels = ["LOW", "MEDIUM", "HIGH"] as const;
+	const { thinkingLevel, thinkingBudget } = model;
+	return {
+		...(Number.isInteger(thinkingLevel) &&
+		defined(thinkingLevel, "model.thinkingLevel is missing") >= 1 &&
+		defined(thinkingLevel, "model.thinkingLevel is missing") <= 3
+			? {
+					thinkingLevel:
+						levels[
+							defined(thinkingLevel, "model.thinkingLevel is missing") - 1
+						],
+				}
+			: {}),
+		...(Number.isSafeInteger(thinkingBudget) &&
+		defined(thinkingBudget, "model.thinkingBudget is missing") >= -1
+			? {
+					thinkingBudget: defined(
+						thinkingBudget,
+						"model.thinkingBudget is missing",
+					),
+				}
+			: {}),
+	};
+}
+
+/**
+ * The output token limit when it is a positive safe integer.
+ *
+ * @param model - 取得したモデル情報
+ * @returns maxOutputTokens を含むオブジェクト、無効なら空
+ */
+function maxOutputFields(model: AntigravityWireModel): {
+	maxOutputTokens?: number;
+} {
+	const limit = model.maxOutputTokens;
+	return typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0
+		? { maxOutputTokens: limit }
+		: {};
 }
 
 function resetTime(value: unknown): number | undefined {
@@ -949,6 +1031,141 @@ function usageWindow(
 	};
 }
 
+interface UsageReadContext {
+	session: AntigravitySession;
+	runtime: AntigravityRuntimeConfig;
+	fetchFn: FetchFn;
+	signal: AbortSignal | undefined;
+}
+
+/**
+ * Read the shared quota summary; failures that would repeat on every call are rethrown.
+ *
+ * @param ctx - セッションと通信設定
+ * @returns 共有クォータのウィンドウと、必要なスコープがすべて揃ったか
+ */
+async function readSharedWindows(
+	ctx: UsageReadContext,
+): Promise<{ shared: UsageWindow[]; complete: boolean }> {
+	const { session, runtime, fetchFn, signal } = ctx;
+	try {
+		const summary = await callInternal(
+			"retrieveUserQuotaSummary",
+			{ project: session.projectId },
+			session.accessToken,
+			runtime,
+			fetchFn,
+			signal,
+		);
+		const shared = parseAntigravityQuotaSummary(summary);
+		const complete = ANTIGRAVITY_QUOTA_SCOPES.slice(0, 2).every((scope) =>
+			shared.some((window) => window.scope === scope),
+		);
+		return { shared, complete };
+	} catch (error) {
+		if (isDiscoveryAborted(error, signal)) {
+			throw error;
+		}
+		// Auth, suspension and throttling failures must surface rather than
+		// trigger extra requests: a disabled account answers every supplemental
+		// call the same way, so falling through would only repeat the rejection.
+		if (
+			error instanceof LlmError &&
+			[ACCOUNT_SUSPENDED_CODE, "AUTH", "RATE_LIMIT"].includes(error.code)
+		) {
+			throw error;
+		}
+		return { shared: [], complete: false };
+	}
+}
+
+/**
+ * Quota windows reported per model that the shared summary does not already cover.
+ *
+ * @param models - fetchAvailableModels の応答
+ * @param shared - 共有クォータのウィンドウ
+ * @returns 共有分に追加するウィンドウ
+ */
+function perModelWindows(
+	models: AntigravityModelsResponse,
+	shared: readonly UsageWindow[],
+): UsageWindow[] {
+	const roster = (models.agentModelSorts ?? []).flatMap((sort) =>
+		(sort.groups ?? []).flatMap((group) => group.modelIds ?? []),
+	);
+	const selectable = roster.length ? new Set(roster) : undefined;
+	const windows: UsageWindow[] = [];
+	for (const [id, model] of Object.entries(models.models ?? {})) {
+		if (
+			model.isInternal ||
+			model.disabled ||
+			model.selectable === false ||
+			!(selectable ? selectable.has(id) : isAntigravityChatModel(id))
+		) {
+			continue;
+		}
+		// Missing groups (notably Argon) retain their explicitly reported model quota.
+		if (shared.some((window) => antigravityQuotaApplies(window.scope, id))) {
+			continue;
+		}
+		windows.push(...modelQuotaWindows(id, model));
+	}
+	return windows;
+}
+
+/**
+ * The ordinary and weekly quota windows one model reports.
+ *
+ * @param id - モデル ID
+ * @param model - 取得したモデル情報
+ * @returns 報告されたウィンドウ
+ */
+function modelQuotaWindows(
+	id: string,
+	model: AntigravityWireModel,
+): UsageWindow[] {
+	return [
+		usageWindow("other", id, model.quotaInfo),
+		usageWindow("weekly", id, model.weeklyQuotaInfo ?? model.weeklyQuota),
+	].filter((window): window is UsageWindow => window !== undefined);
+}
+
+/**
+ * Shared quota windows, supplemented by per-model windows when the summary is incomplete.
+ *
+ * @param ctx - セッションと通信設定
+ * @returns 使用量ウィンドウの一覧
+ */
+async function readAntigravityWindows(
+	ctx: UsageReadContext,
+): Promise<UsageWindow[]> {
+	const { session, runtime, fetchFn, signal } = ctx;
+	const { shared, complete } = await readSharedWindows(ctx);
+	if (complete) {
+		return shared;
+	}
+	let models: AntigravityModelsResponse;
+	try {
+		models = parseModelsResponse(
+			await callInternal(
+				"fetchAvailableModels",
+				{ project: session.projectId },
+				session.accessToken,
+				runtime,
+				fetchFn,
+				signal,
+			),
+		);
+	} catch (error) {
+		if (isDiscoveryAborted(error, signal) || shared.length === 0) {
+			throw error;
+		}
+		// A missing supplemental lane must not discard valid shared quotas.
+		return shared;
+	}
+	return [...shared, ...perModelWindows(models, shared)];
+}
+
 /**
  * Fetch plan and per-model quota windows when the upstream exposes them.
  *
@@ -969,93 +1186,8 @@ export async function fetchAntigravityUsage(
 		platform: "PLATFORM_UNSPECIFIED",
 		pluginType: "GEMINI",
 	};
-	const readWindows = async (): Promise<UsageWindow[]> => {
-		let shared: UsageWindow[] = [];
-		try {
-			const summary = await callInternal(
-				"retrieveUserQuotaSummary",
-				{ project: session.projectId },
-				session.accessToken,
-				runtime,
-				fetchFn,
-				signal,
-			);
-			shared = parseAntigravityQuotaSummary(summary);
-			if (
-				ANTIGRAVITY_QUOTA_SCOPES.slice(0, 2).every((scope) =>
-					shared.some((window) => window.scope === scope),
-				)
-			) {
-				return shared;
-			}
-		} catch (error) {
-			if (isDiscoveryAborted(error, signal)) {
-				throw error;
-			}
-			// Auth, suspension and throttling failures must surface rather than
-			// trigger extra requests: a disabled account answers every supplemental
-			// call the same way, so falling through would only repeat the rejection.
-			if (
-				error instanceof LlmError &&
-				[ACCOUNT_SUSPENDED_CODE, "AUTH", "RATE_LIMIT"].includes(error.code)
-			) {
-				throw error;
-			}
-		}
-		let models: AntigravityModelsResponse;
-		try {
-			models = parseModelsResponse(
-				await callInternal(
-					"fetchAvailableModels",
-					{ project: session.projectId },
-					session.accessToken,
-					runtime,
-					fetchFn,
-					signal,
-				),
-			);
-		} catch (error) {
-			if (isDiscoveryAborted(error, signal) || shared.length === 0) {
-				throw error;
-			}
-			// A missing supplemental lane must not discard valid shared quotas.
-			return shared;
-		}
-		const roster = (models.agentModelSorts ?? []).flatMap((sort) =>
-			(sort.groups ?? []).flatMap((group) => group.modelIds ?? []),
-		);
-		const selectable = roster.length ? new Set(roster) : undefined;
-		const windows: UsageWindow[] = [...shared];
-		for (const [id, model] of Object.entries(models.models ?? {})) {
-			if (
-				model.isInternal ||
-				model.disabled ||
-				model.selectable === false ||
-				!(selectable ? selectable.has(id) : isAntigravityChatModel(id))
-			) {
-				continue;
-			}
-			// Missing groups (notably Argon) retain their explicitly reported model quota.
-			if (shared.some((window) => antigravityQuotaApplies(window.scope, id))) {
-				continue;
-			}
-			const ordinary = usageWindow("other", id, model.quotaInfo);
-			const weekly = usageWindow(
-				"weekly",
-				id,
-				model.weeklyQuotaInfo ?? model.weeklyQuota,
-			);
-			if (ordinary !== undefined) {
-				windows.push(ordinary);
-			}
-			if (weekly !== undefined) {
-				windows.push(weekly);
-			}
-		}
-		return windows;
-	};
 	const [windows, account] = await Promise.all([
-		readWindows(),
+		readAntigravityWindows({ session, runtime, fetchFn, signal }),
 		callInternal(
 			"loadCodeAssist",
 			{ metadata },
@@ -1130,6 +1262,55 @@ export async function requestAntigravityContent(
 		runtime,
 		fetchFn,
 	);
+}
+
+interface ModelSelection {
+	options: GenerateOptions;
+	wireModel: string;
+	profile?: DiscoveredModel["antigravity"];
+}
+
+/**
+ * Selection for a concrete (non-grouped) model id, validating any requested effort.
+ *
+ * @param options - 生成オプション
+ * @param models - アカウントで利用できるモデル
+ * @returns 送信に使うオプションとワイヤモデル
+ */
+function concreteModelSelection(
+	options: GenerateOptions,
+	models: readonly DiscoveredModel[],
+): ModelSelection {
+	// A synthetic group must not be sent to an account where only other models exist.
+	if (!models.some((entry) => entry.id === options.model)) {
+		throw new LlmError(
+			`Antigravity model ${options.model} is not available for this account`,
+			"NO_ADAPTER",
+		);
+	}
+	const concrete = models.find((entry) => entry.id === options.model);
+	const fixed = antigravityReasoning(options.model)?.efforts;
+	const profile = concrete?.antigravity;
+	const effort =
+		profile?.thinkingLevel?.toLowerCase() ??
+		(fixed?.length === 1 && /-(low|medium|high)$/.test(options.model)
+			? fixed[0]?.id
+			: undefined);
+	const profileField = profile === undefined ? {} : { profile };
+	if (concrete === undefined || effort === undefined) {
+		return { options, wireModel: options.model, ...profileField };
+	}
+	if (
+		options.reasoningEffort !== undefined &&
+		options.reasoningEffort !== effort
+	) {
+		throw new LlmError(
+			`Antigravity model ${options.model} does not support reasoning effort ${options.reasoningEffort}`,
+			"UNSUPPORTED_REASONING_EFFORT",
+		);
+	}
+	const { reasoningEffort: _effort, ...generation } = options;
+	return { options: generation, wireModel: options.model, ...profileField };
 }
 
 /**
@@ -1486,43 +1667,7 @@ export class AntigravityAdapter extends LlmAdapter {
 			(entry) => entry.id === options.model,
 		);
 		if (group?.variants === undefined) {
-			// A synthetic group must not be sent to an account where only other models exist.
-			if (!models.some((entry) => entry.id === options.model)) {
-				throw new LlmError(
-					`Antigravity model ${options.model} is not available for this account`,
-					"NO_ADAPTER",
-				);
-			}
-			const concrete = models?.find((entry) => entry.id === options.model);
-			const fixed = antigravityReasoning(options.model)?.efforts;
-			const profile = concrete?.antigravity;
-			const effort =
-				profile?.thinkingLevel?.toLowerCase() ??
-				(fixed?.length === 1 && /-(low|medium|high)$/.test(options.model)
-					? fixed[0]?.id
-					: undefined);
-			if (concrete !== undefined && effort !== undefined) {
-				if (
-					options.reasoningEffort !== undefined &&
-					options.reasoningEffort !== effort
-				) {
-					throw new LlmError(
-						`Antigravity model ${options.model} does not support reasoning effort ${options.reasoningEffort}`,
-						"UNSUPPORTED_REASONING_EFFORT",
-					);
-				}
-				const { reasoningEffort: _effort, ...generation } = options;
-				return {
-					options: generation,
-					wireModel: options.model,
-					...(profile === undefined ? {} : { profile }),
-				};
-			}
-			return {
-				options,
-				wireModel: options.model,
-				...(profile === undefined ? {} : { profile }),
-			};
+			return concreteModelSelection(options, models);
 		}
 		const configured = this.options.defaultEffortOf?.(options.model);
 		const validDefault = group.reasoning?.efforts.some(

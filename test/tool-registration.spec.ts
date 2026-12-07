@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
+import { defined } from "../src/core/defined.js";
 import { registerWithAlias, TOOL_ALIASES } from "../src/tools/registration.js";
 
 function definition(name: string): ToolDefinition {
@@ -52,7 +53,7 @@ void test("registerWithAlias skips and warns when canonical and alias collide", 
 	);
 	assert.equal(result, undefined);
 	assert.equal(warnings.length, 1);
-	assert.match(warnings[0]!, /x_search/);
+	assert.match(defined(warnings[0], "warnings[0] is missing"), /x_search/);
 	assert.deepEqual([...tools.names].sort(), [
 		"dsh_subscriptions_x_search",
 		"x_search",

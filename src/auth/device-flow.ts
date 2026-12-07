@@ -159,6 +159,142 @@ async function requestDeviceCode(
 	}
 }
 
+/** One token-poll response paired with its HTTP status. */
+interface PolledToken {
+	status: number;
+	result: DeviceTokenWire;
+}
+
+/** What one poll response means for the loop: keep polling or settle the login. */
+type PollStep =
+	| { kind: "continue"; intervalMs: number }
+	| { kind: "settle"; error?: Error; token?: string };
+
+/** Inputs of the token-poll loop. */
+interface PollParams {
+	provider: string;
+	spec: DeviceFlowSpec;
+	fetchFn: typeof fetch;
+	deviceCode: string;
+	intervalSec: number;
+	expiresInSec: number;
+	signal: AbortSignal;
+	settle: (error?: Error, token?: string) => void;
+}
+
+/**
+ * Post one token-poll request.
+ *
+ * @param params - the poll inputs.
+ * @returns the parsed response with its HTTP status.
+ */
+async function requestToken(params: PollParams): Promise<PolledToken> {
+	const { spec, fetchFn, deviceCode, signal } = params;
+	const response = await fetchFn(spec.tokenUrl, {
+		method: "POST",
+		headers: {
+			accept: "application/json",
+			"content-type": "application/x-www-form-urlencoded",
+		},
+		body: new URLSearchParams({
+			client_id: spec.clientId,
+			device_code: deviceCode,
+			grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+		}).toString(),
+		signal,
+	});
+	return {
+		status: response.status,
+		result: parseDeviceToken(await response.json()),
+	};
+}
+
+/**
+ * Decide what one poll response means for the polling loop.
+ *
+ * @param provider - the provider route, used in the failure message.
+ * @param polled - the parsed poll response.
+ * @param intervalMs - the current poll interval.
+ * @returns whether to keep polling (with the next interval) or settle the login.
+ */
+function interpretPoll(
+	provider: string,
+	polled: PolledToken,
+	intervalMs: number,
+): PollStep {
+	const { result } = polled;
+	if (
+		typeof result.access_token === "string" &&
+		result.access_token.length > 0
+	) {
+		return { kind: "settle", token: result.access_token };
+	}
+	switch (result.error) {
+		case "authorization_pending":
+			return { kind: "continue", intervalMs };
+		case "slow_down":
+			return { kind: "continue", intervalMs: intervalMs + 5000 };
+		case "access_denied":
+			return {
+				kind: "settle",
+				error: new Error("login declined on the GitHub authorization page"),
+			};
+		case "expired_token":
+			return {
+				kind: "settle",
+				error: new Error(
+					"the device code expired before authorization completed",
+				),
+			};
+		default:
+			return {
+				kind: "settle",
+				error: new Error(
+					`${provider} device-flow polling failed: ${result.error_description ?? result.error ?? `HTTP ${String(polled.status)}`}`,
+				),
+			};
+	}
+}
+
+/**
+ * Poll the token endpoint until the login settles, times out, or fails.
+ *
+ * @param params - the poll inputs.
+ * @returns resolves once the login has settled.
+ */
+async function pollDeviceToken(params: PollParams): Promise<void> {
+	const { provider, intervalSec, expiresInSec, signal, settle } = params;
+	let intervalMs = intervalSec * 1000;
+	let transportFailures = 0;
+	const deadline = Date.now() + expiresInSec * 1000;
+	while (true) {
+		await sleep(intervalMs, signal);
+		if (Date.now() >= deadline) {
+			settle(
+				new Error(`login timed out after ${String(Math.round(expiresInSec))}s`),
+			);
+			return;
+		}
+		let polled: PolledToken;
+		try {
+			polled = await requestToken(params);
+		} catch (error) {
+			transportFailures += 1;
+			if (signal.aborted || transportFailures >= POLL_TRANSPORT_ATTEMPTS) {
+				throw error;
+			}
+			continue;
+		}
+		transportFailures = 0;
+		const step = interpretPoll(provider, polled, intervalMs);
+		if (step.kind === "settle") {
+			settle(step.error, step.token);
+			return;
+		}
+		intervalMs = step.intervalMs;
+	}
+}
+
 /**
  * Own the set of in-flight device-flow attempts, keyed by provider. One
  * attempt per provider at a time; an attempt removes itself when it settles.
@@ -240,83 +376,17 @@ export class DeviceFlowManager {
 			}
 		};
 
-		const poll = async (): Promise<void> => {
-			let intervalMs = intervalSec * 1000;
-			let transportFailures = 0;
-			const deadline = Date.now() + expiresInSec * 1000;
-			while (true) {
-				await sleep(intervalMs, controller.signal);
-				if (Date.now() >= deadline) {
-					settle(
-						new Error(
-							`login timed out after ${String(Math.round(expiresInSec))}s`,
-						),
-					);
-					return;
-				}
-				let pollResponse: Response;
-				let result: DeviceTokenWire;
-				try {
-					pollResponse = await fetchFn(spec.tokenUrl, {
-						method: "POST",
-						headers: {
-							accept: "application/json",
-							"content-type": "application/x-www-form-urlencoded",
-						},
-						body: new URLSearchParams({
-							client_id: spec.clientId,
-							device_code: wire.device_code as string,
-							grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-						}).toString(),
-						signal: controller.signal,
-					});
-					result = parseDeviceToken(await pollResponse.json());
-				} catch (error) {
-					if (controller.signal.aborted) {
-						throw error;
-					}
-					transportFailures += 1;
-					if (transportFailures >= POLL_TRANSPORT_ATTEMPTS) {
-						throw error;
-					}
-					continue;
-				}
-				transportFailures = 0;
-				if (
-					typeof result.access_token === "string" &&
-					result.access_token.length > 0
-				) {
-					settle(undefined, result.access_token);
-					return;
-				}
-				switch (result.error) {
-					case "authorization_pending":
-						break;
-					case "slow_down":
-						intervalMs += 5000;
-						break;
-					case "access_denied":
-						settle(
-							new Error("login declined on the GitHub authorization page"),
-						);
-						return;
-					case "expired_token":
-						settle(
-							new Error(
-								"the device code expired before authorization completed",
-							),
-						);
-						return;
-					default:
-						settle(
-							new Error(
-								`${provider} device-flow polling failed: ${result.error_description ?? result.error ?? `HTTP ${String(pollResponse.status)}`}`,
-							),
-						);
-						return;
-				}
-			}
-		};
+		const poll = (): Promise<void> =>
+			pollDeviceToken({
+				provider,
+				spec,
+				fetchFn,
+				deviceCode: wire.device_code as string,
+				intervalSec,
+				expiresInSec,
+				signal: controller.signal,
+				settle,
+			});
 
 		const attempt: DeviceAttempt = {
 			verificationUrl: wire.verification_uri,

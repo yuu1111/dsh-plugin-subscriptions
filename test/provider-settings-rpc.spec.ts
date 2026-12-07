@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../src/auth/store.js";
+import { defined } from "../src/core/defined.js";
 import { noop } from "../src/core/noop.js";
 import * as plugin from "../src/index.js";
 import type { AccountAwareAdapter } from "../src/providers/base/accounts.js";
@@ -61,12 +62,12 @@ void test("provider settings RPC edits picker visibility without losing the edit
 	const originalFetch = globalThis.fetch;
 	const unexpectedRequests: string[] = [];
 	globalThis.fetch = async (input, init) => {
-		const url =
-			typeof input === "string"
-				? input
-				: input instanceof URL
-					? input.href
-					: input.url;
+		let url: string;
+		if (typeof input === "string") {
+			url = input;
+		} else {
+			url = input instanceof URL ? input.href : input.url;
+		}
 		const method =
 			init?.method ?? (input instanceof Request ? input.method : "GET");
 		if (
@@ -355,7 +356,10 @@ void test("Codex RPC saves live global budgets and rejects invalid values", asyn
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		const call = (endpoint: string, payload: unknown) =>
 			connection.handler(endpoint, payload, new AbortController().signal);
-		const adapter = adapters.get("codex")!;
+		const adapter = defined(
+			adapters.get("codex"),
+			"adapters.get('codex') is missing",
+		);
 		assert.equal(
 			(await adapter.resolveModel("codex", "m")).defaultMaxTokens,
 			8_192,
@@ -469,7 +473,10 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			(await listAccounts("antigravity")).map((entry) => entry.key),
 			["alice", "bob"],
 		);
-		const adapter = adapters.get("antigravity")!;
+		const adapter = defined(
+			adapters.get("antigravity"),
+			"adapters.get('antigravity') is missing",
+		);
 		const call = (endpoint: string, payload: unknown) =>
 			connection.handler(endpoint, payload, new AbortController().signal);
 
@@ -812,7 +819,10 @@ void test("Grok RPC exposes catalog context tiers and applies saved contextWindo
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		const call = (endpoint: string, payload: unknown) =>
 			connection.handler(endpoint, payload, new AbortController().signal);
-		const adapter = adapters.get("grok")!;
+		const adapter = defined(
+			adapters.get("grok"),
+			"adapters.get('grok') is missing",
+		);
 
 		const initial = await call("providerSettings", { provider: "grok" });
 		assert.ok(initial.ok);

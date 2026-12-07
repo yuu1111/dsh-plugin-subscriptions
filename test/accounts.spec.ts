@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { AccountEntry } from "../src/auth/store.js";
+import { defined } from "../src/core/defined.js";
 import type { ProviderId } from "../src/core/provider-id.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 
@@ -152,7 +153,13 @@ void test("legacy and canonical keys share one in-flight refresh", async () => {
 		io: {
 			list: () =>
 				Promise.resolve([
-					{ key: "canonical", session: stored.get("canonical")! },
+					{
+						key: "canonical",
+						session: defined(
+							stored.get("canonical"),
+							"stored.get('canonical') is missing",
+						),
+					},
 				]),
 			get: (key) =>
 				Promise.resolve(

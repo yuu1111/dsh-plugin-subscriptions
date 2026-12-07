@@ -46,6 +46,229 @@ function aggregateGrokContext(grokContexts: readonly GrokContext[]) {
 	};
 }
 
+type AccountAdapter = NonNullable<ReturnType<Runtime["adapters"]["get"]>>;
+
+interface AccountCatalog {
+	account: string;
+	models: readonly { id: string }[] | undefined;
+}
+
+interface ModelRowContext {
+	provider: ProviderId;
+	adapter: AccountAdapter;
+	accountCatalogs: readonly AccountCatalog[];
+	tierIds: ReadonlySet<string>;
+	fastModels: ReadonlySet<string>;
+	codexAdapter: Runtime["codexAdapter"];
+	grokAdapter: Runtime["grokAdapter"];
+}
+
+/**
+ * モデルを持つ各アカウントのコンテキスト上限を順に集める
+ *
+ * @typeParam T - コンテキスト上限の型
+ * @param modelId - 対象のモデル ID
+ * @param accountCatalogs - アカウントごとのモデル一覧
+ * @param fetchLimits - アカウントのコンテキスト上限を取得する関数
+ * @returns 取得できたコンテキスト上限
+ */
+async function collectContextLimits<T>(
+	modelId: string,
+	accountCatalogs: readonly AccountCatalog[],
+	fetchLimits: (account: string) => Promise<T | undefined>,
+): Promise<T[]> {
+	const found: T[] = [];
+	for (const account of accountCatalogs) {
+		if (!account.models?.some((entry) => entry.id === modelId)) {
+			continue;
+		}
+		const limits = await withTimeout(
+			() => fetchLimits(account.account),
+			DISCOVERY_TIMEOUT_MS,
+		).catch(() => undefined);
+		if (limits) {
+			found.push(limits);
+		}
+	}
+	return found;
+}
+
+/**
+ * Codex のアカウント別コンテキスト上限から行のフィールドを作る
+ *
+ * @param contexts - アカウントごとのコンテキスト上限
+ * @returns 既定値と最大値のコンテキストウィンドウ、上限がなければ空
+ */
+function codexContextFields(
+	contexts: readonly { default: number; max: number }[],
+): { defaultContextWindow?: number; maxContextWindow?: number } {
+	if (contexts.length === 0) {
+		return {};
+	}
+	return {
+		defaultContextWindow: Math.min(...contexts.map((entry) => entry.default)),
+		maxContextWindow: Math.min(...contexts.map((entry) => entry.max)),
+	};
+}
+
+/**
+ * Grok の集約したコンテキスト上限から行のフィールドを作る
+ *
+ * @param limits - 集約したコンテキスト上限
+ * @returns コンテキストウィンドウの各フィールド、上限がなければ空
+ */
+function grokContextFields(limits: ReturnType<typeof aggregateGrokContext>): {
+	defaultContextWindow?: number;
+	maxContextWindow?: number;
+	contextWindowOptions?: number[];
+} {
+	if (limits === undefined) {
+		return {};
+	}
+	return {
+		defaultContextWindow: limits.default,
+		maxContextWindow: limits.max,
+		...(limits.options === undefined
+			? {}
+			: { contextWindowOptions: limits.options }),
+	};
+}
+
+/**
+ * モデルを持つアカウントから Codex のコンテキスト上限を集める
+ *
+ * @param ctx - 行の組み立てに使う共通の状態
+ * @param modelId - 対象のモデル ID
+ * @returns アカウントごとのコンテキスト上限
+ */
+async function codexContexts(
+	ctx: ModelRowContext,
+	modelId: string,
+): Promise<{ default: number; max: number }[]> {
+	const { codexAdapter } = ctx;
+	if (ctx.provider !== "codex" || !codexAdapter) {
+		return [];
+	}
+	return collectContextLimits(modelId, ctx.accountCatalogs, (account) =>
+		codexAdapter.contextLimits(modelId, account),
+	);
+}
+
+/**
+ * モデルを持つアカウントから Grok のコンテキスト上限を集める
+ *
+ * @param ctx - 行の組み立てに使う共通の状態
+ * @param modelId - 対象のモデル ID
+ * @returns アカウントごとのコンテキスト上限
+ */
+async function grokContexts(
+	ctx: ModelRowContext,
+	modelId: string,
+): Promise<GrokContext[]> {
+	const { grokAdapter } = ctx;
+	if (ctx.provider !== "grok" || !grokAdapter) {
+		return [];
+	}
+	return collectContextLimits<GrokContext>(
+		modelId,
+		ctx.accountCatalogs,
+		(account) => grokAdapter.contextLimits(modelId, account),
+	);
+}
+
+/**
+ * 設定画面のモデル 1 行を組み立てる
+ *
+ * @param ctx - 行の組み立てに使う共通の状態
+ * @param model - 対象のモデル
+ * @returns モデルの行
+ */
+async function buildModelRow(ctx: ModelRowContext, model: LlmModelInfo) {
+	const { provider, tierIds } = ctx;
+	const contexts = await codexContexts(ctx, model.id);
+	const grokLimits = aggregateGrokContext(await grokContexts(ctx, model.id));
+	// A model with unavailable capabilities can still be hidden or restored.
+	const info = await withTimeout(
+		() => ctx.adapter.resolveModel(provider, model.id),
+		DISCOVERY_TIMEOUT_MS,
+	).catch(() => undefined);
+	return {
+		id: model.id,
+		name: model.name,
+		contextWindow: info?.context?.contextWindow,
+		efforts: tierIds.has(model.id)
+			? []
+			: (info?.reasoning?.efforts.map(({ id, name }) => ({ id, name })) ?? []),
+		configured: defaultEffortOf(provider, model.id),
+		...(provider === "codex"
+			? { fastTier: !tierIds.has(model.id) && ctx.fastModels.has(model.id) }
+			: {}),
+		...codexContextFields(contexts),
+		...grokContextFields(grokLimits),
+	};
+}
+
+/**
+ * Codex の高速ティアに対応するモデル ID を返す
+ *
+ * @param runtime - プラグインの実行時状態
+ * @param provider - 対象のプロバイダー
+ * @returns 高速ティアに対応するモデル ID、Codex 以外は空
+ */
+async function fastCapableModelIds(
+	runtime: Runtime,
+	provider: ProviderId,
+): Promise<readonly string[]> {
+	if (provider !== "codex") {
+		return [];
+	}
+	return (await runtime.codexAdapter?.fastCapableModels()) ?? [];
+}
+
+/**
+ * 強制更新のときに、プロバイダーのキャッシュを破棄する
+ *
+ * @param runtime - プラグインの実行時状態
+ * @param provider - 対象のプロバイダー
+ * @param adapter - プロバイダーのアダプター
+ */
+function invalidateForRefresh(
+	runtime: Runtime,
+	provider: ProviderId,
+	adapter: AccountAdapter,
+): void {
+	if (provider === "codex") {
+		runtime.codexVersion.invalidate();
+	}
+	if (provider === "claude") {
+		runtime.claudeVersion.invalidate();
+	}
+	adapter.clearAccountCatalog();
+	runtime.poolAdapter?.invalidate();
+}
+
+/**
+ * 保存する設定に enabled を補うべきか判定する
+ *
+ * @param provider - 対象のプロバイダー
+ * @param settings - クライアントが送った設定
+ * @param enabled - プロバイダーが有効か
+ * @returns Antigravity で有効なまま enabled が未指定なら true
+ */
+function shouldImplyEnabled(
+	provider: ProviderId,
+	settings: unknown,
+	enabled: boolean,
+): boolean {
+	return (
+		provider === "antigravity" &&
+		enabled &&
+		typeof settings === "object" &&
+		settings !== null &&
+		!Object.hasOwn(settings, "enabled")
+	);
+}
+
 /**
  * プロバイダー設定画面の操作を束ねるコントローラーを作る
  *
@@ -100,14 +323,7 @@ export function createProviderSettingsController(
 				);
 			}
 			if (force) {
-				if (provider === "codex") {
-					runtime.codexVersion.invalidate();
-				}
-				if (provider === "claude") {
-					runtime.claudeVersion.invalidate();
-				}
-				adapter.clearAccountCatalog();
-				runtime.poolAdapter?.invalidate();
+				invalidateForRefresh(runtime, provider, adapter);
 			}
 			const listFull = fullCatalogs.get(provider);
 			if (listFull === undefined) {
@@ -127,85 +343,19 @@ export function createProviderSettingsController(
 				})),
 			);
 			const tierIds = await poolTierIds(provider);
-			const fastModels = new Set(
-				provider === "codex"
-					? ((await runtime.codexAdapter?.fastCapableModels()) ?? [])
-					: [],
-			);
+			const fastModels = new Set(await fastCapableModelIds(runtime, provider));
 			const { codexAdapter, grokAdapter } = runtime;
+			const rowContext: ModelRowContext = {
+				provider,
+				adapter,
+				accountCatalogs,
+				tierIds,
+				fastModels,
+				codexAdapter,
+				grokAdapter,
+			};
 			const rows = await Promise.all(
-				models.map(async (model) => {
-					const contexts: { default: number; max: number }[] = [];
-					if (provider === "codex" && codexAdapter) {
-						for (const account of accountCatalogs) {
-							if (account.models?.some((entry) => entry.id === model.id)) {
-								const limits = await withTimeout(
-									() => codexAdapter.contextLimits(model.id, account.account),
-									DISCOVERY_TIMEOUT_MS,
-								).catch(() => undefined);
-								if (limits) {
-									contexts.push(limits);
-								}
-							}
-						}
-					}
-					const grokContexts: GrokContext[] = [];
-					if (provider === "grok" && grokAdapter) {
-						for (const account of accountCatalogs) {
-							if (account.models?.some((entry) => entry.id === model.id)) {
-								const limits = await withTimeout(
-									() => grokAdapter.contextLimits(model.id, account.account),
-									DISCOVERY_TIMEOUT_MS,
-								).catch(() => undefined);
-								if (limits) {
-									grokContexts.push(limits);
-								}
-							}
-						}
-					}
-					const grokLimits = aggregateGrokContext(grokContexts);
-					// A model with unavailable capabilities can still be hidden or restored.
-					const info = await withTimeout(
-						() => adapter.resolveModel(provider, model.id),
-						DISCOVERY_TIMEOUT_MS,
-					).catch(() => undefined);
-					return {
-						id: model.id,
-						name: model.name,
-						contextWindow: info?.context?.contextWindow,
-						efforts: tierIds.has(model.id)
-							? []
-							: (info?.reasoning?.efforts.map(({ id, name }) => ({
-									id,
-									name,
-								})) ?? []),
-						configured: defaultEffortOf(provider, model.id),
-						...(provider === "codex"
-							? {
-									fastTier: !tierIds.has(model.id) && fastModels.has(model.id),
-								}
-							: {}),
-						...(contexts.length
-							? {
-									defaultContextWindow: Math.min(
-										...contexts.map((entry) => entry.default),
-									),
-									maxContextWindow: Math.min(
-										...contexts.map((entry) => entry.max),
-									),
-								}
-							: {}),
-						...(grokLimits === undefined
-							? {}
-							: {
-									defaultContextWindow: grokLimits.default,
-									maxContextWindow: grokLimits.max,
-									...(grokLimits.options === undefined
-										? {}
-										: { contextWindowOptions: grokLimits.options }),
-								}),
-					};
-				}),
+				models.map((model) => buildModelRow(rowContext, model)),
 			);
 			// Announce forced refresh only after the replacement catalog is ready.
 			if (force) {
@@ -243,16 +393,16 @@ export function createProviderSettingsController(
 			} catch (error) {
 				throw new BadRequest(
 					error instanceof Error ? error.message : String(error),
+					{ cause: error },
 				);
 			}
-			const next =
-				provider === "antigravity" &&
-				preferences.providerEnabled("antigravity") &&
-				typeof settings === "object" &&
-				settings !== null &&
-				!Object.hasOwn(settings, "enabled")
-					? { ...validated, enabled: true }
-					: validated;
+			const next = shouldImplyEnabled(
+				provider,
+				settings,
+				preferences.providerEnabled("antigravity"),
+			)
+				? { ...validated, enabled: true }
+				: validated;
 			await preferences.set(provider, next);
 			runtime.poolAdapter?.invalidate();
 			for (const [route, handle] of handles) {

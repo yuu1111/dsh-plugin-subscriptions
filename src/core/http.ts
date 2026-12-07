@@ -185,6 +185,76 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
+ * 原因チェーンの 1 層(投げられる値は何でもあり得るため緩く読む)
+ */
+interface FetchErrorLayer {
+	errors?: unknown[];
+	code?: unknown;
+	cause?: unknown;
+	message?: unknown;
+}
+
+/**
+ * 空でなく未登録の文字列だけを末尾に加える
+ *
+ * @param parts - 追加先の配列
+ * @param text - 追加する文字列
+ */
+function addDistinct(parts: string[], text: string): void {
+	if (text !== "" && !parts.includes(text)) {
+		parts.push(text);
+	}
+}
+
+/**
+ * AggregateError の各要素のメッセージを重複なく加える
+ *
+ * @param layer - 原因チェーンの 1 層
+ * @param parts - 追加先の配列
+ */
+function collectAggregateErrors(layer: FetchErrorLayer, parts: string[]): void {
+	if (!Array.isArray(layer.errors)) {
+		return;
+	}
+	for (const child of layer.errors) {
+		addDistinct(
+			parts,
+			child instanceof Error && child.message !== ""
+				? child.message
+				: String(child),
+		);
+	}
+}
+
+/**
+ * 原因チェーンの 1 層を表す文字列を作る
+ *
+ * @param layer - 原因チェーンの 1 層
+ * @param node - 層の元の値
+ * @returns メッセージとエラーコードを合わせた文字列
+ */
+function layerText(layer: FetchErrorLayer, node: unknown): string {
+	let text = "";
+	if (layer instanceof Error) {
+		text = layer.message;
+	} else if (
+		typeof node === "string" ||
+		typeof node === "number" ||
+		typeof node === "boolean"
+	) {
+		text = String(node);
+	}
+	const code = layer.code;
+	if (typeof code !== "string" || code === "") {
+		return text;
+	}
+	if (text === "") {
+		return code;
+	}
+	return text.includes(code) ? text : `${text} (${code})`;
+}
+
+/**
  * Flatten a fetch failure into a readable message: undici wraps the true
  * cause (`connect ECONNREFUSED ...`) behind a bare "fetch failed", so walk
  * the cause chain and append each distinct layer (up to four, cycle-safe).
@@ -203,44 +273,9 @@ export function describeFetchError(error: unknown): string {
 		depth < 4 && node !== undefined && node !== null;
 		depth += 1
 	) {
-		const layer = node as {
-			errors?: unknown[];
-			code?: unknown;
-			cause?: unknown;
-			message?: unknown;
-		};
-		if (Array.isArray(layer.errors)) {
-			for (const child of layer.errors) {
-				const childText =
-					child instanceof Error && child.message !== ""
-						? child.message
-						: String(child);
-				if (childText !== "" && !parts.includes(childText)) {
-					parts.push(childText);
-				}
-			}
-		}
-		const code = layer.code;
-		let text = "";
-		if (layer instanceof Error) {
-			text = layer.message;
-		} else if (
-			typeof node === "string" ||
-			typeof node === "number" ||
-			typeof node === "boolean"
-		) {
-			text = String(node);
-		}
-		if (typeof code === "string" && code !== "") {
-			if (text === "") {
-				text = code;
-			} else if (!text.includes(code)) {
-				text = `${text} (${code})`;
-			}
-		}
-		if (text !== "" && !parts.includes(text)) {
-			parts.push(text);
-		}
+		const layer = node as FetchErrorLayer;
+		collectAggregateErrors(layer, parts);
+		addDistinct(parts, layerText(layer, node));
 		const next = layer.cause;
 		if (next === undefined || next === null || next === node) {
 			break;
@@ -265,8 +300,8 @@ export function parseProxyUrl(raw: string): URL {
 	let url: URL;
 	try {
 		url = new URL(raw);
-	} catch {
-		throw new Error(`proxy URL "${raw}" is not a valid URL`);
+	} catch (error) {
+		throw new Error(`proxy URL "${raw}" is not a valid URL`, { cause: error });
 	}
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
 		throw new Error(
@@ -277,6 +312,42 @@ export function parseProxyUrl(raw: string): URL {
 		throw new Error("proxy URL must include a host");
 	}
 	return url;
+}
+
+/**
+ * バイパス設定の 1 件をホスト名の比較用に正規化する
+ *
+ * @param raw - 設定された 1 件
+ * @returns 正規化したエントリー、使えない値なら undefined
+ */
+function normalizeBypassEntry(raw: string): string | undefined {
+	let entry = raw.trim().toLowerCase();
+	if (entry === "") {
+		return undefined;
+	}
+	if (entry.includes("://")) {
+		try {
+			entry = new URL(entry).hostname;
+		} catch {
+			return undefined;
+		}
+	}
+	entry = entry.replace(/:\d+$/, "");
+	return entry === "" || entry === "*" ? undefined : entry;
+}
+
+/**
+ * ホスト名が 1 件のバイパスエントリーに一致するか判定する
+ *
+ * @param host - 小文字化したリクエストのホスト名
+ * @param entry - 正規化済みのバイパスエントリー
+ * @returns 一致するなら true
+ */
+function hostMatchesBypassEntry(host: string, entry: string): boolean {
+	if (entry.startsWith("*.")) {
+		return host.endsWith(entry.slice(1));
+	}
+	return host === entry || host.endsWith(`.${entry}`);
 }
 
 /**
@@ -293,26 +364,8 @@ export function matchesBypass(
 ): boolean {
 	const host = hostname.toLowerCase();
 	for (const raw of entries) {
-		let entry = raw.trim().toLowerCase();
-		if (entry === "") {
-			continue;
-		}
-		if (entry.includes("://")) {
-			try {
-				entry = new URL(entry).hostname;
-			} catch {
-				continue;
-			}
-		}
-		entry = entry.replace(/:\d+$/, "");
-		if (entry === "" || entry === "*") {
-			continue;
-		}
-		if (entry.startsWith("*.")) {
-			if (host.endsWith(entry.slice(1))) {
-				return true;
-			}
-		} else if (host === entry || host.endsWith(`.${entry}`)) {
+		const entry = normalizeBypassEntry(raw);
+		if (entry !== undefined && hostMatchesBypassEntry(host, entry)) {
 			return true;
 		}
 	}
@@ -399,9 +452,10 @@ async function loadConfigFile(path: string): Promise<ProxyConfig> {
 	let parsed: unknown;
 	try {
 		parsed = parseJsonText(text);
-	} catch {
+	} catch (error) {
 		throw new Error(
 			`subscriptions proxy config at ${path} is not valid JSON; fix or delete the file`,
+			{ cause: error },
 		);
 	}
 	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -494,6 +548,19 @@ export async function proxyGetConfig(): Promise<ProxyConfigView> {
 }
 
 /**
+ * 入力されたパスワードから保存する値を決める
+ *
+ * @param input - クライアントが送ったパスワード
+ * @returns 保存するパスワード、未設定なら undefined
+ */
+function resolvePassword(input: string | null | undefined): string | undefined {
+	if (input === undefined) {
+		return current.password;
+	}
+	return input === null || input === "" ? undefined : input;
+}
+
+/**
  * Validate, persist, and apply one proxy config. A `password` of `undefined`
  * keeps the stored value; `null` or `''` clears it.
  *
@@ -504,12 +571,7 @@ export async function proxySetConfig(
 	input: ProxyInput,
 ): Promise<ProxyConfigView> {
 	await ensureReady();
-	const password =
-		input.password === undefined
-			? current.password
-			: input.password === null || input.password === ""
-				? undefined
-				: input.password;
+	const password = resolvePassword(input.password);
 	const next = normalizeConfig({
 		enabled: input.enabled,
 		url: input.url,
@@ -520,6 +582,19 @@ export async function proxySetConfig(
 	await persistConfig(next, proxyFilePath());
 	await applyConfig(next);
 	return proxyGetConfig();
+}
+
+/**
+ * fetch の入力からリクエスト先の URL を取り出す
+ *
+ * @param input - fetch に渡された入力
+ * @returns リクエスト先の URL
+ */
+function requestUrl(input: RequestInfo | URL): URL {
+	if (typeof input === "string") {
+		return new URL(input);
+	}
+	return input instanceof URL ? input : new URL(input.url);
 }
 
 /**
@@ -545,13 +620,7 @@ export async function proxiedFetch(
 	if (current.enabled && agent !== undefined) {
 		let hostname = "";
 		try {
-			const url =
-				typeof input === "string"
-					? new URL(input)
-					: input instanceof URL
-						? input
-						: new URL(input.url);
-			hostname = url.hostname;
+			hostname = requestUrl(input).hostname;
 		} catch {
 			hostname = "";
 		}
@@ -564,6 +633,75 @@ export async function proxiedFetch(
 	}
 	const proxied = { ...init, dispatcher } as RequestInit;
 	return dispatchFetch(input, proxied);
+}
+
+/**
+ * 接続テストの宛先を検証する
+ *
+ * @param target - 宛先の URL 文字列
+ * @returns 解析済みの URL、または失敗メッセージ
+ */
+function parseTestTarget(target: string): { url: URL } | { error: string } {
+	try {
+		const url = new URL(target);
+		if (url.protocol !== "https:" && url.protocol !== "http:") {
+			return {
+				error: `test destination must be http or https (got "${url.protocol}//")`,
+			};
+		}
+		return { url };
+	} catch (error) {
+		return { error: errorMessage(error) };
+	}
+}
+
+/**
+ * 接続テストで使うエージェントと経路を決める
+ *
+ * @param url - 接続テストの宛先
+ * @param draft - 保存前のプロキシ入力、なければ保存済みの設定を使う
+ * @returns 使うエージェント、プロキシ経由か、テスト後に閉じるか、または失敗メッセージ
+ */
+function resolveProbe(
+	url: URL,
+	draft: ProxyDraft | undefined,
+):
+	| {
+			probeAgent: ProxyAgent | undefined;
+			viaProxy: boolean;
+			closeProbe: boolean;
+	  }
+	| { error: string } {
+	if (draft === undefined) {
+		const viaProxy =
+			current.enabled &&
+			agent !== undefined &&
+			!matchesBypass(url.hostname, current.bypass);
+		return {
+			probeAgent: viaProxy ? agent : undefined,
+			viaProxy,
+			closeProbe: false,
+		};
+	}
+	// Test the typed values: a throw here is a config problem, not a route one.
+	try {
+		const probeAgent = buildAgent(
+			normalizeConfig({
+				enabled: true,
+				url: draft.url,
+				...(draft.username === undefined || draft.username === ""
+					? {}
+					: { username: draft.username }),
+				...(draft.password === undefined || draft.password === ""
+					? {}
+					: { password: draft.password }),
+				bypass: [],
+			}),
+		);
+		return { probeAgent, viaProxy: probeAgent !== undefined, closeProbe: true };
+	} catch (error) {
+		return { error: errorMessage(error) };
+	}
 }
 
 /**
@@ -580,68 +718,27 @@ export async function proxyTestConnection(
 	target = DEFAULT_PROXY_TEST_URL,
 	draft?: ProxyDraft,
 ): Promise<ProxyTestResult> {
-	let parsed: URL;
-	try {
-		parsed = new URL(target);
-		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-			return {
-				ok: false,
-				viaProxy: false,
-				error: `test destination must be http or https (got "${parsed.protocol}//")`,
-			};
-		}
-	} catch (error) {
-		return { ok: false, viaProxy: false, error: errorMessage(error) };
+	const parsed = parseTestTarget(target);
+	if ("error" in parsed) {
+		return { ok: false, viaProxy: false, error: parsed.error };
 	}
 	await ensureReady();
-	let probeAgent: ProxyAgent | undefined;
-	let viaProxy: boolean;
-	let closeProbe = false;
-	if (draft !== undefined) {
-		// Test the typed values: a throw here is a config problem, not a route one.
-		try {
-			probeAgent = buildAgent(
-				normalizeConfig({
-					enabled: true,
-					url: draft.url,
-					...(draft.username === undefined || draft.username === ""
-						? {}
-						: { username: draft.username }),
-					...(draft.password === undefined || draft.password === ""
-						? {}
-						: { password: draft.password }),
-					bypass: [],
-				}),
-			);
-			viaProxy = probeAgent !== undefined;
-			closeProbe = true;
-		} catch (error) {
-			return { ok: false, viaProxy: false, error: errorMessage(error) };
-		}
-	} else {
-		viaProxy =
-			current.enabled &&
-			agent !== undefined &&
-			!matchesBypass(parsed.hostname, current.bypass);
-		probeAgent = viaProxy ? agent : undefined;
+	const probe = resolveProbe(parsed.url, draft);
+	if ("error" in probe) {
+		return { ok: false, viaProxy: false, error: probe.error };
 	}
+	const { probeAgent, viaProxy, closeProbe } = probe;
 	const started = Date.now();
 	try {
-		const init =
-			probeAgent !== undefined
-				? {
-						method: "GET",
-						dispatcher: probeAgent,
-						signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS),
-					}
-				: {
-						method: "GET",
-						signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS),
-					};
+		const init = {
+			method: "GET",
+			...(probeAgent === undefined ? {} : { dispatcher: probeAgent }),
+			signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS),
+		};
 		const response =
-			probeAgent !== undefined
-				? await dispatchFetch(parsed.toString(), init as RequestInit)
-				: await fetch(parsed.toString(), init);
+			probeAgent === undefined
+				? await fetch(parsed.url.toString(), init)
+				: await dispatchFetch(parsed.url.toString(), init as RequestInit);
 		// Drain so the connection can be released; the body is irrelevant.
 		void response.arrayBuffer().catch(() => undefined);
 		return {

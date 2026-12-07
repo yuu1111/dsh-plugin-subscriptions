@@ -12,7 +12,9 @@ process.env.DSH_HOME = await mkdtemp(
 );
 delete process.env.DSH_PROFILE_DIR;
 const { Context } = await import("@deepseek-ai/cordis");
-const { SubscriptionsAuthController } = await import("../src/auth/controller.js");
+const { SubscriptionsAuthController } = await import(
+	"../src/auth/controller.js"
+);
 const { PoolUsageTracker } = await import("../src/providers/pool/usage.js");
 const { OAuthEndpointError } = await import("../src/core/oauth-error.js");
 const { OAuthFlowManager } = await import("../src/auth/oauth-flow.js");

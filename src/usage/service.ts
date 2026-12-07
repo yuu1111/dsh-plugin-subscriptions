@@ -213,6 +213,63 @@ interface Loaded {
 	clearedAt?: number;
 }
 
+/**
+ * 保存済みのコピーの方が新しい観測かを返す
+ *
+ * @param entry - このプロセスのメモリ上のエントリ
+ * @param copy - 保存済みのコピー
+ * @returns コピーの割合と観測時刻を採用すべきなら true
+ */
+function storedQuotaIsNewer(
+	entry: WindowUsageEntry,
+	copy: WindowUsageEntry,
+): boolean {
+	if (copy.quotaUsedPercent === undefined) {
+		return false;
+	}
+	if (entry.quotaUsedPercent === undefined) {
+		return true;
+	}
+	return (
+		copy.quotaObservedAt !== undefined &&
+		(entry.quotaObservedAt === undefined ||
+			copy.quotaObservedAt > entry.quotaObservedAt)
+	);
+}
+
+/**
+ * メモリ上のエントリに保存済みのコピーの合計と割合を取り込む
+ *
+ * @param entry - このプロセスのメモリ上のエントリ
+ * @param copy - 保存済みのコピー
+ * @returns 取り込んだエントリ
+ */
+function mergeStoredCopy(
+	entry: WindowUsageEntry,
+	copy: WindowUsageEntry,
+): WindowUsageEntry {
+	const peaks = [
+		entry.quotaPeakPercent,
+		entry.quotaUsedPercent,
+		copy.quotaPeakPercent,
+		copy.quotaUsedPercent,
+	].filter((v): v is number => v !== undefined);
+	const quotaPeakPercent = peaks.length === 0 ? undefined : Math.max(...peaks);
+	const newer = storedQuotaIsNewer(entry, copy);
+	const quotaUsedPercent = newer
+		? copy.quotaUsedPercent
+		: entry.quotaUsedPercent;
+	const quotaObservedAt = newer ? copy.quotaObservedAt : entry.quotaObservedAt;
+	return {
+		...entry,
+		models: copy.models,
+		...(copy.days === undefined ? {} : { days: copy.days }),
+		...(quotaUsedPercent === undefined ? {} : { quotaUsedPercent }),
+		...(quotaPeakPercent === undefined ? {} : { quotaPeakPercent }),
+		...(quotaObservedAt === undefined ? {} : { quotaObservedAt }),
+	};
+}
+
 function isClosedFile(name: string): boolean {
 	return (
 		name.startsWith(USAGE_FILES.closedPrefix) &&
@@ -533,37 +590,7 @@ export class UsageService {
 		}
 		const memory = this.store.entries(provider).map((entry) => {
 			const copy = preferred.get(entry.id);
-			if (copy === undefined) {
-				return entry;
-			}
-			const peaks = [
-				entry.quotaPeakPercent,
-				entry.quotaUsedPercent,
-				copy.quotaPeakPercent,
-				copy.quotaUsedPercent,
-			].filter((v): v is number => v !== undefined);
-			const quotaPeakPercent =
-				peaks.length === 0 ? undefined : Math.max(...peaks);
-			let quotaUsedPercent = entry.quotaUsedPercent;
-			let quotaObservedAt = entry.quotaObservedAt;
-			if (
-				copy.quotaUsedPercent !== undefined &&
-				(quotaUsedPercent === undefined ||
-					(copy.quotaObservedAt !== undefined &&
-						(quotaObservedAt === undefined ||
-							copy.quotaObservedAt > quotaObservedAt)))
-			) {
-				quotaUsedPercent = copy.quotaUsedPercent;
-				quotaObservedAt = copy.quotaObservedAt;
-			}
-			return {
-				...entry,
-				models: copy.models,
-				...(copy.days === undefined ? {} : { days: copy.days }),
-				...(quotaUsedPercent === undefined ? {} : { quotaUsedPercent }),
-				...(quotaPeakPercent === undefined ? {} : { quotaPeakPercent }),
-				...(quotaObservedAt === undefined ? {} : { quotaObservedAt }),
-			};
+			return copy === undefined ? entry : mergeStoredCopy(entry, copy);
 		});
 		return [...memory, ...withDelta];
 	}

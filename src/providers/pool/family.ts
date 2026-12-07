@@ -67,6 +67,38 @@ export function poolKey(provider: string, model: string): string {
 }
 
 /**
+ * 1 プロバイダーのアカウント別カタログを、モデル ID ごとのメンバーへまとめる
+ *
+ * @param provider - プロバイダー ID
+ * @param source - アカウント別のカタログ
+ * @returns モデル ID → メンバーと代表のモデル情報
+ */
+function groupMembersByModel(
+	provider: ProviderId,
+	source: ProviderPoolSource,
+): Map<string, { members: PoolMemberRef[]; info: LlmModelInfo }> {
+	const byModel = new Map<
+		string,
+		{ members: PoolMemberRef[]; info: LlmModelInfo }
+	>();
+	for (const catalog of source.catalogs) {
+		for (const model of catalog.models) {
+			let entry = byModel.get(model.id);
+			if (entry === undefined) {
+				entry = { members: [], info: model };
+				byModel.set(model.id, entry);
+			}
+			entry.members.push({
+				provider,
+				account: catalog.account,
+				model: model.id,
+			});
+		}
+	}
+	return byModel;
+}
+
+/**
  * Build per-provider account routes. Each model id becomes a definition of
  * the accounts that list it: two or more fail over; one is pinned to that
  * account (so a Max-only model is never sent to a Plus login). The picker
@@ -85,25 +117,10 @@ export function buildAccountPools(
 		ProviderId,
 		ProviderPoolSource,
 	][]) {
-		const byModel = new Map<
-			string,
-			{ members: PoolMemberRef[]; info: LlmModelInfo }
-		>();
-		for (const catalog of source.catalogs) {
-			for (const model of catalog.models) {
-				let entry = byModel.get(model.id);
-				if (entry === undefined) {
-					entry = { members: [], info: model };
-					byModel.set(model.id, entry);
-				}
-				entry.members.push({
-					provider,
-					account: catalog.account,
-					model: model.id,
-				});
-			}
-		}
-		for (const [id, { members, info }] of byModel) {
+		for (const [id, { members, info }] of groupMembersByModel(
+			provider,
+			source,
+		)) {
 			pools.set(poolKey(provider, id), {
 				members,
 				...(info.name === undefined || info.name === id

@@ -105,6 +105,25 @@ interface ClosedWrite {
 	intoExisting?: true;
 }
 
+/** What one provider's save writes: the open entries that stay open, and the entries that close. */
+interface WritePlan {
+	open: Map<string, WindowUsageEntry>;
+	closed: ClosedWrite[];
+}
+
+/** Inputs to {@link planWrite}: this process's view and what is on disk. */
+interface WriteInput {
+	inMemory: readonly WindowUsageEntry[];
+	closing: readonly WindowUsageEntry[];
+	fileEntries: readonly WindowUsageEntry[];
+	stored: ReadonlyMap<string, WindowUsageEntry>;
+	stale: ReadonlySet<string>;
+	cutoff: number;
+	baseline: ReadonlyMap<string, Aggregate>;
+	transfers: ReadonlyMap<string, Aggregate>;
+	closedElsewhere: ReadonlySet<string>;
+}
+
 /**
  * One line of a closed file, parsed when it is a valid entry; other lines are kept verbatim.
  */
@@ -650,7 +669,6 @@ export class WindowStore {
 		const cutoff = this.meta?.clearedAt[provider] ?? Number.NEGATIVE_INFINITY;
 		const file = await this.readOpen(provider);
 		const stored = new Map(file.entries.map((entry) => [entry.id, entry]));
-		const mine = new Set([...inMemory, ...closing].map((entry) => entry.id));
 		const baseline = this.baselineOf(provider);
 		const stale = this.staleOpen.get(provider) ?? new Set<string>();
 
@@ -674,79 +692,17 @@ export class WindowStore {
 			inMemory.length === 0
 				? new Set<string>()
 				: await this.closedIds(provider, inMemory);
-		const vanished = new Set(
-			inMemory
-				.filter((entry) => !stored.has(entry.id) && baseline.has(entry.id))
-				.map((entry) => entry.id),
-		);
-		const open = new Map<string, WindowUsageEntry>();
-		const closed: ClosedWrite[] = [];
-		for (const entry of inMemory) {
-			if (entry.countedFrom < cutoff) {
-				continue;
-			}
-			const delta = mergeAggregates(
-				aggregateDelta(entry, baseline.get(entry.id)),
-				held.transfers.get(entry.id),
-			);
-			if (closedElsewhere.has(entry.id)) {
-				closed.push({ entry, delta, intoExisting: true });
-			}
-			// Gone with no closed line (a corrupt file moved aside): write this process's whole view.
-			else if (vanished.has(entry.id)) {
-				open.set(
-					entry.id,
-					withSums(
-						entry,
-						entry,
-						held.transfers.get(entry.id) ?? { models: {} },
-					),
-				);
-			} else {
-				open.set(entry.id, withSums(entry, stored.get(entry.id), delta));
-			}
-		}
-		for (const entry of closing) {
-			if (entry.countedFrom >= cutoff) {
-				const delta = mergeAggregates(
-					aggregateDelta(entry, baseline.get(entry.id)),
-					held.transfers.get(entry.id),
-				);
-				closed.push({ entry, delta });
-			}
-		}
-		for (const entry of file.entries) {
-			if (
-				mine.has(entry.id) ||
-				stale.has(entry.id) ||
-				entry.countedFrom < cutoff
-			) {
-				continue;
-			}
-			const share = baseline.get(entry.id);
-			if (share !== undefined) {
-				// Saved earlier and no longer held: the pending Window 0, whose
-				// counts moved into per-kind Window 0 copies. Without taking
-				// this process's share out, those counts would be stored twice.
-				const left = aggregateDelta(entry, share);
-				if (!zeroModels(left.models)) {
-					open.set(entry.id, {
-						...entry,
-						...left,
-						models: pruneModels(left.models),
-					});
-				}
-			} else {
-				open.set(
-					entry.id,
-					withSums(
-						entry,
-						entry,
-						held.transfers.get(entry.id) ?? { models: {} },
-					),
-				);
-			}
-		}
+		const { open, closed } = planWrite({
+			inMemory,
+			closing,
+			fileEntries: file.entries,
+			stored,
+			stale,
+			cutoff,
+			baseline,
+			transfers: held.transfers,
+			closedElsewhere,
+		});
 
 		const reclassified =
 			this.reclassified.get(provider) ?? new Map<string, EntryKind>();
@@ -761,30 +717,56 @@ export class WindowStore {
 				.map((account) => this.allowedAccount(provider, account))
 				.filter(isAccount),
 		};
-		const text = `${JSON.stringify(next, null, 2)}\n`;
-		if (text !== file.text) {
-			await this.keepDroppedAside(provider, file);
-			if (next.entries.length === 0 && next.accounts.length === 0) {
-				await this.fs.rm(this.openPath(provider));
-			} else {
-				await writeAtomic(this.fs, this.openPath(provider), text);
-			}
-		}
+		await this.rewriteOpen(provider, file, next);
+		this.commitWritten(
+			provider,
+			{ inMemory, closing, accounts },
+			cutoff,
+			reclassified,
+		);
+	}
 
+	private async rewriteOpen(
+		provider: TrackedProvider,
+		file: OpenFile & { text?: string; dropped?: number },
+		next: OpenFile,
+	): Promise<void> {
+		const text = `${JSON.stringify(next, null, 2)}\n`;
+		if (text === file.text) {
+			return;
+		}
+		await this.keepDroppedAside(provider, file);
+		if (next.entries.length === 0 && next.accounts.length === 0) {
+			await this.fs.rm(this.openPath(provider));
+		} else {
+			await writeAtomic(this.fs, this.openPath(provider), text);
+		}
+	}
+
+	private commitWritten(
+		provider: TrackedProvider,
+		written: {
+			inMemory: readonly WindowUsageEntry[];
+			closing: readonly WindowUsageEntry[];
+			accounts: readonly AccountState[];
+		},
+		cutoff: number,
+		reclassified: Map<string, EntryKind>,
+	): void {
 		// Committed: what was written becomes this process's baseline. Closed
 		// entries are final, so only the open ones in memory keep one.
 		this.baselines.set(
 			provider,
 			new Map(
-				inMemory
+				written.inMemory
 					.filter((entry) => entry.countedFrom >= cutoff)
 					.map((entry) => [entry.id, pickAggregate(entry)]),
 			),
 		);
-		this.heldBaselines.set(provider, heldState(accounts));
+		this.heldBaselines.set(provider, heldState(written.accounts));
 		this.heldPromotions.delete(provider);
 		// The rest of the snapshot: entries counted before the cut-off, dropped.
-		for (const entry of closing) {
+		for (const entry of written.closing) {
 			this.closingOf(provider).delete(entry.id);
 		}
 		this.staleOpen.delete(provider);
@@ -842,93 +824,107 @@ export class WindowStore {
 			}
 		}
 		for (const [path, writes] of byPath) {
-			const text = (await readOptional(this.fs, path)) ?? "";
-			const lines = parseClosed(provider, text);
-			const index = new Map(
-				lines.flatMap((line, at) =>
-					line.entry === undefined ? [] : [[line.entry.id, at] as const],
-				),
-			);
-			let rewrite = false;
-			const appended: string[] = [];
-			for (const line of lines) {
-				const kind =
-					line.entry === undefined
-						? undefined
-						: reclassified.get(line.entry.id);
-				if (
-					line.entry === undefined ||
-					kind === undefined ||
-					line.entry.kind === kind
-				) {
-					continue;
-				}
-				line.entry = { ...line.entry, kind };
-				line.text = JSON.stringify(line.entry);
-				rewrite = true;
-			}
-			for (const { entry, delta, intoExisting } of writes) {
-				const at = index.get(entry.id);
-				if (intoExisting === true) {
-					const line = at === undefined ? undefined : lines[at]?.entry;
-					if (line === undefined || at === undefined) {
-						continue;
-					}
-					const merged = withSums(line, line, delta);
-					const final = this.allowed({
-						...merged,
-						...mergeQuotaFields(merged, entry),
-					});
-					if (final === undefined) {
-						continue;
-					}
-					lines[at] = { text: JSON.stringify(final), entry: final };
-					rewrite = true;
-					continue;
-				}
-				// Once a closed line exists it is authoritative, even if a failed
-				// open-file rewrite left a stale copy of the same id.
-				const base =
-					(at === undefined ? undefined : lines[at]?.entry) ??
-					stored.get(entry.id);
-				const final = this.allowed(
-					withSums(
-						{ ...entry, kind: reclassified.get(entry.id) ?? entry.kind },
-						base,
-						delta,
-					),
-				);
-				if (final === undefined) {
-					continue;
-				}
-				if (at === undefined) {
-					appended.push(JSON.stringify(final));
-					index.set(entry.id, lines.length);
-					lines.push({ text: JSON.stringify(final), entry: final });
-				} else {
-					lines[at] = { text: JSON.stringify(final), entry: final };
-					rewrite = true;
-				}
-			}
-			if (rewrite) {
-				await writeAtomic(
-					this.fs,
-					path,
-					lines.map((line) => `${line.text}\n`).join(""),
-				);
-			} else if (appended.length > 0) {
-				await this.fs.mkdir(this.providerDir(provider));
-				// An earlier append cut short (a full disk) left a line with no end:
-				// start on a new line, so the next entry is not glued to it and lost.
-				const separator = text === "" || text.endsWith("\n") ? "" : "\n";
-				await this.fs.appendFile(
-					path,
-					`${separator}${appended.map((line) => `${line}\n`).join("")}`,
-				);
-			}
+			await this.writeClosedFile(provider, path, writes, stored, reclassified);
 			// Per file: a later file's failure must not make this one's retry add its deltas twice.
 			this.closedCommitted(provider, writes);
 		}
+	}
+
+	// One closed file: reclassify its saved lines, then apply each write to it.
+	private async writeClosedFile(
+		provider: TrackedProvider,
+		path: string,
+		writes: readonly ClosedWrite[],
+		stored: ReadonlyMap<string, WindowUsageEntry>,
+		reclassified: ReadonlyMap<string, EntryKind>,
+	): Promise<void> {
+		const text = (await readOptional(this.fs, path)) ?? "";
+		const lines = parseClosed(provider, text);
+		const index = new Map(
+			lines.flatMap((line, at) =>
+				line.entry === undefined ? [] : [[line.entry.id, at] as const],
+			),
+		);
+		let rewrite = reclassifyLines(lines, reclassified);
+		const appended: string[] = [];
+		for (const write of writes) {
+			const outcome = this.applyClosedWrite(
+				write,
+				{ lines, index, stored, reclassified },
+				appended,
+			);
+			rewrite = rewrite || outcome;
+		}
+		if (rewrite) {
+			await writeAtomic(
+				this.fs,
+				path,
+				lines.map((line) => `${line.text}\n`).join(""),
+			);
+		} else if (appended.length > 0) {
+			await this.fs.mkdir(this.providerDir(provider));
+			// An earlier append cut short (a full disk) left a line with no end:
+			// start on a new line, so the next entry is not glued to it and lost.
+			const separator = text === "" || text.endsWith("\n") ? "" : "\n";
+			await this.fs.appendFile(
+				path,
+				`${separator}${appended.map((line) => `${line}\n`).join("")}`,
+			);
+		}
+	}
+
+	// Apply one write to the lines of its closed file; true when an existing line was replaced.
+	private applyClosedWrite(
+		{ entry, delta, intoExisting }: ClosedWrite,
+		file: {
+			lines: ClosedLine[];
+			index: Map<string, number>;
+			stored: ReadonlyMap<string, WindowUsageEntry>;
+			reclassified: ReadonlyMap<string, EntryKind>;
+		},
+		appended: string[],
+	): boolean {
+		const { lines, index, stored, reclassified } = file;
+		const at = index.get(entry.id);
+		if (intoExisting === true) {
+			const line = at === undefined ? undefined : lines[at]?.entry;
+			if (line === undefined || at === undefined) {
+				return false;
+			}
+			const merged = withSums(line, line, delta);
+			const final = this.allowed({
+				...merged,
+				...mergeQuotaFields(merged, entry),
+			});
+			if (final === undefined) {
+				return false;
+			}
+			lines[at] = { text: JSON.stringify(final), entry: final };
+			return true;
+		}
+		// Once a closed line exists it is authoritative, even if a failed
+		// open-file rewrite left a stale copy of the same id.
+		const base =
+			(at === undefined ? undefined : lines[at]?.entry) ?? stored.get(entry.id);
+		const final = this.allowed(
+			withSums(
+				{ ...entry, kind: reclassified.get(entry.id) ?? entry.kind },
+				base,
+				delta,
+			),
+		);
+		if (final === undefined) {
+			return false;
+		}
+		const text = JSON.stringify(final);
+		if (at === undefined) {
+			appended.push(text);
+			index.set(entry.id, lines.length);
+			lines.push({ text, entry: final });
+			return false;
+		}
+		lines[at] = { text, entry: final };
+		return true;
 	}
 
 	// Ids of the valid lines in the provider's closed files: all of them, or the year files of `entries`.
@@ -1193,20 +1189,7 @@ export class WindowStore {
 				.map((entry) => [entry.id, entry]),
 		);
 		const accounts = stateUnderClear(file, cutoff);
-		const referred = new Set<string>();
-		for (const account of accounts) {
-			if (account.pending !== undefined && !refer(account.pending)) {
-				delete account.pending;
-			}
-			for (const series of account.series) {
-				if (series.open !== undefined && !refer(series.open)) {
-					delete series.open;
-				}
-				if (series.window0 !== undefined && !refer(series.window0)) {
-					delete series.window0;
-				}
-			}
-		}
+		const referred = dropUnreferenced(accounts, entries);
 		const restored = [...entries.values()].filter((entry) =>
 			referred.has(entry.id),
 		);
@@ -1229,14 +1212,6 @@ export class WindowStore {
 		);
 		this.heldBaselines.set(provider, heldState(accounts));
 		return { accounts, entries: restored };
-
-		function refer(id: string): boolean {
-			if (!entries.has(id)) {
-				return false;
-			}
-			referred.add(id);
-			return true;
-		}
 	}
 
 	// Clear in this process: cut-off first, then forget, then purge (this provider's failure is thrown).
@@ -1327,40 +1302,55 @@ export class WindowStore {
 					`${JSON.stringify(next, null, 2)}\n`,
 				);
 			}
-			for (const path of await this.closedPaths(provider)) {
-				const lines = await this.readClosed(provider, path);
-				const survivors = lines.filter(
-					(line) =>
-						line.entry !== undefined && line.entry.countedFrom >= clearedAt,
-				);
-				if (survivors.length === lines.length) {
-					continue;
-				}
-				if (survivors.length === 0) {
-					await this.fs.rm(path);
-				} else {
-					await writeAtomic(
-						this.fs,
-						path,
-						survivors.map((line) => `${line.text}\n`).join(""),
-					);
-				}
-			}
-			// A damaged `open.json` moved aside before the clear holds pre-clear data too.
-			for (const name of await this.fs.readdir(this.providerDir(provider))) {
-				const mark = name.indexOf(USAGE_FILES.corruptMark);
-				if (
-					mark >= 0 &&
-					Number(name.slice(mark + USAGE_FILES.corruptMark.length)) < clearedAt
-				) {
-					await this.fs.rm(join(this.providerDir(provider), name));
-				}
-			}
+			await this.purgeClosedFiles(provider, clearedAt);
+			await this.purgeCorruptCopies(provider, clearedAt);
 			if ((await this.fs.readdir(this.providerDir(provider))).length === 0) {
 				await this.removeEmptyDir(provider);
 			}
 		} finally {
 			await release();
+		}
+	}
+
+	// Drop the closed lines counted before `clearedAt`; a file left empty is deleted.
+	private async purgeClosedFiles(
+		provider: TrackedProvider,
+		clearedAt: number,
+	): Promise<void> {
+		for (const path of await this.closedPaths(provider)) {
+			const lines = await this.readClosed(provider, path);
+			const survivors = lines.filter(
+				(line) =>
+					line.entry !== undefined && line.entry.countedFrom >= clearedAt,
+			);
+			if (survivors.length === lines.length) {
+				continue;
+			}
+			if (survivors.length === 0) {
+				await this.fs.rm(path);
+			} else {
+				await writeAtomic(
+					this.fs,
+					path,
+					survivors.map((line) => `${line.text}\n`).join(""),
+				);
+			}
+		}
+	}
+
+	// A damaged `open.json` moved aside before the clear holds pre-clear data too.
+	private async purgeCorruptCopies(
+		provider: TrackedProvider,
+		clearedAt: number,
+	): Promise<void> {
+		for (const name of await this.fs.readdir(this.providerDir(provider))) {
+			const mark = name.indexOf(USAGE_FILES.corruptMark);
+			if (
+				mark >= 0 &&
+				Number(name.slice(mark + USAGE_FILES.corruptMark.length)) < clearedAt
+			) {
+				await this.fs.rm(join(this.providerDir(provider), name));
+			}
 		}
 	}
 
@@ -1406,6 +1396,183 @@ export function parseClosed(
 }
 
 /**
+ * 復元できるエントリを指さない参照を、アカウントの状態から取り除く
+ *
+ * @param accounts - 復元するアカウントの状態(参照の除去で書き換える)
+ * @param entries - 復元できる開いたエントリ
+ * @returns 参照されているエントリの ID
+ */
+function dropUnreferenced(
+	accounts: AccountState[],
+	entries: ReadonlyMap<string, WindowUsageEntry>,
+): Set<string> {
+	const referred = new Set<string>();
+	const refer = (id: string): boolean => {
+		if (!entries.has(id)) {
+			return false;
+		}
+		referred.add(id);
+		return true;
+	};
+	for (const account of accounts) {
+		if (account.pending !== undefined && !refer(account.pending)) {
+			delete account.pending;
+		}
+		for (const series of account.series) {
+			if (series.open !== undefined && !refer(series.open)) {
+				delete series.open;
+			}
+			if (series.window0 !== undefined && !refer(series.window0)) {
+				delete series.window0;
+			}
+		}
+	}
+	return referred;
+}
+
+/**
+ * 保存済みの行のうち、種別が変わったものを書き換える
+ *
+ * @param lines - 閉じたファイルの行
+ * @param reclassified - 種別が変わったエントリの ID と新しい種別
+ * @returns 1 行でも書き換えたなら true
+ */
+function reclassifyLines(
+	lines: ClosedLine[],
+	reclassified: ReadonlyMap<string, EntryKind>,
+): boolean {
+	let changed = false;
+	for (const line of lines) {
+		const kind =
+			line.entry === undefined ? undefined : reclassified.get(line.entry.id);
+		if (
+			line.entry === undefined ||
+			kind === undefined ||
+			line.entry.kind === kind
+		) {
+			continue;
+		}
+		line.entry = { ...line.entry, kind };
+		line.text = JSON.stringify(line.entry);
+		changed = true;
+	}
+	return changed;
+}
+
+/**
+ * メモリ上のエントリと閉じ待ちのエントリを、書き出す内容へ振り分ける
+ *
+ * @param input - このプロセスの見方とディスク上の状態
+ * @returns 開いたままにするエントリと、閉じて書くエントリ
+ */
+function planWrite(input: WriteInput): WritePlan {
+	const plan: WritePlan = { open: new Map(), closed: [] };
+	const { inMemory, closing, cutoff, baseline, transfers } = input;
+	const deltaOf = (entry: WindowUsageEntry): Aggregate =>
+		mergeAggregates(
+			aggregateDelta(entry, baseline.get(entry.id)),
+			transfers.get(entry.id),
+		);
+	for (const entry of inMemory) {
+		if (entry.countedFrom >= cutoff) {
+			planInMemoryEntry(plan, input, entry, deltaOf(entry));
+		}
+	}
+	for (const entry of closing) {
+		if (entry.countedFrom >= cutoff) {
+			plan.closed.push({ entry, delta: deltaOf(entry) });
+		}
+	}
+	planFileOnlyEntries(plan, input);
+	return plan;
+}
+
+/**
+ * メモリ上のエントリ 1 つを、開いたまま書くか閉じて書くかに振り分ける
+ *
+ * @param plan - 振り分け先
+ * @param input - このプロセスの見方とディスク上の状態
+ * @param entry - 振り分けるエントリ
+ * @param delta - 未保存の増分
+ */
+function planInMemoryEntry(
+	plan: WritePlan,
+	input: WriteInput,
+	entry: WindowUsageEntry,
+	delta: Aggregate,
+): void {
+	if (input.closedElsewhere.has(entry.id)) {
+		plan.closed.push({ entry, delta, intoExisting: true });
+		return;
+	}
+	const gone = !input.stored.has(entry.id) && input.baseline.has(entry.id);
+	// Gone with no closed line (a corrupt file moved aside): write this process's whole view.
+	if (gone) {
+		plan.open.set(
+			entry.id,
+			withSums(entry, entry, input.transfers.get(entry.id) ?? { models: {} }),
+		);
+		return;
+	}
+	plan.open.set(entry.id, withSums(entry, input.stored.get(entry.id), delta));
+}
+
+/**
+ * ディスクにだけあるエントリのうち、書き戻すものを振り分ける
+ *
+ * @param plan - 振り分け先
+ * @param input - このプロセスの見方とディスク上の状態
+ */
+function planFileOnlyEntries(plan: WritePlan, input: WriteInput): void {
+	const mine = new Set(
+		[...input.inMemory, ...input.closing].map((entry) => entry.id),
+	);
+	for (const entry of input.fileEntries) {
+		if (
+			mine.has(entry.id) ||
+			input.stale.has(entry.id) ||
+			entry.countedFrom < input.cutoff
+		) {
+			continue;
+		}
+		const kept = keptFileEntry(
+			entry,
+			input.baseline.get(entry.id),
+			input.transfers,
+		);
+		if (kept !== undefined) {
+			plan.open.set(entry.id, kept);
+		}
+	}
+}
+
+/**
+ * ディスクにだけ残っているエントリを、書き戻す内容にする
+ *
+ * @param entry - ディスク上のエントリ
+ * @param share - このプロセスが保存済みの取り分
+ * @param transfers - エントリへ振り替える保持分の合計
+ * @returns 書き戻すエントリ(残すものが無ければ undefined)
+ */
+function keptFileEntry(
+	entry: WindowUsageEntry,
+	share: Aggregate | undefined,
+	transfers: ReadonlyMap<string, Aggregate>,
+): WindowUsageEntry | undefined {
+	if (share === undefined) {
+		return withSums(entry, entry, transfers.get(entry.id) ?? { models: {} });
+	}
+	// Saved earlier and no longer held: the pending Window 0, whose
+	// counts moved into per-kind Window 0 copies. Without taking
+	// this process's share out, those counts would be stored twice.
+	const left = aggregateDelta(entry, share);
+	if (zeroModels(left.models)) {
+		return undefined;
+	}
+	return { ...entry, ...left, models: pruneModels(left.models) };
+}
+
+/**
  * The window state of `file` if it was written under the clear `cutoff`
  * excludes snapshots taken before that clear, which anchor windows to
  * snapshots taken before it, which must not re-open after it.
@@ -1414,6 +1581,39 @@ function stateUnderClear(file: OpenFile, cutoff: number): AccountState[] {
 	return (file.clearedAt ?? Number.NEGATIVE_INFINITY) === cutoff
 		? file.accounts
 		: [];
+}
+
+interface QuotaLatest {
+	quotaUsedPercent?: number | undefined;
+	quotaObservedAt?: number | undefined;
+}
+
+/**
+ * 2 つの写しのうち、新しく観測された使用率を選ぶ
+ *
+ * @param a - 一方の写し
+ * @param b - もう一方の写し(無ければ undefined)
+ * @returns 採用する使用率とその観測時刻
+ */
+function latestQuota(
+	a: Pick<WindowUsageEntry, "quotaUsedPercent" | "quotaObservedAt">,
+	b: Pick<WindowUsageEntry, "quotaUsedPercent" | "quotaObservedAt"> | undefined,
+): QuotaLatest {
+	const aObs = a.quotaObservedAt;
+	const bObs = b?.quotaObservedAt;
+	if (b?.quotaUsedPercent === undefined) {
+		return a.quotaUsedPercent === undefined
+			? {}
+			: { quotaUsedPercent: a.quotaUsedPercent, quotaObservedAt: aObs };
+	}
+	const takeB =
+		a.quotaUsedPercent === undefined ||
+		(aObs === undefined
+			? bObs !== undefined
+			: bObs !== undefined && bObs > aObs);
+	return takeB
+		? { quotaUsedPercent: b.quotaUsedPercent, quotaObservedAt: bObs }
+		: { quotaUsedPercent: a.quotaUsedPercent, quotaObservedAt: aObs };
 }
 
 /** Reconcile latest & peak observed quota utilization across two copies of one entry. */
@@ -1440,33 +1640,7 @@ function mergeQuotaFields(
 	].filter((v): v is number => v !== undefined);
 	const quotaPeakPercent = peaks.length === 0 ? undefined : Math.max(...peaks);
 
-	let quotaUsedPercent: number | undefined;
-	let quotaObservedAt: number | undefined;
-	const aObs = a.quotaObservedAt;
-	const bObs = b?.quotaObservedAt;
-	if (a.quotaUsedPercent !== undefined && b?.quotaUsedPercent !== undefined) {
-		if (aObs !== undefined && bObs !== undefined) {
-			if (bObs > aObs) {
-				quotaUsedPercent = b.quotaUsedPercent;
-				quotaObservedAt = bObs;
-			} else {
-				quotaUsedPercent = a.quotaUsedPercent;
-				quotaObservedAt = aObs;
-			}
-		} else if (bObs !== undefined) {
-			quotaUsedPercent = b.quotaUsedPercent;
-			quotaObservedAt = bObs;
-		} else {
-			quotaUsedPercent = a.quotaUsedPercent;
-			quotaObservedAt = aObs;
-		}
-	} else if (a.quotaUsedPercent !== undefined) {
-		quotaUsedPercent = a.quotaUsedPercent;
-		quotaObservedAt = aObs;
-	} else if (b?.quotaUsedPercent !== undefined) {
-		quotaUsedPercent = b.quotaUsedPercent;
-		quotaObservedAt = bObs;
-	}
+	const { quotaUsedPercent, quotaObservedAt } = latestQuota(a, b);
 
 	return {
 		...(quotaUsedPercent === undefined ? {} : { quotaUsedPercent }),
@@ -1619,61 +1793,103 @@ function mergeHeldAccounts(
 		...account,
 		series: account.series.map((series) => {
 			const key = heldKey(account.account, series.key);
-			const disk = current.get(account.account)?.get(series.key);
-			const other = disk?.held;
-			const previous = baseline?.get(key);
-			const local = series.held;
-			const promotedId = promotions?.get(key);
-			const diskOpen =
-				disk?.open === undefined ? undefined : entries.get(disk.open);
-
-			if (
-				local !== undefined &&
-				diskOpen !== undefined &&
-				diskOpen.countedFrom >= (series.lastEnd ?? local.countedFrom)
-			) {
-				transfer(diskOpen.id, aggregateDelta(local, previous));
-				return disk ?? series;
-			}
-			if (
-				local === undefined &&
-				promotedId !== undefined &&
-				(other !== undefined || previous !== undefined)
-			) {
-				// The local tracker already included `previous` in `promotedId` (which
-				// may still be open or may have closed before this flush). Replace that
-				// committed snapshot with the current disk allocation, which is empty if
-				// another process already promoted the same hold.
-				transfer(promotedId, aggregateDelta(other ?? { models: {} }, previous));
-				return series;
-			}
-
-			const delta = aggregateDelta(local ?? { models: {} }, previous);
-			const models = clampNonNegativeModels(
-				combineModels(other?.models ?? {}, delta.models),
-			);
-			const days = clampNonNegativeDays(combineDays(other?.days, delta.days));
-			const output = { ...series };
-			if ((local === undefined && other === undefined) || zeroModels(models)) {
-				delete output.held;
-			} else {
-				output.held = {
-					countedFrom: Math.min(
-						local?.countedFrom ?? Infinity,
-						other?.countedFrom ?? Infinity,
-					),
-					lastAddedAt: Math.max(
-						local?.lastAddedAt ?? -Infinity,
-						other?.lastAddedAt ?? -Infinity,
-					),
-					models,
-					...(days === undefined ? {} : { days }),
-				};
-			}
-			return output;
+			return mergeHeldSeries({
+				series,
+				disk: current.get(account.account)?.get(series.key),
+				previous: baseline?.get(key),
+				promotedId: promotions?.get(key),
+				entries,
+				transfer,
+			});
 		}),
 	}));
 	return { accounts, transfers };
+}
+
+/** Inputs to {@link mergeHeldSeries}: one series as this process holds it and as the disk holds it. */
+interface HeldSeriesInput {
+	series: SeriesState;
+	disk: SeriesState | undefined;
+	previous: Held | undefined;
+	promotedId: string | undefined;
+	entries: ReadonlyMap<string, WindowUsageEntry>;
+	transfer: (id: string, sums: Aggregate) => void;
+}
+
+/**
+ * 1 つの系列について、このプロセスの保持分とディスク上の保持分を統合する
+ *
+ * @param input - 系列の両方の見方と、振り替えの記録先
+ * @returns ディスクへ書く系列
+ */
+function mergeHeldSeries(input: HeldSeriesInput): SeriesState {
+	const { series, disk, previous, promotedId, entries, transfer } = input;
+	const other = disk?.held;
+	const local = series.held;
+	const diskOpen =
+		disk?.open === undefined ? undefined : entries.get(disk.open);
+
+	if (
+		local !== undefined &&
+		diskOpen !== undefined &&
+		diskOpen.countedFrom >= (series.lastEnd ?? local.countedFrom)
+	) {
+		transfer(diskOpen.id, aggregateDelta(local, previous));
+		return disk ?? series;
+	}
+	if (
+		local === undefined &&
+		promotedId !== undefined &&
+		(other !== undefined || previous !== undefined)
+	) {
+		// The local tracker already included `previous` in `promotedId` (which
+		// may still be open or may have closed before this flush). Replace that
+		// committed snapshot with the current disk allocation, which is empty if
+		// another process already promoted the same hold.
+		transfer(promotedId, aggregateDelta(other ?? { models: {} }, previous));
+		return series;
+	}
+	return withMergedHeld(series, local, other, previous);
+}
+
+/**
+ * 保持分の増分をディスク上の保持分へ足した系列を作る
+ *
+ * @param series - このプロセスの系列
+ * @param local - このプロセスの保持分
+ * @param other - ディスク上の保持分
+ * @param previous - 前回保存した保持分
+ * @returns 保持分を更新した系列(保持分が無ければ held を外す)
+ */
+function withMergedHeld(
+	series: SeriesState,
+	local: Held | undefined,
+	other: Held | undefined,
+	previous: Held | undefined,
+): SeriesState {
+	const delta = aggregateDelta(local ?? { models: {} }, previous);
+	const models = clampNonNegativeModels(
+		combineModels(other?.models ?? {}, delta.models),
+	);
+	const days = clampNonNegativeDays(combineDays(other?.days, delta.days));
+	const output = { ...series };
+	if ((local === undefined && other === undefined) || zeroModels(models)) {
+		delete output.held;
+		return output;
+	}
+	output.held = {
+		countedFrom: Math.min(
+			local?.countedFrom ?? Infinity,
+			other?.countedFrom ?? Infinity,
+		),
+		lastAddedAt: Math.max(
+			local?.lastAddedAt ?? -Infinity,
+			other?.lastAddedAt ?? -Infinity,
+		),
+		models,
+		...(days === undefined ? {} : { days }),
+	};
+	return output;
 }
 
 /** an entry this process stops following at `at`; a Window 0 closes, a real entry ends early as detected. */

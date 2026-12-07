@@ -1,3 +1,7 @@
+import type {
+	ConnectionHandle,
+	RpcResult,
+} from "@deepseek-ai/dsh-api-remotes/client";
 import { createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { en } from "../src/client/locales.js";
@@ -6,16 +10,17 @@ import {
 	type ProviderModelEditorHandle,
 } from "../src/client/ProviderModelEditor.js";
 import { providerSettingsCss } from "../src/client/provider-settings-styles.js";
+import { defined } from "../src/core/defined.js";
 
 const style = document.createElement("style");
 style.textContent = providerSettingsCss;
 document.head.append(style);
 
 const ref = createRef<ProviderModelEditorHandle>();
-const state = window as any;
+const state: Window & { collect?: () => unknown } = window;
 state.collect = () => ref.current?.collect();
 const rpc = {
-	call: async () => ({
+	call: async (): Promise<RpcResult<unknown>> => ({
 		ok: true,
 		value: {
 			settings: {
@@ -37,8 +42,14 @@ const rpc = {
 			tools: ["image_generate", "video_generate", "web_search", "x_search"],
 		},
 	}),
-} as any;
-createRoot(document.getElementById("root")!).render(
+};
+const rpcHandle = rpc as ConnectionHandle["rpc"];
+createRoot(
+	defined(
+		document.getElementById("root"),
+		"document.getElementById('root') is missing",
+	),
+).render(
 	<dialog
 		className="dsh-subscription-manager"
 		ref={(dialog) => {
@@ -56,7 +67,7 @@ createRoot(document.getElementById("root")!).render(
 		<ProviderModelEditor
 			ref={ref}
 			provider="codex"
-			rpc={rpc}
+			rpc={rpcHandle}
 			t={(key, params) =>
 				Object.entries(params ?? {}).reduce(
 					(text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),

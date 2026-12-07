@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import semver from "semver";
+import { defined } from "../src/core/defined.js";
 
 const require = createRequire(import.meta.url);
 const manifest = require("dsh-plugin-subscriptions/package.json") as {
@@ -35,26 +36,38 @@ void test("Cordis and Schemastery peers admit their prereleases", () => {
 	assert.ok(
 		semver.satisfies(
 			"4.1.0",
-			manifest.peerDependencies["@deepseek-ai/cordis"]!,
+			defined(
+				manifest.peerDependencies["@deepseek-ai/cordis"],
+				"manifest.peerDependencies['@deepseek-ai/ is missing",
+			),
 		),
 	);
 	assert.ok(
 		semver.satisfies(
 			"4.2.0-alpha.1",
-			manifest.peerDependencies["@deepseek-ai/cordis"]!,
+			defined(
+				manifest.peerDependencies["@deepseek-ai/cordis"],
+				"manifest.peerDependencies['@deepseek-ai/ is missing",
+			),
 			{ includePrerelease: true },
 		),
 	);
 	assert.ok(
 		semver.satisfies(
 			"3.19.0",
-			manifest.peerDependencies["@deepseek-ai/schemastery"]!,
+			defined(
+				manifest.peerDependencies["@deepseek-ai/schemastery"],
+				"manifest.peerDependencies['@deepseek-ai/ is missing",
+			),
 		),
 	);
 	assert.ok(
 		semver.satisfies(
 			"3.20.0-alpha.1",
-			manifest.peerDependencies["@deepseek-ai/schemastery"]!,
+			defined(
+				manifest.peerDependencies["@deepseek-ai/schemastery"],
+				"manifest.peerDependencies['@deepseek-ai/ is missing",
+			),
 			{ includePrerelease: true },
 		),
 	);

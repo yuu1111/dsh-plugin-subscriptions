@@ -132,9 +132,10 @@ async function loadFile(path: string): Promise<ModelDefaults> {
 			);
 		}
 		return defaults;
-	} catch {
+	} catch (error) {
 		throw new Error(
 			`subscriptions model defaults at ${path} are not valid JSON; fix or delete the file`,
+			{ cause: error },
 		);
 	}
 }

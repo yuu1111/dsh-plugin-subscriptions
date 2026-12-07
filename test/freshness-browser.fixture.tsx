@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { SubscriptionsSection } from "../src/client/SubscriptionsSection.js";
 import type { SubscriptionUsageBadgeInjected } from "../src/client/SubscriptionUsageBadge.js";
 import { SubscriptionUsageBadge } from "../src/client/SubscriptionUsageBadge.js";
+import { defined } from "../src/core/defined.js";
 
 const rpc = {
 	call: async (_channel: string, method: string, payload: unknown) => {
@@ -23,7 +24,12 @@ const currentModel = async () => ({
 	provider: "codex",
 	model: "synthetic-model",
 });
-createRoot(document.getElementById("root")!).render(
+createRoot(
+	defined(
+		document.getElementById("root"),
+		"document.getElementById('root') is missing",
+	),
+).render(
 	<>
 		<div data-composer-stats />
 		<SubscriptionUsageBadge rpc={rpc} currentModel={currentModel} />

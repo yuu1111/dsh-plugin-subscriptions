@@ -14,6 +14,7 @@ import { LlmError, MessageId, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { CopilotSession } from "../src/auth/store.js";
 import type { FetchFn } from "../src/core/async.js";
 import { ToolCallId } from "../src/core/compat.js";
+import { defined } from "../src/core/defined.js";
 import { isRecord } from "../src/core/is-record.js";
 import { OAuthEndpointError } from "../src/core/oauth-error.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
@@ -1263,6 +1264,97 @@ function replayedEncrypted(input: Record<string, unknown>[]): string[] {
 }
 
 /**
+ * The violation of a `message` input item.
+ *
+ * @param item - the input item
+ * @returns the violation message, or undefined when the item is valid.
+ */
+function messageViolation(item: Record<string, unknown>): string | undefined {
+	if (typeof item.role !== "string" || item.role.length === 0) {
+		return "message: role required";
+	}
+	if (!Array.isArray(item.content) || item.content.length === 0) {
+		return "message: content array required";
+	}
+	for (const part of item.content) {
+		const typed = part as { type?: unknown; text?: unknown };
+		if (typed.type !== "input_text" && typed.type !== "output_text") {
+			return "message: content part type";
+		}
+		if (typeof typed.text !== "string") {
+			return "message: content part text";
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The violation of a `reasoning` input item.
+ *
+ * @param item - the input item
+ * @returns the violation message, or undefined when the item is valid.
+ */
+function reasoningViolation(item: Record<string, unknown>): string | undefined {
+	if (typeof item.id !== "string" || item.id.length === 0) {
+		return "reasoning: id required";
+	}
+	if (
+		typeof item.encrypted_content !== "string" ||
+		item.encrypted_content.length === 0
+	) {
+		return "reasoning: encrypted_content required";
+	}
+	if (item.summary !== undefined && !Array.isArray(item.summary)) {
+		return "reasoning: summary must be an array";
+	}
+	return undefined;
+}
+
+/**
+ * The violation of a `function_call` input item.
+ *
+ * @param item - the input item
+ * @returns the violation message, or undefined when the item is valid.
+ */
+function functionCallViolation(
+	item: Record<string, unknown>,
+): string | undefined {
+	if (typeof item.call_id !== "string" || item.call_id.length === 0) {
+		return "function_call: call_id required";
+	}
+	if (typeof item.name !== "string" || item.name.length === 0) {
+		return "function_call: name required";
+	}
+	if (typeof item.arguments !== "string") {
+		return "function_call: arguments string required";
+	}
+	try {
+		JSON.parse(item.arguments);
+	} catch {
+		return "function_call: arguments must parse as JSON";
+	}
+	return undefined;
+}
+
+/**
+ * The violation of a `function_call_output` input item.
+ *
+ * @param item - the input item
+ * @returns the violation message, or undefined when the item is valid.
+ */
+function functionCallOutputViolation(
+	item: Record<string, unknown>,
+): string | undefined {
+	if (typeof item.call_id !== "string" || item.call_id.length === 0) {
+		return "function_call_output: call_id required";
+	}
+	if (typeof item.output !== "string") {
+		return "function_call_output: output required";
+	}
+	return undefined;
+}
+
+/**
  * STRICT Responses-input item validation for the round-trip tests: every
  * item must satisfy its wire schema — in particular a replayed reasoning
  * item REQUIRES a non-empty id and encrypted_content (the pre-fix bare
@@ -1270,71 +1362,22 @@ function replayedEncrypted(input: Record<string, unknown>[]): string[] {
  * requires call_id/name/JSON-parsable arguments, and a function_call_output
  * requires call_id/output. Mock fetches cannot catch this; the validator
  * stands in for the real gateway's schema check.
+ *
+ * @param item - the input item
  * @returns the violation message, or undefined when the item is valid.
  */
 function responsesInputViolation(
 	item: Record<string, unknown>,
 ): string | undefined {
 	switch (item.type) {
-		case "message": {
-			if (typeof item.role !== "string" || item.role.length === 0) {
-				return "message: role required";
-			}
-			if (!Array.isArray(item.content) || item.content.length === 0) {
-				return "message: content array required";
-			}
-			for (const part of item.content) {
-				const typed = part as { type?: unknown; text?: unknown };
-				if (typed.type !== "input_text" && typed.type !== "output_text") {
-					return "message: content part type";
-				}
-				if (typeof typed.text !== "string") {
-					return "message: content part text";
-				}
-			}
-			return undefined;
-		}
-		case "reasoning": {
-			if (typeof item.id !== "string" || item.id.length === 0) {
-				return "reasoning: id required";
-			}
-			if (
-				typeof item.encrypted_content !== "string" ||
-				item.encrypted_content.length === 0
-			) {
-				return "reasoning: encrypted_content required";
-			}
-			if (item.summary !== undefined && !Array.isArray(item.summary)) {
-				return "reasoning: summary must be an array";
-			}
-			return undefined;
-		}
-		case "function_call": {
-			if (typeof item.call_id !== "string" || item.call_id.length === 0) {
-				return "function_call: call_id required";
-			}
-			if (typeof item.name !== "string" || item.name.length === 0) {
-				return "function_call: name required";
-			}
-			if (typeof item.arguments !== "string") {
-				return "function_call: arguments string required";
-			}
-			try {
-				JSON.parse(item.arguments);
-			} catch {
-				return "function_call: arguments must parse as JSON";
-			}
-			return undefined;
-		}
-		case "function_call_output": {
-			if (typeof item.call_id !== "string" || item.call_id.length === 0) {
-				return "function_call_output: call_id required";
-			}
-			if (typeof item.output !== "string") {
-				return "function_call_output: output required";
-			}
-			return undefined;
-		}
+		case "message":
+			return messageViolation(item);
+		case "reasoning":
+			return reasoningViolation(item);
+		case "function_call":
+			return functionCallViolation(item);
+		case "function_call_output":
+			return functionCallOutputViolation(item);
 		default:
 			return `unknown item type ${String(item.type)}`;
 	}
@@ -2027,7 +2070,7 @@ void test("sanitizeCopilotChatMessages regroups spliced context injections after
 			(entry) =>
 				entry.role +
 				(typeof entry.tool_call_id === "string" && entry.tool_call_id !== ""
-					? ":" + entry.tool_call_id
+					? `:${entry.tool_call_id}`
 					: ""),
 		),
 		[
@@ -2218,7 +2261,7 @@ void test("sanitizeCopilotChatMessages normalizes call IDs collision-safely and 
 	// Prefix stability: appending a turn whose valid original ID collides with
 	// an earlier generated wire ID keeps the earlier assignment intact and
 	// remaps only the newcomer.
-	const collidingValid = wireIds[0]!;
+	const collidingValid = defined(wireIds[0], "wireIds[0] is missing");
 	const extended = sanitizeCopilotChatMessages([
 		...raw,
 		{
@@ -2490,7 +2533,7 @@ void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot s
 				}
 			}
 			assert.ok(texts.join("").includes("ok"));
-			const sent = calls[callIndex]!;
+			const sent = defined(calls[callIndex], "calls[callIndex] is missing");
 			assert.equal(sent.url, COPILOT_API_URL);
 			assert.equal(sent.body.model, model);
 			assert.equal(

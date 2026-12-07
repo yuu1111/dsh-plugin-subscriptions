@@ -34,6 +34,7 @@ import type { DeviceFlowSpec } from "../../auth/device-flow.js";
 import type { CopilotSession } from "../../auth/store.js";
 import type { FetchFn } from "../../core/async.js";
 import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
+import { defined } from "../../core/defined.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
@@ -490,6 +491,75 @@ function copilotReasoning(
 }
 
 /**
+ * The protocol availability of a catalog entry.
+ *
+ * @param entry - the parsed catalog entry
+ * @returns the wire to speak and whether /responses is listed, or undefined
+ *   when the entry speaks neither known protocol
+ */
+function copilotEntryWire(
+	entry: CopilotWireModel,
+): { wire?: CopilotWire; responsesSupported: boolean } | undefined {
+	if (!Array.isArray(entry.supported_endpoints)) {
+		return { responsesSupported: false };
+	}
+	const responsesSupported = entry.supported_endpoints.includes("/responses");
+	if (entry.supported_endpoints.includes("/chat/completions")) {
+		return { wire: "chat-completions", responsesSupported };
+	}
+	return responsesSupported
+		? { wire: "responses", responsesSupported }
+		: undefined;
+}
+
+/**
+ * Convert one catalog entry to a discovered model.
+ *
+ * @param entry - the parsed catalog entry
+ * @param id - the entry's validated model id
+ * @returns the model, or undefined when it is hidden, disabled or speaks no known protocol
+ */
+function toDiscoveredCopilotModel(
+	entry: CopilotWireModel,
+	id: string,
+): DiscoveredModel | undefined {
+	if (
+		entry.model_picker_enabled !== true ||
+		entry.policy?.state === "disabled"
+	) {
+		return undefined;
+	}
+	const endpoints = copilotEntryWire(entry);
+	if (endpoints === undefined) {
+		return undefined;
+	}
+	const { wire, responsesSupported } = endpoints;
+	const reasoning = copilotReasoning(entry);
+	const maxOutputTokens = entry.capabilities?.limits?.max_output_tokens;
+	return {
+		id,
+		name:
+			typeof entry.name === "string" && entry.name.length > 0 ? entry.name : id,
+		...(typeof entry.capabilities?.limits?.max_context_window_tokens ===
+			"number" && entry.capabilities.limits.max_context_window_tokens > 0
+			? { contextWindow: entry.capabilities.limits.max_context_window_tokens }
+			: {}),
+		...(typeof maxOutputTokens === "number" &&
+		Number.isSafeInteger(maxOutputTokens) &&
+		maxOutputTokens > 0
+			? { maxOutputTokens }
+			: {}),
+		inputModalities:
+			entry.capabilities?.supports?.vision === true
+				? ["text", "image"]
+				: ["text"],
+		...(reasoning === undefined ? {} : { reasoning }),
+		...(wire === undefined ? {} : { copilotWire: wire }),
+		...(responsesSupported ? { copilotResponses: true } : {}),
+	};
+}
+
+/**
  * Fetch the live Copilot model list. Models hidden from the picker or
  * disabled by policy are excluded, as are models able to speak neither
  * protocol this adapter knows: an entry listing `/chat/completions` speaks
@@ -531,60 +601,20 @@ export async function fetchCopilotModels(
 	const discovered: DiscoveredModel[] = [];
 	for (const raw of payload.data) {
 		const entry = parseWireModel(raw);
-		if (entry === undefined) {
-			continue;
-		}
 		if (
+			entry === undefined ||
 			typeof entry.id !== "string" ||
 			entry.id.length === 0 ||
 			seen.has(entry.id)
 		) {
 			continue;
 		}
-		if (
-			entry.model_picker_enabled !== true ||
-			entry.policy?.state === "disabled"
-		) {
+		const model = toDiscoveredCopilotModel(entry, entry.id);
+		if (model === undefined) {
 			continue;
 		}
-		let wire: "chat-completions" | "responses" | undefined;
-		let responsesSupported = false;
-		if (Array.isArray(entry.supported_endpoints)) {
-			responsesSupported = entry.supported_endpoints.includes("/responses");
-			if (entry.supported_endpoints.includes("/chat/completions")) {
-				wire = "chat-completions";
-			} else if (responsesSupported) {
-				wire = "responses";
-			} else {
-				continue;
-			}
-		}
 		seen.add(entry.id);
-		const reasoning = copilotReasoning(entry);
-		const maxOutputTokens = entry.capabilities?.limits?.max_output_tokens;
-		discovered.push({
-			id: entry.id,
-			name:
-				typeof entry.name === "string" && entry.name.length > 0
-					? entry.name
-					: entry.id,
-			...(typeof entry.capabilities?.limits?.max_context_window_tokens ===
-				"number" && entry.capabilities.limits.max_context_window_tokens > 0
-				? { contextWindow: entry.capabilities.limits.max_context_window_tokens }
-				: {}),
-			...(typeof maxOutputTokens === "number" &&
-			Number.isSafeInteger(maxOutputTokens) &&
-			maxOutputTokens > 0
-				? { maxOutputTokens }
-				: {}),
-			inputModalities:
-				entry.capabilities?.supports?.vision === true
-					? ["text", "image"]
-					: ["text"],
-			...(reasoning === undefined ? {} : { reasoning }),
-			...(wire === undefined ? {} : { copilotWire: wire }),
-			...(responsesSupported ? { copilotResponses: true } : {}),
-		});
+		discovered.push(model);
 	}
 	// An empty catalog from a 200 response is treated as a discovery failure so
 	// the adapter falls back to the static catalog instead of vanishing from
@@ -781,6 +811,208 @@ function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
 	});
 }
 
+type CallIdNormalizer = ReturnType<typeof createCopilotCallIdNormalizer>;
+
+/**
+ * The content of a message without its empty parts.
+ *
+ * @param content - the wire content of a message
+ * @returns the same value when nothing was dropped, the filtered parts
+ *   otherwise, or undefined when nothing non-empty remains
+ */
+function nonEmptyContent(content: unknown): unknown {
+	if (typeof content === "string") {
+		return content.trim().length === 0 ? undefined : content;
+	}
+	if (Array.isArray(content)) {
+		const filtered = filterNonEmptyContentParts(content);
+		if (filtered.length === 0) {
+			return undefined;
+		}
+		return filtered.length === content.length ? content : filtered;
+	}
+	return undefined;
+}
+
+/**
+ * Normalize one assistant tool call's id and arguments.
+ *
+ * @param call - the wire tool call
+ * @param normalizeId - the call id normalizer
+ * @returns the same object when nothing changed
+ */
+function normalizeChatToolCall(
+	call: Record<string, unknown>,
+	normalizeId: CallIdNormalizer,
+): Record<string, unknown> {
+	const rawId = typeof call.id === "string" ? call.id : "";
+	const nextId = normalizeId(rawId);
+	const fn = isRecord(call.function) ? call.function : undefined;
+	const nextArgs =
+		fn === undefined ? undefined : normalizeChatToolArguments(fn.arguments);
+	const idChanged = nextId !== call.id;
+	const argsChanged = fn !== undefined && nextArgs !== fn.arguments;
+	if (!idChanged && !argsChanged) {
+		return call;
+	}
+	return {
+		...call,
+		id: nextId,
+		...(fn === undefined
+			? {}
+			: { function: argsChanged ? { ...fn, arguments: nextArgs } : fn }),
+	};
+}
+
+/**
+ * Clean one assistant message.
+ *
+ * @param message - the wire assistant message
+ * @param normalizeId - the call id normalizer
+ * @returns the cleaned message, or undefined when it is dropped
+ */
+function cleanAssistantMessage(
+	message: Record<string, unknown>,
+	normalizeId: CallIdNormalizer,
+): Record<string, unknown> | undefined {
+	const rawCalls = Array.isArray(message.tool_calls)
+		? (message.tool_calls as Record<string, unknown>[])
+		: undefined;
+	if (rawCalls === undefined || rawCalls.length === 0) {
+		const next = nonEmptyContent(message.content);
+		if (next === undefined) {
+			return undefined;
+		}
+		return next === message.content ? message : { ...message, content: next };
+	}
+	const normalizedCalls = rawCalls.map((call) =>
+		normalizeChatToolCall(call, normalizeId),
+	);
+	const callsChanged = normalizedCalls.some(
+		(call, index) => call !== rawCalls[index],
+	);
+	return callsChanged ? { ...message, tool_calls: normalizedCalls } : message;
+}
+
+/**
+ * Clean one wire message.
+ *
+ * @param message - the wire message
+ * @param normalizeId - the call id normalizer
+ * @returns the cleaned message, or undefined when it is dropped
+ */
+function cleanChatMessage(
+	message: Record<string, unknown>,
+	normalizeId: CallIdNormalizer,
+): Record<string, unknown> | undefined {
+	const role = message.role;
+	if (role === "user" || role === "developer") {
+		const next = nonEmptyContent(message.content);
+		if (next === undefined) {
+			return undefined;
+		}
+		return role === "user" && next === message.content
+			? message
+			: { ...message, role: "user", content: next };
+	}
+	if (role === "tool") {
+		if (typeof message.tool_call_id !== "string") {
+			return undefined;
+		}
+		const nextId = normalizeId(message.tool_call_id);
+		return nextId === message.tool_call_id
+			? message
+			: { ...message, tool_call_id: nextId };
+	}
+	if (role === "assistant") {
+		return cleanAssistantMessage(message, normalizeId);
+	}
+	return message;
+}
+
+/**
+ * Append one assistant tool-call batch's answers after its assistant message.
+ *
+ * @param out - receives the answers in call order, then the deferred messages
+ * @param cleaned - the cleaned messages
+ * @param start - the index after the assistant message
+ * @param toolCalls - the batch's tool calls
+ * @returns the index after the batch
+ */
+function appendToolBatch(
+	out: Record<string, unknown>[],
+	cleaned: readonly Record<string, unknown>[],
+	start: number,
+	toolCalls: readonly Record<string, unknown>[],
+): number {
+	const expectedOrder: string[] = [];
+	for (const call of toolCalls) {
+		if (typeof call.id === "string" && !expectedOrder.includes(call.id)) {
+			expectedOrder.push(call.id);
+		}
+	}
+	const matchedTools: Record<string, unknown>[] = [];
+	const answered = new Set<string>();
+	const deferred: Record<string, unknown>[] = [];
+	let index = start;
+	while (index < cleaned.length && cleaned[index]?.role !== "assistant") {
+		const next = defined(cleaned[index], "cleaned[index] is missing");
+		if (next.role !== "tool") {
+			deferred.push(next);
+		} else if (
+			typeof next.tool_call_id === "string" &&
+			expectedOrder.includes(next.tool_call_id) &&
+			!answered.has(next.tool_call_id)
+		) {
+			answered.add(next.tool_call_id);
+			matchedTools.push(next);
+		}
+		index += 1;
+	}
+	out.push(...matchedTools);
+	for (const id of expectedOrder) {
+		if (!answered.has(id)) {
+			out.push({
+				role: "tool",
+				tool_call_id: id,
+				content: COPILOT_UNKNOWN_TOOL_OUTCOME,
+			});
+		}
+	}
+	out.push(...deferred);
+	return index;
+}
+
+/**
+ * Regroup every tool answer behind its assistant batch and drop orphans.
+ *
+ * @param cleaned - the cleaned messages
+ * @returns the regrouped messages
+ */
+function regroupToolMessages(
+	cleaned: readonly Record<string, unknown>[],
+): Record<string, unknown>[] {
+	const out: Record<string, unknown>[] = [];
+	let index = 0;
+	while (index < cleaned.length) {
+		const current = defined(cleaned[index], "cleaned[index] is missing");
+		index += 1;
+		if (current.role === "tool") {
+			// Orphan tool result with no preceding assistant tool_calls batch.
+			continue;
+		}
+		out.push(current);
+		const toolCalls =
+			current.role === "assistant" && Array.isArray(current.tool_calls)
+				? (current.tool_calls as Record<string, unknown>[])
+				: undefined;
+		if (toolCalls !== undefined && toolCalls.length > 0) {
+			index = appendToolBatch(out, cleaned, index, toolCalls);
+		}
+	}
+	return out;
+}
+
 /**
  * Request-local sanitization and reconciliation for Copilot `/chat/completions`
  * messages. Durable history and the pure `toChatMessages` translator stay
@@ -811,160 +1043,85 @@ export function sanitizeCopilotChatMessages(
 	);
 	const cleaned: Record<string, unknown>[] = [];
 	for (const message of messages) {
-		const role = message.role;
-		if (role === "system") {
-			cleaned.push(message);
-			continue;
+		const next = cleanChatMessage(message, normalizeId);
+		if (next !== undefined) {
+			cleaned.push(next);
 		}
-		if (role === "user" || role === "developer") {
-			const content = message.content;
-			let nextContent: unknown;
-			if (typeof content === "string") {
-				if (content.trim().length === 0) {
-					continue;
-				}
-				nextContent = content;
-			} else if (Array.isArray(content)) {
-				const filtered = filterNonEmptyContentParts(content);
-				if (filtered.length === 0) {
-					continue;
-				}
-				nextContent = filtered.length === content.length ? content : filtered;
-			} else {
-				continue;
-			}
-			if (role === "user" && nextContent === content) {
-				cleaned.push(message);
-			} else {
-				cleaned.push({ ...message, role: "user", content: nextContent });
-			}
-			continue;
-		}
-		if (role === "tool") {
-			if (typeof message.tool_call_id !== "string") {
-				continue;
-			}
-			const nextId = normalizeId(message.tool_call_id);
-			cleaned.push(
-				nextId === message.tool_call_id
-					? message
-					: { ...message, tool_call_id: nextId },
-			);
-			continue;
-		}
-		if (role === "assistant") {
-			const rawCalls = Array.isArray(message.tool_calls)
-				? (message.tool_calls as Record<string, unknown>[])
-				: undefined;
-			if (rawCalls === undefined || rawCalls.length === 0) {
-				const content = message.content;
-				if (typeof content === "string") {
-					if (content.trim().length === 0) {
-						continue;
-					}
-					cleaned.push(message);
-				} else if (Array.isArray(content)) {
-					const filtered = filterNonEmptyContentParts(content);
-					if (filtered.length === 0) {
-						continue;
-					}
-					cleaned.push(
-						filtered.length === content.length
-							? message
-							: { ...message, content: filtered },
-					);
-				}
-				continue;
-			}
-			let callsChanged = false;
-			const normalizedCalls = rawCalls.map((call) => {
-				const rawId = typeof call.id === "string" ? call.id : "";
-				const nextId = normalizeId(rawId);
-				const fn = isRecord(call.function) ? call.function : undefined;
-				const nextArgs =
-					fn === undefined
-						? undefined
-						: normalizeChatToolArguments(fn.arguments);
-				const idChanged = nextId !== call.id;
-				const argsChanged = fn !== undefined && nextArgs !== fn.arguments;
-				if (!idChanged && !argsChanged) {
-					return call;
-				}
-				callsChanged = true;
-				return {
-					...call,
-					id: nextId,
-					...(fn === undefined
-						? {}
-						: { function: argsChanged ? { ...fn, arguments: nextArgs } : fn }),
-				};
-			});
-			cleaned.push(
-				callsChanged ? { ...message, tool_calls: normalizedCalls } : message,
-			);
-			continue;
-		}
-		cleaned.push(message);
 	}
+	return regroupToolMessages(cleaned);
+}
 
-	const out: Record<string, unknown>[] = [];
-	let index = 0;
-	while (index < cleaned.length) {
-		const current = cleaned[index]!;
-		if (current.role === "tool") {
-			// Orphan tool result with no preceding assistant tool_calls batch.
-			index += 1;
+/**
+ * Collect the call ids of the calls and of the outputs of a Responses input.
+ *
+ * @param items - normalized Responses input items
+ * @returns the ids of the calls and outputs, and whether an output id repeats
+ */
+function collectResponsesCallIds(items: ResponsesRequestInput["input"]): {
+	calls: Set<string>;
+	outputs: Set<string>;
+	hasDuplicateOutput: boolean;
+} {
+	const calls = new Set<string>();
+	const outputs = new Set<string>();
+	let hasDuplicateOutput = false;
+	for (const item of items) {
+		if (typeof item.call_id !== "string") {
 			continue;
 		}
-		const toolCalls =
-			current.role === "assistant" && Array.isArray(current.tool_calls)
-				? (current.tool_calls as Record<string, unknown>[])
-				: undefined;
-		if (toolCalls === undefined || toolCalls.length === 0) {
-			out.push(current);
-			index += 1;
-			continue;
+		if (item.type === "function_call") {
+			calls.add(item.call_id);
+		} else if (item.type === "function_call_output") {
+			hasDuplicateOutput ||= outputs.has(item.call_id);
+			outputs.add(item.call_id);
 		}
-		out.push(current);
-		const expectedOrder: string[] = [];
-		const expectedSet = new Set<string>();
-		for (const call of toolCalls) {
-			if (typeof call.id === "string" && !expectedSet.has(call.id)) {
-				expectedSet.add(call.id);
-				expectedOrder.push(call.id);
-			}
-		}
-		const matchedTools: Record<string, unknown>[] = [];
-		const answered = new Set<string>();
-		const deferred: Record<string, unknown>[] = [];
-		index += 1;
-		while (index < cleaned.length && cleaned[index]?.role !== "assistant") {
-			const next = cleaned[index]!;
-			if (next.role === "tool") {
-				const id =
-					typeof next.tool_call_id === "string" ? next.tool_call_id : undefined;
-				if (id !== undefined && expectedSet.has(id) && !answered.has(id)) {
-					answered.add(id);
-					matchedTools.push(next);
-				}
-			} else {
-				deferred.push(next);
-			}
-			index += 1;
-		}
-		out.push(...matchedTools);
-		for (const id of expectedOrder) {
-			if (!answered.has(id)) {
-				out.push({
-					role: "tool",
-					tool_call_id: id,
-					content: COPILOT_UNKNOWN_TOOL_OUTCOME,
-				});
-			}
-		}
-		out.push(...deferred);
 	}
-	return out;
+	return { calls, outputs, hasDuplicateOutput };
+}
+
+/**
+ * Give every call exactly one output: drop orphan and duplicate outputs and
+ * insert an unknown-outcome output behind each call missing one.
+ *
+ * @param items - normalized Responses input items
+ * @param calls - the ids of the calls
+ * @param missing - the ids of the calls without an output; consumed here
+ * @returns the balanced items
+ */
+function balanceResponsesItems(
+	items: ResponsesRequestInput["input"],
+	calls: ReadonlySet<string>,
+	missing: Set<string>,
+): ResponsesRequestInput["input"] {
+	const balanced: ResponsesRequestInput["input"] = [];
+	const emittedOutputs = new Set<string>();
+	for (const item of items) {
+		if (item.type === "function_call_output") {
+			if (
+				typeof item.call_id === "string" &&
+				calls.has(item.call_id) &&
+				!emittedOutputs.has(item.call_id)
+			) {
+				emittedOutputs.add(item.call_id);
+				balanced.push(item);
+			}
+			continue;
+		}
+		balanced.push(item);
+		if (
+			item.type === "function_call" &&
+			typeof item.call_id === "string" &&
+			missing.delete(item.call_id)
+		) {
+			emittedOutputs.add(item.call_id);
+			balanced.push({
+				type: "function_call_output",
+				call_id: item.call_id,
+				output: COPILOT_UNKNOWN_TOOL_OUTCOME,
+			});
+		}
+	}
+	return balanced;
 }
 
 /**
@@ -993,22 +1150,8 @@ export function sanitizeCopilotResponsesInput(
 		}
 		return item;
 	});
-	const calls = new Set<string>();
-	const outputs = new Set<string>();
-	let hasDuplicateOutput = false;
-	for (const item of normalized) {
-		if (item.type === "function_call" && typeof item.call_id === "string") {
-			calls.add(item.call_id);
-		} else if (
-			item.type === "function_call_output" &&
-			typeof item.call_id === "string"
-		) {
-			if (outputs.has(item.call_id)) {
-				hasDuplicateOutput = true;
-			}
-			outputs.add(item.call_id);
-		}
-	}
+	const { calls, outputs, hasDuplicateOutput } =
+		collectResponsesCallIds(normalized);
 	const missing = new Set([...calls].filter((callId) => !outputs.has(callId)));
 	if (
 		missing.size === 0 &&
@@ -1017,36 +1160,23 @@ export function sanitizeCopilotResponsesInput(
 	) {
 		return normalized;
 	}
-	const balanced: ResponsesRequestInput["input"] = [];
-	const emittedOutputs = new Set<string>();
-	for (const item of normalized) {
-		if (item.type === "function_call_output") {
-			if (
-				typeof item.call_id !== "string" ||
-				!calls.has(item.call_id) ||
-				emittedOutputs.has(item.call_id)
-			) {
-				continue;
-			}
-			emittedOutputs.add(item.call_id);
-			balanced.push(item);
-			continue;
-		}
-		balanced.push(item);
-		if (
-			item.type === "function_call" &&
-			typeof item.call_id === "string" &&
-			missing.delete(item.call_id)
-		) {
-			emittedOutputs.add(item.call_id);
-			balanced.push({
-				type: "function_call_output",
-				call_id: item.call_id,
-				output: COPILOT_UNKNOWN_TOOL_OUTCOME,
-			});
-		}
+	return balanceResponsesItems(normalized, calls, missing);
+}
+
+/**
+ * The chat tools of one request, repaired for Gemini models.
+ *
+ * @param options - the harness generate options
+ * @returns the wire tools, or undefined when the request carries none
+ */
+function copilotChatTools(options: GenerateOptions) {
+	if (options.tools === undefined || options.tools.length === 0) {
+		return undefined;
 	}
-	return balanced;
+	const chatTools = toChatTools(options.tools);
+	return isCopilotGeminiModel(options.model)
+		? sanitizeCopilotGeminiChatTools(chatTools)
+		: chatTools;
 }
 
 /**
@@ -1063,12 +1193,7 @@ export function copilotChatRequestBody(
 	options: GenerateOptions,
 	messages: Record<string, unknown>[],
 ): Record<string, unknown> {
-	const tools =
-		options.tools !== undefined && options.tools.length > 0
-			? isCopilotGeminiModel(options.model)
-				? sanitizeCopilotGeminiChatTools(toChatTools(options.tools))
-				: toChatTools(options.tools)
-			: undefined;
+	const tools = copilotChatTools(options);
 	return {
 		model: options.model,
 		messages: sanitizeCopilotChatMessages(messages),
@@ -1214,55 +1339,71 @@ export class CopilotResponsesItemNormalizer {
 	// @returns the event with a stable item key.
 	push(event: ResponsesStreamEvent): ResponsesStreamEvent {
 		if (event.type === "response.output_item.added") {
-			this.adds += 1;
-			const key =
-				event.output_index !== undefined
-					? `copilot-item-${String(event.output_index)}`
-					: `copilot-item-${String(this.adds)}`;
-			this.lastKey = key;
-			const item = event.item;
-			if (
-				item?.type === "function_call" &&
-				typeof item.call_id === "string" &&
-				item.call_id.length > 0
-			) {
-				this.capturedCallIds.push(item.call_id);
-			}
-			return item === undefined
-				? event
-				: { ...event, item: { ...item, id: key } };
+			return this.onItemAdded(event);
 		}
 		if (event.type === "response.output_item.done") {
-			const item = event.item;
-			if (item?.type === "reasoning") {
-				// Capture runs BEFORE the stable-key rewrite: the replay item must
-				// carry the item's original gateway id, not the translator key.
-				const captured = completedReasoningItem(item);
-				if (captured !== undefined) {
-					this.capturedReasoning.push(captured);
-				}
-			}
-			return item === undefined
-				? event
-				: { ...event, item: { ...item, id: this.keyFor(event) } };
+			return this.onItemDone(event);
 		}
 		if (event.type === "response.completed") {
-			// Both sides present is the only replayable response; clear either way —
-			// one SSE stream may carry multiple responses.
-			if (
-				this.capturedCallIds.length > 0 &&
-				this.capturedReasoning.length > 0
-			) {
-				this.onCaptured?.(this.capturedCallIds, this.capturedReasoning);
-			}
-			this.capturedCallIds = [];
-			this.capturedReasoning = [];
+			this.onCompleted();
 			return event;
 		}
 		if (event.item_id === undefined) {
 			return event;
 		}
 		return { ...event, item_id: this.keyFor(event) };
+	}
+
+	// Assign a stable key to a newly added item and capture function call ids.
+	// @param event - the `response.output_item.added` event.
+	// @returns the event with the item re-keyed.
+	private onItemAdded(event: ResponsesStreamEvent): ResponsesStreamEvent {
+		this.adds += 1;
+		const key =
+			event.output_index !== undefined
+				? `copilot-item-${String(event.output_index)}`
+				: `copilot-item-${String(this.adds)}`;
+		this.lastKey = key;
+		const item = event.item;
+		if (
+			item?.type === "function_call" &&
+			typeof item.call_id === "string" &&
+			item.call_id.length > 0
+		) {
+			this.capturedCallIds.push(item.call_id);
+		}
+		return item === undefined
+			? event
+			: { ...event, item: { ...item, id: key } };
+	}
+
+	// Capture a finished reasoning item, then re-key the item.
+	// @param event - the `response.output_item.done` event.
+	// @returns the event with the item re-keyed.
+	private onItemDone(event: ResponsesStreamEvent): ResponsesStreamEvent {
+		const item = event.item;
+		if (item?.type === "reasoning") {
+			// Capture runs BEFORE the stable-key rewrite: the replay item must
+			// carry the item's original gateway id, not the translator key.
+			const captured = completedReasoningItem(item);
+			if (captured !== undefined) {
+				this.capturedReasoning.push(captured);
+			}
+		}
+		return item === undefined
+			? event
+			: { ...event, item: { ...item, id: this.keyFor(event) } };
+	}
+
+	// Hand over the captured bundle at the end of a response.
+	private onCompleted(): void {
+		// Both sides present is the only replayable response; clear either way —
+		// one SSE stream may carry multiple responses.
+		if (this.capturedCallIds.length > 0 && this.capturedReasoning.length > 0) {
+			this.onCaptured?.(this.capturedCallIds, this.capturedReasoning);
+		}
+		this.capturedCallIds = [];
+		this.capturedReasoning = [];
 	}
 }
 
@@ -1564,12 +1705,12 @@ export class CopilotAdapter extends LlmAdapter {
 		tokenKey: string,
 		options: GenerateOptions,
 	): string | undefined {
-		const conversation =
-			options.sessionId !== undefined
-				? `session:${String(options.sessionId)}`
-				: options.messages[0]?.id !== undefined
-					? `anchor:${String(options.messages[0].id)}`
-					: undefined;
+		let conversation: string | undefined;
+		if (options.sessionId !== undefined) {
+			conversation = `session:${String(options.sessionId)}`;
+		} else if (options.messages[0]?.id !== undefined) {
+			conversation = `anchor:${String(options.messages[0].id)}`;
+		}
 		if (conversation === undefined) {
 			return undefined;
 		}

@@ -18,6 +18,7 @@ import { ToolCallId } from "../../core/compat.js";
 import { isRecord } from "../../core/is-record.js";
 import type {
 	ResolvedToolResultBlock,
+	TranslatableBlock,
 	TranslatableMessage,
 } from "../resolved.js";
 import { withToolResultImages } from "../resolved.js";
@@ -217,6 +218,180 @@ function requiresThoughtSignatures(model?: string): boolean {
 	return model !== undefined && /^gemini-[34](?:[.-]|$)/i.test(model.trim());
 }
 
+type GeminiContent = { role: "user" | "model"; parts: AntigravityPart[] };
+
+/**
+ * 直前と同じ役割ならパーツを連結し、違えば新しい content として追加する
+ *
+ * @param out - 組み立て中の contents
+ * @param role - 追加する content の役割
+ * @param parts - 追加するパーツ
+ */
+function appendContent(
+	out: GeminiContent[],
+	role: GeminiContent["role"],
+	parts: AntigravityPart[],
+): void {
+	const previous = out.at(-1);
+	if (previous?.role === role) {
+		previous.parts.push(...parts);
+	} else {
+		out.push({ role, parts });
+	}
+}
+
+/**
+ * ツール結果メッセージを functionResponse のパーツへ変換する
+ *
+ * @param message - ツール結果のメッセージ
+ * @param callNames - ツール呼び出し ID から名前への対応
+ * @returns functionResponse のパーツ
+ */
+function toolMessagePart(
+	message: TranslatableMessage,
+	callNames: ReadonlyMap<string, string>,
+): AntigravityPart {
+	const id =
+		message.toolCallId ??
+		message.tool_call_id ??
+		(message.source?.kind === "tool"
+			? String(message.source.callId)
+			: undefined);
+	if (id === undefined) {
+		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
+	}
+	return {
+		functionResponse: {
+			id,
+			name: callNames.get(id) ?? "",
+			response: toolResultValue({
+				type: "tool-result",
+				toolCallId: ToolCallId(id),
+				content: message.content,
+				...(message.isError === true ? { isError: true } : {}),
+			}),
+		},
+	};
+}
+
+/** Per-message state shared while converting its blocks. */
+interface BlockContext {
+	callNames: Map<string, string>;
+	model: string | undefined;
+	sawFunctionCall: boolean;
+}
+
+/**
+ * tool-call ブロックを functionCall のパーツへ変換する
+ *
+ * @param block - tool-call ブロック
+ * @param signature - 再生用に保持していた thought signature
+ * @param context - メッセージ内で共有する状態
+ * @returns functionCall のパーツ
+ */
+function toolCallPart(
+	block: Extract<TranslatableBlock, { type: "tool-call" }>,
+	signature: string | undefined,
+	context: BlockContext,
+): AntigravityPart {
+	context.callNames.set(String(block.id), block.name);
+	let args: unknown;
+	try {
+		args = JSON.parse(block.arguments) as unknown;
+	} catch {
+		args = {};
+	}
+	const thoughtSignature =
+		signature ??
+		(!context.sawFunctionCall && requiresThoughtSignatures(context.model)
+			? SKIP_THOUGHT_SIGNATURE_VALIDATOR
+			: undefined);
+	context.sawFunctionCall = true;
+	return {
+		functionCall: { id: String(block.id), name: block.name, args },
+		...(thoughtSignature === undefined ? {} : { thoughtSignature }),
+	};
+}
+
+/**
+ * ブロック 1 つを Gemini のパーツへ変換する
+ *
+ * @param block - 変換するブロック
+ * @param signature - 再生用に保持していた thought signature
+ * @param context - メッセージ内で共有する状態
+ * @returns パーツ(再生しないブロックなら undefined)
+ */
+function blockToPart(
+	block: TranslatableBlock,
+	signature: string | undefined,
+	context: BlockContext,
+): AntigravityPart | undefined {
+	const withSignature =
+		signature === undefined ? {} : { thoughtSignature: signature };
+	switch (block.type) {
+		case "text":
+			// Antigravity's Claude-backed models reject empty text parts.
+			return {
+				text: block.text.trim().length > 0 ? block.text : ".",
+				...withSignature,
+			};
+		case "reasoning":
+			return signature === undefined
+				? undefined
+				: { thought: true, text: block.text, thoughtSignature: signature };
+		case "image":
+			return "dataBase64" in block
+				? {
+						inlineData: { mimeType: block.mediaType, data: block.dataBase64 },
+						...withSignature,
+					}
+				: undefined;
+		case "tool-call":
+			return toolCallPart(block, signature, context);
+		case "tool-result": {
+			const id = String(block.toolCallId);
+			return {
+				functionResponse: {
+					id,
+					name: context.callNames.get(id) ?? "",
+					response: toolResultValue(block),
+				},
+			};
+		}
+		default:
+			// Reasoning is not replayed without its provider signature. The
+			// signature-bearing metadata remains attached to tool-call blocks.
+			return undefined;
+	}
+}
+
+/**
+ * ユーザーまたはモデルのメッセージをパーツ列へ変換する
+ *
+ * @param message - 変換するメッセージ
+ * @param callNames - ツール呼び出し ID から名前への対応
+ * @param model - ハーネス側のモデル ID
+ * @param wireModel - 送信先のモデル ID
+ * @returns パーツ列
+ */
+function messageParts(
+	message: TranslatableMessage,
+	callNames: Map<string, string>,
+	model: string | undefined,
+	wireModel: string | undefined,
+): AntigravityPart[] {
+	const metadata = replayBlocks(message, model, wireModel);
+	const context: BlockContext = { callNames, model, sawFunctionCall: false };
+	const parts: AntigravityPart[] = [];
+	for (const [index, block] of message.content.entries()) {
+		const part = blockToPart(block, metadata[index]?.thoughtSignature, context);
+		if (part !== undefined) {
+			parts.push(part);
+		}
+	}
+	return parts;
+}
+
 /**
  * Convert resolved harness messages into Gemini contents. Function response
  * names are recovered from prior tool calls because DSH correlates results by
@@ -231,129 +406,125 @@ export function toAntigravityContents(
 	messages: readonly TranslatableMessage[],
 	model?: string,
 	wireModel = model,
-): {
-	role: "user" | "model";
-	parts: AntigravityPart[];
-}[] {
-	const out: { role: "user" | "model"; parts: AntigravityPart[] }[] = [];
+): GeminiContent[] {
+	const out: GeminiContent[] = [];
 	const callNames = new Map<string, string>();
 	for (const message of withToolResultImages(messages)) {
 		if (message.role === "system") {
 			continue;
 		}
 		if (message.role === "tool") {
-			const id =
-				message.toolCallId ??
-				message.tool_call_id ??
-				(message.source?.kind === "tool"
-					? String(message.source.callId)
-					: undefined);
-			if (id === undefined) {
-				throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-			}
-			const part: AntigravityPart = {
-				functionResponse: {
-					id,
-					name: callNames.get(id) ?? "",
-					response: toolResultValue({
-						type: "tool-result",
-						toolCallId: ToolCallId(id),
-						content: message.content,
-						...(message.isError === true ? { isError: true } : {}),
-					}),
-				},
-			};
-			const previous = out.at(-1);
-			if (previous?.role === "user") {
-				previous.parts.push(part);
-			} else {
-				out.push({ role: "user", parts: [part] });
-			}
+			appendContent(out, "user", [toolMessagePart(message, callNames)]);
 			continue;
 		}
-		const role =
-			message.role === "assistant" ? ("model" as const) : ("user" as const);
-		const metadata = replayBlocks(message, model, wireModel);
-		const parts: AntigravityPart[] = [];
-		let sawFunctionCall = false;
-		for (const [index, block] of message.content.entries()) {
-			const signature = metadata[index]?.thoughtSignature;
-			switch (block.type) {
-				case "text":
-					// Antigravity's Claude-backed models reject empty text parts.
-					parts.push({
-						text: block.text.trim().length > 0 ? block.text : ".",
-						...(signature === undefined ? {} : { thoughtSignature: signature }),
-					});
-					break;
-				case "reasoning": {
-					if (signature !== undefined) {
-						parts.push({
-							thought: true,
-							text: block.text,
-							thoughtSignature: signature,
-						});
-					}
-					break;
-				}
-				case "image":
-					if ("dataBase64" in block) {
-						parts.push({
-							inlineData: { mimeType: block.mediaType, data: block.dataBase64 },
-							...(signature === undefined
-								? {}
-								: { thoughtSignature: signature }),
-						});
-					}
-					break;
-				case "tool-call": {
-					callNames.set(String(block.id), block.name);
-					let args: unknown;
-					try {
-						args = JSON.parse(block.arguments) as unknown;
-					} catch {
-						args = {};
-					}
-					const thoughtSignature =
-						signature ??
-						(!sawFunctionCall && requiresThoughtSignatures(model)
-							? SKIP_THOUGHT_SIGNATURE_VALIDATOR
-							: undefined);
-					parts.push({
-						functionCall: { id: String(block.id), name: block.name, args },
-						...(thoughtSignature === undefined ? {} : { thoughtSignature }),
-					});
-					sawFunctionCall = true;
-					break;
-				}
-				case "tool-result": {
-					const id = String(block.toolCallId);
-					parts.push({
-						functionResponse: {
-							id,
-							name: callNames.get(id) ?? "",
-							response: toolResultValue(block),
-						},
-					});
-					break;
-				}
-				default:
-					// Reasoning is not replayed without its provider signature. The
-					// signature-bearing metadata remains attached to tool-call blocks.
-					break;
-			}
-		}
-		if (parts.length === 0) {
-			continue;
-		}
-		const previous = out.at(-1);
-		if (previous?.role === role) {
-			previous.parts.push(...parts);
-		} else {
-			out.push({ role, parts });
+		const parts = messageParts(message, callNames, model, wireModel);
+		if (parts.length > 0) {
+			appendContent(
+				out,
+				message.role === "assistant" ? "model" : "user",
+				parts,
+			);
 		}
 	}
 	return out;
+}
+
+/**
+ * プロファイルがあればそれを優先し、無ければ推論強度から思考設定を導く
+ *
+ * @param options - 生成オプション
+ * @param wireModel - 送信先のモデル ID
+ * @param profile - リクエストのプロファイル
+ * @returns 思考設定(不要なら undefined)
+ */
+function resolveThinkingConfig(
+	options: GenerateOptions,
+	wireModel: string,
+	profile:
+		| { thinkingLevel?: "LOW" | "MEDIUM" | "HIGH"; thinkingBudget?: number }
+		| undefined,
+): Record<string, unknown> | undefined {
+	if (
+		profile?.thinkingLevel === undefined &&
+		profile?.thinkingBudget === undefined
+	) {
+		return antigravityThinking(
+			options.model,
+			options.reasoningEffort,
+			options.maxTokens,
+		);
+	}
+	if (
+		profile.thinkingBudget !== undefined &&
+		profile.thinkingBudget > 0 &&
+		options.maxTokens !== undefined &&
+		options.maxTokens <= profile.thinkingBudget
+	) {
+		throw new LlmError(
+			`Antigravity maxTokens must exceed the thinking budget (${profile.thinkingBudget}) for ${wireModel}`,
+			"INVALID_REQUEST",
+		);
+	}
+	return {
+		includeThoughts: true,
+		...(profile.thinkingLevel === undefined
+			? {}
+			: { thinkingLevel: profile.thinkingLevel }),
+		...(profile.thinkingBudget === undefined
+			? {}
+			: { thinkingBudget: profile.thinkingBudget }),
+	};
+}
+
+/**
+ * 出力トークン上限を返す(ストリーミングの Claude は上限を丸める)
+ *
+ * @param options - 生成オプション
+ * @param forStreaming - ストリーミング用なら true
+ * @returns 出力トークン上限(未指定なら undefined)
+ */
+function maxOutputTokensFor(
+	options: GenerateOptions,
+	forStreaming: boolean,
+): number | undefined {
+	const requested = options.maxTokens;
+	// Claude models on the streaming path reject maxOutputTokens >= 65535
+	if (
+		forStreaming &&
+		requested !== undefined &&
+		options.model.startsWith("claude-") &&
+		requested >= 65535
+	) {
+		return 64000;
+	}
+	return requested;
+}
+
+/**
+ * システム指示の本文を返す
+ *
+ * @param options - 生成オプション
+ * @param messages - 解決済みメッセージ
+ * @returns システム指示(無ければ undefined)
+ */
+function systemText(
+	options: GenerateOptions,
+	messages: readonly TranslatableMessage[],
+): string | undefined {
+	if (options.system !== undefined) {
+		return options.system;
+	}
+	const texts = messages.flatMap((message) =>
+		message.role === "system"
+			? message.content
+					.filter(
+						(block): block is Extract<ContentBlock, { type: "text" }> =>
+							block.type === "text",
+					)
+					.map((block) => block.text)
+			: [],
+	);
+	return texts.length > 0 ? texts.join("\n\n") : undefined;
 }
 
 /**
@@ -381,44 +552,8 @@ export function toAntigravityRequest(
 	},
 ): AntigravityRequest {
 	const tools = toAntigravityTools(options.tools ?? [], options.model);
-	const thinkingConfig =
-		profile?.thinkingLevel !== undefined ||
-		profile?.thinkingBudget !== undefined
-			? {
-					includeThoughts: true,
-					...(profile.thinkingLevel === undefined
-						? {}
-						: { thinkingLevel: profile.thinkingLevel }),
-					...(profile.thinkingBudget === undefined
-						? {}
-						: { thinkingBudget: profile.thinkingBudget }),
-				}
-			: antigravityThinking(
-					options.model,
-					options.reasoningEffort,
-					options.maxTokens,
-				);
-	if (
-		profile?.thinkingBudget !== undefined &&
-		profile.thinkingBudget > 0 &&
-		options.maxTokens !== undefined &&
-		options.maxTokens <= profile.thinkingBudget
-	) {
-		throw new LlmError(
-			`Antigravity maxTokens must exceed the thinking budget (${profile.thinkingBudget}) for ${wireModel}`,
-			"INVALID_REQUEST",
-		);
-	}
-	let maxOutputTokens = options.maxTokens;
-	// Claude models on the streaming path reject maxOutputTokens >= 65535
-	if (
-		forStreaming &&
-		maxOutputTokens !== undefined &&
-		options.model.startsWith("claude-") &&
-		maxOutputTokens >= 65535
-	) {
-		maxOutputTokens = 64000;
-	}
+	const thinkingConfig = resolveThinkingConfig(options, wireModel, profile);
+	const maxOutputTokens = maxOutputTokensFor(options, forStreaming);
 	const generationConfig: Record<string, unknown> = {
 		...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
 		...(options.temperature === undefined
@@ -429,19 +564,7 @@ export function toAntigravityRequest(
 			: { stopSequences: options.stop }),
 		...(thinkingConfig === undefined ? {} : { thinkingConfig }),
 	};
-	const systemTexts = messages.flatMap((message) =>
-		message.role === "system"
-			? message.content
-					.filter(
-						(block): block is Extract<ContentBlock, { type: "text" }> =>
-							block.type === "text",
-					)
-					.map((block) => block.text)
-			: [],
-	);
-	const system =
-		options.system ??
-		(systemTexts.length > 0 ? systemTexts.join("\n\n") : undefined);
+	const system = systemText(options, messages);
 	const sessionId =
 		options.sessionId === undefined ? randomUUID() : String(options.sessionId);
 	return {
@@ -745,84 +868,7 @@ export class AntigravityStreamTranslator {
 		for (const [partIndex, part] of (
 			candidate?.content?.parts ?? []
 		).entries()) {
-			if (part.thought === true && part.inlineData !== undefined) {
-				// Intermediate sketches are not answer attachments or replayable final images.
-				// Keep the parts on either side separate so their signatures stay aligned.
-				this.closeAll(chunks);
-				this.sawThoughtImage = true;
-				continue;
-			}
-			if (
-				part.thought === true &&
-				typeof part.text === "string" &&
-				part.text.length > 0
-			) {
-				const block =
-					this.blocks.get("reasoning") ??
-					this.open("reasoning", "reasoning", chunks);
-				block.text += part.text;
-				if (part.thoughtSignature !== undefined) {
-					block.thoughtSignature = part.thoughtSignature;
-				}
-				this.sawReasoning = true;
-				chunks.push({
-					type: "reasoning-delta",
-					index: block.index,
-					text: part.text,
-				});
-			} else if (typeof part.text === "string" && part.text.length > 0) {
-				const block =
-					this.blocks.get("text") ?? this.open("text", "text", chunks);
-				block.text += part.text;
-				if (part.thoughtSignature !== undefined) {
-					block.thoughtSignature = part.thoughtSignature;
-				}
-				this.sawContent = true;
-				chunks.push({
-					type: "text-delta",
-					index: block.index,
-					text: part.text,
-				});
-			} else if (part.inlineData !== undefined) {
-				// Finish preceding text so later text cannot coalesce across an image.
-				// Do not publish a partial image before storage/admission succeeds.
-				const block = await this.images.save(part.inlineData);
-				this.closeAll(chunks);
-				const index = this.nextIndex++;
-				chunks.push({ type: "block-start", index, blockType: "image" });
-				chunks.push({ type: "block-end", index, block });
-				this.closed[index] =
-					part.thoughtSignature === undefined
-						? {}
-						: { thoughtSignature: part.thoughtSignature };
-				this.sawContent = true;
-			} else if (part.functionCall !== undefined) {
-				const call = part.functionCall;
-				const id =
-					typeof call.id === "string" && call.id.length > 0
-						? call.id
-						: `call_${randomUUID().replaceAll("-", "")}`;
-				const key = `call:${id}:${String(partIndex)}`;
-				const args = JSON.stringify(call.args ?? {});
-				const block = this.open(key, "tool-call", chunks, {
-					id,
-					name: call.name ?? "",
-					...(part.thoughtSignature === undefined
-						? {}
-						: { thoughtSignature: part.thoughtSignature }),
-				});
-				block.text = args;
-				this.sawContent = true;
-				this.sawToolCall = true;
-				chunks.push({
-					type: "tool-call-delta",
-					index: block.index,
-					id: ToolCallId(id),
-					name: call.name ?? "",
-					argumentsDelta: args,
-				});
-				this.close(key, chunks);
-			}
+			await this.pushPart(part, partIndex, chunks);
 		}
 		if (candidate?.finishReason !== undefined) {
 			this.closeAll(chunks);
@@ -833,6 +879,102 @@ export class AntigravityStreamTranslator {
 			this.terminated = true;
 		}
 		return chunks;
+	}
+
+	// Translate one response part into chunks, by the kind of content it carries.
+	private async pushPart(
+		part: AntigravityResponsePart,
+		partIndex: number,
+		chunks: StreamChunk[],
+	): Promise<void> {
+		const hasText = typeof part.text === "string" && part.text.length > 0;
+		if (part.thought === true && part.inlineData !== undefined) {
+			// Intermediate sketches are not answer attachments or replayable final images.
+			// Keep the parts on either side separate so their signatures stay aligned.
+			this.closeAll(chunks);
+			this.sawThoughtImage = true;
+		} else if (hasText) {
+			this.pushText(part, part.thought === true, chunks);
+		} else if (part.inlineData !== undefined) {
+			await this.pushImage(part, part.inlineData, chunks);
+		} else if (part.functionCall !== undefined) {
+			this.pushFunctionCall(part, part.functionCall, partIndex, chunks);
+		}
+	}
+
+	// Append a text or reasoning delta to its open block.
+	private pushText(
+		part: AntigravityResponsePart,
+		reasoning: boolean,
+		chunks: StreamChunk[],
+	): void {
+		const text = part.text ?? "";
+		const key = reasoning ? "reasoning" : "text";
+		const block = this.blocks.get(key) ?? this.open(key, key, chunks);
+		block.text += text;
+		if (part.thoughtSignature !== undefined) {
+			block.thoughtSignature = part.thoughtSignature;
+		}
+		if (reasoning) {
+			this.sawReasoning = true;
+			chunks.push({ type: "reasoning-delta", index: block.index, text });
+		} else {
+			this.sawContent = true;
+			chunks.push({ type: "text-delta", index: block.index, text });
+		}
+	}
+
+	// Store an inline image and emit it as its own block.
+	private async pushImage(
+		part: AntigravityResponsePart,
+		inlineData: unknown,
+		chunks: StreamChunk[],
+	): Promise<void> {
+		// Finish preceding text so later text cannot coalesce across an image.
+		// Do not publish a partial image before storage/admission succeeds.
+		const block = await this.images.save(inlineData);
+		this.closeAll(chunks);
+		const index = this.nextIndex++;
+		chunks.push({ type: "block-start", index, blockType: "image" });
+		chunks.push({ type: "block-end", index, block });
+		this.closed[index] =
+			part.thoughtSignature === undefined
+				? {}
+				: { thoughtSignature: part.thoughtSignature };
+		this.sawContent = true;
+	}
+
+	// Emit one complete function call as its own block.
+	private pushFunctionCall(
+		part: AntigravityResponsePart,
+		call: NonNullable<AntigravityResponsePart["functionCall"]>,
+		partIndex: number,
+		chunks: StreamChunk[],
+	): void {
+		const id =
+			typeof call.id === "string" && call.id.length > 0
+				? call.id
+				: `call_${randomUUID().replaceAll("-", "")}`;
+		const key = `call:${id}:${String(partIndex)}`;
+		const args = JSON.stringify(call.args ?? {});
+		const block = this.open(key, "tool-call", chunks, {
+			id,
+			name: call.name ?? "",
+			...(part.thoughtSignature === undefined
+				? {}
+				: { thoughtSignature: part.thoughtSignature }),
+		});
+		block.text = args;
+		this.sawContent = true;
+		this.sawToolCall = true;
+		chunks.push({
+			type: "tool-call-delta",
+			index: block.index,
+			id: ToolCallId(id),
+			name: call.name ?? "",
+			argumentsDelta: args,
+		});
+		this.close(key, chunks);
 	}
 }
 
@@ -859,10 +1001,11 @@ export async function* streamAntigravity(
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(event.data);
-		} catch {
+		} catch (error) {
 			throw new LlmError(
 				"malformed Antigravity SSE payload",
 				"MALFORMED_RESPONSE",
+				{ cause: error },
 			);
 		}
 		yield* await translator.push(parseAntigravityEvent(parsed));

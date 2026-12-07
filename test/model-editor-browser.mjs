@@ -24,11 +24,10 @@ const bundle = await build({
 		{
 			name: "test-css",
 			load(id) {
-				return id.endsWith("Tooltip.module.css")
-					? 'export default { bubble: "bubble", label: "label" }'
-					: id.endsWith(".css")
-						? "export default {}"
-						: null;
+				if (id.endsWith("Tooltip.module.css")) {
+					return 'export default { bubble: "bubble", label: "label" }';
+				}
+				return id.endsWith(".css") ? "export default {}" : null;
 			},
 		},
 	],

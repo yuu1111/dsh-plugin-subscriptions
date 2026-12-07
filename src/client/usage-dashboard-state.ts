@@ -79,6 +79,107 @@ function reload(
 	return { ...rest, phase: "loading", request, load: state.load + 1 };
 }
 
+type DashboardActionOf<T extends UsageDashboardAction["type"]> = Extract<
+	UsageDashboardAction,
+	{ type: T }
+>;
+
+/**
+ * 読み込み完了を反映する 選択中の日付は新しい結果に残るときだけ保つ
+ *
+ * @param state - 現在の状態
+ * @param action - 読み込み完了のアクション
+ * @returns 次の状態
+ */
+function applyLoaded(
+	state: UsageDashboardState,
+	action: DashboardActionOf<"loaded">,
+): UsageDashboardState {
+	const { error: _error, selectedDate, ...rest } = state;
+	const keepDate =
+		selectedDate !== undefined &&
+		action.response.heatmap.some((day) => day.date === selectedDate);
+	return {
+		...rest,
+		...(keepDate ? { selectedDate } : {}),
+		phase: "shown",
+		response: action.response,
+	};
+}
+
+/**
+ * プロバイダーの切り替えを反映する
+ *
+ * @param state - 現在の状態
+ * @param action - プロバイダー切り替えのアクション
+ * @returns 次の状態
+ */
+function applyProvider(
+	state: UsageDashboardState,
+	action: DashboardActionOf<"provider">,
+): UsageDashboardState {
+	if (
+		state.request.provider === action.provider &&
+		state.request.account === "all"
+	) {
+		return state;
+	}
+	const next = reload(state, {
+		...state.request,
+		provider: action.provider,
+		account: "all",
+	});
+	// Auto-switch distribution to 'model' when narrowing to a single provider so the chart stays informative.
+	return action.provider !== "all" && state.distributionMode === "provider"
+		? { ...next, distributionMode: "model" }
+		: next;
+}
+
+/**
+ * プロバイダーとアカウントの同時切り替えを反映する
+ *
+ * @param state - 現在の状態
+ * @param action - 同時切り替えのアクション
+ * @returns 次の状態
+ */
+function applyProviderAccount(
+	state: UsageDashboardState,
+	action: DashboardActionOf<"providerAccount">,
+): UsageDashboardState {
+	if (
+		state.request.provider === action.provider &&
+		state.request.account === action.account
+	) {
+		return state;
+	}
+	const next = reload(state, {
+		...state.request,
+		provider: action.provider,
+		account: action.account,
+	});
+	return state.distributionMode === "provider"
+		? { ...next, distributionMode: "model" }
+		: next;
+}
+
+/**
+ * 日付選択を反映する 同じ日付を選び直すと選択を外す
+ *
+ * @param state - 現在の状態
+ * @param action - 日付選択のアクション
+ * @returns 次の状態
+ */
+function applySelectDate(
+	state: UsageDashboardState,
+	action: DashboardActionOf<"selectDate">,
+): UsageDashboardState {
+	const { selectedDate: current, ...rest } = state;
+	if (action.date === undefined || action.date === current) {
+		return rest;
+	}
+	return { ...rest, selectedDate: action.date };
+}
+
 /**
  * 使用量ダッシュボードの状態遷移を行うリデューサー
  *
@@ -91,59 +192,20 @@ export function usageDashboardReducer(
 	action: UsageDashboardAction,
 ): UsageDashboardState {
 	switch (action.type) {
-		case "loaded": {
-			const { error: _error, selectedDate, ...rest } = state;
-			const keepDate =
-				selectedDate !== undefined &&
-				action.response.heatmap.some((day) => day.date === selectedDate);
-			return {
-				...rest,
-				...(keepDate ? { selectedDate } : {}),
-				phase: "shown",
-				response: action.response,
-			};
-		}
+		case "loaded":
+			return applyLoaded(state, action);
 		case "failed":
 			return { ...state, phase: "error", error: action.message };
-		case "provider": {
-			if (
-				state.request.provider === action.provider &&
-				state.request.account === "all"
-			) {
-				return state;
-			}
-			const next = reload(state, {
-				...state.request,
-				provider: action.provider,
-				account: "all",
-			});
-			// Auto-switch distribution to 'model' when narrowing to a single provider so the chart stays informative.
-			return action.provider !== "all" && state.distributionMode === "provider"
-				? { ...next, distributionMode: "model" }
-				: next;
-		}
+		case "provider":
+			return applyProvider(state, action);
 		case "account": {
 			if (state.request.account === action.account) {
 				return state;
 			}
 			return reload(state, { ...state.request, account: action.account });
 		}
-		case "providerAccount": {
-			if (
-				state.request.provider === action.provider &&
-				state.request.account === action.account
-			) {
-				return state;
-			}
-			const next = reload(state, {
-				...state.request,
-				provider: action.provider,
-				account: action.account,
-			});
-			return state.distributionMode === "provider"
-				? { ...next, distributionMode: "model" }
-				: next;
-		}
+		case "providerAccount":
+			return applyProviderAccount(state, action);
 		case "range": {
 			if (state.request.range === action.range) {
 				return state;
@@ -156,13 +218,8 @@ export function usageDashboardReducer(
 			return state.distributionMode === action.mode
 				? state
 				: { ...state, distributionMode: action.mode };
-		case "selectDate": {
-			const { selectedDate: current, ...rest } = state;
-			if (action.date === undefined || action.date === current) {
-				return rest;
-			}
-			return { ...rest, selectedDate: action.date };
-		}
+		case "selectDate":
+			return applySelectDate(state, action);
 		case "refresh":
 		case "retry":
 			return reload(state, state.request);

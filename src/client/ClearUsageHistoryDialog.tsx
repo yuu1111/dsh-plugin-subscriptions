@@ -28,18 +28,31 @@ interface Props {
 
 const { border, stack, actions } = dialogLayout;
 
+/**
+ * 消去対象に含まれるプロバイダーの消去情報を集める
+ *
+ * @param target - 消去対象のプロバイダー指定
+ * @param clearInfo - プロバイダーごとの消去情報
+ * @returns 対象の消去情報の一覧
+ */
+function targetInfos(
+	target: ProviderFilter,
+	clearInfo: Readonly<Record<TrackedProvider, DashboardClearInfo>>,
+): DashboardClearInfo[] {
+	if (target === "all") {
+		return TRACKED_PROVIDERS.map((p) => clearInfo[p.id]).filter(
+			(info): info is DashboardClearInfo => info !== undefined,
+		);
+	}
+	const info = clearInfo[target];
+	return info ? [info] : [];
+}
+
 function summarizeTarget(
 	target: ProviderFilter,
 	clearInfo: Readonly<Record<TrackedProvider, DashboardClearInfo>>,
 ): { accounts: number; from?: number; to?: number; earlierHistory: boolean } {
-	const list =
-		target === "all"
-			? TRACKED_PROVIDERS.map((p) => clearInfo[p.id]).filter(
-					(info): info is DashboardClearInfo => info !== undefined,
-				)
-			: clearInfo[target]
-				? [clearInfo[target]]
-				: [];
+	const list = targetInfos(target, clearInfo);
 
 	let accounts = 0;
 	let from: number | undefined;

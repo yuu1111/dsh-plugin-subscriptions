@@ -5,8 +5,8 @@ import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../src/auth/store.js";
 import type { FetchFn } from "../src/core/async.js";
 import { noop } from "../src/core/noop.js";
-import { presentedVersion } from "../src/providers/base/presented-version.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
+import { presentedVersion } from "../src/providers/base/presented-version.js";
 import {
 	CLAUDE_CLI_FALLBACK_VERSION,
 	ClaudeAdapter,

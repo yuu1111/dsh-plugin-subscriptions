@@ -44,7 +44,9 @@ export function parseAccountModelId(
 			throw new Error();
 		}
 		return { account, model };
-	} catch {
-		throw new LlmError("Invalid independent account model id", "NO_ADAPTER");
+	} catch (error) {
+		throw new LlmError("Invalid independent account model id", "NO_ADAPTER", {
+			cause: error,
+		});
 	}
 }

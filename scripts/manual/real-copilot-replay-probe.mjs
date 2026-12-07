@@ -60,6 +60,31 @@ const copilotCalls = []; // { path, method, body, status } — bodies held, neve
 const rawDoneItems = []; // shapes of done items from the CURRENT SSE stream
 let sawTerminalEvent = false;
 
+/**
+ * SSE の output_item.done から内容を伏せた形状情報を作る
+ *
+ * @param {any} item - output_item.done の item
+ * @returns {object} 長さと種別だけの形状情報
+ */
+function doneItemShape(item) {
+	return {
+		type: item.type,
+		idLen: typeof item.id === "string" ? item.id.length : 0,
+		encLen:
+			typeof item.encrypted_content === "string"
+				? item.encrypted_content.length
+				: 0,
+		summaryParts: Array.isArray(item.summary) ? item.summary.length : 0,
+		status: typeof item.status === "string" ? item.status : undefined,
+		...(item.type === "function_call"
+			? {
+					name: item.name,
+					callIdLen: typeof item.call_id === "string" ? item.call_id.length : 0,
+				}
+			: {}),
+	};
+}
+
 function noteSseBlock(block) {
 	const data = block
 		.split("\n")
@@ -76,24 +101,7 @@ function noteSseBlock(block) {
 		return;
 	}
 	if (event.type === "response.output_item.done" && event.item !== undefined) {
-		const item = event.item;
-		rawDoneItems.push({
-			type: item.type,
-			idLen: typeof item.id === "string" ? item.id.length : 0,
-			encLen:
-				typeof item.encrypted_content === "string"
-					? item.encrypted_content.length
-					: 0,
-			summaryParts: Array.isArray(item.summary) ? item.summary.length : 0,
-			status: typeof item.status === "string" ? item.status : undefined,
-			...(item.type === "function_call"
-				? {
-						name: item.name,
-						callIdLen:
-							typeof item.call_id === "string" ? item.call_id.length : 0,
-					}
-				: {}),
-		});
+		rawDoneItems.push(doneItemShape(event.item));
 	}
 	if (
 		event.type === "response.completed" ||
@@ -208,17 +216,32 @@ const chosen =
 if (chosen === undefined) {
 	throw new Error("copilot catalog is empty");
 }
+
+/**
+ * 実行する reasoning effort を決める
+ *
+ * @param {string | undefined} requested - PROBE_EFFORT の指定
+ * @param {string[]} efforts - モデルが提示する effort の一覧
+ * @param {{ copilotWire?: string }} model - 選択したモデル
+ * @returns {string | undefined} 採用する effort（決まらなければ undefined）
+ */
+function pickEffort(requested, efforts, model) {
+	if (requested !== undefined) {
+		return efforts.includes(requested) || efforts.length === 0
+			? requested
+			: undefined;
+	}
+	if (efforts.includes("low")) {
+		return "low";
+	}
+	if (model.copilotWire !== "responses" && efforts.length > 0) {
+		return efforts[0];
+	}
+	return undefined;
+}
+
 const efforts = effortsOf(chosen);
-const effort =
-	process.env.PROBE_EFFORT !== undefined
-		? efforts.includes(process.env.PROBE_EFFORT) || efforts.length === 0
-			? process.env.PROBE_EFFORT
-			: undefined
-		: efforts.includes("low")
-			? "low"
-			: chosen.copilotWire !== "responses" && efforts.length > 0
-				? efforts[0]
-				: undefined;
+const effort = pickEffort(process.env.PROBE_EFFORT, efforts, chosen);
 if (process.env.PROBE_EFFORT !== undefined && effort === undefined) {
 	throw new Error(
 		`PROBE_EFFORT=${process.env.PROBE_EFFORT} is not advertised for ${chosen.id} (has: ${efforts.join(",") || "none"})`,

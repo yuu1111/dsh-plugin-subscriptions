@@ -264,6 +264,21 @@ function emptyTotals(): TokenTotals {
 	};
 }
 
+/**
+ * 入力・出力・キャッシュのトークン数を合計する
+ *
+ * @param counts - トークン数の内訳
+ * @returns 合計トークン数(推論トークンは出力に含まれるため加えない)
+ */
+function countedTokens(counts: TokenCounts): number {
+	return (
+		counts.inputTokens +
+		counts.outputTokens +
+		counts.cacheReadTokens +
+		counts.cacheWriteTokens
+	);
+}
+
 function countsToTotals(counts: TokenCounts): TokenTotals {
 	const totalTokens =
 		counts.inputTokens +
@@ -369,19 +384,33 @@ function betterCandidate(a: SeriesCandidate, b: SeriesCandidate): boolean {
 	return (a.scope ?? "").localeCompare(b.scope ?? "") < 0;
 }
 
-/**
- * Deduplicate daily per-model counts for one account across overlapping
- * `(kind, scope)` series.
- */
-function deduplicateAccountDays(
-	entries: readonly (WindowUsageEntry & { kind: ViewKind })[],
-): DaySums {
-	interface SeriesBucket {
-		kind: ViewKind;
-		scope?: string;
-		days: Map<string, ModelSums>;
-	}
+interface SeriesBucket {
+	kind: ViewKind;
+	scope?: string;
+	days: Map<string, ModelSums>;
+}
 
+/**
+ * 同じ日の集計を系列のバケットへ合算する
+ *
+ * @param bucket - 合算先の系列
+ * @param days - 窓エントリーの日別集計
+ */
+function mergeEntryDays(bucket: SeriesBucket, days: DaySums): void {
+	for (const [day, models] of Object.entries(days)) {
+		bucket.days.set(day, combineModels(bucket.days.get(day) ?? {}, models));
+	}
+}
+
+/**
+ * エントリーを `(kind, scope)` の系列ごとにまとめる
+ *
+ * @param entries - 種別が分類済みの窓エントリー
+ * @returns 系列キーごとのバケット
+ */
+function groupSeries(
+	entries: readonly (WindowUsageEntry & { kind: ViewKind })[],
+): Map<string, SeriesBucket> {
 	const bySeries = new Map<string, SeriesBucket>();
 	for (const entry of entries) {
 		if (entry.days === undefined) {
@@ -397,18 +426,50 @@ function deduplicateAccountDays(
 			};
 			bySeries.set(key, bucket);
 		}
-		for (const [day, models] of Object.entries(entry.days)) {
-			const existing = bucket.days.get(day);
-			bucket.days.set(
-				day,
-				existing === undefined
-					? combineModels({}, models)
-					: combineModels(existing, models),
-			);
+		mergeEntryDays(bucket, entry.days);
+	}
+	return bySeries;
+}
+
+/**
+ * 1 日分のモデル別集計から、より優れた系列の候補を採用する
+ *
+ * @param dayMap - モデルごとの採用済み候補
+ * @param series - 候補の元になる系列
+ * @param models - その系列の 1 日分のモデル別集計
+ */
+function considerSeriesModels(
+	dayMap: Map<string, SeriesCandidate>,
+	series: SeriesBucket,
+	models: ModelSums,
+): void {
+	for (const [model, counts] of Object.entries(models)) {
+		const total = countedTokens(counts);
+		if (total <= 0 && counts.reasoningTokens <= 0) {
+			continue;
+		}
+		const candidate: SeriesCandidate = {
+			kind: series.kind,
+			...(series.scope === undefined ? {} : { scope: series.scope }),
+			counts,
+			total,
+		};
+		const prev = dayMap.get(model);
+		if (prev === undefined || betterCandidate(candidate, prev)) {
+			dayMap.set(model, candidate);
 		}
 	}
+}
 
-	// Collect best canonical candidate per (day, model) across overlapping series.
+/**
+ * 重なり合う系列から、日とモデルごとに最良の候補を選ぶ
+ *
+ * @param bySeries - 系列ごとのバケット
+ * @returns 日 → モデル → 採用した候補
+ */
+function pickBestCandidates(
+	bySeries: ReadonlyMap<string, SeriesBucket>,
+): Map<string, Map<string, SeriesCandidate>> {
 	const best = new Map<string, Map<string, SeriesCandidate>>();
 	for (const series of bySeries.values()) {
 		for (const [day, models] of series.days) {
@@ -417,29 +478,23 @@ function deduplicateAccountDays(
 				dayMap = new Map();
 				best.set(day, dayMap);
 			}
-			for (const [model, counts] of Object.entries(models)) {
-				const total =
-					counts.inputTokens +
-					counts.outputTokens +
-					counts.cacheReadTokens +
-					counts.cacheWriteTokens;
-				if (total <= 0 && counts.reasoningTokens <= 0) {
-					continue;
-				}
-				const candidate: SeriesCandidate = {
-					kind: series.kind,
-					...(series.scope === undefined ? {} : { scope: series.scope }),
-					counts,
-					total,
-				};
-				const prev = dayMap.get(model);
-				if (prev === undefined || betterCandidate(candidate, prev)) {
-					dayMap.set(model, candidate);
-				}
-			}
+			considerSeriesModels(dayMap, series, models);
 		}
 	}
+	return best;
+}
 
+/**
+ * Deduplicate daily per-model counts for one account across overlapping
+ * `(kind, scope)` series.
+ *
+ * @param entries - 1 アカウント分の窓エントリー
+ * @returns 重複を除いた日別集計
+ */
+function deduplicateAccountDays(
+	entries: readonly (WindowUsageEntry & { kind: ViewKind })[],
+): DaySums {
+	const best = pickBestCandidates(groupSeries(entries));
 	const deduped: DaySums = {};
 	for (const [day, modelMap] of best) {
 		const models: ModelSums = {};
@@ -505,6 +560,717 @@ function materializeDailySeries(
 	});
 }
 
+interface ProcessedAccount {
+	key: string;
+	label?: string;
+	loggedIn: boolean;
+	isDefault: boolean;
+	days: DaySums;
+	lifetimeTokens: number;
+}
+
+interface ProcessedProvider {
+	provider: TrackedProvider;
+	visibleEntries: (WindowUsageEntry & { kind: ViewKind })[];
+	accounts: ProcessedAccount[];
+	clearedAt?: number;
+	preTracking: PreTrackingStatus;
+	// Daily sums from before tracking started; no account can be named for them.
+	preTrackingDays: DaySums;
+	observed: (account: string) => readonly ObservedWindow[];
+}
+
+interface OrderedAccount {
+	key: string;
+	label?: string;
+	loggedIn: boolean;
+	isDefault: boolean;
+}
+
+interface DateBounds {
+	heatmapStartDate: string;
+	todayUtc: string;
+	fixedStartDate: string | undefined;
+}
+
+interface ScopeAggregate {
+	rangeAccumulators: Map<string, DayAccumulator>;
+	heatmapAccumulators: Map<string, DayAccumulator>;
+	summaryTotals: TokenTotals;
+	activeModelsSet: Set<string>;
+	activeDaysSet: Set<string>;
+	activeAccountsSet: Set<string>;
+	modelTotalsMap: Map<
+		string,
+		{ provider: TrackedProvider; model: string; totals: TokenTotals }
+	>;
+	providerBreakdownMap: Map<
+		TrackedProvider,
+		{
+			totals: TokenTotals;
+			models: Set<string>;
+			accounts: Set<string>;
+		}
+	>;
+	earliestFilteredDate: string | undefined;
+	latestFilteredDate: string | undefined;
+}
+
+/**
+ * 未出力のエラーだけを出力順に加える
+ *
+ * @param source - プロバイダーが報告したエラー
+ * @param seen - 出力済みのエラー
+ * @param errors - 出力先のエラー一覧
+ */
+function collectNewErrors(
+	source: readonly string[],
+	seen: Set<string>,
+	errors: string[],
+): void {
+	for (const err of source) {
+		if (!seen.has(err)) {
+			seen.add(err);
+			errors.push(err);
+		}
+	}
+}
+
+/**
+ * エントリーをアカウントごとに振り分ける
+ *
+ * @param entries - 種別が分類済みの窓エントリー
+ * @returns アカウントキーごとのエントリー
+ */
+function groupEntriesByAccount(
+	entries: readonly (WindowUsageEntry & { kind: ViewKind })[],
+): Map<string, (WindowUsageEntry & { kind: ViewKind })[]> {
+	const byAccount = new Map<
+		string,
+		(WindowUsageEntry & { kind: ViewKind })[]
+	>();
+	for (const entry of entries) {
+		const list = byAccount.get(entry.account);
+		if (list === undefined) {
+			byAccount.set(entry.account, [entry]);
+		} else {
+			list.push(entry);
+		}
+	}
+	return byAccount;
+}
+
+/**
+ * ログイン中のアカウントを先頭に、履歴だけのアカウントを後ろに並べる
+ *
+ * @param loggedIn - ログイン中のアカウント
+ * @param storedKeys - 履歴に現れるアカウントキー
+ * @returns 表示順のアカウント
+ */
+function orderAccounts(
+	loggedIn: readonly LoggedInAccount[],
+	storedKeys: Iterable<string>,
+): OrderedAccount[] {
+	const loggedInKeys = new Set(loggedIn.map((account) => account.key));
+	const storedOnlyKeys = [...storedKeys]
+		.filter((key) => !loggedInKeys.has(key))
+		.sort();
+	return [
+		...loggedIn.map((account, index) => ({
+			key: account.key,
+			...(account.label === undefined ? {} : { label: account.label }),
+			loggedIn: true,
+			isDefault: index === 0,
+		})),
+		...storedOnlyKeys.map((key) => ({
+			key,
+			loggedIn: false,
+			isDefault: false,
+		})),
+	];
+}
+
+/**
+ * 日別集計の全トークン数を合計する
+ *
+ * @param days - 日別集計
+ * @returns 合計トークン数
+ */
+function lifetimeTokensOf(days: DaySums): number {
+	let total = 0;
+	for (const models of Object.values(days)) {
+		for (const counts of Object.values(models)) {
+			total += countedTokens(counts);
+		}
+	}
+	return total;
+}
+
+/**
+ * 1 プロバイダー分の入力をダッシュボード用に加工する
+ *
+ * @param provider - 対象のプロバイダー
+ * @param item - そのプロバイダーの入力、未取得なら undefined
+ * @param clearInfo - 履歴削除情報の出力先
+ * @returns 加工済みのプロバイダー
+ */
+function processProvider(
+	provider: TrackedProvider,
+	item: ProviderDashboardInput | undefined,
+	clearInfo: Record<TrackedProvider, DashboardClearInfo>,
+): ProcessedProvider {
+	const rawEntries = item?.entries ?? [];
+	const clearedAt = item?.clearedAt;
+	const preTracking: PreTrackingStatus = item?.preTracking ?? {
+		state: "unavailable",
+	};
+	const storedSummary = summarizeStored(rawEntries, preTracking, clearedAt);
+	clearInfo[provider] = {
+		provider,
+		...storedSummary,
+		...(clearedAt === undefined ? {} : { clearedAt }),
+	};
+
+	const visibleEntries = visibleProviderEntries(
+		provider,
+		rawEntries,
+		clearedAt,
+	);
+	const entriesByAccount = groupEntriesByAccount(visibleEntries);
+	const accounts: ProcessedAccount[] = orderAccounts(
+		item?.loggedIn ?? [],
+		entriesByAccount.keys(),
+	).map((acct) => {
+		const days = deduplicateAccountDays(entriesByAccount.get(acct.key) ?? []);
+		return { ...acct, days, lifetimeTokens: lifetimeTokensOf(days) };
+	});
+	return {
+		provider,
+		visibleEntries,
+		accounts,
+		...(clearedAt === undefined ? {} : { clearedAt }),
+		preTracking,
+		preTrackingDays:
+			clearedAt === undefined && preTracking.state === "stored"
+				? preTracking.total.days
+				: {},
+		observed: item?.observed ?? (() => []),
+	};
+}
+
+/**
+ * 指定されたアカウント絞り込みが有効か確かめ、無効なら全アカウントに戻す
+ *
+ * @param requested - リクエストされたアカウント
+ * @param matched - 絞り込み対象のプロバイダー
+ * @returns 有効なアカウントキー、または "all"
+ */
+function resolveFilterAccount(
+	requested: string,
+	matched: readonly ProcessedProvider[],
+): string {
+	const exists =
+		requested !== "all" &&
+		matched.some((item) =>
+			item.accounts.some((account) => account.key === requested),
+		);
+	return exists ? requested : "all";
+}
+
+/**
+ * 期間内の日別集計のトークン数を合計する
+ *
+ * @param days - 日別集計
+ * @param bounds - 期間の日付範囲
+ * @returns 期間内の合計トークン数
+ */
+function sumDaysInRange(days: DaySums, bounds: DateBounds): number {
+	let total = 0;
+	for (const [date, models] of Object.entries(days)) {
+		if (
+			bounds.fixedStartDate !== undefined &&
+			(date < bounds.fixedStartDate || date > bounds.todayUtc)
+		) {
+			continue;
+		}
+		for (const counts of Object.values(models)) {
+			total += countedTokens(counts);
+		}
+	}
+	return total;
+}
+
+/**
+ * プロバイダーごとの期間内トークン合計を求める
+ *
+ * @param providers - 加工済みのプロバイダー
+ * @param bounds - 期間の日付範囲
+ * @returns プロバイダーごとの合計
+ */
+function computeProviderRangeTotals(
+	providers: readonly ProcessedProvider[],
+	bounds: DateBounds,
+): Map<TrackedProvider, number> {
+	const totals = new Map<TrackedProvider, number>();
+	for (const p of providers) {
+		let total = 0;
+		for (const acct of p.accounts) {
+			total += sumDaysInRange(acct.days, bounds);
+		}
+		// The provider pill counts the whole provider, and earlier history belongs to no account.
+		total += sumDaysInRange(p.preTrackingDays, bounds);
+		totals.set(p.provider, total);
+	}
+	return totals;
+}
+
+/**
+ * 集計の入れ物を空の状態で作る
+ *
+ * @returns 空の集計状態
+ */
+function createScopeAggregate(): ScopeAggregate {
+	return {
+		rangeAccumulators: new Map(),
+		heatmapAccumulators: new Map(),
+		summaryTotals: emptyTotals(),
+		activeModelsSet: new Set(),
+		activeDaysSet: new Set(),
+		activeAccountsSet: new Set(),
+		modelTotalsMap: new Map(),
+		providerBreakdownMap: new Map(),
+		earliestFilteredDate: undefined,
+		latestFilteredDate: undefined,
+	};
+}
+
+/**
+ * 期間内に現れた最小・最大の日付を更新する
+ *
+ * @param agg - 集計状態
+ * @param date - 期間内の日付
+ */
+function widenFilteredDates(agg: ScopeAggregate, date: string): void {
+	if (
+		agg.earliestFilteredDate === undefined ||
+		date < agg.earliestFilteredDate
+	) {
+		agg.earliestFilteredDate = date;
+	}
+	if (agg.latestFilteredDate === undefined || date > agg.latestFilteredDate) {
+		agg.latestFilteredDate = date;
+	}
+}
+
+/**
+ * 期間内のモデル別・プロバイダー別の集計へトークン数を加える
+ *
+ * @param agg - 集計状態
+ * @param provider - プロバイダー
+ * @param model - モデル
+ * @param account - アカウント、アカウントを特定できない履歴なら undefined
+ * @param totals - 加えるトークン数
+ */
+function addModelAndProviderTotals(
+	agg: ScopeAggregate,
+	provider: TrackedProvider,
+	model: string,
+	account: string | undefined,
+	totals: TokenTotals,
+): void {
+	const modelKey = `${provider}\u0000${model}`;
+	let modelBucket = agg.modelTotalsMap.get(modelKey);
+	if (modelBucket === undefined) {
+		modelBucket = { provider, model, totals: emptyTotals() };
+		agg.modelTotalsMap.set(modelKey, modelBucket);
+	}
+	addTotals(modelBucket.totals, totals);
+
+	let providerBucket = agg.providerBreakdownMap.get(provider);
+	if (providerBucket === undefined) {
+		providerBucket = {
+			totals: emptyTotals(),
+			models: new Set(),
+			accounts: new Set(),
+		};
+		agg.providerBreakdownMap.set(provider, providerBucket);
+	}
+	addTotals(providerBucket.totals, totals);
+	if (totals.totalTokens > 0) {
+		providerBucket.models.add(model);
+		if (account !== undefined) {
+			providerBucket.accounts.add(account);
+		}
+	}
+}
+
+/**
+ * 期間内の 1 モデル分を日次・KPI・モデル別・プロバイダー別へ加える
+ *
+ * @param agg - 集計状態
+ * @param provider - プロバイダー
+ * @param account - アカウント、アカウントを特定できない履歴なら undefined
+ * @param date - UTC の日付
+ * @param model - モデル
+ * @param totals - 加えるトークン数
+ */
+function accumulateInRange(
+	agg: ScopeAggregate,
+	provider: TrackedProvider,
+	account: string | undefined,
+	date: string,
+	model: string,
+	totals: TokenTotals,
+): void {
+	widenFilteredDates(agg, date);
+	accumulateDay(agg.rangeAccumulators, date, provider, model, totals);
+	addTotals(agg.summaryTotals, totals);
+	if (totals.totalTokens > 0) {
+		agg.activeModelsSet.add(`${provider}\u0000${model}`);
+		agg.activeDaysSet.add(date);
+		// Earlier history has no account, so it never adds one.
+		if (account !== undefined) {
+			agg.activeAccountsSet.add(`${provider}\u0000${account}`);
+		}
+	}
+	addModelAndProviderTotals(agg, provider, model, account, totals);
+}
+
+/**
+ * 1 日分のモデル別集計をヒートマップと期間内の集計へ振り分ける
+ *
+ * @param agg - 集計状態
+ * @param bounds - 期間の日付範囲
+ * @param provider - プロバイダー
+ * @param account - アカウント、アカウントを特定できない履歴なら undefined
+ * @param date - UTC の日付
+ * @param models - その日のモデル別集計
+ */
+function accumulateModels(
+	agg: ScopeAggregate,
+	bounds: DateBounds,
+	provider: TrackedProvider,
+	account: string | undefined,
+	date: string,
+	models: ModelSums,
+): void {
+	const inHeatmap = date >= bounds.heatmapStartDate && date <= bounds.todayUtc;
+	const inRange =
+		bounds.fixedStartDate === undefined ||
+		(date >= bounds.fixedStartDate && date <= bounds.todayUtc);
+	for (const [model, counts] of Object.entries(models)) {
+		const totals = countsToTotals(counts);
+		if (totals.totalTokens <= 0 && totals.reasoningTokens <= 0) {
+			continue;
+		}
+		if (inHeatmap) {
+			accumulateDay(agg.heatmapAccumulators, date, provider, model, totals);
+		}
+		if (inRange) {
+			accumulateInRange(agg, provider, account, date, model, totals);
+		}
+	}
+}
+
+/**
+ * 絞り込み対象の全プロバイダー・アカウントを集計する
+ *
+ * @param matched - 絞り込み対象のプロバイダー
+ * @param filterAccount - 絞り込むアカウントキー、全件なら "all"
+ * @param bounds - 期間の日付範囲
+ * @returns 集計状態
+ */
+function aggregateScope(
+	matched: readonly ProcessedProvider[],
+	filterAccount: string,
+	bounds: DateBounds,
+): ScopeAggregate {
+	const agg = createScopeAggregate();
+	for (const p of matched) {
+		for (const acct of accountsInScope(p, filterAccount)) {
+			for (const [date, models] of Object.entries(acct.days)) {
+				accumulateModels(agg, bounds, p.provider, acct.key, date, models);
+			}
+		}
+		// The before-tracking days belong to no account: only the "all accounts" view can show them.
+		if (filterAccount === "all") {
+			for (const [date, models] of Object.entries(p.preTrackingDays)) {
+				accumulateModels(agg, bounds, p.provider, undefined, date, models);
+			}
+		}
+	}
+	return agg;
+}
+
+/**
+ * アカウント絞り込みに該当するアカウントを返す
+ *
+ * @param provider - 加工済みのプロバイダー
+ * @param filterAccount - 絞り込むアカウントキー、全件なら "all"
+ * @returns 該当するアカウント
+ */
+function accountsInScope(
+	provider: ProcessedProvider,
+	filterAccount: string,
+): ProcessedAccount[] {
+	return filterAccount === "all"
+		? provider.accounts
+		: provider.accounts.filter((acct) => acct.key === filterAccount);
+}
+
+/**
+ * 日次グラフの日付列を決める
+ *
+ * @param bounds - 期間の日付範囲
+ * @param agg - 集計状態
+ * @returns UTC 日付の昇順の列
+ */
+function resolveDailyDates(bounds: DateBounds, agg: ScopeAggregate): string[] {
+	if (bounds.fixedStartDate !== undefined) {
+		return enumerateUtcDates(bounds.fixedStartDate, bounds.todayUtc);
+	}
+	if (agg.earliestFilteredDate === undefined) {
+		return [];
+	}
+	const latest = agg.latestFilteredDate;
+	return enumerateUtcDates(
+		agg.earliestFilteredDate,
+		latest !== undefined && latest > bounds.todayUtc ? latest : bounds.todayUtc,
+	);
+}
+
+/**
+ * モデル別の集計を割合つきで降順に並べる
+ *
+ * @param modelTotalsMap - モデルごとの合計
+ * @param denom - 割合の分母
+ * @returns モデル別の集計
+ */
+function summarizeModels(
+	modelTotalsMap: ScopeAggregate["modelTotalsMap"],
+	denom: number,
+): DashboardModelSummary[] {
+	return [...modelTotalsMap.values()]
+		.map((item) => ({
+			provider: item.provider,
+			model: item.model,
+			...item.totals,
+			share: denom > 0 ? item.totals.totalTokens / denom : 0,
+		}))
+		.sort(
+			(a, b) =>
+				b.totalTokens - a.totalTokens ||
+				a.provider.localeCompare(b.provider) ||
+				a.model.localeCompare(b.model),
+		);
+}
+
+/**
+ * プロバイダー別の集計を割合つきで降順に並べる
+ *
+ * @param providerBreakdownMap - プロバイダーごとの合計
+ * @param denom - 割合の分母
+ * @returns プロバイダー別の集計
+ */
+function summarizeProviders(
+	providerBreakdownMap: ScopeAggregate["providerBreakdownMap"],
+	denom: number,
+): DashboardProviderBreakdown[] {
+	return [...providerBreakdownMap.entries()]
+		.map(([provider, item]) => ({
+			provider,
+			...item.totals,
+			share: denom > 0 ? item.totals.totalTokens / denom : 0,
+			activeModels: item.models.size,
+			activeAccounts: item.accounts.size,
+		}))
+		.sort(
+			(a, b) =>
+				b.totalTokens - a.totalTokens ||
+				USAGE_TRACKED_PROVIDERS.indexOf(a.provider) -
+					USAGE_TRACKED_PROVIDERS.indexOf(b.provider),
+		);
+}
+
+/**
+ * 窓内のモデル別集計を割合つきで降順に並べる
+ *
+ * @param win - 使用量の窓
+ * @param winTotals - 窓全体の合計の出力先
+ * @returns モデル別の集計
+ */
+function summarizeWindowModels(
+	win: ViewWindow,
+	winTotals: TokenTotals,
+): DashboardActiveWindowModel[] {
+	const rawModels: Array<{ model: string; totals: TokenTotals }> = [];
+	for (const [model, counts] of Object.entries(win.models)) {
+		const t = countsToTotals(counts);
+		addTotals(winTotals, t);
+		rawModels.push({ model, totals: t });
+	}
+	rawModels.sort(
+		(a, b) =>
+			b.totals.totalTokens - a.totals.totalTokens ||
+			a.model.localeCompare(b.model),
+	);
+	return rawModels.map(({ model, totals }) => ({
+		model,
+		...totals,
+		share:
+			winTotals.totalTokens > 0
+				? totals.totalTokens / winTotals.totalTokens
+				: 0,
+	}));
+}
+
+/**
+ * 使用量の窓を 1 件のサイクルカードへ変換する
+ *
+ * @param provider - プロバイダー
+ * @param acct - アカウント
+ * @param win - 使用量の窓
+ * @returns サイクルカード
+ */
+function toCycle(
+	provider: TrackedProvider,
+	acct: { key: string; label?: string; loggedIn: boolean },
+	win: ViewWindow,
+): DashboardActiveWindow {
+	const winTotals = emptyTotals();
+	const winModels = summarizeWindowModels(win, winTotals);
+	const cycleId = `${provider}:${acct.key}:${win.kind}:${win.scope ?? ""}:${win.countedFrom}`;
+	return {
+		id: cycleId,
+		provider,
+		account: acct.key,
+		...(acct.label === undefined ? {} : { accountLabel: acct.label }),
+		loggedIn: acct.loggedIn,
+		kind: win.kind,
+		...(win.scope === undefined ? {} : { scope: win.scope }),
+		window0: win.window0,
+		isCurrent: win.status === "open",
+		...(win.startsAt === undefined ? {} : { startsAt: win.startsAt }),
+		countedFrom: win.countedFrom,
+		...(win.end === undefined ? {} : { endsAt: win.end }),
+		...(win.resetsAt === undefined ? {} : { resetAt: win.resetsAt }),
+		status: win.status,
+		...(win.quotaUsedPercent === undefined
+			? {}
+			: { quotaUsedPercent: win.quotaUsedPercent }),
+		...(win.quotaPeakPercent === undefined
+			? {}
+			: { quotaPeakPercent: win.quotaPeakPercent }),
+		markers: win.markers,
+		...winTotals,
+		models: winModels,
+	};
+}
+
+/**
+ * 1 アカウント分のサイクルカードを集める
+ *
+ * @param p - 加工済みのプロバイダー
+ * @param acct - アカウント
+ * @param trackingStartedAt - 追跡を始めた時刻
+ * @param activeWindows - 現在のサイクルの出力先
+ * @param allCycles - 全サイクルの出力先
+ */
+function collectAccountCycles(
+	p: ProcessedProvider,
+	acct: ProcessedAccount,
+	trackingStartedAt: number,
+	activeWindows: DashboardActiveWindow[],
+	allCycles: DashboardActiveWindow[],
+): void {
+	const windows = allWindowsOf({
+		provider: p.provider,
+		account: acct.key,
+		entries: p.visibleEntries,
+		observed: p.observed(acct.key),
+		trackingStartedAt,
+		...(p.clearedAt === undefined ? {} : { clearedAt: p.clearedAt }),
+		preTracking: p.preTracking,
+	});
+	for (const win of windows) {
+		const cycle = toCycle(p.provider, acct, win);
+		const hasSignal =
+			cycle.status === "open" ||
+			cycle.totalTokens > 0 ||
+			cycle.quotaUsedPercent !== undefined;
+		if (!hasSignal) {
+			continue;
+		}
+		allCycles.push(cycle);
+		if (win.current && (cycle.status === "open" || cycle.totalTokens > 0)) {
+			activeWindows.push(cycle);
+		}
+	}
+}
+
+/**
+ * サイクルカードを正準のプロバイダー・アカウント・種別の順で比較する
+ *
+ * @param a - 比較対象
+ * @param b - 比較対象
+ * @returns 並び順を表す数値
+ */
+function compareOpenOrder(
+	a: DashboardActiveWindow,
+	b: DashboardActiveWindow,
+): number {
+	const pDiff =
+		USAGE_TRACKED_PROVIDERS.indexOf(a.provider) -
+		USAGE_TRACKED_PROVIDERS.indexOf(b.provider);
+	if (pDiff !== 0) {
+		return pDiff;
+	}
+	const logDiff = Number(b.loggedIn) - Number(a.loggedIn);
+	if (logDiff !== 0) {
+		return logDiff;
+	}
+	const acctDiff = a.account.localeCompare(b.account);
+	if (acctDiff !== 0) {
+		return acctDiff;
+	}
+	const kindDiff = VIEW_KINDS.indexOf(a.kind) - VIEW_KINDS.indexOf(b.kind);
+	if (kindDiff !== 0) {
+		return kindDiff;
+	}
+	const scopePresence =
+		Number(a.scope !== undefined) - Number(b.scope !== undefined);
+	if (scopePresence !== 0) {
+		return scopePresence;
+	}
+	return (a.scope ?? "").localeCompare(b.scope ?? "");
+}
+
+/**
+ * 現在のサイクルを先に、終了済みを新しい順に比較する
+ *
+ * @param a - 比較対象
+ * @param b - 比較対象
+ * @returns 並び順を表す数値
+ */
+function compareQuotaCycles(
+	a: DashboardActiveWindow,
+	b: DashboardActiveWindow,
+): number {
+	const openDiff = Number(b.isCurrent) - Number(a.isCurrent);
+	if (openDiff !== 0) {
+		return openDiff;
+	}
+	if (a.isCurrent && b.isCurrent) {
+		return compareOpenOrder(a, b);
+	}
+	const aTime = a.endsAt ?? a.resetAt ?? a.countedFrom;
+	const bTime = b.endsAt ?? b.resetAt ?? b.countedFrom;
+	if (aTime !== bTime) {
+		return bTime - aTime;
+	}
+	return compareOpenOrder(a, b);
+}
+
 /**
  * Build the complete Usage Dashboard response from loaded provider snapshots.
  *
@@ -529,461 +1295,75 @@ export function buildUsageDashboard(
 	const errors: string[] = [];
 	const seenErrors = new Set<string>();
 	const clearInfo = {} as Record<TrackedProvider, DashboardClearInfo>;
-
-	interface ProcessedAccount {
-		key: string;
-		label?: string;
-		loggedIn: boolean;
-		isDefault: boolean;
-		days: DaySums;
-		lifetimeTokens: number;
-	}
-
-	interface ProcessedProvider {
-		provider: TrackedProvider;
-		visibleEntries: (WindowUsageEntry & { kind: ViewKind })[];
-		accounts: ProcessedAccount[];
-		clearedAt?: number;
-		preTracking: PreTrackingStatus;
-		// Daily sums from before tracking started; no account can be named for them.
-		preTrackingDays: DaySums;
-		observed: (account: string) => readonly ObservedWindow[];
-	}
-
 	const processedProviders: ProcessedProvider[] = [];
-
 	for (const provider of USAGE_TRACKED_PROVIDERS) {
 		const item = inputByProvider.get(provider);
-		const rawEntries = item?.entries ?? [];
-		const clearedAt = item?.clearedAt;
-		const preTracking: PreTrackingStatus = item?.preTracking ?? {
-			state: "unavailable",
-		};
-		const loggedIn = item?.loggedIn ?? [];
-		const observed = item?.observed ?? (() => []);
-
-		for (const err of item?.errors ?? []) {
-			if (!seenErrors.has(err)) {
-				seenErrors.add(err);
-				errors.push(err);
-			}
-		}
-
-		const storedSummary = summarizeStored(rawEntries, preTracking, clearedAt);
-		clearInfo[provider] = {
-			provider,
-			...storedSummary,
-			...(clearedAt === undefined ? {} : { clearedAt }),
-		};
-
-		const visibleEntries = visibleProviderEntries(
-			provider,
-			rawEntries,
-			clearedAt,
-		);
-		const entriesByAccount = new Map<
-			string,
-			(WindowUsageEntry & { kind: ViewKind })[]
-		>();
-		for (const entry of visibleEntries) {
-			const list = entriesByAccount.get(entry.account);
-			if (list === undefined) {
-				entriesByAccount.set(entry.account, [entry]);
-			} else {
-				list.push(entry);
-			}
-		}
-
-		const loggedInKeys = new Set(loggedIn.map((account) => account.key));
-		const storedOnlyKeys = [...entriesByAccount.keys()]
-			.filter((key) => !loggedInKeys.has(key))
-			.sort();
-		const orderedAccounts: {
-			key: string;
-			label?: string;
-			loggedIn: boolean;
-			isDefault: boolean;
-		}[] = [
-			...loggedIn.map((account, index) => ({
-				key: account.key,
-				...(account.label === undefined ? {} : { label: account.label }),
-				loggedIn: true,
-				isDefault: index === 0,
-			})),
-			...storedOnlyKeys.map((key) => ({
-				key,
-				loggedIn: false,
-				isDefault: false,
-			})),
-		];
-
-		const accounts: ProcessedAccount[] = orderedAccounts.map((acct) => {
-			const days = deduplicateAccountDays(entriesByAccount.get(acct.key) ?? []);
-			let lifetimeTokens = 0;
-			for (const models of Object.values(days)) {
-				for (const counts of Object.values(models)) {
-					lifetimeTokens +=
-						counts.inputTokens +
-						counts.outputTokens +
-						counts.cacheReadTokens +
-						counts.cacheWriteTokens;
-				}
-			}
-			return { ...acct, days, lifetimeTokens };
-		});
-
-		processedProviders.push({
-			provider,
-			visibleEntries,
-			accounts,
-			...(clearedAt === undefined ? {} : { clearedAt }),
-			preTracking,
-			preTrackingDays:
-				clearedAt === undefined && preTracking.state === "stored"
-					? preTracking.total.days
-					: {},
-			observed,
-		});
+		collectNewErrors(item?.errors ?? [], seenErrors, errors);
+		processedProviders.push(processProvider(provider, item, clearInfo));
 	}
 
 	// Validate requested account filter against matched providers so stale/cleared accounts fall back to 'all'.
-	const requestedAccount = query.account ?? "all";
 	const matchedProviders =
 		filterProvider === "all"
 			? processedProviders
 			: processedProviders.filter((item) => item.provider === filterProvider);
-	const filterAccount =
-		requestedAccount !== "all" &&
-		matchedProviders.some((item) =>
-			item.accounts.some((account) => account.key === requestedAccount),
-		)
-			? requestedAccount
-			: "all";
+	const filterAccount = resolveFilterAccount(
+		query.account ?? "all",
+		matchedProviders,
+	);
 
 	// Determine UTC date bounds for the selected range and for the 182-day heatmap.
 	const fixedDays = range === "all" ? undefined : RANGE_DAYS[range];
-	const fixedStartDate =
-		fixedDays === undefined
-			? undefined
-			: addUtcDays(todayUtc, -(fixedDays - 1));
-	const heatmapStartDate = addUtcDays(todayUtc, -(HEATMAP_DAYS - 1));
-
-	// Compute per-provider totals for the selected range (for provider tabs/pills).
-	const providerRangeTotals = new Map<TrackedProvider, number>();
-	for (const p of processedProviders) {
-		let total = 0;
-		const addDays = (days: DaySums): void => {
-			for (const [date, models] of Object.entries(days)) {
-				if (
-					fixedStartDate !== undefined &&
-					(date < fixedStartDate || date > todayUtc)
-				) {
-					continue;
-				}
-				for (const counts of Object.values(models)) {
-					total +=
-						counts.inputTokens +
-						counts.outputTokens +
-						counts.cacheReadTokens +
-						counts.cacheWriteTokens;
-				}
-			}
-		};
-		for (const acct of p.accounts) {
-			addDays(acct.days);
-		}
-		// The provider pill counts the whole provider, and earlier history belongs to no account.
-		addDays(p.preTrackingDays);
-		providerRangeTotals.set(p.provider, total);
-	}
-
-	// Aggregate filtered scope across daily range, heatmap, models, providers, and KPIs.
-	const rangeAccumulators = new Map<string, DayAccumulator>();
-	const heatmapAccumulators = new Map<string, DayAccumulator>();
-	const summaryTotals = emptyTotals();
-	const activeModelsSet = new Set<string>();
-	const activeDaysSet = new Set<string>();
-	const activeAccountsSet = new Set<string>();
-
-	const modelTotalsMap = new Map<
-		string,
-		{ provider: TrackedProvider; model: string; totals: TokenTotals }
-	>();
-	const providerBreakdownMap = new Map<
-		TrackedProvider,
-		{
-			totals: TokenTotals;
-			models: Set<string>;
-			accounts: Set<string>;
-		}
-	>();
-
-	let earliestFilteredDate: string | undefined;
-	let latestFilteredDate: string | undefined;
-
-	const accumulate = (
-		provider: TrackedProvider,
-		account: string | undefined,
-		date: string,
-		models: ModelSums,
-	): void => {
-		const inHeatmap = date >= heatmapStartDate && date <= todayUtc;
-		const inRange =
-			fixedStartDate === undefined
-				? true
-				: date >= fixedStartDate && date <= todayUtc;
-
-		for (const [model, counts] of Object.entries(models)) {
-			const totals = countsToTotals(counts);
-			if (totals.totalTokens <= 0 && totals.reasoningTokens <= 0) {
-				continue;
-			}
-
-			if (inHeatmap) {
-				accumulateDay(heatmapAccumulators, date, provider, model, totals);
-			}
-
-			if (inRange) {
-				if (earliestFilteredDate === undefined || date < earliestFilteredDate) {
-					earliestFilteredDate = date;
-				}
-				if (latestFilteredDate === undefined || date > latestFilteredDate) {
-					latestFilteredDate = date;
-				}
-				accumulateDay(rangeAccumulators, date, provider, model, totals);
-				addTotals(summaryTotals, totals);
-
-				if (totals.totalTokens > 0) {
-					activeModelsSet.add(`${provider}\u0000${model}`);
-					activeDaysSet.add(date);
-					// Earlier history has no account, so it never adds one.
-					if (account !== undefined) {
-						activeAccountsSet.add(`${provider}\u0000${account}`);
-					}
-				}
-
-				const modelKey = `${provider}\u0000${model}`;
-				let modelBucket = modelTotalsMap.get(modelKey);
-				if (modelBucket === undefined) {
-					modelBucket = { provider, model, totals: emptyTotals() };
-					modelTotalsMap.set(modelKey, modelBucket);
-				}
-				addTotals(modelBucket.totals, totals);
-
-				let providerBucket = providerBreakdownMap.get(provider);
-				if (providerBucket === undefined) {
-					providerBucket = {
-						totals: emptyTotals(),
-						models: new Set(),
-						accounts: new Set(),
-					};
-					providerBreakdownMap.set(provider, providerBucket);
-				}
-				addTotals(providerBucket.totals, totals);
-				if (totals.totalTokens > 0) {
-					providerBucket.models.add(model);
-					if (account !== undefined) {
-						providerBucket.accounts.add(account);
-					}
-				}
-			}
-		}
+	const bounds: DateBounds = {
+		heatmapStartDate: addUtcDays(todayUtc, -(HEATMAP_DAYS - 1)),
+		todayUtc,
+		fixedStartDate:
+			fixedDays === undefined
+				? undefined
+				: addUtcDays(todayUtc, -(fixedDays - 1)),
 	};
 
-	for (const p of matchedProviders) {
-		for (const acct of p.accounts) {
-			if (filterAccount !== "all" && acct.key !== filterAccount) {
-				continue;
-			}
-			for (const [date, models] of Object.entries(acct.days)) {
-				accumulate(p.provider, acct.key, date, models);
-			}
-		}
-		// The before-tracking days belong to no account: only the "all accounts" view can show them.
-		if (filterAccount === "all") {
-			for (const [date, models] of Object.entries(p.preTrackingDays)) {
-				accumulate(p.provider, undefined, date, models);
-			}
-		}
-	}
+	// Compute per-provider totals for the selected range (for provider tabs/pills).
+	const providerRangeTotals = computeProviderRangeTotals(
+		processedProviders,
+		bounds,
+	);
 
-	const dailyDates =
-		fixedStartDate !== undefined
-			? enumerateUtcDates(fixedStartDate, todayUtc)
-			: earliestFilteredDate === undefined
-				? []
-				: enumerateUtcDates(
-						earliestFilteredDate,
-						latestFilteredDate !== undefined && latestFilteredDate > todayUtc
-							? latestFilteredDate
-							: todayUtc,
-					);
-
-	const daily = materializeDailySeries(dailyDates, rangeAccumulators);
+	// Aggregate filtered scope across daily range, heatmap, models, providers, and KPIs.
+	const agg = aggregateScope(matchedProviders, filterAccount, bounds);
+	const daily = materializeDailySeries(
+		resolveDailyDates(bounds, agg),
+		agg.rangeAccumulators,
+	);
 	const heatmap = materializeDailySeries(
-		enumerateUtcDates(heatmapStartDate, todayUtc),
-		heatmapAccumulators,
+		enumerateUtcDates(bounds.heatmapStartDate, todayUtc),
+		agg.heatmapAccumulators,
 	);
 
 	const summary: DashboardSummary = {
-		...summaryTotals,
-		activeModels: activeModelsSet.size,
-		activeDays: activeDaysSet.size,
-		activeAccounts: activeAccountsSet.size,
+		...agg.summaryTotals,
+		activeModels: agg.activeModelsSet.size,
+		activeDays: agg.activeDaysSet.size,
+		activeAccounts: agg.activeAccountsSet.size,
 	};
-
 	const denom = summary.totalTokens;
-	const models: DashboardModelSummary[] = [...modelTotalsMap.values()]
-		.map((item) => ({
-			provider: item.provider,
-			model: item.model,
-			...item.totals,
-			share: denom > 0 ? item.totals.totalTokens / denom : 0,
-		}))
-		.sort(
-			(a, b) =>
-				b.totalTokens - a.totalTokens ||
-				a.provider.localeCompare(b.provider) ||
-				a.model.localeCompare(b.model),
-		);
-
-	const providerBreakdown: DashboardProviderBreakdown[] = [
-		...providerBreakdownMap.entries(),
-	]
-		.map(([provider, item]) => ({
-			provider,
-			...item.totals,
-			share: denom > 0 ? item.totals.totalTokens / denom : 0,
-			activeModels: item.models.size,
-			activeAccounts: item.accounts.size,
-		}))
-		.sort(
-			(a, b) =>
-				b.totalTokens - a.totalTokens ||
-				USAGE_TRACKED_PROVIDERS.indexOf(a.provider) -
-					USAGE_TRACKED_PROVIDERS.indexOf(b.provider),
-		);
+	const models = summarizeModels(agg.modelTotalsMap, denom);
+	const providerBreakdown = summarizeProviders(agg.providerBreakdownMap, denom);
 
 	// Build current + recent historical quota cycle cards for matched accounts.
 	const activeWindows: DashboardActiveWindow[] = [];
 	const allCycles: DashboardActiveWindow[] = [];
-
-	const toCycle = (
-		provider: TrackedProvider,
-		acct: { key: string; label?: string; loggedIn: boolean },
-		win: ViewWindow,
-	): DashboardActiveWindow => {
-		const winTotals = emptyTotals();
-		const rawModels: Array<{ model: string; totals: TokenTotals }> = [];
-		for (const [model, counts] of Object.entries(win.models)) {
-			const t = countsToTotals(counts);
-			addTotals(winTotals, t);
-			rawModels.push({ model, totals: t });
-		}
-		rawModels.sort(
-			(a, b) =>
-				b.totals.totalTokens - a.totals.totalTokens ||
-				a.model.localeCompare(b.model),
-		);
-		const winModels: DashboardActiveWindowModel[] = rawModels.map(
-			({ model, totals }) => ({
-				model,
-				...totals,
-				share:
-					winTotals.totalTokens > 0
-						? totals.totalTokens / winTotals.totalTokens
-						: 0,
-			}),
-		);
-		const cycleId = `${provider}:${acct.key}:${win.kind}:${win.scope ?? ""}:${win.countedFrom}`;
-		return {
-			id: cycleId,
-			provider,
-			account: acct.key,
-			...(acct.label === undefined ? {} : { accountLabel: acct.label }),
-			loggedIn: acct.loggedIn,
-			kind: win.kind,
-			...(win.scope === undefined ? {} : { scope: win.scope }),
-			window0: win.window0,
-			isCurrent: win.status === "open",
-			...(win.startsAt === undefined ? {} : { startsAt: win.startsAt }),
-			countedFrom: win.countedFrom,
-			...(win.end === undefined ? {} : { endsAt: win.end }),
-			...(win.resetsAt === undefined ? {} : { resetAt: win.resetsAt }),
-			status: win.status,
-			...(win.quotaUsedPercent === undefined
-				? {}
-				: { quotaUsedPercent: win.quotaUsedPercent }),
-			...(win.quotaPeakPercent === undefined
-				? {}
-				: { quotaPeakPercent: win.quotaPeakPercent }),
-			markers: win.markers,
-			...winTotals,
-			models: winModels,
-		};
-	};
-
 	for (const p of matchedProviders) {
-		for (const acct of p.accounts) {
-			if (filterAccount !== "all" && acct.key !== filterAccount) {
-				continue;
-			}
-			const windows = allWindowsOf({
-				provider: p.provider,
-				account: acct.key,
-				entries: p.visibleEntries,
-				observed: p.observed(acct.key),
-				trackingStartedAt: input.trackingStartedAt,
-				...(p.clearedAt === undefined ? {} : { clearedAt: p.clearedAt }),
-				preTracking: p.preTracking,
-			});
-			for (const win of windows) {
-				const cycle = toCycle(p.provider, acct, win);
-				const hasSignal =
-					cycle.status === "open" ||
-					cycle.totalTokens > 0 ||
-					cycle.quotaUsedPercent !== undefined;
-				if (!hasSignal) {
-					continue;
-				}
-				allCycles.push(cycle);
-				if (win.current && (cycle.status === "open" || cycle.totalTokens > 0)) {
-					activeWindows.push(cycle);
-				}
-			}
+		for (const acct of accountsInScope(p, filterAccount)) {
+			collectAccountCycles(
+				p,
+				acct,
+				input.trackingStartedAt,
+				activeWindows,
+				allCycles,
+			);
 		}
 	}
-
-	const compareOpenOrder = (
-		a: DashboardActiveWindow,
-		b: DashboardActiveWindow,
-	): number => {
-		const pDiff =
-			USAGE_TRACKED_PROVIDERS.indexOf(a.provider) -
-			USAGE_TRACKED_PROVIDERS.indexOf(b.provider);
-		if (pDiff !== 0) {
-			return pDiff;
-		}
-		const logDiff = Number(b.loggedIn) - Number(a.loggedIn);
-		if (logDiff !== 0) {
-			return logDiff;
-		}
-		const acctDiff = a.account.localeCompare(b.account);
-		if (acctDiff !== 0) {
-			return acctDiff;
-		}
-		const kindDiff = VIEW_KINDS.indexOf(a.kind) - VIEW_KINDS.indexOf(b.kind);
-		if (kindDiff !== 0) {
-			return kindDiff;
-		}
-		const scopePresence =
-			Number(a.scope !== undefined) - Number(b.scope !== undefined);
-		if (scopePresence !== 0) {
-			return scopePresence;
-		}
-		return (a.scope ?? "").localeCompare(b.scope ?? "");
-	};
-
 	activeWindows.sort((a, b) => {
 		const openDiff = Number(b.isCurrent) - Number(a.isCurrent);
 		if (openDiff !== 0) {
@@ -991,23 +1371,8 @@ export function buildUsageDashboard(
 		}
 		return compareOpenOrder(a, b);
 	});
-
 	// Current open cycles first (canonical provider/account/kind order), then recent historical cycles newest-first.
-	allCycles.sort((a, b) => {
-		const openDiff = Number(b.isCurrent) - Number(a.isCurrent);
-		if (openDiff !== 0) {
-			return openDiff;
-		}
-		if (a.isCurrent && b.isCurrent) {
-			return compareOpenOrder(a, b);
-		}
-		const aTime = a.endsAt ?? a.resetAt ?? a.countedFrom;
-		const bTime = b.endsAt ?? b.resetAt ?? b.countedFrom;
-		if (aTime !== bTime) {
-			return bTime - aTime;
-		}
-		return compareOpenOrder(a, b);
-	});
+	allCycles.sort(compareQuotaCycles);
 	const quotaCycles = allCycles.slice(0, MAX_QUOTA_CYCLES);
 
 	const providers: DashboardProviderInfo[] = processedProviders.map((p) => ({

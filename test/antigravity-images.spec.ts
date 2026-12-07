@@ -591,12 +591,12 @@ for (const mode of [
 		if (mode === "storage" && store) {
 			store.fail = true;
 		}
-		const parts =
-			mode === "empty"
-				? []
-				: mode === "invalid"
-					? [{ inlineData: { mimeType: "image/png", data: "!!!!" } }]
-					: [IMAGE];
+		let parts: AntigravityPart[] = [IMAGE];
+		if (mode === "empty") {
+			parts = [];
+		} else if (mode === "invalid") {
+			parts = [{ inlineData: { mimeType: "image/png", data: "!!!!" } }];
+		}
 		const raw = adapter([frame(parts, "STOP")], store, calls);
 		const health = new PoolHealthRegistry();
 		const warnings: string[] = [];

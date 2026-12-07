@@ -22,6 +22,7 @@ import {
 } from "../src/client/SubscriptionUsageBadge.js";
 import { visibleUsageWindows } from "../src/client/usage-window-filter.js";
 import { VideoGenerateToolview } from "../src/client/VideoGenerateToolview.js";
+import { defined } from "../src/core/defined.js";
 import { interpolate } from "./interpolate.js";
 
 void test("media tool views render the preparing phase before arguments are available", () => {
@@ -186,13 +187,13 @@ void test("Codex exhaustion notice renders localized credits and reset guidance 
 			);
 		assert.match(render(), /role="status"/);
 		assert.ok(render().includes(dictionary.usageBadgeAllCodexExhausted));
-		d.accounts[0]!.usage = {
+		defined(d.accounts[0], "account 0 is missing").usage = {
 			supported: true,
 			credits: { hasCredits: true, unlimited: false, balance: "12.5" },
 		};
 		assert.ok(render().includes(dictionary.usageBadgeCodexCreditsFallback));
 		assert.ok(!render().includes(dictionary.usageBadgeAllCodexExhausted));
-		d.accounts[0]!.usage = {
+		defined(d.accounts[0], "account 0 is missing").usage = {
 			supported: true,
 			credits: { hasCredits: true, unlimited: false, balance: "0" },
 		};
@@ -208,9 +209,11 @@ void test("Codex exhaustion notice renders localized credits and reset guidance 
 			"",
 			"non-finite telemetry is unknown, not exhaustion",
 		);
-		d.accounts[1]!.windows = [];
+		defined(d.accounts[1], "account 1 is missing").windows = [];
 		assert.equal(render(), "", "unknown usage is not known exhaustion");
-		d.accounts[1]!.windows = [{ kind: "session", usedPercent: 105 }];
+		defined(d.accounts[1], "account 1 is missing").windows = [
+			{ kind: "session", usedPercent: 105 },
+		];
 	}
 	assert.equal(
 		renderToStaticMarkup(
@@ -316,7 +319,7 @@ void test("the compact readout drops window labels, freshness, overflow and cred
 		{ kind: "session", usedPercent: 13 },
 		{ kind: "weekly", usedPercent: 25 },
 	]);
-	d.accounts[0]!.usage = {
+	defined(d.accounts[0], "account 0 is missing").usage = {
 		supported: true,
 		stale: true,
 		fetchedAt: 1,
@@ -610,8 +613,12 @@ void test("the compact readout keeps the percentage mode and unknown values, and
 		{ kind: "weekly", scope: "Opus", usedPercent: 28 },
 	]);
 	d.name = "Claude";
-	d.accounts[0]!.isDefault = false;
-	d.accounts[0]!.usage = { supported: true, stale: true, fetchedAt: 1 };
+	defined(d.accounts[0], "account 0 is missing").isDefault = false;
+	defined(d.accounts[0], "account 0 is missing").usage = {
+		supported: true,
+		stale: true,
+		fetchedAt: 1,
+	};
 	assert.equal(
 		compactSegment(d, undefined, undefined, "remaining"),
 		"Claude · 72% remaining",

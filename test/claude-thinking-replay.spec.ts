@@ -29,6 +29,7 @@ import {
 } from "@deepseek-ai/dsh-llm";
 import { accountModelId } from "../src/core/account-model-id.js";
 import { ToolCallId } from "../src/core/compat.js";
+import { defined } from "../src/core/defined.js";
 import { isRecord } from "../src/core/is-record.js";
 import { noop } from "../src/core/noop.js";
 import {
@@ -303,7 +304,9 @@ void test("translator: a signed thinking block keeps its signature and the reque
 		all.some(
 			(chunk) =>
 				chunk.type !== "finish" &&
-				JSON.stringify(chunk).includes(signatures[0]!),
+				JSON.stringify(chunk).includes(
+					defined(signatures[0], "signatures[0] is missing"),
+				),
 		),
 		false,
 	);
@@ -377,7 +380,10 @@ void test("append-only tool loop: every step replays the whole unbroken run of s
 	const { signatures, request, history } = toolLoop(4);
 	assert.deepEqual(sentThinking(request.body), signatures.flat());
 	assert.equal(request.replayedThinking, 4);
-	const assistant = wireOf(request.body)[1]!;
+	const assistant = defined(
+		wireOf(request.body)[1],
+		"wireOf(request.body)[1] is missing",
+	);
 	assert.deepEqual(
 		assistant.content.map((block) => block.type),
 		["thinking", "text", "tool_use"],
@@ -541,7 +547,10 @@ void test("a stored response whose own content changed is not replayed", () => {
 	const edited = structuredClone(history);
 	// Rewrite the text of the newest assistant response (index 5).
 	const content = edited[5]?.content as { type: string; text?: string }[];
-	const text = content.find((block) => block.type === "text")!;
+	const text = defined(
+		content.find((block) => block.type === "text"),
+		"text block is missing",
+	);
 	text.text = "Running something else.";
 	// That response's thinking is dropped; the run before it is unaffected.
 	assert.deepEqual(sentThinking(build(edited).body), [

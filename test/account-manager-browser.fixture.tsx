@@ -1,15 +1,36 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { en, zh } from "../src/client/locales.js";
 import { ProviderAccountManager } from "../src/client/ProviderAccountManager.js";
+import { defined } from "../src/core/defined.js";
 
-const state = window as any;
+type ManagerProps = ComponentProps<typeof ProviderAccountManager>;
+
+interface FixtureState {
+	settings: unknown;
+	failSave: boolean;
+	saved: unknown[];
+	efforts: unknown[];
+	models?: unknown;
+	accounts?: unknown;
+	supportsFast?: boolean;
+	preview?: boolean;
+	provider?: ManagerProps["provider"];
+	locale?: string;
+	changeAccounts?: (accounts: unknown) => void;
+}
+
+const state = window as Window & FixtureState;
 state.settings = { visibleModels: ["alpha"], accounts: {} };
 state.failSave = false;
 state.saved = [];
 state.efforts = [];
 const rpc = {
-	call: async (_channel: string, endpoint: string, payload: any) => {
+	call: async (
+		_channel: string,
+		endpoint: string,
+		payload: { settings?: unknown },
+	) => {
 		if (endpoint.endsWith(".setProviderSettings")) {
 			if (state.failSave) {
 				return { ok: false, error: { message: "Simulated save failure" } };
@@ -70,7 +91,7 @@ const rpc = {
 			},
 		};
 	},
-} as any;
+} as ManagerProps["rpc"];
 
 function App() {
 	const [open, setOpen] = useState(false);
@@ -104,4 +125,9 @@ function App() {
 		</>
 	);
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(
+	defined(
+		document.getElementById("root"),
+		"document.getElementById('root') is missing",
+	),
+).render(<App />);

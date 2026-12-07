@@ -136,8 +136,10 @@ function assertXaiEndpoint(url: string, field: string): string {
 	let parsed: URL;
 	try {
 		parsed = new URL(url);
-	} catch {
-		throw new Error(`grok OIDC discovery returned an invalid ${field}`);
+	} catch (error) {
+		throw new Error(`grok OIDC discovery returned an invalid ${field}`, {
+			cause: error,
+		});
 	}
 	if (
 		parsed.protocol !== "https:" ||
@@ -478,6 +480,74 @@ function parseBillingConfig(value: unknown): GrokBillingConfig {
 }
 
 /**
+ * 課金設定の現在期間またはクレジット使用率から使用量の窓を作る
+ *
+ * @param config - 解析済みの課金設定
+ * @returns 使用量の窓
+ */
+function grokCreditWindow(config: GrokBillingConfig): UsageWindow {
+	const kind: UsageWindow["kind"] =
+		config.currentPeriod?.type === "USAGE_PERIOD_TYPE_WEEKLY"
+			? "weekly"
+			: "other";
+	const resetsAt = grokResetsAt(config.currentPeriod?.end);
+	const usedPercent =
+		typeof config.creditUsagePercent === "number" &&
+		Number.isFinite(config.creditUsagePercent)
+			? config.creditUsagePercent
+			: 0;
+	const start = grokResetsAt(config.currentPeriod?.start);
+	return {
+		kind,
+		usedPercent,
+		...(start !== undefined && resetsAt !== undefined && resetsAt > start
+			? { durationMs: resetsAt - start }
+			: {}),
+		...(resetsAt === undefined ? {} : { resetsAt }),
+	};
+}
+
+/**
+ * 従来形式の月次上限と使用額から使用量の窓を作る
+ *
+ * @param config - 解析済みの課金設定
+ * @param monthlyLimit - 月次上限(正の値)
+ * @returns 使用量の窓
+ */
+function grokLegacyWindow(
+	config: GrokBillingConfig,
+	monthlyLimit: number,
+): UsageWindow {
+	const used = typeof config.used?.val === "number" ? config.used.val : 0;
+	const resetsAt = grokResetsAt(config.billingPeriodEnd);
+	return {
+		kind: "other",
+		usedPercent: (used / monthlyLimit) * 100,
+		...(resetsAt === undefined ? {} : { resetsAt }),
+	};
+}
+
+/**
+ * 課金設定の形式に応じて使用量の窓を作る
+ *
+ * @param config - 解析済みの課金設定
+ * @returns 使用量の窓(情報がなければ空)
+ */
+function grokUsageWindows(config: GrokBillingConfig): UsageWindow[] {
+	const hasCreditUsage =
+		typeof config.creditUsagePercent === "number" &&
+		Number.isFinite(config.creditUsagePercent);
+	if (config.currentPeriod || hasCreditUsage) {
+		return [grokCreditWindow(config)];
+	}
+	const monthlyLimit = config.monthlyLimit?.val;
+	if (typeof monthlyLimit === "number" && monthlyLimit > 0) {
+		return [grokLegacyWindow(config, monthlyLimit)];
+	}
+	return [];
+}
+
+/**
  * Fetch the grok subscription usage from the Grok Build CLI chat proxy. The
  * newer credits config carries a ready-made percentage plus the current
  * (typically weekly) period; the legacy shape carries cent-valued
@@ -510,44 +580,7 @@ export async function fetchGrokUsage(
 	if (!isRecord(payload)) {
 		throw new Error("grok billing: unexpected response (not a JSON object)");
 	}
-	const config = parseBillingConfig(payload.config);
-	const windows: UsageWindow[] = [];
-	if (
-		config.currentPeriod ||
-		(typeof config.creditUsagePercent === "number" &&
-			Number.isFinite(config.creditUsagePercent))
-	) {
-		const kind: UsageWindow["kind"] =
-			config.currentPeriod?.type === "USAGE_PERIOD_TYPE_WEEKLY"
-				? "weekly"
-				: "other";
-		const resetsAt = grokResetsAt(config.currentPeriod?.end);
-		const usedPercent =
-			typeof config.creditUsagePercent === "number" &&
-			Number.isFinite(config.creditUsagePercent)
-				? config.creditUsagePercent
-				: 0;
-		const start = grokResetsAt(config.currentPeriod?.start);
-		windows.push({
-			kind,
-			usedPercent,
-			...(start !== undefined && resetsAt !== undefined && resetsAt > start
-				? { durationMs: resetsAt - start }
-				: {}),
-			...(resetsAt === undefined ? {} : { resetsAt }),
-		});
-	} else if (
-		typeof config.monthlyLimit?.val === "number" &&
-		config.monthlyLimit.val > 0
-	) {
-		const used = typeof config.used?.val === "number" ? config.used.val : 0;
-		const resetsAt = grokResetsAt(config.billingPeriodEnd);
-		windows.push({
-			kind: "other",
-			usedPercent: (used / config.monthlyLimit.val) * 100,
-			...(resetsAt === undefined ? {} : { resetsAt }),
-		});
-	}
+	const windows = grokUsageWindows(parseBillingConfig(payload.config));
 	// The upstream billing response rarely carries `subscriptionTier` (the CLI
 	// enriches it locally from its settings cache), so the access token's
 	// `tier` claim is the working fallback.
@@ -734,6 +767,32 @@ function grokCliContextWindows(entry: GrokCliWireModel): number[] {
 }
 
 /**
+ * CLI カタログの 1 件から検出モデルへ渡すメタデータを作る
+ *
+ * @param entry - CLI カタログの 1 件
+ * @returns 検出モデルへ渡すメタデータ
+ */
+function grokCliModelMeta(entry: GrokCliWireModel): GrokCliModelMeta {
+	const reasoning = grokCliReasoning(entry);
+	const windowOptions = grokCliContextWindows(entry);
+	return {
+		...(typeof entry.name === "string" && entry.name.length > 0
+			? { name: entry.name }
+			: {}),
+		...(typeof entry.description === "string" && entry.description.length > 0
+			? { description: entry.description }
+			: {}),
+		...(typeof entry.context_window === "number" && entry.context_window > 0
+			? { contextWindow: entry.context_window }
+			: {}),
+		...(windowOptions.length === 0
+			? {}
+			: { contextWindowOptions: windowOptions }),
+		...(reasoning === undefined ? {} : { reasoning }),
+	};
+}
+
+/**
  * Fetch the CLI catalog and index its per-model metadata by model id.
  *
  * @param session - the stored session (used as-is; never refreshed here).
@@ -766,29 +825,14 @@ export async function fetchGrokCliCatalog(
 	const catalog = new Map<string, GrokCliModelMeta>();
 	for (const raw of payload.data) {
 		const entry = parseCliWireModel(raw);
-		if (entry === undefined) {
+		if (
+			entry === undefined ||
+			typeof entry.id !== "string" ||
+			entry.id.length === 0
+		) {
 			continue;
 		}
-		if (typeof entry.id !== "string" || entry.id.length === 0) {
-			continue;
-		}
-		const reasoning = grokCliReasoning(entry);
-		const windowOptions = grokCliContextWindows(entry);
-		catalog.set(entry.id, {
-			...(typeof entry.name === "string" && entry.name.length > 0
-				? { name: entry.name }
-				: {}),
-			...(typeof entry.description === "string" && entry.description.length > 0
-				? { description: entry.description }
-				: {}),
-			...(typeof entry.context_window === "number" && entry.context_window > 0
-				? { contextWindow: entry.context_window }
-				: {}),
-			...(windowOptions.length === 0
-				? {}
-				: { contextWindowOptions: windowOptions }),
-			...(reasoning === undefined ? {} : { reasoning }),
-		});
+		catalog.set(entry.id, grokCliModelMeta(entry));
 	}
 	return catalog;
 }
@@ -825,6 +869,42 @@ function grokPriorMeta(prior: DiscoveredModel | undefined): GrokCliModelMeta {
 			: { contextWindowOptions: [...prior.contextWindowOptions] }),
 		...(prior.reasoning === undefined ? {} : { reasoning: prior.reasoning }),
 	};
+}
+
+/**
+ * /v1/models の応答から、チャット可能なモデルを重複なく取り出す
+ *
+ * @param data - 応答の data 配列
+ * @param cliCatalog - CLI カタログのメタデータ、取得できなければ undefined
+ * @param previousById - 前回検出したモデル、なければ undefined
+ * @returns 検出したチャットモデル
+ */
+function discoverChatModels(
+	data: readonly unknown[],
+	cliCatalog: ReadonlyMap<string, GrokCliModelMeta> | undefined,
+	previousById: ReadonlyMap<string, DiscoveredModel> | undefined,
+): DiscoveredModel[] {
+	const seen = new Set<string>();
+	const discovered: DiscoveredModel[] = [];
+	for (const entry of data) {
+		if (
+			!isRecord(entry) ||
+			typeof entry.id !== "string" ||
+			entry.id.length === 0 ||
+			seen.has(entry.id) ||
+			!isChatModel(entry.id)
+		) {
+			continue;
+		}
+		seen.add(entry.id);
+		const cli = cliCatalog?.get(entry.id);
+		discovered.push({
+			id: entry.id,
+			name: entry.id,
+			...(cli ?? grokPriorMeta(previousById?.get(entry.id))),
+		});
+	}
+	return discovered;
 }
 
 /**
@@ -883,30 +963,7 @@ export async function fetchGrokModels(
 	if (!isRecord(payload) || !Array.isArray(payload.data)) {
 		throw new Error("grok models endpoint returned no data array");
 	}
-	const seen = new Set<string>();
-	const discovered: DiscoveredModel[] = [];
-	for (const entry of payload.data) {
-		if (!isRecord(entry)) {
-			continue;
-		}
-		if (
-			typeof entry.id !== "string" ||
-			entry.id.length === 0 ||
-			seen.has(entry.id)
-		) {
-			continue;
-		}
-		if (!isChatModel(entry.id)) {
-			continue;
-		}
-		seen.add(entry.id);
-		const cli = cliCatalog?.get(entry.id);
-		discovered.push({
-			id: entry.id,
-			name: entry.id,
-			...(cli ?? grokPriorMeta(previousById?.get(entry.id))),
-		});
-	}
+	const discovered = discoverChatModels(payload.data, cliCatalog, previousById);
 	// An empty catalog from a 200 response is treated as a discovery failure so
 	// the adapter falls back to the static catalog instead of vanishing from
 	// the picker.

@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { defined } from "../src/core/defined.js";
 import {
 	isCopilotGeminiModel,
 	sanitizeCopilotGeminiChatTools,
@@ -165,8 +166,11 @@ void test("normalizes JSON Schema type arrays (nullable single-type and multi-ty
 	assert.deepEqual(props.onlyNull, { type: "string", nullable: true });
 
 	// Multi-type array becomes distinct-type `anyOf` with no sibling `type` or `nullable`.
-	assert.equal("type" in props.value!, false);
-	assert.equal("nullable" in props.value!, false);
+	assert.equal("type" in defined(props.value, "props.value is missing"), false);
+	assert.equal(
+		"nullable" in defined(props.value, "props.value is missing"),
+		false,
+	);
 	assert.equal(props.value?.description, "Arbitrary dashboard field value.");
 	assert.deepEqual(props.value?.anyOf, [
 		{ type: "string" },

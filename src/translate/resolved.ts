@@ -16,6 +16,7 @@ import type {
 	CompatibleMessage as Message,
 	LegacyToolResultBlock as ToolResultBlock,
 } from "../core/compat.js";
+import { defined } from "../core/defined.js";
 import { llmErrorFromFailure } from "../core/errors.js";
 
 /**
@@ -46,6 +47,33 @@ export interface ResolvedToolResultBlock
 }
 
 /**
+ * ツール結果に含まれる解決済み画像を、見出しテキスト付きのブロック列にする
+ *
+ * @param toolCallId - 対応するツール呼び出し ID
+ * @param content - ツール結果のブロック
+ * @returns 画像がなければ空配列、あれば見出しと画像のブロック列
+ */
+function toolResultImageBlocks(
+	toolCallId: unknown,
+	content: readonly TranslatableBlock[],
+): TranslatableBlock[] {
+	const parts = content.filter(
+		(part): part is ResolvedImagePart =>
+			part.type === "image" && "dataBase64" in part,
+	);
+	if (parts.length === 0) {
+		return [];
+	}
+	return [
+		{
+			type: "text",
+			text: `Images from tool result ${String(toolCallId)}:`,
+		},
+		...parts,
+	];
+}
+
+/**
  * Wires with text-only tool outputs receive images in a following user turn.
  * Defer that turn until all consecutive user messages have been processed:
  * parallel tool results can arrive in separate harness messages, and a user
@@ -71,36 +99,13 @@ export function withToolResultImages(
 		}
 		out.push(message);
 		if (message.role === "tool") {
-			const parts = message.content.filter(
-				(part): part is ResolvedImagePart =>
-					part.type === "image" && "dataBase64" in part,
+			images.push(
+				...toolResultImageBlocks(message.toolCallId, message.content),
 			);
-			if (parts.length > 0) {
-				images.push(
-					{
-						type: "text",
-						text: `Images from tool result ${String(message.toolCallId)}:`,
-					},
-					...parts,
-				);
-			}
 		}
 		for (const block of message.content) {
-			if (block.type !== "tool-result") {
-				continue;
-			}
-			const parts = block.content.filter(
-				(part): part is ResolvedImagePart =>
-					part.type === "image" && "dataBase64" in part,
-			);
-			if (parts.length > 0) {
-				images.push(
-					{
-						type: "text",
-						text: `Images from tool result ${String(block.toolCallId)}:`,
-					},
-					...parts,
-				);
+			if (block.type === "tool-result") {
+				images.push(...toolResultImageBlocks(block.toolCallId, block.content));
 			}
 		}
 	}
@@ -208,7 +213,7 @@ export function requiredImageOffloadCount(
 	let excess = lengths.reduce((sum, bytes) => sum + bytes, 0) - maxBase64Bytes;
 	let count = 0;
 	while (excess > 0 && count < lengths.length) {
-		excess -= lengths[count]!;
+		excess -= defined(lengths[count], "lengths[count] is missing");
 		count += 1;
 	}
 	return count;

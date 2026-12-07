@@ -89,6 +89,66 @@ const actions: CSSProperties = {
 	alignItems: "center",
 };
 
+/**
+ * ツールごとの図形を返す
+ *
+ * @param tool - 対象のツール
+ * @returns SVG の中身
+ */
+function toolGlyph(tool: SubscriptionTool) {
+	if (tool === "image_generate") {
+		return (
+			<>
+				<rect x="3" y="4" width="18" height="16" rx="2" />
+				<circle cx="8" cy="9" r="1.5" />
+				<path d="m4 18 5-5 3 3 3-4 5 6" />
+			</>
+		);
+	}
+	if (tool === "video_generate") {
+		return (
+			<>
+				<rect x="3" y="5" width="13" height="14" rx="2" />
+				<path d="m16 10 5-3v10l-5-3z" />
+			</>
+		);
+	}
+	if (tool === "web_search") {
+		return (
+			<>
+				<circle cx="12" cy="12" r="9" />
+				<path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+			</>
+		);
+	}
+	return (
+		<>
+			<path d="M5 4 19 20M19 4 5 20" />
+			<circle cx="18" cy="18" r="3" />
+			<path d="m20.2 20.2 1.8 1.8" />
+		</>
+	);
+}
+
+/**
+ * ツールの表示名に対応する翻訳キーを返す
+ *
+ * @param tool - 対象のツール
+ * @returns 翻訳キー
+ */
+function toolLabelKey(tool: SubscriptionTool): SubscriptionsKey {
+	if (tool === "image_generate") {
+		return "modelsImage";
+	}
+	if (tool === "video_generate") {
+		return "modelsVideo";
+	}
+	if (tool === "web_search") {
+		return "modelsWebSearch";
+	}
+	return "modelsSearch";
+}
+
 /** Decorative symbols complement the existing translated labels. */
 function ToolIcon({ tool }: { tool: SubscriptionTool }) {
 	return (
@@ -104,30 +164,549 @@ function ToolIcon({ tool }: { tool: SubscriptionTool }) {
 			strokeLinejoin="round"
 			style={{ flex: "0 0 auto", marginTop: 2 }}
 		>
-			{tool === "image_generate" ? (
-				<>
-					<rect x="3" y="4" width="18" height="16" rx="2" />
-					<circle cx="8" cy="9" r="1.5" />
-					<path d="m4 18 5-5 3 3 3-4 5 6" />
-				</>
-			) : tool === "video_generate" ? (
-				<>
-					<rect x="3" y="5" width="13" height="14" rx="2" />
-					<path d="m16 10 5-3v10l-5-3z" />
-				</>
-			) : tool === "web_search" ? (
-				<>
-					<circle cx="12" cy="12" r="9" />
-					<path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
-				</>
-			) : (
-				<>
-					<path d="M5 4 19 20M19 4 5 20" />
-					<circle cx="18" cy="18" r="3" />
-					<path d="m20.2 20.2 1.8 1.8" />
-				</>
-			)}
+			{toolGlyph(tool)}
 		</svg>
+	);
+}
+
+/**
+ * 文字列で入力されたコンテキストウィンドウを数値に変換する
+ *
+ * @param contexts - モデル ID から入力文字列への対応
+ * @returns 変換結果、または最初に不正だったモデル ID
+ */
+function parseContextWindows(
+	contexts: Record<string, string>,
+): { windows: Record<string, number> } | { invalid: string } {
+	const windows: Record<string, number> = Object.create(null) as Record<
+		string,
+		number
+	>;
+	for (const [model, text] of Object.entries(contexts)) {
+		if (!text.trim()) {
+			continue;
+		}
+		const value = Number(text);
+		if (
+			!/^\d+$/.test(text.trim()) ||
+			!Number.isSafeInteger(value) ||
+			value <= 0
+		) {
+			return { invalid: model };
+		}
+		windows[model] = value;
+	}
+	return { windows };
+}
+
+/**
+ * 保存対象の下書きを組み立てる
+ *
+ * @param input - カタログ、編集中の設定、変換済みのウィンドウ、推論強度、プロバイダー
+ * @returns 親ダイアログが保存する下書き
+ */
+function buildModelDraft(input: {
+	catalog: Catalog;
+	draft: ProviderPreferences;
+	windows: Record<string, number>;
+	efforts: Record<string, string>;
+	provider: SubscriptionProvider;
+}): ModelDraft {
+	const { catalog, draft, windows, efforts, provider } = input;
+	// A saved grok value equal to the advertised default is rendered as
+	// "follow provider"; persist that choice by dropping the key, never by
+	// pinning it. Keep Codex's explicit numeric overrides intact.
+	const keptWindows =
+		provider === "grok"
+			? pruneDefaultContextOverrides(windows, catalog.models)
+			: windows;
+	const { accounts: _accounts, ...settings } = {
+		...draft,
+		...(provider === "codex" || provider === "grok"
+			? { contextWindows: keptWindows }
+			: {}),
+	};
+	return {
+		settings,
+		efforts: catalog.models.flatMap((model) => {
+			const effort = efforts[model.id] ?? "";
+			return effort === (model.configured ?? "") || !model.efforts?.length
+				? []
+				: [{ model: model.id, effort }];
+		}),
+	};
+}
+
+/**
+ * 保存済みの grok コンテキスト上書きが、公開された既定値と異なるかを判定する
+ *
+ * @param model - 対象のモデル
+ * @param contextWindows - 保存済みのコンテキストウィンドウ
+ * @returns 既定値と異なる上書きがあれば true
+ */
+function hasGrokContextOverride(
+	model: ModelRow,
+	contextWindows: Record<string, number> | undefined,
+): boolean {
+	const saved = Object.hasOwn(contextWindows ?? {}, model.id)
+		? contextWindows?.[model.id]
+		: undefined;
+	return saved !== undefined && saved !== model.defaultContextWindow;
+}
+
+/**
+ * 保存済みの subagent 速度を返す(未設定なら標準)
+ *
+ * @param speeds - モデルごとの速度設定
+ * @param id - モデル ID
+ * @returns 速度
+ */
+function subagentSpeedOf(
+	speeds: Record<string, SubagentSpeedTier> | undefined,
+	id: string,
+): SubagentSpeedTier | undefined {
+	return Object.hasOwn(speeds ?? {}, id) ? speeds?.[id] : "standard";
+}
+
+/**
+ * codex のコンテキスト入力欄に出すプレースホルダーを返す
+ *
+ * @param model - 対象のモデル
+ * @param maxContextWindow - モデルの上限
+ * @param globalContextWindow - 全体のコンテキストウィンドウ
+ * @returns プレースホルダー
+ */
+function codexContextPlaceholder(
+	model: ModelRow,
+	maxContextWindow: number,
+	globalContextWindow: number | undefined,
+): string {
+	if (globalContextWindow === undefined) {
+		return String(model.defaultContextWindow ?? "");
+	}
+	return String(Math.min(globalContextWindow, maxContextWindow));
+}
+
+type Translate = Props["t"];
+
+// モデル行から親へ操作を伝えるコールバック群
+interface ModelRowHandlers {
+	toggleVisible(id: string, checked: boolean): void;
+	toggleExpanded(id: string): void;
+	editingName(id: string | undefined): void;
+	editName(id: string, value: string): void;
+	changeEffort(id: string, value: string): void;
+	changeContext(id: string, value: string): void;
+	changeSpeed(id: string, tier: SubagentSpeedTier): void;
+}
+
+interface ModelRowProps {
+	model: ModelRow;
+	provider: SubscriptionProvider;
+	t: Translate;
+	known: boolean;
+	selected: boolean;
+	expanded: boolean;
+	displayName: string;
+	customName: string;
+	descriptionId: string;
+	effort: string;
+	context: string;
+	draft: ProviderPreferences;
+	globalContextWindow: number | undefined;
+	handlers: ModelRowHandlers;
+}
+
+/**
+ * コンテキストウィンドウの選択欄で、段階は実際の grok カタログから決まる
+ *
+ * @param props - モデル、現在値、翻訳関数、変更時のコールバック
+ * @returns 選択欄
+ */
+function GrokContextPicker(props: {
+	model: ModelRow;
+	value: string;
+	t: Translate;
+	onChange: (value: string) => void;
+}) {
+	const { model, value, t, onChange } = props;
+	const choice = contextWindowChoice(value, model);
+	return (
+		<div style={actions}>
+			<label style={actions}>
+				{t("modelsContextWindow")}
+				<select
+					aria-label={`${model.name} ${t("modelsContextWindow")}`}
+					value={choice.value}
+					onChange={(event) => onChange(event.target.value)}
+				>
+					<option value="">
+						{t("modelsContextFollow", {
+							default: formatWindowLabel(model.defaultContextWindow),
+						})}
+					</option>
+					{choice.tiers.map((tier) => (
+						<option key={tier} value={String(tier)}>
+							{formatWindowLabel(tier)}
+						</option>
+					))}
+					{choice.unavailable !== undefined && (
+						<option value={String(choice.unavailable)} disabled>
+							{t("modelsContextUnavailableOption", {
+								value: formatWindowLabel(choice.unavailable),
+							})}
+						</option>
+					)}
+				</select>
+			</label>
+			<small>
+				{t("modelsContextBounds", {
+					default: formatWindowLabel(model.defaultContextWindow),
+					max: formatWindowLabel(model.maxContextWindow),
+				})}
+			</small>
+		</div>
+	);
+}
+
+/**
+ * 既定の推論強度を選ぶ欄
+ *
+ * @param props - モデル、現在値、翻訳関数、変更時のコールバック
+ * @returns 選択欄
+ */
+function EffortSelect(props: {
+	model: ModelRow;
+	value: string;
+	t: Translate;
+	onChange: (value: string) => void;
+}) {
+	const { model, value, t, onChange } = props;
+	const configuredUnavailable =
+		model.configured &&
+		!model.efforts?.some((effort) => effort.id === model.configured);
+	return (
+		<label style={actions}>
+			{t("modelDefaultsTitle")}
+			<select
+				aria-label={`${model.name} ${t("modelDefaultsTitle")}`}
+				value={value}
+				onChange={(event) => onChange(event.target.value)}
+			>
+				<option value="">{t("modelDefaultsFollowProvider")}</option>
+				{configuredUnavailable && (
+					<option value={model.configured} disabled>
+						{model.configured} ({t("modelsUnavailable")})
+					</option>
+				)}
+				{model.efforts?.map((effort) => (
+					<option key={effort.id} value={effort.id}>
+						{effort.name}
+					</option>
+				))}
+			</select>
+		</label>
+	);
+}
+
+/**
+ * codex のコンテキスト入力欄
+ *
+ * @param props - モデル、上限、現在値、全体設定、翻訳関数、変更時のコールバック
+ * @returns 入力欄
+ */
+function CodexContextInput(props: {
+	model: ModelRow;
+	maxContextWindow: number;
+	value: string;
+	globalContextWindow: number | undefined;
+	t: Translate;
+	onChange: (value: string) => void;
+}) {
+	const { model, maxContextWindow, value, globalContextWindow, t, onChange } =
+		props;
+	const bounds =
+		globalContextWindow === undefined
+			? t("modelsContextBounds", {
+					default: model.defaultContextWindow,
+					max: maxContextWindow,
+				})
+			: t("modelsGlobalContextBounds", {
+					default: Math.min(globalContextWindow, maxContextWindow),
+					max: maxContextWindow,
+				});
+	return (
+		<div style={actions}>
+			<label style={actions}>
+				{t("modelsContext")}
+				<input
+					style={{ width: 140 }}
+					inputMode="numeric"
+					value={value}
+					aria-label={`${model.name} ${t("modelsContext")}`}
+					placeholder={codexContextPlaceholder(
+						model,
+						maxContextWindow,
+						globalContextWindow,
+					)}
+					onChange={(event) => onChange(event.target.value)}
+				/>
+			</label>
+			<small>{bounds}</small>
+		</div>
+	);
+}
+
+/**
+ * subagent の速度を選ぶ欄
+ *
+ * @param props - モデル、現在値、翻訳関数、変更時のコールバック
+ * @returns 選択欄
+ */
+function SubagentSpeedSelect(props: {
+	model: ModelRow;
+	value: SubagentSpeedTier | undefined;
+	t: Translate;
+	onChange: (tier: SubagentSpeedTier) => void;
+}) {
+	const { model, value, t, onChange } = props;
+	return (
+		<div style={{ display: "grid", gap: 6 }}>
+			<div style={actions}>
+				<label style={actions}>
+					{t("modelsSubagentSpeed")}
+					<select
+						aria-label={`${model.name} ${t("modelsSubagentSpeed")}`}
+						value={value}
+						onChange={(event) =>
+							onChange(event.target.value as SubagentSpeedTier)
+						}
+					>
+						<option value="standard">{t("speedStandard")}</option>
+						<option value="fast" disabled={!model.fastTier}>
+							{t("speedFast")}
+							{!model.fastTier && ` (${t("modelsUnavailable")})`}
+						</option>
+					</select>
+				</label>
+				<SettingHelp
+					title={`${model.name} ${t("modelsSubagentSpeed")}`}
+					hint={t("modelsSubagentSpeedHint")}
+					t={t}
+					portal={false}
+				/>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * 表示切替のチェックボックスと開閉ボタンを持つモデル行の見出し
+ *
+ * @param props - 行の状態と親へのコールバック
+ * @returns 見出し
+ */
+function ModelRowHeader(props: ModelRowProps) {
+	const {
+		model,
+		t,
+		known,
+		selected,
+		expanded,
+		displayName,
+		descriptionId,
+		handlers,
+	} = props;
+	return (
+		<div
+			style={{
+				...actions,
+				flexWrap: "nowrap",
+				minWidth: 0,
+			}}
+		>
+			<input
+				type="checkbox"
+				aria-describedby={descriptionId}
+				aria-label={`${displayName}${!known ? ` (${t("modelsUnavailable")})` : ""}`}
+				checked={selected}
+				onChange={(event) =>
+					handlers.toggleVisible(model.id, event.target.checked)
+				}
+			/>
+			<button
+				type="button"
+				aria-labelledby={`${descriptionId}-name`}
+				aria-describedby={descriptionId}
+				aria-expanded={expanded}
+				onClick={() => handlers.toggleExpanded(model.id)}
+				className="dsh-subscription-model-toggle"
+			>
+				<span
+					className="dsh-subscription-model-name"
+					id={`${descriptionId}-name`}
+				>
+					{displayName}
+					{!known && ` (${t("modelsUnavailable")})`}
+				</span>
+				<span className="dsh-subscription-model-id" id={descriptionId}>
+					ID: {model.id}
+				</span>
+				<span className="dsh-subscription-model-action" aria-hidden="true">
+					{t(expanded ? "modelsCollapse" : "modelsExpand")}
+					<svg
+						aria-hidden="true"
+						width="16"
+						height="16"
+						viewBox="0 0 16 16"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.7"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					>
+						<path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} />
+					</svg>
+				</span>
+			</button>
+		</div>
+	);
+}
+
+/**
+ * 表示名の編集欄とそのリセットボタン
+ *
+ * @param props - 行の状態と親へのコールバック
+ * @returns 編集欄
+ */
+function ModelNameEditor(props: ModelRowProps) {
+	const { model, t, customName, handlers } = props;
+	return (
+		<>
+			<div style={actions}>
+				<label
+					style={{
+						display: "grid",
+						gap: 6,
+						flex: "1 1 200px",
+						minWidth: 0,
+					}}
+				>
+					<span style={{ fontSize: 12 }}>{t("modelDisplayName")}</span>
+					<input
+						maxLength={80}
+						aria-label={`${model.name} ${t("modelDisplayName")}`}
+						placeholder={model.name}
+						value={customName}
+						onFocus={() => handlers.editingName(model.id)}
+						onBlur={() => handlers.editingName(undefined)}
+						onChange={(event) =>
+							handlers.editName(model.id, event.target.value)
+						}
+					/>
+				</label>
+				<button
+					type="button"
+					style={{ alignSelf: "end" }}
+					aria-label={`${model.name} ${t("displayNameReset")}`}
+					disabled={!customName}
+					onClick={() => handlers.editName(model.id, "")}
+				>
+					{t("displayNameReset")}
+				</button>
+			</div>
+			<small
+				style={{
+					color: "var(--dsw-alias-label-tertiary)",
+				}}
+			>
+				{t("modelDisplayNameHint")}
+			</small>
+		</>
+	);
+}
+
+/**
+ * 展開したモデル行の本体
+ *
+ * @param props - 行の状態と親へのコールバック
+ * @returns 展開部分
+ */
+function ModelRowDetails(props: ModelRowProps) {
+	const { model, provider, t, effort, context, draft, handlers } = props;
+	const { globalContextWindow } = props;
+	const showEffort = (model.efforts?.length ?? 0) > 0;
+	const showGrokContext =
+		provider === "grok" &&
+		model.defaultContextWindow !== undefined &&
+		((model.contextWindowOptions?.length ?? 0) > 1 ||
+			hasGrokContextOverride(model, draft.contextWindows));
+	const showSpeed =
+		provider === "codex" &&
+		(model.fastTier || Object.hasOwn(draft.subagentSpeeds ?? {}, model.id));
+	return (
+		<>
+			<ModelNameEditor {...props} />
+			<div style={actions}>
+				{showEffort && (
+					<EffortSelect
+						model={model}
+						value={effort}
+						t={t}
+						onChange={(value) => handlers.changeEffort(model.id, value)}
+					/>
+				)}
+				{provider === "codex" && model.maxContextWindow !== undefined && (
+					<CodexContextInput
+						model={model}
+						maxContextWindow={model.maxContextWindow}
+						value={context}
+						globalContextWindow={globalContextWindow}
+						t={t}
+						onChange={(value) => handlers.changeContext(model.id, value)}
+					/>
+				)}
+				{showGrokContext && (
+					<GrokContextPicker
+						model={model}
+						value={context}
+						t={t}
+						onChange={(value) => handlers.changeContext(model.id, value)}
+					/>
+				)}
+			</div>
+			{showSpeed && (
+				<SubagentSpeedSelect
+					model={model}
+					value={subagentSpeedOf(draft.subagentSpeeds, model.id)}
+					t={t}
+					onChange={(tier) => handlers.changeSpeed(model.id, tier)}
+				/>
+			)}
+		</>
+	);
+}
+
+/**
+ * モデル一覧の 1 行
+ *
+ * @param props - 行の状態と親へのコールバック
+ * @returns 1 行分の表示
+ */
+function ModelListItem(props: ModelRowProps) {
+	const { expanded } = props;
+	return (
+		<div
+			style={{
+				borderBottom: expanded ? border : "none",
+				padding: expanded ? "2px 2px 10px" : "2px",
+				display: "grid",
+				gap: expanded ? 8 : 0,
+			}}
+		>
+			<ModelRowHeader {...props} />
+			{expanded && <ModelRowDetails {...props} />}
+		</div>
 	);
 }
 
@@ -217,57 +796,6 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 			setDirty(true);
 		}
 
-		/** A saved grok context override that differs from the advertised default. */
-		function hasGrokContextOverride(model: ModelRow): boolean {
-			const saved = Object.hasOwn(draft.contextWindows ?? {}, model.id)
-				? draft.contextWindows?.[model.id]
-				: undefined;
-			return saved !== undefined && saved !== model.defaultContextWindow;
-		}
-
-		/** Catalog-driven window picker (issue #149): tiers come from the live grok catalog. */
-		function grokContextPicker(model: ModelRow) {
-			const choice = contextWindowChoice(contexts[model.id] ?? "", model);
-			return (
-				<div style={actions}>
-					<label style={actions}>
-						{t("modelsContextWindow")}
-						<select
-							aria-label={`${model.name} ${t("modelsContextWindow")}`}
-							value={choice.value}
-							onChange={(event) => {
-								setContexts({ ...contexts, [model.id]: event.target.value });
-								setDirty(true);
-							}}
-						>
-							<option value="">
-								{t("modelsContextFollow", {
-									default: formatWindowLabel(model.defaultContextWindow),
-								})}
-							</option>
-							{choice.tiers.map((tier) => (
-								<option key={tier} value={String(tier)}>
-									{formatWindowLabel(tier)}
-								</option>
-							))}
-							{choice.unavailable !== undefined && (
-								<option value={String(choice.unavailable)} disabled>
-									{t("modelsContextUnavailableOption", {
-										value: formatWindowLabel(choice.unavailable),
-									})}
-								</option>
-							)}
-						</select>
-					</label>
-					<small>
-						{t("modelsContextBounds", {
-							default: formatWindowLabel(model.defaultContextWindow),
-							max: formatWindowLabel(model.maxContextWindow),
-						})}
-					</small>
-				</div>
-			);
-		}
 		useEffect(() => {
 			void load();
 		}, [load]);
@@ -279,52 +807,23 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 					if (!catalog || !dirty) {
 						return { efforts: [] };
 					}
-					const windows: Record<string, number> = Object.create(null) as Record<
-						string,
-						number
-					>;
-					for (const [model, text] of Object.entries(contexts)) {
-						if (!text.trim()) {
-							continue;
-						}
-						const value = Number(text);
-						if (
-							!/^\d+$/.test(text.trim()) ||
-							!Number.isSafeInteger(value) ||
-							value <= 0
-						) {
-							setExpanded((previous) => new Set(previous).add(model));
-							setRevealedInvalidModel(model);
-							setError(t("modelsContextInvalid", { model }));
-							return undefined;
-						}
-						windows[model] = value;
+					const parsed = parseContextWindows(contexts);
+					if ("invalid" in parsed) {
+						const model = parsed.invalid;
+						setExpanded((previous) => new Set(previous).add(model));
+						setRevealedInvalidModel(model);
+						setError(t("modelsContextInvalid", { model }));
+						return undefined;
 					}
 					setError("");
 					setRevealedInvalidModel(undefined);
-					// A saved grok value equal to the advertised default is rendered as
-					// "follow provider"; persist that choice by dropping the key, never by
-					// pinning it. Keep Codex's explicit numeric overrides intact.
-					const keptWindows =
-						provider === "grok"
-							? pruneDefaultContextOverrides(windows, catalog.models)
-							: windows;
-					const { accounts: _accounts, ...settings } = {
-						...draft,
-						...(provider === "codex" || provider === "grok"
-							? { contextWindows: keptWindows }
-							: {}),
-					};
-					return {
-						settings,
-						efforts: catalog.models.flatMap((model) => {
-							const effort = efforts[model.id] ?? "";
-							return effort === (model.configured ?? "") ||
-								!model.efforts?.length
-								? []
-								: [{ model: model.id, effort }];
-						}),
-					};
+					return buildModelDraft({
+						catalog,
+						draft,
+						windows: parsed.windows,
+						efforts,
+						provider,
+					});
 				},
 			}),
 			[catalog, dirty, draft, contexts, efforts, provider, t],
@@ -387,6 +886,44 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 		);
 		const modelDescriptionId = (id: string) =>
 			`${idPrefix}-model-id-${Array.from({ length: id.length }, (_, i) => id.charCodeAt(i).toString(16).padStart(4, "0")).join("")}`;
+		const rowHandlers: ModelRowHandlers = {
+			toggleVisible(id, checked) {
+				const next = new Set(selected);
+				if (checked) {
+					next.add(id);
+				} else {
+					next.delete(id);
+				}
+				edit({ ...draft, visibleModels: [...next] });
+			},
+			toggleExpanded(id) {
+				setExpanded((previous) => {
+					const next = new Set(previous);
+					if (next.has(id)) {
+						next.delete(id);
+					} else {
+						next.add(id);
+					}
+					return next;
+				});
+			},
+			editingName: setEditingName,
+			editName,
+			changeEffort(id, value) {
+				setEfforts({ ...efforts, [id]: value });
+				setDirty(true);
+			},
+			changeContext(id, value) {
+				setContexts({ ...contexts, [id]: value });
+				setDirty(true);
+			},
+			changeSpeed(id, tier) {
+				edit({
+					...draft,
+					subagentSpeeds: { ...draft.subagentSpeeds, [id]: tier },
+				});
+			},
+		};
 		return (
 			<div style={{ borderTop: border, marginTop: 12, paddingTop: 12 }}>
 				<div style={{ ...actions, gap: 4 }}>
@@ -481,297 +1018,23 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 										}}
 									>
 										{models.map((model) => (
-											<div
+											<ModelListItem
 												key={model.id}
-												style={{
-													borderBottom: expanded.has(model.id)
-														? border
-														: "none",
-													padding: expanded.has(model.id)
-														? "2px 2px 10px"
-														: "2px",
-													display: "grid",
-													gap: expanded.has(model.id) ? 8 : 0,
-												}}
-											>
-												<div
-													style={{
-														...actions,
-														flexWrap: "nowrap",
-														minWidth: 0,
-													}}
-												>
-													<input
-														type="checkbox"
-														aria-describedby={modelDescriptionId(model.id)}
-														aria-label={`${displayName(model)}${!known.has(model.id) ? ` (${t("modelsUnavailable")})` : ""}`}
-														checked={selected.has(model.id)}
-														onChange={(event) => {
-															const next = new Set(selected);
-															if (event.target.checked) {
-																next.add(model.id);
-															} else {
-																next.delete(model.id);
-															}
-															edit({ ...draft, visibleModels: [...next] });
-														}}
-													/>
-													<button
-														type="button"
-														aria-labelledby={`${modelDescriptionId(model.id)}-name`}
-														aria-describedby={modelDescriptionId(model.id)}
-														aria-expanded={expanded.has(model.id)}
-														onClick={() =>
-															setExpanded((previous) => {
-																const next = new Set(previous);
-																if (next.has(model.id)) {
-																	next.delete(model.id);
-																} else {
-																	next.add(model.id);
-																}
-																return next;
-															})
-														}
-														className="dsh-subscription-model-toggle"
-													>
-														<span
-															className="dsh-subscription-model-name"
-															id={`${modelDescriptionId(model.id)}-name`}
-														>
-															{displayName(model)}
-															{!known.has(model.id) &&
-																` (${t("modelsUnavailable")})`}
-														</span>
-														<span
-															className="dsh-subscription-model-id"
-															id={modelDescriptionId(model.id)}
-														>
-															ID: {model.id}
-														</span>
-														<span
-															className="dsh-subscription-model-action"
-															aria-hidden="true"
-														>
-															{t(
-																expanded.has(model.id)
-																	? "modelsCollapse"
-																	: "modelsExpand",
-															)}
-															<svg
-																aria-hidden="true"
-																width="16"
-																height="16"
-																viewBox="0 0 16 16"
-																fill="none"
-																stroke="currentColor"
-																strokeWidth="1.7"
-																strokeLinecap="round"
-																strokeLinejoin="round"
-															>
-																<path
-																	d={
-																		expanded.has(model.id)
-																			? "m4 10 4-4 4 4"
-																			: "m4 6 4 4 4-4"
-																	}
-																/>
-															</svg>
-														</span>
-													</button>
-												</div>
-												{expanded.has(model.id) && (
-													<>
-														<div style={actions}>
-															<label
-																style={{
-																	display: "grid",
-																	gap: 6,
-																	flex: "1 1 200px",
-																	minWidth: 0,
-																}}
-															>
-																<span style={{ fontSize: 12 }}>
-																	{t("modelDisplayName")}
-																</span>
-																<input
-																	maxLength={80}
-																	aria-label={`${model.name} ${t("modelDisplayName")}`}
-																	placeholder={model.name}
-																	value={customName(model.id)}
-																	onFocus={() => setEditingName(model.id)}
-																	onBlur={() => setEditingName(undefined)}
-																	onChange={(event) =>
-																		editName(model.id, event.target.value)
-																	}
-																/>
-															</label>
-															<button
-																type="button"
-																style={{ alignSelf: "end" }}
-																aria-label={`${model.name} ${t("displayNameReset")}`}
-																disabled={!customName(model.id)}
-																onClick={() => editName(model.id, "")}
-															>
-																{t("displayNameReset")}
-															</button>
-														</div>
-														<small
-															style={{
-																color: "var(--dsw-alias-label-tertiary)",
-															}}
-														>
-															{t("modelDisplayNameHint")}
-														</small>
-														<div style={actions}>
-															{(model.efforts?.length ?? 0) > 0 && (
-																<label style={actions}>
-																	{t("modelDefaultsTitle")}
-																	<select
-																		aria-label={`${model.name} ${t("modelDefaultsTitle")}`}
-																		value={efforts[model.id] ?? ""}
-																		onChange={(event) => {
-																			setEfforts({
-																				...efforts,
-																				[model.id]: event.target.value,
-																			});
-																			setDirty(true);
-																		}}
-																	>
-																		<option value="">
-																			{t("modelDefaultsFollowProvider")}
-																		</option>
-																		{model.configured &&
-																			!model.efforts?.some(
-																				(effort) =>
-																					effort.id === model.configured,
-																			) && (
-																				<option
-																					value={model.configured}
-																					disabled
-																				>
-																					{model.configured} (
-																					{t("modelsUnavailable")})
-																				</option>
-																			)}
-																		{model.efforts?.map((effort) => (
-																			<option key={effort.id} value={effort.id}>
-																				{effort.name}
-																			</option>
-																		))}
-																	</select>
-																</label>
-															)}
-															{provider === "codex" &&
-																model.maxContextWindow !== undefined && (
-																	<div style={actions}>
-																		<label style={actions}>
-																			{t("modelsContext")}
-																			<input
-																				style={{ width: 140 }}
-																				inputMode="numeric"
-																				value={contexts[model.id] ?? ""}
-																				aria-label={`${model.name} ${t("modelsContext")}`}
-																				placeholder={
-																					globalContextWindow === undefined
-																						? String(
-																								model.defaultContextWindow ??
-																									"",
-																							)
-																						: String(
-																								Math.min(
-																									globalContextWindow,
-																									model.maxContextWindow,
-																								),
-																							)
-																				}
-																				onChange={(event) => {
-																					setContexts({
-																						...contexts,
-																						[model.id]: event.target.value,
-																					});
-																					setDirty(true);
-																				}}
-																			/>
-																		</label>
-																		<small>
-																			{globalContextWindow === undefined
-																				? t("modelsContextBounds", {
-																						default: model.defaultContextWindow,
-																						max: model.maxContextWindow,
-																					})
-																				: t("modelsGlobalContextBounds", {
-																						default: Math.min(
-																							globalContextWindow,
-																							model.maxContextWindow,
-																						),
-																						max: model.maxContextWindow,
-																					})}
-																		</small>
-																	</div>
-																)}
-															{provider === "grok" &&
-																model.defaultContextWindow !== undefined &&
-																((model.contextWindowOptions?.length ?? 0) >
-																	1 ||
-																	hasGrokContextOverride(model)) &&
-																grokContextPicker(model)}
-														</div>
-														{provider === "codex" &&
-															(model.fastTier ||
-																Object.hasOwn(
-																	draft.subagentSpeeds ?? {},
-																	model.id,
-																)) && (
-																<div style={{ display: "grid", gap: 6 }}>
-																	<div style={actions}>
-																		<label style={actions}>
-																			{t("modelsSubagentSpeed")}
-																			<select
-																				aria-label={`${model.name} ${t("modelsSubagentSpeed")}`}
-																				value={
-																					Object.hasOwn(
-																						draft.subagentSpeeds ?? {},
-																						model.id,
-																					)
-																						? draft.subagentSpeeds?.[model.id]
-																						: "standard"
-																				}
-																				onChange={(event) =>
-																					edit({
-																						...draft,
-																						subagentSpeeds: {
-																							...draft.subagentSpeeds,
-																							[model.id]: event.target
-																								.value as SubagentSpeedTier,
-																						},
-																					})
-																				}
-																			>
-																				<option value="standard">
-																					{t("speedStandard")}
-																				</option>
-																				<option
-																					value="fast"
-																					disabled={!model.fastTier}
-																				>
-																					{t("speedFast")}
-																					{!model.fastTier &&
-																						` (${t("modelsUnavailable")})`}
-																				</option>
-																			</select>
-																		</label>
-																		<SettingHelp
-																			title={`${model.name} ${t("modelsSubagentSpeed")}`}
-																			hint={t("modelsSubagentSpeedHint")}
-																			t={t}
-																			portal={false}
-																		/>
-																	</div>
-																</div>
-															)}
-													</>
-												)}
-											</div>
+												model={model}
+												provider={provider}
+												t={t}
+												known={known.has(model.id)}
+												selected={selected.has(model.id)}
+												expanded={expanded.has(model.id)}
+												displayName={displayName(model)}
+												customName={customName(model.id)}
+												descriptionId={modelDescriptionId(model.id)}
+												effort={efforts[model.id] ?? ""}
+												context={contexts[model.id] ?? ""}
+												draft={draft}
+												globalContextWindow={globalContextWindow}
+												handlers={rowHandlers}
+											/>
 										))}
 										{models.length === 0 && (
 											<span>{t("modelDefaultsFilterEmpty", { query })}</span>
@@ -813,17 +1076,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 													}
 												/>
 												<ToolIcon tool={tool} />
-												<span>
-													{t(
-														tool === "image_generate"
-															? "modelsImage"
-															: tool === "video_generate"
-																? "modelsVideo"
-																: tool === "web_search"
-																	? "modelsWebSearch"
-																	: "modelsSearch",
-													)}
-												</span>
+												<span>{t(toolLabelKey(tool))}</span>
 											</label>
 										))}
 									</div>

@@ -22,6 +22,22 @@ process.env.DSH_HOME = mkdtempSync(join(tmpdir(), "router-rpc-test-"));
 // Imports after the env override so the store path resolves under the temp home.
 const plugin = await import("../src/index.js");
 
+/**
+ * fetch の第 1 引数からリクエスト URL を取り出す
+ *
+ * @param input - fetch に渡された入力
+ * @returns URL 文字列
+ */
+function requestUrl(input: RequestInfo | URL): string {
+	if (typeof input === "string") {
+		return input;
+	}
+	if (input instanceof URL) {
+		return input.href;
+	}
+	return input.url;
+}
+
 interface FakeStore {
 	readImage(
 		ref: unknown,
@@ -46,12 +62,7 @@ async function mount(
 	const originalFetch = globalThis.fetch;
 	const unexpectedRequests: string[] = [];
 	globalThis.fetch = async (input, init) => {
-		const url =
-			typeof input === "string"
-				? input
-				: input instanceof URL
-					? input.href
-					: input.url;
+		const url = requestUrl(input);
 		const method =
 			init?.method ?? (input instanceof Request ? input.method : "GET");
 		if (

@@ -57,6 +57,7 @@ export async function callSubscriptionsAuth<T>(
 		// The transport rejected rather than answering; surface the same way.
 		throw new SubscriptionsAuthError(
 			error instanceof Error ? error.message : String(error),
+			{ cause: error },
 		);
 	}
 	if (!result.ok) {

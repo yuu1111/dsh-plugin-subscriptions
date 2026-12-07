@@ -5,7 +5,8 @@ import { DeviceFlowManager } from "./auth/device-flow.js";
 import { OAuthFlowManager } from "./auth/oauth-flow.js";
 import { registerAuthRpc } from "./auth/rpc.js";
 import { listAccounts } from "./auth/store.js";
-import type { Config } from "./config.js";
+import * as pluginConfig from "./config.js";
+import { defined } from "./core/defined.js";
 import {
 	ensureConnectAttemptTimeout,
 	proxyGetConfig,
@@ -50,7 +51,6 @@ export type {
 	CopilotSession,
 	GrokSession,
 } from "./auth/store.js";
-export { Config, DEFAULT_STREAM_IDLE_TIMEOUT_MS, name } from "./config.js";
 export type { ProviderId } from "./core/provider-id.js";
 export type { RateLimitConfig, RateLimitWait } from "./core/rate-limit.js";
 export type { ProviderUsage, UsageWindow } from "./core/usage-types.js";
@@ -59,6 +59,27 @@ export type {
 	AccountPreferences,
 	ProviderPreferences,
 } from "./settings/provider-settings.js";
+
+/**
+ * プラグインの設定スキーマ
+ */
+export const Config = pluginConfig.Config;
+
+/**
+ * プラグイン設定の型
+ */
+export type Config = pluginConfig.Config;
+
+/**
+ * プラグイン名
+ */
+export const name = pluginConfig.name;
+
+/**
+ * ストリームの無通信を許容する既定のミリ秒数
+ */
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS =
+	pluginConfig.DEFAULT_STREAM_IDLE_TIMEOUT_MS;
 
 /**
  * プラグインが必要とするサービス
@@ -147,7 +168,10 @@ export function apply(ctx: Context, config: Config): void {
 								config.codexClientVersion === undefined
 									? presentedVersion(codexVersion)
 									: async () => ({
-											version: config.codexClientVersion!,
+											version: defined(
+												config.codexClientVersion,
+												"config.codexClientVersion is missing",
+											),
 											source: "config" as const,
 										}),
 						}

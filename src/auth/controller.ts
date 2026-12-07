@@ -28,7 +28,7 @@ import type { UsageFetchers } from "../usage/snapshot-hook.js";
 import { accountOf, planOf } from "./accounts.js";
 import { readClaudeCodeCredentials } from "./claude-code-creds.js";
 import type { DeviceAttempt, DeviceFlowManager } from "./device-flow.js";
-import type { OAuthAttempt, OAuthFlowManager } from "./oauth-flow.js";
+import type { FlowSpec, OAuthAttempt, OAuthFlowManager } from "./oauth-flow.js";
 import type {
 	AuthController,
 	ImageBytesResult,
@@ -307,14 +307,7 @@ export class SubscriptionsAuthController implements AuthController {
 				userCode: attempt.userCode,
 			};
 		}
-		const spec =
-			provider === "grok"
-				? await grokFlow()
-				: provider === "antigravity"
-					? antigravityFlow(
-							resolveAntigravityOAuthConfig(this.antigravityConfig),
-						)
-					: codexFlow;
+		const spec = await this.resolveFlowSpec(provider);
 		const attempt = await this.flows.start(provider, spec);
 		// Claimed only once the attempt exists: a rejected `start()` (one attempt
 		// per provider) must not supersede the attempt already running.
@@ -324,6 +317,21 @@ export class SubscriptionsAuthController implements AuthController {
 			this.complete(provider, attempt, this.claim(provider)),
 		);
 		return { authorizeUrl: attempt.authorizeUrl };
+	}
+
+	// ブラウザ認可フローの仕様をプロバイダーごとに解決する
+	// @param provider - 対象のプロバイダー
+	// @returns 認可フローの仕様
+	private async resolveFlowSpec(provider: ProviderId): Promise<FlowSpec> {
+		if (provider === "grok") {
+			return await grokFlow();
+		}
+		if (provider === "antigravity") {
+			return antigravityFlow(
+				resolveAntigravityOAuthConfig(this.antigravityConfig),
+			);
+		}
+		return codexFlow;
 	}
 
 	// Take ownership of a provider's session, superseding every older claim.

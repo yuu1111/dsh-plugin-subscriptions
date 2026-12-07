@@ -54,14 +54,34 @@ function QuotaBar({
 	);
 }
 
+/**
+ * 上限ウィンドウの種別から表示ラベルの翻訳キーを選ぶ
+ *
+ * @param kind - ウィンドウの種別
+ * @returns 翻訳キー
+ */
+function windowLabelKey(
+	kind: string,
+): "usageWeeklyLimit" | "usageFiveHourLimit" | "usageWindow" {
+	if (kind === "weekly") {
+		return "usageWeeklyLimit";
+	}
+	if (kind === "session") {
+		return "usageFiveHourLimit";
+	}
+	return "usageWindow";
+}
+
 function resetDuration(at: number): string {
 	const minutes = Math.max(1, Math.ceil((at - Date.now()) / 60000));
 	const hours = Math.floor(minutes / 60);
-	return hours >= 24
-		? `${Math.floor(hours / 24)}d ${hours % 24}h`
-		: hours > 0
-			? `${hours}h ${minutes % 60}m`
-			: `${minutes}m`;
+	if (hours >= 24) {
+		return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+	}
+	if (hours > 0) {
+		return `${hours}h ${minutes % 60}m`;
+	}
+	return `${minutes}m`;
 }
 
 /**
@@ -168,13 +188,7 @@ export function AntigravityQuotaSummary({
 			).map(({ item: window, key }) => {
 				const percent = quotaPercent(window.usedPercent, quotaMode);
 				const color = usageBarColor(window.usedPercent);
-				const label = t(
-					window.kind === "weekly"
-						? "usageWeeklyLimit"
-						: window.kind === "session"
-							? "usageFiveHourLimit"
-							: "usageWindow",
-				);
+				const label = t(windowLabelKey(window.kind));
 				return (
 					<section key={key} aria-label={`${window.scope ?? ""} · ${label}`}>
 						<h4 style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600 }}>

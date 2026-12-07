@@ -294,6 +294,8 @@ export function formatCycleAxisLabel(cycle: {
 	return md;
 }
 
+const NICE_FACTORS = [1, 2, 2.5, 5] as const;
+
 /**
  * Compute 4–5 clean rounded Y-axis ticks from 0 to \>= maxValue.
  *
@@ -308,16 +310,7 @@ export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 	const rawStep = maxValue / segments;
 	const magnitude = 10 ** Math.floor(Math.log10(rawStep));
 	const residual = rawStep / magnitude;
-	const niceFactor =
-		residual <= 1
-			? 1
-			: residual <= 2
-				? 2
-				: residual <= 2.5
-					? 2.5
-					: residual <= 5
-						? 5
-						: 10;
+	const niceFactor = NICE_FACTORS.find((f) => residual <= f) ?? 10;
 	const step = niceFactor * magnitude;
 	const top = Math.ceil(maxValue / step) * step;
 	const ticks: number[] = [];
@@ -391,18 +384,46 @@ export function buildHeatmapWeeks(
 			maxTokens = day.totalTokens;
 		}
 	}
-	const firstParts = first.date.split("-").map(Number);
-	const [firstYear, firstMonth, firstDay] = firstParts;
-	const firstDow =
-		firstParts.length === 3 &&
-		firstYear !== undefined &&
-		firstMonth !== undefined &&
-		firstDay !== undefined
-			? new Date(Date.UTC(firstYear, firstMonth - 1, firstDay)).getUTCDay()
-			: 0;
+	const weeks = chunkIntoWeeks(days, firstWeekday(first.date), maxTokens);
+	return { weeks, monthLabels: buildMonthLabels(weeks), maxTokens };
+}
+
+/**
+ * YYYY-MM-DD 形式の UTC 日付から曜日(日曜 0)を求める
+ *
+ * @param date - YYYY-MM-DD 形式の日付
+ * @returns 0 から 6 の曜日、解釈できない場合は 0
+ */
+function firstWeekday(date: string): number {
+	const parts = date.split("-").map(Number);
+	const [year, month, day] = parts;
+	if (
+		parts.length === 3 &&
+		year !== undefined &&
+		month !== undefined &&
+		day !== undefined
+	) {
+		return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+	}
+	return 0;
+}
+
+/**
+ * 日次バケットを先頭の空白と末尾の空白で埋めた週列に並べる
+ *
+ * @param days - 日付昇順の日次バケット
+ * @param leadingPad - 先頭週に置く空セルの数
+ * @param maxTokens - 期間内の最大トークン数
+ * @returns 7 セルずつの週列
+ */
+function chunkIntoWeeks(
+	days: readonly DashboardDailyBucket[],
+	leadingPad: number,
+	maxTokens: number,
+): HeatmapCell[][] {
 	const weeks: HeatmapCell[][] = [];
 	let currentWeek: HeatmapCell[] = [];
-	for (let pad = 0; pad < firstDow; pad++) {
+	for (let pad = 0; pad < leadingPad; pad++) {
 		currentWeek.push({ level: 0 });
 	}
 	for (const bucket of days) {
@@ -422,7 +443,18 @@ export function buildHeatmapWeeks(
 		}
 		weeks.push(currentWeek);
 	}
+	return weeks;
+}
 
+/**
+ * 週列から月の切り替わり位置のラベルを作る
+ *
+ * @param weeks - 7 セルずつの週列
+ * @returns 列番号と月名のラベル
+ */
+function buildMonthLabels(
+	weeks: readonly HeatmapCell[][],
+): { col: number; label: string }[] {
 	const monthLabels: { col: number; label: string }[] = [];
 	let lastMonth = -1;
 	for (const [col, week] of weeks.entries()) {
@@ -432,18 +464,34 @@ export function buildHeatmapWeeks(
 		}
 		const month = Number(firstDated.date.split("-")[1]) - 1;
 		const label = SHORT_MONTHS[month];
-		if (month !== lastMonth && label !== undefined) {
-			const prev = monthLabels[monthLabels.length - 1];
-			if (prev !== undefined && col - prev.col < 3) {
-				// Replace a 1-2 week leading partial month at col 0 with the full incoming month.
-				if (prev.col === 0) {
-					monthLabels[monthLabels.length - 1] = { col, label };
-				}
-			} else {
-				monthLabels.push({ col, label });
-			}
-			lastMonth = month;
+		if (month === lastMonth || label === undefined) {
+			continue;
 		}
+		pushMonthLabel(monthLabels, col, label);
+		lastMonth = month;
 	}
-	return { weeks, monthLabels, maxTokens };
+	return monthLabels;
+}
+
+/**
+ * 月ラベルを追加する 直前のラベルと近い場合は先頭の部分月だけを置き換える
+ *
+ * @param monthLabels - 追加先のラベル列
+ * @param col - 新しいラベルの列番号
+ * @param label - 新しいラベルの月名
+ */
+function pushMonthLabel(
+	monthLabels: { col: number; label: string }[],
+	col: number,
+	label: string,
+): void {
+	const prev = monthLabels[monthLabels.length - 1];
+	if (prev === undefined || col - prev.col >= 3) {
+		monthLabels.push({ col, label });
+		return;
+	}
+	// Replace a 1-2 week leading partial month at col 0 with the full incoming month.
+	if (prev.col === 0) {
+		monthLabels[monthLabels.length - 1] = { col, label };
+	}
 }

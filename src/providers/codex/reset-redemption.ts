@@ -135,9 +135,10 @@ export class ResetRedemption {
 			this.uncertain.add(account);
 			try {
 				await this.consume(account, pending.creditId, randomUUID(), signal);
-			} catch {
+			} catch (error) {
 				throw new Error(
 					"Reset outcome could not be confirmed. Do not retry or restart to bypass this block; verify credits and limits in Codex first.",
+					{ cause: error },
 				);
 			}
 			this.uncertain.delete(account);

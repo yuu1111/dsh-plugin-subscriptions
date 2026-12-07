@@ -34,6 +34,205 @@ export interface Pool {
 	poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>;
 }
 
+type PoolSources = Parameters<typeof buildAccountPools>[0];
+
+/**
+ * Wraps a defined value into a usage fetcher, or yields no fetcher.
+ *
+ * @typeParam T - the value the fetcher is built from
+ * @param value - the value, or undefined when the provider is not configured
+ * @param make - builds the fetcher from the defined value
+ * @returns the fetcher, or undefined when the value is missing
+ */
+function whenDefined<T>(
+	value: T | undefined,
+	make: (value: T) => () => Promise<ProviderUsage>,
+): (() => Promise<ProviderUsage>) | undefined {
+	return value === undefined ? undefined : make(value);
+}
+
+/**
+ * Resolves the usage fetcher of one account. Every poll gets a hard timeout: a
+ * cold usage cache AWAITS the first fetch during member selection, and a hanging
+ * usage endpoint must degrade the strategy (zero urgency), not stall the user's
+ * request. Copilot has no usage endpoint, so its accounts resolve no fetcher and
+ * score zero urgency — the natural last resort.
+ *
+ * @param runtime - プラグインのランタイム
+ * @param provider - the provider owning the account
+ * @param account - the account key
+ * @returns the usage fetcher, or undefined when the provider has none
+ */
+function rawUsageFetcher(
+	runtime: Runtime,
+	provider: ProviderId,
+	account: string,
+): (() => Promise<ProviderUsage>) | undefined {
+	switch (provider) {
+		case "codex":
+			// Settings reads the pool cache too: use the complete usage fetcher
+			// so reset credits (and optional lookup errors) survive this path.
+			return whenDefined(
+				runtime.usageFetchers.codex,
+				(fetcher) => () =>
+					fetcher(account, AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS)),
+			);
+		case "claude":
+			return whenDefined(
+				runtime.claudeTokens,
+				(tokens) => async () =>
+					fetchClaudeUsage(
+						await tokens.session(account),
+						proxiedFetch,
+						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
+						() => runtime.claudeVersion.resolve(),
+					),
+			);
+		case "grok":
+			return whenDefined(
+				runtime.grokTokens,
+				(tokens) => async () =>
+					fetchGrokUsage(
+						await tokens.session(account),
+						proxiedFetch,
+						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
+					),
+			);
+		case "antigravity":
+			return whenDefined(
+				runtime.accountTokens.get("antigravity"),
+				(tokens) => async () =>
+					fetchAntigravityUsage(
+						(await tokens.session(account)) as AntigravitySession,
+						runtime.config.antigravity,
+						proxiedFetch,
+						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
+					),
+			);
+		case "copilot":
+			return undefined;
+	}
+}
+
+/**
+ * Lists one account's poolable models; a hang or discovery failure yields none.
+ *
+ * @param runtime - プラグインのランタイム
+ * @param provider - the provider owning the account
+ * @param adapter - the provider adapter
+ * @param account - the account key
+ * @returns the account and its poolable models, or undefined when discovery timed out
+ */
+async function accountCatalog(
+	runtime: Runtime,
+	provider: ProviderId,
+	adapter: NonNullable<ReturnType<Runtime["adapters"]["get"]>>,
+	account: string,
+) {
+	const models = await withTimeout(
+		(signal) => adapter.listOwnModels(provider, account, signal, true),
+		POOL_USAGE_TIMEOUT_MS,
+	);
+	const settings = runtime.preferences.get(provider).accounts;
+	const policy =
+		settings && Object.hasOwn(settings, account)
+			? settings[account]
+			: undefined;
+	if (models === undefined) {
+		return undefined;
+	}
+	return {
+		account,
+		models: models.filter((model) =>
+			accountAllowsPool(policy, model.id, provider, models),
+		),
+	};
+}
+
+/**
+ * Discovers each account's catalog of one provider for pooling.
+ *
+ * @param runtime - プラグインのランタイム
+ * @param provider - the provider to discover
+ * @param adapter - the provider adapter
+ * @param sources - receives the provider's catalogs when any were found
+ */
+async function discoverProviderSource(
+	runtime: Runtime,
+	provider: ProviderId,
+	adapter: NonNullable<ReturnType<Runtime["adapters"]["get"]>>,
+	sources: PoolSources,
+): Promise<void> {
+	try {
+		if (!runtime.preferences.providerEnabled(provider)) {
+			return;
+		}
+		const accounts = (
+			(await runtime.accountTokens.get(provider)?.list()) ?? []
+		).map((entry) => entry.key);
+		if (accounts.length === 0) {
+			return;
+		}
+		const catalogs = (
+			await Promise.all(
+				accounts.map((account) =>
+					accountCatalog(runtime, provider, adapter, account),
+				),
+			)
+		).filter((entry) => entry !== undefined);
+		if (catalogs.length > 0) {
+			sources[provider] = { catalogs };
+		}
+	} catch {
+		// Discovery failures are already reported by the owning adapter.
+	}
+}
+
+/**
+ * Discovers each account's catalog separately: a model only pools the accounts
+ * that actually list it (Plus is not asked to serve Pro-only models).
+ *
+ * @param runtime - プラグインのランタイム
+ * @returns the per-provider account catalogs
+ */
+async function discoverAccountSources(runtime: Runtime): Promise<PoolSources> {
+	const sources: PoolSources = {};
+	await Promise.all(
+		[...runtime.adapters].map(([provider, adapter]) =>
+			discoverProviderSource(runtime, provider, adapter, sources),
+		),
+	);
+	return sources;
+}
+
+/**
+ * Adds the configured families to the pools, dropping cross-provider members.
+ *
+ * @param pools - receives one definition per configured family
+ * @param families - the configured families by id
+ * @param onWarn - reports ignored members
+ */
+function addConfiguredFamilies(
+	pools: Map<string, PoolDefinition>,
+	families: NonNullable<Runtime["config"]["pool"]>["families"] & object,
+	onWarn: (message: string) => void,
+): void {
+	for (const [id, members] of Object.entries(families)) {
+		const [first] = members;
+		if (first === undefined) {
+			continue;
+		}
+		const owner = first.provider;
+		const kept = members.filter((member) => member.provider === owner);
+		if (kept.length < members.length) {
+			onWarn(
+				`pool "${id}": cross-provider members are ignored; only ${owner} accounts are pooled`,
+			);
+		}
+		pools.set(poolKey(owner, id), { members: kept });
+	}
+}
+
 /**
  * アカウントプールのカタログとティア解決を作る
  *
@@ -45,7 +244,6 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 	const {
 		config,
 		preferences,
-		claudeVersion,
 		onWarn,
 		adapters,
 		memberAdapters,
@@ -73,59 +271,8 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 		// degrade the strategy (zero urgency), not stall the user's request.
 		// Copilot has no usage endpoint, so its accounts resolve no fetcher and
 		// score zero urgency — the natural last resort.
-		const rawFetcherFor = (
-			provider: ProviderId,
-			account: string,
-		): (() => Promise<ProviderUsage>) | undefined => {
-			switch (provider) {
-				case "codex": {
-					// Settings reads the pool cache too: use the complete usage fetcher
-					// so reset credits (and optional lookup errors) survive this path.
-					const fetcher = usageFetchers.codex;
-					return fetcher === undefined
-						? undefined
-						: () =>
-								fetcher(account, AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS));
-				}
-				case "claude": {
-					const tokens = runtime.claudeTokens;
-					return tokens === undefined
-						? undefined
-						: async () =>
-								fetchClaudeUsage(
-									await tokens.session(account),
-									proxiedFetch,
-									AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
-									() => claudeVersion.resolve(),
-								);
-				}
-				case "grok": {
-					const tokens = runtime.grokTokens;
-					return tokens === undefined
-						? undefined
-						: async () =>
-								fetchGrokUsage(
-									await tokens.session(account),
-									proxiedFetch,
-									AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
-								);
-				}
-				case "antigravity": {
-					const tokens = accountTokens.get("antigravity");
-					return tokens === undefined
-						? undefined
-						: async () =>
-								fetchAntigravityUsage(
-									(await tokens.session(account)) as AntigravitySession,
-									config.antigravity,
-									proxiedFetch,
-									AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
-								);
-				}
-				case "copilot":
-					return undefined;
-			}
-		};
+		const rawFetcherFor = (provider: ProviderId, account: string) =>
+			rawUsageFetcher(runtime, provider, account);
 		// Codex already goes through the observed fetcher table. The other pool
 		// fetchers keep their existing timeout/lookup behavior and report here.
 		const fetcherFor = (
@@ -147,77 +294,13 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 		const families = async (): Promise<Map<string, PoolDefinition>> => {
 			const pools = new Map<string, PoolDefinition>();
 			if (autoAccounts) {
-				// Discover each account's catalog separately: a model only pools the
-				// accounts that actually list it (Plus is not asked to serve Pro-only
-				// models). A hang or discovery failure sits that account out.
-				const sources: Parameters<typeof buildAccountPools>[0] = {};
-				await Promise.all(
-					[...adapters].map(async ([provider, adapter]) => {
-						try {
-							if (!preferences.providerEnabled(provider)) {
-								return;
-							}
-							const accounts = (
-								(await accountTokens.get(provider)?.list()) ?? []
-							).map((entry) => entry.key);
-							if (accounts.length === 0) {
-								return;
-							}
-							const catalogs = (
-								await Promise.all(
-									accounts.map(async (account) => {
-										const models = await withTimeout(
-											(signal) =>
-												adapter.listOwnModels(provider, account, signal, true),
-											POOL_USAGE_TIMEOUT_MS,
-										);
-										const settings = preferences.get(provider).accounts;
-										const policy =
-											settings && Object.hasOwn(settings, account)
-												? settings[account]
-												: undefined;
-										return models === undefined
-											? undefined
-											: {
-													account,
-													models: models.filter((model) =>
-														accountAllowsPool(
-															policy,
-															model.id,
-															provider,
-															models,
-														),
-													),
-												};
-									}),
-								)
-							).filter((entry) => entry !== undefined);
-							if (catalogs.length > 0) {
-								sources[provider] = { catalogs };
-							}
-						} catch {
-							// Discovery failures are already reported by the owning adapter.
-						}
-					}),
-				);
-				for (const [key, definition] of buildAccountPools(sources)) {
+				for (const [key, definition] of buildAccountPools(
+					await discoverAccountSources(runtime),
+				)) {
 					pools.set(key, definition);
 				}
 			}
-			for (const [id, members] of Object.entries(poolConfig?.families ?? {})) {
-				const [first] = members;
-				if (first === undefined) {
-					continue;
-				}
-				const owner = first.provider;
-				const kept = members.filter((member) => member.provider === owner);
-				if (kept.length < members.length) {
-					onWarn(
-						`pool "${id}": cross-provider members are ignored; only ${owner} accounts are pooled`,
-					);
-				}
-				pools.set(poolKey(owner, id), { members: kept });
-			}
+			addConfiguredFamilies(pools, poolConfig?.families ?? {}, onWarn);
 			return pools;
 		};
 		runtime.poolAdapter = new PoolAdapter({

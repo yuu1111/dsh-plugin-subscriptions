@@ -102,12 +102,15 @@ export class AntigravityOutputImages {
 				data: bytes,
 				mediaType: mimeType as ImageMediaType,
 			});
-		} catch {
+		} catch (error) {
 			this.signal?.throwIfAborted();
-			throw llmErrorFromFailure({
-				message: "Could not validate or persist Antigravity output image",
-				code: "IMAGE_OUTPUT_STORAGE",
-			});
+			throw llmErrorFromFailure(
+				{
+					message: "Could not validate or persist Antigravity output image",
+					code: "IMAGE_OUTPUT_STORAGE",
+				},
+				{ cause: error },
+			);
 		}
 		this.signal?.throwIfAborted();
 		this.count += 1;

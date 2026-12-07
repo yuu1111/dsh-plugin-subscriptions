@@ -1,4 +1,5 @@
 import { noop } from "../../core/noop.js";
+
 /**
  * Model catalogs refresh at startup, then one hour after each run completes.
  */

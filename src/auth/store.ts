@@ -479,9 +479,10 @@ function parseStore(text: string, path: string): SessionMap {
 	let parsed: unknown;
 	try {
 		parsed = parseJsonText(text);
-	} catch {
+	} catch (error) {
 		throw new Error(
 			`subscriptions auth store at ${path} is not valid JSON; fix or delete the file`,
+			{ cause: error },
 		);
 	}
 	if (!isRecord(parsed)) {
@@ -492,71 +493,96 @@ function parseStore(text: string, path: string): SessionMap {
 	const raw = parsed;
 	const store: SessionMap = {};
 	for (const provider of PROVIDER_IDS) {
-		const entry = raw[provider];
-		if (entry === undefined) {
-			continue;
+		const entry = parseProviderEntry(provider, raw[provider]);
+		if (entry !== undefined) {
+			Object.assign(store, { [provider]: entry });
 		}
-		if (!isRecord(entry)) {
-			console.warn(
-				`subscriptions auth store: entry "${provider}" is not an object; skipped`,
-			);
-			continue;
-		}
-		const record = entry;
-		if (typeof record.accessToken === "string") {
-			if (!isValidSessionShape(record)) {
-				console.warn(
-					`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`,
-				);
-				continue;
-			}
-			const key =
-				provider === "codex"
-					? (record as CodexSession).accountId
-					: accountKeyOf(provider, record);
-			Object.assign(store, {
-				[provider]: { default: key, accounts: { [key]: record } },
-			});
-			continue;
-		}
-		const accounts = record.accounts;
-		if (!isRecord(accounts)) {
-			console.warn(
-				`subscriptions auth store: entry "${provider}" has no accounts map; skipped`,
-			);
-			continue;
-		}
-		if (record.default !== undefined && typeof record.default !== "string") {
-			console.warn(
-				`subscriptions auth store: entry "${provider}" default is not a string; skipped`,
-			);
-			continue;
-		}
-		const kept: Record<string, StoredSession> = {};
-		for (const [account, session] of Object.entries(accounts)) {
-			if (isValidSessionShape(session)) {
-				kept[account] = session;
-			} else {
-				console.warn(
-					`subscriptions auth store: entry "${provider}/${account}" has no usable accessToken/refreshToken/expiresAt; skipped`,
-				);
-			}
-		}
-		if (Object.keys(kept).length === 0) {
-			continue;
-		}
-		const validDefault =
-			record.default === undefined || record.default in kept
-				? (record.default as string | undefined)
-				: Object.keys(kept)[0];
-		Object.assign(store, {
-			[provider]: { ...record, default: validDefault, accounts: kept },
-		});
 	}
 	if (store.codex !== undefined) {
 		migrateCodex(store.codex);
 	}
 	return store;
+}
+
+/**
+ * Normalize one provider entry of the raw store, or undefined when it is skipped.
+ *
+ * @param provider - provider id owning the entry
+ * @param entry - raw entry value read from the store file
+ * @returns the normalized entry, or undefined when the entry is unusable
+ */
+function parseProviderEntry(
+	provider: (typeof PROVIDER_IDS)[number],
+	entry: unknown,
+): Record<string, unknown> | undefined {
+	if (entry === undefined) {
+		return undefined;
+	}
+	if (!isRecord(entry)) {
+		console.warn(
+			`subscriptions auth store: entry "${provider}" is not an object; skipped`,
+		);
+		return undefined;
+	}
+	const record = entry;
+	if (typeof record.accessToken === "string") {
+		return parseLegacyEntry(provider, record);
+	}
+	const accounts = record.accounts;
+	if (!isRecord(accounts)) {
+		console.warn(
+			`subscriptions auth store: entry "${provider}" has no accounts map; skipped`,
+		);
+		return undefined;
+	}
+	if (record.default !== undefined && typeof record.default !== "string") {
+		console.warn(
+			`subscriptions auth store: entry "${provider}" default is not a string; skipped`,
+		);
+		return undefined;
+	}
+	const kept: Record<string, StoredSession> = {};
+	for (const [account, session] of Object.entries(accounts)) {
+		if (isValidSessionShape(session)) {
+			kept[account] = session;
+		} else {
+			console.warn(
+				`subscriptions auth store: entry "${provider}/${account}" has no usable accessToken/refreshToken/expiresAt; skipped`,
+			);
+		}
+	}
+	if (Object.keys(kept).length === 0) {
+		return undefined;
+	}
+	const validDefault =
+		record.default === undefined || record.default in kept
+			? (record.default as string | undefined)
+			: Object.keys(kept)[0];
+	return { ...record, default: validDefault, accounts: kept };
+}
+
+/**
+ * Convert a single-session legacy entry into the multi-account shape.
+ *
+ * @param provider - provider id owning the entry
+ * @param record - legacy entry carrying top-level tokens
+ * @returns the converted entry, or undefined when the tokens are unusable
+ */
+function parseLegacyEntry(
+	provider: (typeof PROVIDER_IDS)[number],
+	record: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+	if (!isValidSessionShape(record)) {
+		console.warn(
+			`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`,
+		);
+		return undefined;
+	}
+	const key =
+		provider === "codex"
+			? (record as CodexSession).accountId
+			: accountKeyOf(provider, record);
+	return { default: key, accounts: { [key]: record } };
 }
 
 /** Whether a value carries the fields every stored session needs (non-empty tokens). */

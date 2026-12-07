@@ -36,6 +36,35 @@ export class OAuthEndpointError extends Error {
 }
 
 /**
+ * OAuth エラー本文から エラーコードと詳細文を取り出す
+ *
+ * @param parsed - JSON として解釈済みのエラー本文
+ * @returns エラーコードと詳細文 (無ければ undefined と空文字)
+ */
+function readOAuthErrorBody(parsed: Record<string, unknown>): {
+	oauthCode: string | undefined;
+	detail: string;
+} {
+	let oauthCode: string | undefined;
+	let detail = "";
+	if (typeof parsed.error === "string") {
+		oauthCode = parsed.error;
+	} else if (isRecord(parsed.error)) {
+		const nested = parsed.error;
+		if (typeof nested.code === "string" && nested.code.length > 0) {
+			oauthCode = nested.code;
+		}
+		if (typeof nested.message === "string") {
+			detail = nested.message;
+		}
+	}
+	if (typeof parsed.error_description === "string") {
+		detail = parsed.error_description;
+	}
+	return { oauthCode, detail };
+}
+
+/**
  * Read an OAuth JSON error body into an {@link OAuthEndpointError}. Two body
  * shapes are understood: RFC 6749 (`{ error: "invalid_grant", error_description }`)
  * and the OpenAI API envelope the auth.openai.com token endpoint now answers
@@ -56,20 +85,7 @@ export async function oauthEndpointError(
 	try {
 		const parsed: unknown = await response.json();
 		if (isRecord(parsed)) {
-			if (typeof parsed.error === "string") {
-				oauthCode = parsed.error;
-			} else if (isRecord(parsed.error)) {
-				const nested = parsed.error;
-				if (typeof nested.code === "string" && nested.code.length > 0) {
-					oauthCode = nested.code;
-				}
-				if (typeof nested.message === "string") {
-					detail = nested.message;
-				}
-			}
-			if (typeof parsed.error_description === "string") {
-				detail = parsed.error_description;
-			}
+			({ oauthCode, detail } = readOAuthErrorBody(parsed));
 		}
 		if (detail.length === 0) {
 			detail = oauthCode ?? "";

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { registerAuthRpc } from "../src/auth/rpc.js";
+import { defined } from "../src/core/defined.js";
 import { noopAsync } from "../src/core/noop.js";
 import { summarizeStored, UsageService } from "../src/usage/service.js";
 import { buildUsageDashboard } from "../src/usage/usage-dashboard.js";
@@ -725,7 +726,7 @@ void test("quotaCycles exposes current open cycles first, recent historical cycl
 	);
 
 	assert.equal(res.quotaCycles.length, 40, "quotaCycles capped at 40 entries");
-	const first = res.quotaCycles[0]!;
+	const first = defined(res.quotaCycles[0], "res.quotaCycles[0] is missing");
 	assert.equal(first.isCurrent, true);
 	assert.equal(first.status, "open");
 	assert.equal(first.quotaUsedPercent, 64);

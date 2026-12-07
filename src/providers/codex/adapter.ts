@@ -282,6 +282,24 @@ export function codexProfileClaims(
 	};
 }
 
+/**
+ * Expiry of a token response in epoch milliseconds; expires_in wins, JWT exp is the fallback.
+ *
+ * @param tokens - the token endpoint response
+ * @param accessToken - the access token whose JWT exp is the fallback
+ * @returns the expiry, or undefined when neither source gives one
+ */
+function codexExpiresAt(
+	tokens: CodexTokenResponse,
+	accessToken: string,
+): number | undefined {
+	if (typeof tokens.expires_in === "number" && tokens.expires_in > 0) {
+		return Date.now() + tokens.expires_in * 1000;
+	}
+	const exp = decodeJwtPayload(accessToken)?.exp;
+	return typeof exp === "number" && exp > 0 ? exp * 1000 : undefined;
+}
+
 /** Build a session from a token response; expires_in wins, JWT exp is the fallback. */
 function codexSession(
 	tokens: CodexTokenResponse,
@@ -297,15 +315,7 @@ function codexSession(
 	if (refreshToken === undefined) {
 		throw new Error("codex token endpoint returned no refresh token");
 	}
-	let expiresAt: number | undefined;
-	if (typeof tokens.expires_in === "number" && tokens.expires_in > 0) {
-		expiresAt = Date.now() + tokens.expires_in * 1000;
-	} else {
-		const exp = decodeJwtPayload(tokens.access_token)?.exp;
-		if (typeof exp === "number" && exp > 0) {
-			expiresAt = exp * 1000;
-		}
-	}
+	const expiresAt = codexExpiresAt(tokens, tokens.access_token);
 	if (expiresAt === undefined) {
 		throw new Error("codex token endpoint returned no usable expiry");
 	}
@@ -770,6 +780,52 @@ function optionalNumber(value: unknown): number | undefined {
 	return typeof value === "number" ? value : undefined;
 }
 
+function optionalNullableString(value: unknown): string | null | undefined {
+	return typeof value === "string" || value === null ? value : undefined;
+}
+
+function optionalNullableNumber(value: unknown): number | null | undefined {
+	return typeof value === "number" || value === null ? value : undefined;
+}
+
+/**
+ * Keep the reasoning levels whose fields arrived with their expected type.
+ *
+ * @param value - the wire `supported_reasoning_levels` field
+ * @returns the cleaned levels, or undefined when the field is not an array
+ */
+function parseReasoningLevels(
+	value: unknown,
+): CodexWireModel["supported_reasoning_levels"] {
+	if (!Array.isArray(value)) {
+		return undefined;
+	}
+	return value.filter(isRecord).map((level) => {
+		const effort = optionalString(level.effort);
+		const description = optionalString(level.description);
+		return {
+			...(effort === undefined ? {} : { effort }),
+			...(description === undefined ? {} : { description }),
+		};
+	});
+}
+
+/**
+ * Keep the service tiers whose id arrived as a string.
+ *
+ * @param value - the wire `service_tiers` field
+ * @returns the cleaned tiers, or undefined when the field is not an array
+ */
+function parseServiceTiers(value: unknown): CodexWireModel["service_tiers"] {
+	if (!Array.isArray(value)) {
+		return undefined;
+	}
+	return value.filter(isRecord).map((tier) => {
+		const id = optionalString(tier.id);
+		return id === undefined ? {} : { id };
+	});
+}
+
 /** Keep only the catalog fields that arrived with their expected type; a non-object entry yields undefined. */
 function parseWireModel(value: unknown): CodexWireModel | undefined {
 	if (!isRecord(value)) {
@@ -779,46 +835,29 @@ function parseWireModel(value: unknown): CodexWireModel | undefined {
 	const displayName = optionalString(value.display_name);
 	const visibility = optionalString(value.visibility);
 	const priority = optionalNumber(value.priority);
-	const levels = Array.isArray(value.supported_reasoning_levels)
-		? value.supported_reasoning_levels.filter(isRecord).map((level) => {
-				const effort = optionalString(level.effort);
-				const description = optionalString(level.description);
-				return {
-					...(effort === undefined ? {} : { effort }),
-					...(description === undefined ? {} : { description }),
-				};
-			})
-		: undefined;
-	const tiers = Array.isArray(value.service_tiers)
-		? value.service_tiers.filter(isRecord).map((tier) => {
-				const id = optionalString(tier.id);
-				return id === undefined ? {} : { id };
-			})
-		: undefined;
+	const levels = parseReasoningLevels(value.supported_reasoning_levels);
+	const tiers = parseServiceTiers(value.service_tiers);
 	const speedTiers = Array.isArray(value.additional_speed_tiers)
 		? value.additional_speed_tiers.filter(
 				(tier): tier is string => typeof tier === "string",
 			)
 		: undefined;
+	const description = optionalNullableString(value.description);
+	const contextWindow = optionalNullableNumber(value.context_window);
+	const maxContextWindow = optionalNullableNumber(value.max_context_window);
+	const defaultLevel = optionalNullableString(value.default_reasoning_level);
 	return {
 		...(slug === undefined ? {} : { slug }),
 		...(displayName === undefined ? {} : { display_name: displayName }),
-		...(typeof value.description === "string" || value.description === null
-			? { description: value.description }
-			: {}),
-		...(typeof value.context_window === "number" ||
-		value.context_window === null
-			? { context_window: value.context_window }
-			: {}),
-		...(typeof value.max_context_window === "number" ||
-		value.max_context_window === null
-			? { max_context_window: value.max_context_window }
-			: {}),
+		...(description === undefined ? {} : { description }),
+		...(contextWindow === undefined ? {} : { context_window: contextWindow }),
+		...(maxContextWindow === undefined
+			? {}
+			: { max_context_window: maxContextWindow }),
 		...(levels === undefined ? {} : { supported_reasoning_levels: levels }),
-		...(typeof value.default_reasoning_level === "string" ||
-		value.default_reasoning_level === null
-			? { default_reasoning_level: value.default_reasoning_level }
-			: {}),
+		...(defaultLevel === undefined
+			? {}
+			: { default_reasoning_level: defaultLevel }),
 		...(tiers === undefined ? {} : { service_tiers: tiers }),
 		...(speedTiers === undefined ? {} : { additional_speed_tiers: speedTiers }),
 		...(visibility === undefined ? {} : { visibility }),
@@ -837,6 +876,98 @@ function supportsFastTier(entry: CodexWireModel): boolean {
 			(tier) => tier.id === CODEX_FAST_SERVICE_TIER,
 		) || (entry.additional_speed_tiers ?? []).includes(CODEX_FAST_SPEED_TIER)
 	);
+}
+
+/**
+ * Reasoning efforts of a catalog entry that are valid on the wire. "ultra" is
+ * a Codex-client mode (max reasoning + automatic sub-agent delegation), not a
+ * wire value: the Responses API rejects it with HTTP 400.
+ *
+ * @param entry - the parsed catalog entry
+ * @returns the selectable efforts
+ */
+function discoveredEfforts(entry: CodexWireModel) {
+	return (entry.supported_reasoning_levels ?? [])
+		.filter(
+			(level) =>
+				typeof level.effort === "string" &&
+				level.effort.length > 0 &&
+				level.effort !== "ultra",
+		)
+		.map((level) => ({
+			id: ReasoningEffortId(level.effort as string),
+			name: effortDisplayName(level.effort as string),
+			...(level.description === undefined
+				? {}
+				: { description: level.description }),
+		}));
+}
+
+/**
+ * The context-window fields of a discovered model.
+ *
+ * @param entry - the parsed catalog entry
+ * @returns the positive context windows that arrived
+ */
+function discoveredContext(
+	entry: CodexWireModel,
+): Pick<DiscoveredModel, "contextWindow" | "maxContextWindow"> {
+	return {
+		...(typeof entry.context_window === "number" && entry.context_window > 0
+			? { contextWindow: entry.context_window }
+			: {}),
+		...(typeof entry.max_context_window === "number" &&
+		Number.isSafeInteger(entry.max_context_window) &&
+		entry.max_context_window > 0
+			? { maxContextWindow: entry.max_context_window }
+			: {}),
+	};
+}
+
+/**
+ * Convert one catalog entry to a discovered model.
+ *
+ * @param entry - the parsed catalog entry
+ * @returns the model, or undefined when the entry has no slug or is hidden
+ */
+function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
+	if (typeof entry.slug !== "string" || entry.slug.length === 0) {
+		return undefined;
+	}
+	// codex-rs ModelVisibility: only "list" is picker-visible; hide/none are
+	// dropped, and an absent or unknown value is included (in doubt, include).
+	if (entry.visibility === "hide" || entry.visibility === "none") {
+		return undefined;
+	}
+	const efforts = discoveredEfforts(entry);
+	const defaultLevel = entry.default_reasoning_level;
+	const defaultEffort =
+		typeof defaultLevel === "string" &&
+		defaultLevel.length > 0 &&
+		efforts.some((effort) => effort.id === ReasoningEffortId(defaultLevel))
+			? ReasoningEffortId(defaultLevel)
+			: undefined;
+	return {
+		id: entry.slug,
+		name:
+			typeof entry.display_name === "string" && entry.display_name.length > 0
+				? entry.display_name
+				: entry.slug,
+		...(typeof entry.description === "string" && entry.description.length > 0
+			? { description: entry.description }
+			: {}),
+		...discoveredContext(entry),
+		...(typeof entry.priority === "number" ? { priority: entry.priority } : {}),
+		...(efforts.length > 0
+			? {
+					reasoning: {
+						efforts,
+						...(defaultEffort === undefined ? {} : { defaultEffort }),
+					},
+				}
+			: {}),
+		...(supportsFastTier(entry) ? { fastTier: true } : {}),
+	};
 }
 
 /**
@@ -876,74 +1007,10 @@ export async function fetchCodexModels(
 	const discovered: DiscoveredModel[] = [];
 	for (const raw of payload.models) {
 		const entry = parseWireModel(raw);
-		if (entry === undefined) {
-			continue;
+		const model = entry === undefined ? undefined : toDiscoveredModel(entry);
+		if (model !== undefined) {
+			discovered.push(model);
 		}
-		if (typeof entry.slug !== "string" || entry.slug.length === 0) {
-			continue;
-		}
-		// codex-rs ModelVisibility: only "list" is picker-visible; hide/none are
-		// dropped, and an absent or unknown value is included (in doubt, include).
-		if (entry.visibility === "hide" || entry.visibility === "none") {
-			continue;
-		}
-		// "ultra" is a Codex-client mode (max reasoning + automatic sub-agent
-		// delegation), not a wire value: the Responses API rejects it with HTTP 400.
-		const efforts = (entry.supported_reasoning_levels ?? [])
-			.filter(
-				(level) =>
-					typeof level.effort === "string" &&
-					level.effort.length > 0 &&
-					level.effort !== "ultra",
-			)
-			.map((level) => ({
-				id: ReasoningEffortId(level.effort as string),
-				name: effortDisplayName(level.effort as string),
-				...(level.description === undefined
-					? {}
-					: { description: level.description }),
-			}));
-		const defaultEffort =
-			typeof entry.default_reasoning_level === "string" &&
-			entry.default_reasoning_level.length > 0 &&
-			efforts.some(
-				(effort) =>
-					effort.id ===
-					ReasoningEffortId(entry.default_reasoning_level as string),
-			)
-				? ReasoningEffortId(entry.default_reasoning_level)
-				: undefined;
-		const model: DiscoveredModel = {
-			id: entry.slug,
-			name:
-				typeof entry.display_name === "string" && entry.display_name.length > 0
-					? entry.display_name
-					: entry.slug,
-			...(typeof entry.description === "string" && entry.description.length > 0
-				? { description: entry.description }
-				: {}),
-			...(typeof entry.context_window === "number" && entry.context_window > 0
-				? { contextWindow: entry.context_window }
-				: {}),
-			...(typeof entry.max_context_window === "number" &&
-			Number.isSafeInteger(entry.max_context_window) &&
-			entry.max_context_window > 0
-				? { maxContextWindow: entry.max_context_window }
-				: {}),
-			...(typeof entry.priority === "number"
-				? { priority: entry.priority }
-				: {}),
-			...(efforts.length > 0
-				? {
-						reasoning: {
-							efforts,
-							...(defaultEffort === undefined ? {} : { defaultEffort }),
-						},
-					}
-				: {}),
-			...(supportsFastTier(entry) ? { fastTier: true } : {}),
-		};
-		discovered.push(model);
 	}
 	discovered.sort(
 		(a, b) =>
@@ -1075,6 +1142,31 @@ export const CODEX_UNKNOWN_TOOL_OUTCOME =
 	"The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.";
 
 /**
+ * Collect the call ids of the calls and of the outputs of a Responses input.
+ *
+ * @param input - normalized Responses input items
+ * @returns the ids of the `function_call` and `function_call_output` items
+ */
+function collectToolCallIds(input: ResponsesRequestInput["input"]): {
+	calls: Set<string>;
+	outputs: Set<string>;
+} {
+	const calls = new Set<string>();
+	const outputs = new Set<string>();
+	for (const item of input) {
+		if (typeof item.call_id !== "string") {
+			continue;
+		}
+		if (item.type === "function_call") {
+			calls.add(item.call_id);
+		} else if (item.type === "function_call_output") {
+			outputs.add(item.call_id);
+		}
+	}
+	return { calls, outputs };
+}
+
+/**
  * Reconcile one Responses input's tool-call pairing after id normalization:
  * every `function_call` gets an output and every `function_call_output`
  * matches a call. Missing outputs become error-style outputs whose text marks
@@ -1088,18 +1180,7 @@ export const CODEX_UNKNOWN_TOOL_OUTCOME =
 export function reconcileResponsesToolCalls(
 	input: ResponsesRequestInput["input"],
 ): ResponsesRequestInput["input"] {
-	const calls = new Set<string>();
-	const outputs = new Set<string>();
-	for (const item of input) {
-		if (item.type === "function_call" && typeof item.call_id === "string") {
-			calls.add(item.call_id);
-		} else if (
-			item.type === "function_call_output" &&
-			typeof item.call_id === "string"
-		) {
-			outputs.add(item.call_id);
-		}
-	}
+	const { calls, outputs } = collectToolCallIds(input);
 	const missing = new Set([...calls].filter((callId) => !outputs.has(callId)));
 	if (missing.size === 0 && [...outputs].every((callId) => calls.has(callId))) {
 		return input;
@@ -1398,6 +1479,33 @@ export class CodexAdapter extends LlmAdapter {
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
+	// The union of every stored account's catalog.
+	// @param provider - the provider route.
+	// @param signal - caller cancellation.
+	// @param preferCached - answer from a cached catalog when one exists.
+	// @returns the merged catalog, empty when no account is stored.
+	private async listAllAccountModels(
+		provider: string,
+		signal: AbortSignal | undefined,
+		preferCached: boolean,
+	): Promise<readonly LlmModelInfo[]> {
+		const accounts = (await this.options.tokens.list()).map(
+			(entry) => entry.key,
+		);
+		if (accounts.length === 0) {
+			return [];
+		}
+		return unionAccountCatalogs(
+			accounts,
+			(key, accountSignal) =>
+				this.listOwnModels(provider, key, accountSignal, preferCached),
+			{
+				timeoutMs: this.options.discoveryTimeoutMs ?? DISCOVERY_TIMEOUT_MS,
+				...(signal === undefined ? {} : { signal }),
+			},
+		);
+	}
+
 	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
@@ -1406,21 +1514,7 @@ export class CodexAdapter extends LlmAdapter {
 		preferCached = false,
 	): Promise<readonly LlmModelInfo[]> {
 		if (account === undefined) {
-			const accounts = (await this.options.tokens.list()).map(
-				(entry) => entry.key,
-			);
-			if (accounts.length === 0) {
-				return [];
-			}
-			return unionAccountCatalogs(
-				accounts,
-				(key, accountSignal) =>
-					this.listOwnModels(provider, key, accountSignal, preferCached),
-				{
-					timeoutMs: this.options.discoveryTimeoutMs ?? DISCOVERY_TIMEOUT_MS,
-					...(signal === undefined ? {} : { signal }),
-				},
-			);
+			return this.listAllAccountModels(provider, signal, preferCached);
 		}
 		if (!(await this.options.tokens.hasSession(account))) {
 			return [];

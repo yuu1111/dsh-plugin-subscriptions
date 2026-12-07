@@ -151,6 +151,195 @@ type UsageServiceFace = Pick<
 	snapshot?: (provider: TrackedProvider) => Promise<ProviderUsageSnapshot>;
 };
 
+type SnapshotFn = (provider: TrackedProvider) => Promise<ProviderUsageSnapshot>;
+
+/**
+ * ダッシュボード用に 1 プロバイダー分の入力を集める
+ *
+ * @param snapshotFn - プロバイダーの使用量スナップショットを読む関数
+ * @param loggedInAccounts - プロバイダーのログイン済みアカウントを返す関数
+ * @param provider - 対象のプロバイダー
+ * @returns ダッシュボードのプロバイダー入力
+ */
+async function dashboardProviderInput(
+	snapshotFn: SnapshotFn,
+	loggedInAccounts: (provider: TrackedProvider) => Promise<LoggedInAccount[]>,
+	provider: TrackedProvider,
+) {
+	const [snap, loggedIn] = await Promise.all([
+		snapshotFn(provider),
+		loggedInAccounts(provider),
+	]);
+	return {
+		provider,
+		entries: snap.entries,
+		loggedIn,
+		observed: snap.observed,
+		...(snap.clearedAt === undefined ? {} : { clearedAt: snap.clearedAt }),
+		preTracking: snap.total,
+		errors: snap.errors,
+		trackingStartedAt: snap.trackingStartedAt,
+	};
+}
+
+/**
+ * 要求されたアカウントを選ぶ、一覧に無ければ先頭を返す
+ *
+ * @param accounts - ダイアログのアカウント一覧
+ * @param requested - 要求されたアカウントのキー
+ * @returns 選んだアカウントのキー、一覧が空なら undefined
+ */
+function selectAccount(
+	accounts: readonly UsageAccount[],
+	requested: string | undefined,
+): string | undefined {
+	return requested !== undefined &&
+		accounts.some((item) => item.key === requested)
+		? requested
+		: accounts[0]?.key;
+}
+
+/**
+ * ペイロードから表示するウィンドウの問い合わせ条件を作る
+ *
+ * @param payload - アカウント単位の使用量のペイロード
+ * @returns 指定された項目だけを持つ条件
+ */
+function viewQueryOf(payload: AccountUsagePayload) {
+	return {
+		...(payload.kind === undefined ? {} : { kind: payload.kind }),
+		...(payload.scope === undefined ? {} : { scope: payload.scope }),
+		...(payload.at === undefined ? {} : { at: payload.at }),
+	};
+}
+
+/**
+ * スナップショットからアカウント単位の使用量を組み立てる
+ *
+ * @param snapshotFn - プロバイダーの使用量スナップショットを読む関数
+ * @param loggedInAccounts - プロバイダーのログイン済みアカウントを返す関数
+ * @param payload - アカウント単位の使用量のペイロード
+ * @returns アカウント単位の使用量の応答
+ */
+async function accountUsageFromSnapshot(
+	snapshotFn: SnapshotFn,
+	loggedInAccounts: (provider: TrackedProvider) => Promise<LoggedInAccount[]>,
+	payload: AccountUsagePayload,
+): Promise<AccountUsageResponse> {
+	const [loggedIn, snap] = await Promise.all([
+		loggedInAccounts(payload.provider),
+		snapshotFn(payload.provider),
+	]);
+	const accounts = usageAccounts(loggedIn, snap.accounts);
+	const account = selectAccount(accounts, payload.account);
+	const view = buildUsageView(
+		{
+			provider: payload.provider,
+			account: account ?? NO_ACCOUNT,
+			entries: snap.entries,
+			observed: snap.observed(account ?? NO_ACCOUNT),
+			trackingStartedAt: snap.trackingStartedAt,
+			...(snap.clearedAt === undefined ? {} : { clearedAt: snap.clearedAt }),
+			preTracking: snap.total,
+		},
+		viewQueryOf(payload),
+	);
+	checkReported(view, payload);
+	return {
+		provider: payload.provider,
+		...(account === undefined ? {} : { account }),
+		accounts,
+		view,
+		stored: snap.stored,
+		errors: snap.errors,
+	};
+}
+
+/**
+ * 保存済みの使用量を読んでアカウント単位の使用量を組み立てる
+ *
+ * @param service - 使用量を読むサービス
+ * @param loggedInAccounts - プロバイダーのログイン済みアカウントを返す関数
+ * @param payload - アカウント単位の使用量のペイロード
+ * @returns アカウント単位の使用量の応答
+ */
+async function accountUsageFromRead(
+	service: UsageServiceFace,
+	loggedInAccounts: (provider: TrackedProvider) => Promise<LoggedInAccount[]>,
+	payload: AccountUsagePayload,
+): Promise<AccountUsageResponse> {
+	const [loggedIn, storedAccounts] = await Promise.all([
+		loggedInAccounts(payload.provider),
+		service.accounts(payload.provider),
+	]);
+	const accounts = usageAccounts(loggedIn, storedAccounts);
+	const account = selectAccount(accounts, payload.account);
+	const query: AccountUsageQuery = {
+		provider: payload.provider,
+		account: account ?? NO_ACCOUNT,
+		...viewQueryOf(payload),
+	};
+	const [{ view, errors }, stored] = await Promise.all([
+		service.read(query),
+		service.summary(payload.provider),
+	]);
+	checkReported(view, payload);
+	return {
+		provider: payload.provider,
+		...(account === undefined ? {} : { account }),
+		accounts,
+		view,
+		stored,
+		errors,
+	};
+}
+
+/**
+ * 全プロバイダーの履歴を消去し、失敗は集めて返す
+ *
+ * @param service - 使用量のサービス
+ * @returns 最も新しい消去時刻と、集めたエラー
+ */
+async function clearAllProviders(
+	service: UsageServiceFace,
+): Promise<ClearResult> {
+	const errors: string[] = [];
+	let clearedAt: number | undefined;
+	let firstFailure: unknown;
+	for (const tracked of USAGE_TRACKED_PROVIDERS) {
+		try {
+			const result = await service.clear(tracked);
+			clearedAt =
+				clearedAt === undefined
+					? result.clearedAt
+					: Math.max(clearedAt, result.clearedAt);
+			errors.push(...result.errors);
+		} catch (error) {
+			firstFailure ??= error;
+			errors.push(error instanceof Error ? error.message : String(error));
+		}
+	}
+	if (clearedAt === undefined) {
+		throw failureOf(firstFailure);
+	}
+	return { clearedAt, errors };
+}
+
+/**
+ * 最初に起きた失敗を Error にそろえる
+ *
+ * @param failure - 最初に起きた失敗
+ * @returns 投げる Error
+ */
+function failureOf(failure: unknown): Error {
+	if (failure instanceof Error) {
+		return failure;
+	}
+	return new Error(
+		typeof failure === "string" ? failure : "failed to clear usage history",
+	);
+}
+
 /**
  * @param service - the usage reader.
  * @param loggedInAccounts - the provider's logged-in accounts, default first; a store read, no token refresh.
@@ -169,24 +358,9 @@ export function createUsageHistoryController(
 			}
 			const snapshotFn = service.snapshot.bind(service);
 			const providerInputs = await Promise.all(
-				USAGE_TRACKED_PROVIDERS.map(async (provider) => {
-					const [snap, loggedIn] = await Promise.all([
-						snapshotFn(provider),
-						loggedInAccounts(provider),
-					]);
-					return {
-						provider,
-						entries: snap.entries,
-						loggedIn,
-						observed: snap.observed,
-						...(snap.clearedAt === undefined
-							? {}
-							: { clearedAt: snap.clearedAt }),
-						preTracking: snap.total,
-						errors: snap.errors,
-						trackingStartedAt: snap.trackingStartedAt,
-					};
-				}),
+				USAGE_TRACKED_PROVIDERS.map((provider) =>
+					dashboardProviderInput(snapshotFn, loggedInAccounts, provider),
+				),
 			);
 			const trackingStartedAt = providerInputs.reduce(
 				(min, item) => Math.min(min, item.trackingStartedAt),
@@ -204,108 +378,20 @@ export function createUsageHistoryController(
 
 		async accountUsage(payload) {
 			if (service.snapshot !== undefined) {
-				const [loggedIn, snap] = await Promise.all([
-					loggedInAccounts(payload.provider),
-					service.snapshot(payload.provider),
-				]);
-				const accounts = usageAccounts(loggedIn, snap.accounts);
-				const requested = payload.account;
-				const account =
-					requested !== undefined &&
-					accounts.some((item) => item.key === requested)
-						? requested
-						: accounts[0]?.key;
-				const view = buildUsageView(
-					{
-						provider: payload.provider,
-						account: account ?? NO_ACCOUNT,
-						entries: snap.entries,
-						observed: snap.observed(account ?? NO_ACCOUNT),
-						trackingStartedAt: snap.trackingStartedAt,
-						...(snap.clearedAt === undefined
-							? {}
-							: { clearedAt: snap.clearedAt }),
-						preTracking: snap.total,
-					},
-					{
-						...(payload.kind === undefined ? {} : { kind: payload.kind }),
-						...(payload.scope === undefined ? {} : { scope: payload.scope }),
-						...(payload.at === undefined ? {} : { at: payload.at }),
-					},
+				return accountUsageFromSnapshot(
+					service.snapshot.bind(service),
+					loggedInAccounts,
+					payload,
 				);
-				checkReported(view, payload);
-				return {
-					provider: payload.provider,
-					...(account === undefined ? {} : { account }),
-					accounts,
-					view,
-					stored: snap.stored,
-					errors: snap.errors,
-				};
 			}
-			const [loggedIn, storedAccounts] = await Promise.all([
-				loggedInAccounts(payload.provider),
-				service.accounts(payload.provider),
-			]);
-			const accounts = usageAccounts(loggedIn, storedAccounts);
-			const requested = payload.account;
-			const account =
-				requested !== undefined &&
-				accounts.some((item) => item.key === requested)
-					? requested
-					: accounts[0]?.key;
-			const query: AccountUsageQuery = {
-				provider: payload.provider,
-				account: account ?? NO_ACCOUNT,
-				...(payload.kind === undefined ? {} : { kind: payload.kind }),
-				...(payload.scope === undefined ? {} : { scope: payload.scope }),
-				...(payload.at === undefined ? {} : { at: payload.at }),
-			};
-			const [{ view, errors }, stored] = await Promise.all([
-				service.read(query),
-				service.summary(payload.provider),
-			]);
-			checkReported(view, payload);
-			return {
-				provider: payload.provider,
-				...(account === undefined ? {} : { account }),
-				accounts,
-				view,
-				stored,
-				errors,
-			};
+			return accountUsageFromRead(service, loggedInAccounts, payload);
 		},
 
 		async clearUsageHistory(provider) {
 			if (provider !== "all") {
 				return service.clear(provider);
 			}
-			const errors: string[] = [];
-			let clearedAt: number | undefined;
-			let firstFailure: unknown;
-			for (const tracked of USAGE_TRACKED_PROVIDERS) {
-				try {
-					const result = await service.clear(tracked);
-					clearedAt =
-						clearedAt === undefined
-							? result.clearedAt
-							: Math.max(clearedAt, result.clearedAt);
-					errors.push(...result.errors);
-				} catch (error) {
-					firstFailure ??= error;
-					errors.push(error instanceof Error ? error.message : String(error));
-				}
-			}
-			if (clearedAt === undefined) {
-				throw firstFailure instanceof Error
-					? firstFailure
-					: new Error(
-							typeof firstFailure === "string"
-								? firstFailure
-								: "failed to clear usage history",
-						);
-			}
-			return { clearedAt, errors };
+			return clearAllProviders(service);
 		},
 	};
 }

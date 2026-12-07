@@ -25,6 +25,36 @@ import type { SpeedState } from "./speed.js";
 import type { UsageTracking } from "./usage.js";
 
 /**
+ * アカウント単独で扱うモデルのうち Fast ティア対応のものを fastModels に加える
+ *
+ * @param runtime - プラグインのランタイム
+ * @param fastModels - Fast ティア対応のモデル id、追記される
+ */
+async function appendIndependentFastModels(
+	runtime: Runtime,
+	fastModels: string[],
+): Promise<void> {
+	const accountPreferences = runtime.preferences.get("codex").accounts;
+	for (const { key } of (await runtime.codexTokens?.list()) ?? []) {
+		if (
+			!accountPreferences ||
+			!Object.hasOwn(accountPreferences, key) ||
+			accountPreferences[key]?.independentEntry !== true
+		) {
+			continue;
+		}
+		for (const model of fastModels) {
+			if (parseAccountModelId(model)) {
+				continue;
+			}
+			if (await runtime.codexAdapter?.supportsFastTier(model, key)) {
+				fastModels.push(accountModelId(key, model));
+			}
+		}
+	}
+}
+
+/**
  * Speed 設定の取得と更新を担うコントローラーを作る
  *
  * @param runtime - プラグインのランタイム
@@ -37,29 +67,11 @@ export function createSpeedController(
 ): SpeedController {
 	const { modelSpeeds, speedBySession, speedBySessionModel, selectedSpeed } =
 		speedState;
-	const { preferences } = runtime;
 	return {
 		async speed(sessionId, model) {
 			const fastModels =
 				(await runtime.codexAdapter?.fastCapableModels()) ?? [];
-			const accountPreferences = preferences.get("codex").accounts;
-			for (const { key } of (await runtime.codexTokens?.list()) ?? []) {
-				if (
-					!accountPreferences ||
-					!Object.hasOwn(accountPreferences, key) ||
-					accountPreferences[key]?.independentEntry !== true
-				) {
-					continue;
-				}
-				for (const model of fastModels) {
-					if (parseAccountModelId(model)) {
-						continue;
-					}
-					if (await runtime.codexAdapter?.supportsFastTier(model, key)) {
-						fastModels.push(accountModelId(key, model));
-					}
-				}
-			}
+			await appendIndependentFastModels(runtime, fastModels);
 			return {
 				tier:
 					model !== undefined && !fastModels.includes(model)
@@ -84,6 +96,88 @@ export function createSpeedController(
 }
 
 /**
+ * 解決済みのモデル情報から選択画面用の行を作る
+ *
+ * @param provider - プロバイダー
+ * @param model - モデルの id と表示名
+ * @param info - 解決済みのモデル情報
+ * @returns 選択画面の行
+ */
+function modelDefaultView(
+	provider: ProviderId,
+	model: { id: string; name: string },
+	info: LlmResolvedModelInfo,
+): ModelDefaultView {
+	// `defaultEffortOf` rather than a bare index: model ids are catalog
+	// data, and an id like `toString` would otherwise inherit a function.
+	const override = defaultEffortOf(provider, model.id);
+	return {
+		id: model.id,
+		name: model.name,
+		efforts:
+			info.reasoning?.efforts.map((effort) => ({
+				id: effort.id,
+				name: effort.name,
+			})) ?? [],
+		...(override === undefined ? {} : { configured: override }),
+	};
+}
+
+/**
+ * 1 プロバイダー分のモデル選択画面の行を集める
+ *
+ * @param runtime - プラグインのランタイム
+ * @param provider - プロバイダー
+ * @param models - プロバイダーのモデル一覧
+ * @param tierIds - プールが扱うティア ID
+ * @returns モデルごとの行
+ */
+async function modelDefaultViews(
+	runtime: Runtime,
+	provider: ProviderId,
+	models: readonly { id: string; name: string }[],
+	tierIds: ReadonlySet<string>,
+): Promise<ModelDefaultView[]> {
+	const views: ModelDefaultView[] = [];
+	for (const model of models) {
+		if (tierIds.has(model.id) || parseAccountModelId(model.id)) {
+			continue;
+		}
+		let info: LlmResolvedModelInfo | undefined;
+		try {
+			info = await runtime.ctx.llm.resolveModelInfo(provider, model.id);
+		} catch {
+			continue; // one broken entry must not hide the rest
+		}
+		if (info === undefined) {
+			continue;
+		}
+		views.push(modelDefaultView(provider, model, info));
+	}
+	return views;
+}
+
+/**
+ * 全アカウントの探索キャッシュを無効化してルートを再公開する
+ *
+ * @param runtime - プラグインのランタイム
+ */
+function invalidateModelCatalogs(runtime: Runtime): void {
+	const { codexVersion, claudeVersion, adapters, handles } = runtime;
+	codexVersion.invalidate();
+	claudeVersion.invalidate();
+	// This is not an auth transition: retain health, usage and Copilot
+	// reasoning replay, but bypass every account's discovery cache.
+	for (const adapter of adapters.values()) {
+		adapter.clearAccountCatalog();
+	}
+	runtime.poolAdapter?.invalidate();
+	for (const [route, handle] of handles) {
+		handle.replace([route]);
+	}
+}
+
+/**
  * Per-model default effort overrides (the Settings page's model pickers).
  * The catalog re-reads the live model info per model — same source as the
  * session model picker, so the offered effort levels match the picker
@@ -97,21 +191,11 @@ export function createModelDefaultsController(
 	runtime: Runtime,
 	poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>,
 ): ModelDefaultsController {
-	const { ctx, codexVersion, claudeVersion, adapters, handles } = runtime;
+	const { ctx, handles } = runtime;
 	return {
 		async catalog(force = false): Promise<ModelDefaultsCatalog[]> {
 			if (force) {
-				codexVersion.invalidate();
-				claudeVersion.invalidate();
-				// This is not an auth transition: retain health, usage and Copilot
-				// reasoning replay, but bypass every account's discovery cache.
-				for (const adapter of adapters.values()) {
-					adapter.clearAccountCatalog();
-				}
-				runtime.poolAdapter?.invalidate();
-				for (const [route, handle] of handles) {
-					handle.replace([route]);
-				}
+				invalidateModelCatalogs(runtime);
 			}
 			const visible = new Set(
 				ctx.llm.listProviders().map((provider) => provider.id),
@@ -132,35 +216,10 @@ export function createModelDefaultsController(
 				// tier id — an override on one would save cleanly and do nothing. Leave
 				// them out rather than offer a control that cannot take effect.
 				const tierIds = await poolTierIds(provider);
-				const views: ModelDefaultView[] = [];
-				for (const model of models) {
-					if (tierIds.has(model.id) || parseAccountModelId(model.id)) {
-						continue;
-					}
-					let info: LlmResolvedModelInfo | undefined;
-					try {
-						info = await ctx.llm.resolveModelInfo(provider, model.id);
-					} catch {
-						continue; // one broken entry must not hide the rest
-					}
-					if (info === undefined) {
-						continue;
-					}
-					// `defaultEffortOf` rather than a bare index: model ids are catalog
-					// data, and an id like `toString` would otherwise inherit a function.
-					const override = defaultEffortOf(provider, model.id);
-					views.push({
-						id: model.id,
-						name: model.name,
-						efforts:
-							info.reasoning?.efforts.map((effort) => ({
-								id: effort.id,
-								name: effort.name,
-							})) ?? [],
-						...(override === undefined ? {} : { configured: override }),
-					});
-				}
-				catalog.push({ provider, models: views });
+				catalog.push({
+					provider,
+					models: await modelDefaultViews(runtime, provider, models, tierIds),
+				});
 			}
 			return catalog;
 		},

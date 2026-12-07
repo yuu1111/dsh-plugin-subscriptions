@@ -6,6 +6,8 @@
 // Presentation only: merging and de-duplication never rewrite a
 // stored entry. Every user-facing text is a marker id or an `empty` id; the
 // client owns the words.
+
+import { defined } from "../core/defined.js";
 import { RESET_MATCH_TOLERANCE_MS, type TrackedProvider } from "./constants.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
 import {
@@ -248,18 +250,57 @@ function resetRangeOf(entry: WindowUsageEntry): { range?: [number, number] } {
 		: { range: [entry.resetsAt, entry.resetsAt] };
 }
 
+/**
+ * 未定義を無視して 2 つの値から一方を選ぶ
+ *
+ * @param a - 一方の値
+ * @param b - 他方の値
+ * @param pick - 両方が定義されているときの選択関数
+ * @returns 選んだ値、両方が未定義なら undefined
+ */
+function pickDefined(
+	a: number | undefined,
+	b: number | undefined,
+	pick: (x: number, y: number) => number,
+): number | undefined {
+	if (a === undefined) {
+		return b;
+	}
+	if (b === undefined) {
+		return a;
+	}
+	return pick(a, b);
+}
+
 function minDefined(
 	a: number | undefined,
 	b: number | undefined,
 ): number | undefined {
-	return a === undefined ? b : b === undefined ? a : Math.min(a, b);
+	return pickDefined(a, b, Math.min);
 }
 
 function maxDefined(
 	a: number | undefined,
 	b: number | undefined,
 ): number | undefined {
-	return a === undefined ? b : b === undefined ? a : Math.max(a, b);
+	return pickDefined(a, b, Math.max);
+}
+
+/**
+ * 2 つのグループの状態を統合する
+ *
+ * @param a - 一方のグループ
+ * @param b - 他方のグループ
+ * @returns open、ended-early、closed の順に優先した状態
+ */
+function mergedStatus(a: Group, b: Group): Group["status"] {
+	if (a.status === "open" || b.status === "open") {
+		return "open";
+	}
+	if (a.status === "ended-early" || b.status === "ended-early") {
+		return "ended-early";
+	}
+	return "closed";
 }
 
 /** C2 merge on read: earliest start and `countedFrom`, latest reset and end, open wins. */
@@ -274,12 +315,7 @@ function merge(a: Group, b: Group): Group {
 					Math.min(a.range[0], b.range[0]),
 					Math.max(a.range[1], b.range[1]),
 				] as [number, number]);
-	const status =
-		a.status === "open" || b.status === "open"
-			? "open"
-			: a.status === "ended-early" || b.status === "ended-early"
-				? "ended-early"
-				: "closed";
+	const status = mergedStatus(a, b);
 	// Only a merge of Window 0 entries is a Window 0; a zero-length Window 0 joined to the real window starting at its instant is real (V-SAME-START).
 	const window0 = a.window0 && b.window0;
 	return {
@@ -423,6 +459,59 @@ function contains(group: Group, at: number): boolean {
 	);
 }
 
+/**
+ * ウィンドウ 0 のマーカーを返す
+ *
+ * @param first - グループの先頭エントリ
+ * @returns ウィンドウ 0 のマーカー
+ */
+function window0MarkerOf(first: WindowUsageEntry | undefined): ViewMarker {
+	if (first?.window0 === "cleared") {
+		return WINDOW0_MARKER.cleared;
+	}
+	if (first?.kind === "pending") {
+		return WINDOW0_MARKER.pending;
+	}
+	return WINDOW0_MARKER["tracking-start"];
+}
+
+/**
+ * 実ウィンドウに付くマーカーを集める
+ *
+ * @param group - 対象のグループ
+ * @param index - グループの位置
+ * @param groups - 同じ種別のグループ一覧
+ * @param input - 表示を組み立てる入力
+ * @returns 実ウィンドウのマーカー
+ */
+function realWindowMarkers(
+	group: Group,
+	index: number,
+	groups: readonly Group[],
+	input: ViewInput,
+): ViewMarker[] {
+	const markers: ViewMarker[] = [];
+	// The first real window after a Window 0 counts from the anchoring observation, not its start (W0-NO-SPLIT).
+	if (
+		groups.findIndex((candidate) => !candidate.window0) === index &&
+		groups.some((candidate) => candidate.window0)
+	) {
+		markers.push("since-first-observed");
+	}
+	const startedEarlier =
+		group.startsAt !== undefined && group.startsAt < group.countedFrom;
+	if (startedEarlier && group.countedFrom === input.trackingStartedAt) {
+		markers.push("since-tracking");
+	}
+	if (startedEarlier && group.countedFrom === input.clearedAt) {
+		markers.push("since-cleared");
+	}
+	if (group.resetsAt === undefined) {
+		markers.push("boundaries-unknown");
+	}
+	return markers;
+}
+
 function markersOf(
 	group: Group,
 	index: number,
@@ -430,40 +519,13 @@ function markersOf(
 	input: ViewInput,
 	observed: ObservedWindow | undefined,
 ): ViewMarker[] {
-	const markers = new Set<ViewMarker>();
-	const [first] = group.entries;
 	// After a clear the first Window 0 reads "since history was cleared" even before the kind is known;
 	// otherwise a pending Window 0 has the not-observed label.
-	if (group.window0) {
-		markers.add(
-			WINDOW0_MARKER[
-				first?.window0 === "cleared"
-					? "cleared"
-					: first?.kind === "pending"
-						? "pending"
-						: "tracking-start"
-			],
-		);
-	} else {
-		// The first real window after a Window 0 counts from the anchoring observation, not its start (W0-NO-SPLIT).
-		if (
-			groups.findIndex((candidate) => !candidate.window0) === index &&
-			groups.some((candidate) => candidate.window0)
-		) {
-			markers.add("since-first-observed");
-		}
-		const startedEarlier =
-			group.startsAt !== undefined && group.startsAt < group.countedFrom;
-		if (startedEarlier && group.countedFrom === input.trackingStartedAt) {
-			markers.add("since-tracking");
-		}
-		if (startedEarlier && group.countedFrom === input.clearedAt) {
-			markers.add("since-cleared");
-		}
-		if (group.resetsAt === undefined) {
-			markers.add("boundaries-unknown");
-		}
-	}
+	const markers = new Set<ViewMarker>(
+		group.window0
+			? [window0MarkerOf(group.entries[0])]
+			: realWindowMarkers(group, index, groups, input),
+	);
 	if (group.status === "ended-early") {
 		markers.add("ended-early");
 		if (group.entries.some((entry) => entry.endReason === "detected")) {
@@ -485,16 +547,10 @@ function mergedQuota(entries: readonly WindowUsageEntry[]): {
 	let latestObs = Number.NEGATIVE_INFINITY;
 	for (const entry of entries) {
 		if (entry.quotaPeakPercent !== undefined) {
-			peak =
-				peak === undefined
-					? entry.quotaPeakPercent
-					: Math.max(peak, entry.quotaPeakPercent);
+			peak = maxDefined(peak, entry.quotaPeakPercent);
 		}
 		if (entry.quotaUsedPercent !== undefined) {
-			peak =
-				peak === undefined
-					? entry.quotaUsedPercent
-					: Math.max(peak, entry.quotaUsedPercent);
+			peak = maxDefined(peak, entry.quotaUsedPercent);
 			const obs =
 				entry.quotaObservedAt ?? entry.lastAddedAt ?? entry.countedFrom;
 			if (latestPct === undefined || obs >= latestObs) {
@@ -574,6 +630,62 @@ function emptyState(input: ViewInput): UsageView["empty"] {
 }
 
 /**
+ * 問い合わせに対して表示する種別を選ぶ
+ *
+ * @param query - 表示するウィンドウの条件
+ * @param kinds - 表示できる種別
+ * @param byOption - 種別ごとのグループ一覧
+ * @param input - 表示を組み立てる入力
+ * @param pendingTransition - pending から報告済みの種別への遷移中か
+ * @returns 選んだ種別、なければ undefined
+ */
+function selectOption(
+	query: ViewQuery,
+	kinds: readonly KindOption[],
+	byOption: ReadonlyMap<string, Group[]>,
+	input: ViewInput,
+	pendingTransition: boolean,
+): KindOption | undefined {
+	if (query.kind !== undefined && !pendingTransition) {
+		return {
+			kind: query.kind,
+			...(query.scope === undefined ? {} : { scope: query.scope }),
+		};
+	}
+	const newlyReported = pendingTransition
+		? kinds.find((option) =>
+				input.observed.some((window) => sameOption(window, option)),
+			)
+		: undefined;
+	return (
+		newlyReported ??
+		kinds.find(
+			(option) => (byOption.get(optionKey(option))?.length ?? 0) > 0,
+		) ??
+		kinds[0]
+	);
+}
+
+/**
+ * 指定した時刻を含むウィンドウの位置を返す
+ *
+ * @param groups - 選んだ種別のグループ一覧
+ * @param at - 時刻、省略時は現在のウィンドウ
+ * @param pendingTransition - pending から報告済みの種別への遷移中か
+ * @returns グループの位置、見つからなければ -1
+ */
+function windowIndexAt(
+	groups: readonly Group[],
+	at: number | undefined,
+	pendingTransition: boolean,
+): number {
+	if (at === undefined || pendingTransition) {
+		return groups.length - 1;
+	}
+	return groups.findLastIndex((group) => contains(group, at));
+}
+
+/**
  * Build the view of one account for one query: the kinds it can
  * show, the selected window with markers and token totals, and the navigation
  * facts. Without a query it is the default view: the current window of the
@@ -598,28 +710,16 @@ export function buildUsageView(
 		query.kind === "pending" &&
 		query.scope === undefined &&
 		!kinds.some((option) => option.kind === "pending");
-	const newlyReported = pendingTransition
-		? kinds.find((option) =>
-				input.observed.some((window) => sameOption(window, option)),
-			)
-		: undefined;
-	const selected: KindOption | undefined =
-		query.kind !== undefined && !pendingTransition
-			? {
-					kind: query.kind,
-					...(query.scope === undefined ? {} : { scope: query.scope }),
-				}
-			: (newlyReported ??
-				kinds.find(
-					(option) => (byOption.get(optionKey(option))?.length ?? 0) > 0,
-				) ??
-				kinds[0]);
+	const selected = selectOption(
+		query,
+		kinds,
+		byOption,
+		input,
+		pendingTransition,
+	);
 	const groups =
 		selected === undefined ? [] : (byOption.get(optionKey(selected)) ?? []);
-	const index =
-		query.at === undefined || pendingTransition
-			? groups.length - 1
-			: groups.findLastIndex((group) => contains(group, query.at!));
+	const index = windowIndexAt(groups, query.at, pendingTransition);
 	const group = index < 0 ? undefined : groups[index];
 	const previous = index <= 0 ? undefined : groups[index - 1];
 	const next = group === undefined ? undefined : groups[index + 1];
@@ -634,7 +734,15 @@ export function buildUsageView(
 		...(selected === undefined ? {} : { selected }),
 		...(group === undefined
 			? {}
-			: { window: presentWindow(group, index, groups, selected!, input) }),
+			: {
+					window: presentWindow(
+						group,
+						index,
+						groups,
+						defined(selected, "selected is missing"),
+						input,
+					),
+				}),
 		...(previous === undefined ? {} : { previousAt: previous.countedFrom }),
 		...(next === undefined ? {} : { nextAt: next.countedFrom }),
 		...(empty === undefined ? {} : { empty }),
@@ -659,7 +767,15 @@ export function allWindowsOf(input: ViewInput): ViewWindow[] {
 	for (const option of kinds) {
 		const groups = windowsOf(entries, option);
 		for (let i = 0; i < groups.length; i++) {
-			result.push(presentWindow(groups[i]!, i, groups, option, input));
+			result.push(
+				presentWindow(
+					defined(groups[i], "groups[i] is missing"),
+					i,
+					groups,
+					option,
+					input,
+				),
+			);
 		}
 	}
 	return result;

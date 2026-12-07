@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
+import { defined } from "../src/core/defined.js";
 import { noopAsync } from "../src/core/noop.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 import { CODEX_API_URL, CodexAdapter } from "../src/providers/codex/adapter.js";
@@ -140,7 +141,13 @@ for (const provider of ["codex", "grok"] as const) {
 			if (provider === "grok") {
 				assert.equal(call.headers.has("session-id"), false);
 			} else {
-				assert.match(call.headers.get("session-id")!, UUID_RE);
+				assert.match(
+					defined(
+						call.headers.get("session-id"),
+						"call.headers.get('session-id') is missing",
+					),
+					UUID_RE,
+				);
 			}
 		}
 		if (provider === "codex") {

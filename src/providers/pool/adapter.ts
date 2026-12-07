@@ -275,21 +275,52 @@ export class PoolAdapter extends LlmAdapter {
 		if (definition === undefined) {
 			throw new LlmError(`unknown pool model "${model}"`, "NO_ADAPTER");
 		}
-		const resolved: LlmResolvedModelInfo[] = [];
-		let lastFailure: unknown;
 		const members = await withAbortSignal(
 			() => this.concrete(definition.members),
 			signal,
 		);
+		const { resolved, eligible, lastFailure } = await this.resolveMembers(
+			model,
+			members,
+			signal,
+		);
+		if (resolved.length === 0) {
+			throw new LlmError(
+				`pool "${model}" has no usable member`,
+				"NO_ADAPTER",
+				lastFailure === undefined ? {} : { cause: lastFailure },
+			);
+		}
+		return {
+			model: poolModelInfo(provider, model, definition, resolved),
+			stream: (options) => this.streamMembers(options, eligible),
+		};
+	}
+
+	// Resolve every member's own model, tolerating per-member failures (a
+	// misconfigured tier member, a logged-out provider throwing AUTH): the pool
+	// serves as long as ONE member resolves, mirroring stream()'s failover.
+	// @param model - the pool model id (for diagnostics).
+	// @param members - the concrete members to resolve.
+	// @param signal - aborts the resolution.
+	// @returns the resolved infos, their members, and the last failure seen.
+	private async resolveMembers(
+		model: string,
+		members: ConcretePoolMember[],
+		signal?: AbortSignal,
+	): Promise<{
+		resolved: LlmResolvedModelInfo[];
+		eligible: ConcretePoolMember[];
+		lastFailure: unknown;
+	}> {
+		const resolved: LlmResolvedModelInfo[] = [];
 		const eligible: ConcretePoolMember[] = [];
+		let lastFailure: unknown;
 		for (const member of members) {
 			const adapter = this.options.adapters[member.provider];
 			if (adapter === undefined) {
 				continue;
 			}
-			// Tolerate per-member failures (a misconfigured tier member, a
-			// logged-out provider throwing AUTH): the pool serves as long as ONE
-			// member resolves, mirroring stream()'s failover semantics.
 			try {
 				resolved.push(
 					await withAbortSignal(
@@ -312,41 +343,7 @@ export class PoolAdapter extends LlmAdapter {
 				);
 			}
 		}
-		if (resolved.length === 0) {
-			throw new LlmError(
-				`pool "${model}" has no usable member`,
-				"NO_ADAPTER",
-				lastFailure === undefined ? {} : { cause: lastFailure },
-			);
-		}
-		const contextWindows = resolved
-			.map((info) => info.context?.contextWindow)
-			.filter(isNumber);
-		const maxTokens = resolved
-			.map((info) => info.defaultMaxTokens)
-			.filter(isNumber);
-		const reasoning = intersectReasoning(resolved);
-		const modalities = intersectModalities(resolved);
-		const info: LlmResolvedModelInfo = {
-			provider,
-			id: model,
-			name: definition.name ?? model,
-			...(definition.description === undefined
-				? {}
-				: { description: definition.description }),
-			...(contextWindows.length > 0
-				? { context: { contextWindow: Math.min(...contextWindows) } }
-				: {}),
-			...(maxTokens.length > 0
-				? { defaultMaxTokens: Math.min(...maxTokens) }
-				: {}),
-			...(reasoning === undefined ? {} : { reasoning }),
-			...(modalities === undefined ? {} : { inputModalities: modalities }),
-		};
-		return {
-			model: info,
-			stream: (options) => this.streamMembers(options, eligible),
-		};
+		return { resolved, eligible, lastFailure };
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -384,69 +381,11 @@ export class PoolAdapter extends LlmAdapter {
 				continue;
 			}
 			tried += 1;
-			const iterator = streamAccountWithReplay(
-				adapter,
-				{ ...options, provider: member.provider },
-				member.account,
-				member.model,
-				this.options.onRequestEnd,
-			)[Symbol.asyncIterator]();
-			let first: IteratorResult<StreamChunk>;
-			const leadingUsage: StreamChunk[] = [];
+			let started: StartedMember;
 			try {
-				first = await iterator.next();
-				// Usage is metadata, not delivered model content. Empty completions
-				// commonly send usage before their terminal failure.
-				while (!first.done && first.value.type === "usage") {
-					leadingUsage.push(first.value);
-					first = await iterator.next();
-				}
-				if (first.done === true) {
-					throw new LlmError(
-						`${memberLabel(member)} returned an empty stream`,
-						EMPTY_RESPONSE_CODE,
-					);
-				}
-				if (
-					first.value.type === "finish" &&
-					first.value.reason.kind === "error"
-				) {
-					const failure = first.value.reason.failure;
-					throw llmErrorFromFailure(failure);
-				}
+				started = await startMember(adapter, options, member, this.options);
 			} catch (error: unknown) {
-				try {
-					await iterator.return?.();
-				} catch {
-					/* preserve the attempt failure */
-				}
-				options.signal?.throwIfAborted();
-				const classification = classifyPoolFailure(error, member.provider);
-				if (classification.action === "throw") {
-					throw error;
-				}
-				if ("cooldownMs" in classification) {
-					this.options.health.markUnavailable(
-						classification.scope === "account"
-							? accountKey(member.provider, member.account)
-							: memberKey(member.provider, member.account, member.model),
-						classification.cooldownMs,
-						classification.reason,
-					);
-					// Re-poll after quota failure, preserving known exhaustion on other
-					// model lanes if that lookup fails. Usage-endpoint cooldowns remain.
-					// Transient/auth failures say nothing about quota — keep the cache.
-					if (
-						classification.reason === QUOTA_EXCEEDED_CODE ||
-						classification.reason === "RATE_LIMIT"
-					) {
-						this.options.usage.expire(member.provider, member.account);
-					}
-				}
-				this.options.onWarn(
-					`pool "${options.model}": ${memberLabel(member)} failed before any output` +
-						` (${describeFailure(error)}); trying the next member`,
-				);
+				this.recordFailure(options, member, error);
 				lastFailure = { member, error };
 				if (error instanceof LlmError && error.code === EMPTY_RESPONSE_CODE) {
 					emptied.push(member);
@@ -454,29 +393,7 @@ export class PoolAdapter extends LlmAdapter {
 				continue;
 			}
 			this.remember(options.model, options.sessionId, member);
-			// Past the first content chunk there is no clean attempt boundary: whatever
-			// the member does next (including failing) reaches the caller as-is.
-			// The finally closes the member stream when the CALLER walks away
-			// early (break / .return()) — manual iteration does not propagate
-			// closure the way `yield*` would, and a half-consumed member stream
-			// must not linger holding its connection.
-			try {
-				yield* leadingUsage;
-				yield first.value;
-				for (
-					let next = await iterator.next();
-					next.done !== true;
-					next = await iterator.next()
-				) {
-					yield next.value;
-				}
-			} finally {
-				try {
-					await iterator.return?.();
-				} catch {
-					// Closing a half-consumed member stream must not mask the outcome.
-				}
-			}
+			yield* relayMember(started);
 			return;
 		}
 		const retryNow = emptied.some((member) =>
@@ -487,6 +404,45 @@ export class PoolAdapter extends LlmAdapter {
 			),
 		);
 		throw this.exhausted(options.model, members, lastFailure, tried, retryNow);
+	}
+
+	// Rethrow what must reach the caller; otherwise cool the failed member
+	// down and warn that the next one is tried.
+	// @param options - the request being served.
+	// @param member - the member whose attempt failed.
+	// @param error - the failure before any output.
+	private recordFailure(
+		options: GenerateOptions,
+		member: ConcretePoolMember,
+		error: unknown,
+	): void {
+		options.signal?.throwIfAborted();
+		const classification = classifyPoolFailure(error, member.provider);
+		if (classification.action === "throw") {
+			throw error;
+		}
+		if ("cooldownMs" in classification) {
+			this.options.health.markUnavailable(
+				classification.scope === "account"
+					? accountKey(member.provider, member.account)
+					: memberKey(member.provider, member.account, member.model),
+				classification.cooldownMs,
+				classification.reason,
+			);
+			// Re-poll after quota failure, preserving known exhaustion on other
+			// model lanes if that lookup fails. Usage-endpoint cooldowns remain.
+			// Transient/auth failures say nothing about quota — keep the cache.
+			if (
+				classification.reason === QUOTA_EXCEEDED_CODE ||
+				classification.reason === "RATE_LIMIT"
+			) {
+				this.options.usage.expire(member.provider, member.account);
+			}
+		}
+		this.options.onWarn(
+			`pool "${options.model}": ${memberLabel(member)} failed before any output` +
+				` (${describeFailure(error)}); trying the next member`,
+		);
 	}
 
 	// Health and known quota exhaustion filter BOTH strategies. An applicable
@@ -530,12 +486,7 @@ export class PoolAdapter extends LlmAdapter {
 		);
 		const eligible = usable.filter((member) => !quotas.get(member)?.exhausted);
 		if (eligible.length === 0) {
-			const message =
-				`pool "${poolId}": all currently usable accounts have exhausted subscription quota (>=100% in an applicable window) and have no remaining Codex credits.` +
-				" Request stopped. Wait for a quota reset, add credits, or refresh this account’s usage in Settings > Subscriptions after using a reset card." +
-				" 订阅额度已耗尽且没有剩余 Codex credits，已停止请求。补充 credits 或使用重置卡后，请在设置 → 订阅中刷新对应账号的用量。";
-			this.options.onWarn(message);
-			throw new LlmError(message, QUOTA_EXCEEDED_CODE);
+			throw this.quotaExhausted(poolId);
 		}
 		const included = eligible.filter(
 			(member) => quotas.get(member)?.creditFunded !== true,
@@ -564,6 +515,42 @@ export class PoolAdapter extends LlmAdapter {
 						...ordered.filter((member) => member !== stickyMember),
 					];
 		}
+		return this.orderByUrgency(
+			included,
+			creditFunded,
+			quotas,
+			stickySpendsCredits ? undefined : stickyMember,
+			stickyMember,
+		);
+	}
+
+	// The error for a pool whose every usable account is out of quota.
+	// @param poolId - the pool model id.
+	// @returns the quota error, already reported through onWarn.
+	private quotaExhausted(poolId: string): LlmError {
+		const message =
+			`pool "${poolId}": all currently usable accounts have exhausted subscription quota (>=100% in an applicable window) and have no remaining Codex credits.` +
+			" Request stopped. Wait for a quota reset, add credits, or refresh this account’s usage in Settings > Subscriptions after using a reset card." +
+			" 订阅额度已耗尽且没有剩余 Codex credits，已停止请求。补充 credits 或使用重置卡后，请在设置 → 订阅中刷新对应账号的用量。";
+		this.options.onWarn(message);
+		return new LlmError(message, QUOTA_EXCEEDED_CODE);
+	}
+
+	// Order the members of the quota-aware strategies: urgency within the
+	// included class, then near-full and credit-funded ones.
+	// @param included - members still on included quota.
+	// @param creditFunded - members spending credits.
+	// @param quotas - the quota of each member.
+	// @param stickyHeld - the sticky member when it may keep leading, else undefined.
+	// @param stickyMember - the sticky member whatever its funding.
+	// @returns the members in attempt order.
+	private orderByUrgency(
+		included: ConcretePoolMember[],
+		creditFunded: ConcretePoolMember[],
+		quotas: ReadonlyMap<ConcretePoolMember, MemberQuota>,
+		stickyHeld: ConcretePoolMember | undefined,
+		stickyMember: ConcretePoolMember | undefined,
+	): ConcretePoolMember[] {
 		const scored = included.filter(
 			(member) => quotas.get(member)?.available === true,
 		);
@@ -592,13 +579,12 @@ export class PoolAdapter extends LlmAdapter {
 			}
 		} else if (
 			scored.length === 0 &&
-			stickyMember !== undefined &&
-			!stickySpendsCredits &&
-			quotaFull.includes(stickyMember)
+			stickyHeld !== undefined &&
+			quotaFull.includes(stickyHeld)
 		) {
 			// Sticky holds when it stays on included quota, or when all included quota is gone.
-			quotaFull.splice(quotaFull.indexOf(stickyMember), 1);
-			quotaFull.unshift(stickyMember);
+			quotaFull.splice(quotaFull.indexOf(stickyHeld), 1);
+			quotaFull.unshift(stickyHeld);
 		}
 		return [...scored, ...quotaFull];
 	}
@@ -659,24 +645,14 @@ export class PoolAdapter extends LlmAdapter {
 			retryAfterMs === undefined
 				? ""
 				: ` recovers in ${formatDuration(retryAfterMs)}`;
-		let message: string;
-		let code: string;
-		if (last !== undefined) {
-			const { member, error } = last;
-			code = error instanceof LlmError ? error.code : "TRANSPORT";
-			message =
-				`pool "${model}" exhausted: ${tried} of ${pool.length} member(s) failed;` +
-				` last ${memberLabel(member)} (${describeFailure(error)})` +
-				(cooling === undefined ? "" : `; earliest member${recovers}`);
-		} else if (cooling !== undefined) {
-			code = cooling.reason;
-			message =
-				`pool "${model}" exhausted: every member is cooling down;` +
-				` ${cooling.key} (${cooling.reason})${recovers}`;
-		} else {
-			code = "NO_ADAPTER";
-			message = `pool "${model}" exhausted: no usable member`;
-		}
+		const { code, message } = exhaustedReport(
+			model,
+			pool.length,
+			tried,
+			last,
+			cooling,
+			recovers,
+		);
 		const failure =
 			last?.error instanceof LlmError ? last.error.failure : undefined;
 		this.options.onWarn(message);
@@ -695,6 +671,184 @@ export class PoolAdapter extends LlmAdapter {
 			last === undefined ? undefined : { cause: last.error },
 		);
 	}
+}
+
+/**
+ * A member whose stream has produced its first content chunk
+ */
+interface StartedMember {
+	iterator: AsyncIterator<StreamChunk>;
+	first: StreamChunk;
+	leadingUsage: StreamChunk[];
+}
+
+/**
+ * Open a member stream up to its first content chunk. Usage is metadata, not
+ * delivered model content, and empty completions commonly send usage before
+ * their terminal failure, so leading usage chunks are buffered.
+ *
+ * @param adapter - the member's provider adapter
+ * @param options - the request being served
+ * @param member - the member to attempt
+ * @param deps - the pool's observers
+ * @returns the opened stream with its first content chunk
+ */
+async function startMember(
+	adapter: AccountAwareAdapter,
+	options: GenerateOptions,
+	member: ConcretePoolMember,
+	deps: Pick<PoolAdapterOptions, "onRequestEnd">,
+): Promise<StartedMember> {
+	const iterator = streamAccountWithReplay(
+		adapter,
+		{ ...options, provider: member.provider },
+		member.account,
+		member.model,
+		deps.onRequestEnd,
+	)[Symbol.asyncIterator]();
+	const leadingUsage: StreamChunk[] = [];
+	try {
+		let first = await iterator.next();
+		while (!first.done && first.value.type === "usage") {
+			leadingUsage.push(first.value);
+			first = await iterator.next();
+		}
+		if (first.done === true) {
+			throw new LlmError(
+				`${memberLabel(member)} returned an empty stream`,
+				EMPTY_RESPONSE_CODE,
+			);
+		}
+		if (first.value.type === "finish" && first.value.reason.kind === "error") {
+			throw llmErrorFromFailure(first.value.reason.failure);
+		}
+		return { iterator, first: first.value, leadingUsage };
+	} catch (error: unknown) {
+		try {
+			await iterator.return?.();
+		} catch {
+			/* preserve the attempt failure */
+		}
+		throw error;
+	}
+}
+
+/**
+ * Relay an opened member stream to the caller. Past the first content chunk
+ * there is no clean attempt boundary: whatever the member does next (including
+ * failing) reaches the caller as-is. The finally closes the member stream when
+ * the CALLER walks away early (break / .return()) — manual iteration does not
+ * propagate closure the way `yield*` would, and a half-consumed member stream
+ * must not linger holding its connection.
+ *
+ * @param started - the opened member stream
+ * @returns the member's chunks, leading usage first
+ */
+async function* relayMember(
+	started: StartedMember,
+): AsyncGenerator<StreamChunk> {
+	const { iterator, first, leadingUsage } = started;
+	try {
+		yield* leadingUsage;
+		yield first;
+		for (
+			let next = await iterator.next();
+			next.done !== true;
+			next = await iterator.next()
+		) {
+			yield next.value;
+		}
+	} finally {
+		try {
+			await iterator.return?.();
+		} catch {
+			// Closing a half-consumed member stream must not mask the outcome.
+		}
+	}
+}
+
+/**
+ * Build the pool's model info from the intersection of its members' capabilities.
+ *
+ * @param provider - the pool's provider route
+ * @param model - the pool model id
+ * @param definition - the pool definition
+ * @param resolved - the resolved info of every usable member
+ * @returns the conservative pool model info
+ */
+function poolModelInfo(
+	provider: string,
+	model: string,
+	definition: PoolDefinition,
+	resolved: readonly LlmResolvedModelInfo[],
+): LlmResolvedModelInfo {
+	const contextWindows = resolved
+		.map((info) => info.context?.contextWindow)
+		.filter(isNumber);
+	const maxTokens = resolved
+		.map((info) => info.defaultMaxTokens)
+		.filter(isNumber);
+	const reasoning = intersectReasoning(resolved);
+	const modalities = intersectModalities(resolved);
+	return {
+		provider,
+		id: model,
+		name: definition.name ?? model,
+		...(definition.description === undefined
+			? {}
+			: { description: definition.description }),
+		...(contextWindows.length > 0
+			? { context: { contextWindow: Math.min(...contextWindows) } }
+			: {}),
+		...(maxTokens.length > 0
+			? { defaultMaxTokens: Math.min(...maxTokens) }
+			: {}),
+		...(reasoning === undefined ? {} : { reasoning }),
+		...(modalities === undefined ? {} : { inputModalities: modalities }),
+	};
+}
+
+/**
+ * Pick the code and message of an exhausted-pool error from why it ran dry.
+ *
+ * @param model - the pool model id
+ * @param poolSize - the number of members in the pool
+ * @param tried - the number of members attempted
+ * @param last - the last member failure of this request
+ * @param cooling - the cooling record that kept members out
+ * @param recovers - the recovery hint suffix
+ * @returns the error code and message
+ */
+function exhaustedReport(
+	model: string,
+	poolSize: number,
+	tried: number,
+	last: MemberFailure | undefined,
+	cooling: ReturnType<PoolHealthRegistry["earliestRecoveryRecord"]>,
+	recovers: string,
+): { code: string; message: string } {
+	if (last !== undefined) {
+		const { member, error } = last;
+		return {
+			code: error instanceof LlmError ? error.code : "TRANSPORT",
+			message:
+				`pool "${model}" exhausted: ${tried} of ${poolSize} member(s) failed;` +
+				` last ${memberLabel(member)} (${describeFailure(error)})` +
+				(cooling === undefined ? "" : `; earliest member${recovers}`),
+		};
+	}
+	if (cooling !== undefined) {
+		return {
+			code: cooling.reason,
+			message:
+				`pool "${model}" exhausted: every member is cooling down;` +
+				` ${cooling.key} (${cooling.reason})${recovers}`,
+		};
+	}
+	return {
+		code: "NO_ADAPTER",
+		message: `pool "${model}" exhausted: no usable member`,
+	};
 }
 
 /** The member that failed last in one request, with its failure. */

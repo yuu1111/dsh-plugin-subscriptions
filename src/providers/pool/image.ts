@@ -34,6 +34,66 @@ export interface ImageAccountRequest<S extends ImageSession> {
 	send: (session: S) => Promise<Response>;
 }
 
+const AUTH_CODES: readonly string[] = [
+	ACCOUNT_SUSPENDED_CODE,
+	"AUTH",
+	"INVALID_CREDENTIAL",
+	"MISSING_CREDENTIAL",
+];
+
+const SWITCHABLE_CODES: readonly string[] = [
+	...AUTH_CODES,
+	"RATE_LIMIT",
+	"HTTP_402",
+	"HTTP_404",
+];
+
+/**
+ * 失敗したアカウントを休ませる時間を決める
+ *
+ * @param failure - アカウントが返した失敗
+ * @returns クールダウンのミリ秒
+ */
+function cooldownFor(failure: LlmError): number {
+	const retryAfter = failure.failure.providerRetryAfterMs;
+	if (retryAfter !== undefined) {
+		return retryAfter;
+	}
+	if (failure.code === "RATE_LIMIT") {
+		return DEFAULT_QUOTA_COOLDOWN_MS;
+	}
+	return AUTH_CODES.includes(failure.code)
+		? AUTH_COOLDOWN_MS
+		: TRANSIENT_COOLDOWN_MS;
+}
+
+/**
+ * 応答が 401 のときだけセッションを更新して 1 度再送する
+ *
+ * @param request - 画像アカウント選択リクエスト
+ * @param account - 送信先アカウントのキー
+ * @typeParam S - 画像セッションの型
+ * @returns 最終的な応答
+ */
+async function sendWithRefresh<S extends ImageSession>(
+	request: ImageAccountRequest<S>,
+	account: string,
+): Promise<Response> {
+	const { tokens, signal, send } = request;
+	let session = await tokens.session(account);
+	signal.throwIfAborted();
+	let response = await send(session);
+	// Only a definitive unauthorized rejection permits retrying this account.
+	if (response.status === 401) {
+		await response.body?.cancel();
+		session = await tokens.session(account, true);
+		signal.throwIfAborted();
+		response = await send(session);
+	}
+	signal.throwIfAborted();
+	return response;
+}
+
 /**
  * 画像生成用のアカウントプール
  */
@@ -58,7 +118,7 @@ export class ImageAccountPool {
 	async request<S extends ImageSession>(
 		request: ImageAccountRequest<S>,
 	): Promise<Response> {
-		const { provider, tokens, signal, owner, send, rateLimitReset } = request;
+		const { provider, tokens, signal, owner } = request;
 		signal.throwIfAborted();
 		const accounts = await tokens.list();
 		if (accounts.length === 0) {
@@ -72,14 +132,7 @@ export class ImageAccountPool {
 		const members = (pooling ? accounts : accounts.slice(0, 1)).map(
 			(entry) => entry.key,
 		);
-		const sticky =
-			pooling && owner !== undefined
-				? this.sticky.get(owner)?.get(provider)
-				: undefined;
-		const ordered =
-			sticky !== undefined && members.includes(sticky)
-				? [sticky, ...members.filter((key) => key !== sticky)]
-				: members;
+		const ordered = this.orderAccounts(provider, owner, members, pooling);
 		let lastError: unknown;
 		for (const account of ordered) {
 			signal.throwIfAborted();
@@ -87,76 +140,18 @@ export class ImageAccountPool {
 			if (pooling && !this.health.isAvailable(key)) {
 				continue;
 			}
-			let failure: LlmError;
-			try {
-				let session = await tokens.session(account);
-				signal.throwIfAborted();
-				let response = await send(session);
-				// Only a definitive unauthorized rejection permits retrying this account.
-				if (response.status === 401) {
-					await response.body?.cancel();
-					session = await tokens.session(account, true);
-					signal.throwIfAborted();
-					response = await send(session);
-				}
-				signal.throwIfAborted();
-				if (response.ok) {
-					if (pooling && owner !== undefined) {
-						let affinity = this.sticky.get(owner);
-						if (affinity === undefined) {
-							affinity = new Map();
-							this.sticky.set(owner, affinity);
-						}
-						affinity.set(provider, account);
-					}
-					return response;
-				}
-				// Images can be produced despite timeouts/server failures. Switch only on
-				// explicit auth/quota/entitlement rejection, never ambiguous transport/5xx.
-				failure = await httpLlmError(response, "image_generate", {
-					rateLimitReset,
-				});
-				if (![401, 402, 403, 404, 429].includes(response.status)) {
-					throw failure;
-				}
-			} catch (error) {
-				signal.throwIfAborted();
-				if (
-					!(error instanceof LlmError) ||
-					![
-						ACCOUNT_SUSPENDED_CODE,
-						"AUTH",
-						"INVALID_CREDENTIAL",
-						"MISSING_CREDENTIAL",
-						"RATE_LIMIT",
-						"HTTP_402",
-						"HTTP_404",
-					].includes(error.code)
-				) {
-					throw error;
-				}
-				failure = error;
+			const outcome = await this.attempt(request, account, pooling);
+			if (!(outcome instanceof LlmError)) {
+				return outcome;
 			}
 			if (!pooling) {
-				throw failure;
+				throw outcome;
 			}
-			const delay =
-				failure.failure.providerRetryAfterMs ??
-				(failure.code === "RATE_LIMIT"
-					? DEFAULT_QUOTA_COOLDOWN_MS
-					: [
-								ACCOUNT_SUSPENDED_CODE,
-								"AUTH",
-								"INVALID_CREDENTIAL",
-								"MISSING_CREDENTIAL",
-							].includes(failure.code)
-						? AUTH_COOLDOWN_MS
-						: TRANSIENT_COOLDOWN_MS);
-			this.health.markUnavailable(key, delay, failure.code);
+			this.health.markUnavailable(key, cooldownFor(outcome), outcome.code);
 			this.options.onWarn?.(
-				`image pool ${provider}: account ${members.indexOf(account) + 1}/${members.length} rejected (${failure.code}); checking remaining accounts`,
+				`image pool ${provider}: account ${members.indexOf(account) + 1}/${members.length} rejected (${outcome.code}); checking remaining accounts`,
 			);
-			lastError = failure;
+			lastError = outcome;
 		}
 		if (lastError !== undefined) {
 			throw lastError;
@@ -171,5 +166,69 @@ export class ImageAccountPool {
 				? {}
 				: { providerRetryAfterMs: Math.max(0, recovery - Date.now()) },
 		);
+	}
+
+	private orderAccounts(
+		provider: ImageProvider,
+		owner: object | undefined,
+		members: string[],
+		pooling: boolean,
+	): string[] {
+		const sticky =
+			pooling && owner !== undefined
+				? this.sticky.get(owner)?.get(provider)
+				: undefined;
+		return sticky !== undefined && members.includes(sticky)
+			? [sticky, ...members.filter((key) => key !== sticky)]
+			: members;
+	}
+
+	private rememberAccount(
+		owner: object,
+		provider: ImageProvider,
+		account: string,
+	): void {
+		let affinity = this.sticky.get(owner);
+		if (affinity === undefined) {
+			affinity = new Map();
+			this.sticky.set(owner, affinity);
+		}
+		affinity.set(provider, account);
+	}
+
+	// 1 つのアカウントで試み、成功した応答か、別アカウントへ切り替える失敗を返す
+	private async attempt<S extends ImageSession>(
+		request: ImageAccountRequest<S>,
+		account: string,
+		pooling: boolean,
+	): Promise<Response | LlmError> {
+		const { provider, signal, owner, rateLimitReset } = request;
+		try {
+			const response = await sendWithRefresh(request, account);
+			if (response.ok) {
+				if (pooling && owner !== undefined) {
+					this.rememberAccount(owner, provider, account);
+				}
+				return response;
+			}
+			// Images can be produced despite timeouts/server failures. Switch only on
+			// explicit auth/quota/entitlement rejection, never ambiguous transport/5xx.
+			const failure = await httpLlmError(response, "image_generate", {
+				rateLimitReset,
+			});
+			if (![401, 402, 403, 404, 429].includes(response.status)) {
+				throw failure;
+			}
+			return failure;
+		} catch (error) {
+			signal.throwIfAborted();
+			if (
+				!(error instanceof LlmError) ||
+				!SWITCHABLE_CODES.includes(error.code)
+			) {
+				throw error;
+			}
+			return error;
+		}
 	}
 }

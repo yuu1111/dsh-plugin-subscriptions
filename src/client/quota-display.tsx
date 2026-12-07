@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { defined } from "../core/defined.js";
 import type { SubscriptionsKey } from "./locales.js";
 import type { CreditBalance, ProviderUsage } from "./SubscriptionsSection.js";
 import type { QuotaDisplayMode } from "./usage-badge-preferences.js";
@@ -177,29 +178,58 @@ export function usageFreshnessText(
 	if (unavailable !== undefined) {
 		return unavailable;
 	}
-	const snapshot = usage!;
-	const time = validTimestamp(snapshot.fetchedAt)
-		? t("quotaFetchedAt", {
-				date: new Date(snapshot.fetchedAt).toLocaleString(),
-			})
-		: validTimestamp(snapshot.receivedAt)
-			? t("quotaReceivedAt", {
-					date: new Date(snapshot.receivedAt).toLocaleString(),
-				})
-			: t("quotaUpdateTimeMissing");
+	const snapshot = defined(usage, "usage is missing");
 	return [
-		failed || snapshot.refreshFailed
-			? t("quotaRefreshFailed")
-			: quotaIsStale(snapshot, now)
-				? t("quotaStale")
-				: undefined,
-		time,
+		freshnessWarningText(snapshot, failed, t, now),
+		freshnessTimeText(snapshot, t),
 		validTimestamp(snapshot.retryAt)
 			? t("quotaRetryAt", { date: new Date(snapshot.retryAt).toLocaleString() })
 			: undefined,
 	]
 		.filter(Boolean)
 		.join(" · ");
+}
+
+/**
+ * 取得時刻または受信時刻の表示文字列を返す
+ *
+ * @param snapshot - 使用状況
+ * @param t - 翻訳関数
+ * @returns 時刻の表示文字列
+ */
+function freshnessTimeText(snapshot: ProviderUsage, t: Translate): string {
+	if (validTimestamp(snapshot.fetchedAt)) {
+		return t("quotaFetchedAt", {
+			date: new Date(snapshot.fetchedAt).toLocaleString(),
+		});
+	}
+	if (validTimestamp(snapshot.receivedAt)) {
+		return t("quotaReceivedAt", {
+			date: new Date(snapshot.receivedAt).toLocaleString(),
+		});
+	}
+	return t("quotaUpdateTimeMissing");
+}
+
+/**
+ * 更新失敗または古さの警告文字列を返す
+ *
+ * @param snapshot - 使用状況
+ * @param failed - 取得に失敗したかどうか
+ * @param t - 翻訳関数
+ * @param now - 現在時刻
+ * @returns 警告文字列、警告が不要なら undefined
+ */
+function freshnessWarningText(
+	snapshot: ProviderUsage,
+	failed: boolean,
+	t: Translate,
+	now: number,
+): string | undefined {
+	if (failed || snapshot.refreshFailed) {
+		return t("quotaRefreshFailed");
+	}
+	return quotaIsStale(snapshot, now) ? t("quotaStale") : undefined;
 }
 
 /**

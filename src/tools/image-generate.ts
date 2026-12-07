@@ -201,6 +201,24 @@ export interface GrokImageGenerateRequestBody {
 }
 
 /**
+ * ツールの quality を Grok の low / medium へ畳み込む
+ *
+ * @param quality - ツール引数の quality
+ * @returns Grok の quality、プロバイダー既定に任せる場合は undefined
+ */
+function grokQuality(
+	quality: ImageGenerateArgs["quality"],
+): "low" | "medium" | undefined {
+	if (quality === "low") {
+		return "low";
+	}
+	if (quality === "medium" || quality === "high") {
+		return "medium";
+	}
+	return undefined;
+}
+
+/**
  * Assemble the grok request body from the same tool arguments: `size` maps
  * onto the nearest `aspect_ratio`, and `quality` folds into grok's low/medium
  * pair (`high` → `medium`, `auto` → provider default).
@@ -215,12 +233,7 @@ export function buildGrokImageGenerateBody(
 	if (prompt.length === 0) {
 		throw new Error("image_generate: prompt must be a non-empty string");
 	}
-	const quality =
-		args.quality === "low"
-			? "low"
-			: args.quality === "medium" || args.quality === "high"
-				? "medium"
-				: undefined;
+	const quality = grokQuality(args.quality);
 	return {
 		prompt,
 		model: GROK_IMAGE_GENERATE_MODEL,
@@ -427,6 +440,279 @@ function imageGenerateText(value: ImageGenerateValue): ContentBlock {
 }
 
 /**
+ * 画像リクエストが使うプロバイダーの選択結果
+ */
+interface ImageProviderSelection {
+	preferGrok: boolean;
+	codexEnabled: boolean;
+	grokEnabled: boolean;
+	useCodex: boolean;
+	useGrok: boolean;
+}
+
+/**
+ * 画像リクエスト 1 回分の入力
+ */
+interface ImageRequestContext {
+	args: ImageGenerateArgs;
+	references: string[] | undefined;
+	options: ImageGenerateToolOptions;
+	imagePool: ImageAccountPool;
+	exec: ToolExecution;
+	fetchFn: FetchFn;
+}
+
+/**
+ * Pick the provider: the preferred one (default gpt) when logged in, the
+ * other as the fallback. A configured-but-logged-out manager still resolves
+ * through `session()` later so the standard log-in hint surfaces.
+ *
+ * @param args - ツール引数
+ * @param options - ツールの依存
+ * @param createdAt - セッションの作成時刻
+ * @returns プロバイダーの選択結果
+ */
+async function selectImageProvider(
+	args: ImageGenerateArgs,
+	options: ImageGenerateToolOptions,
+	createdAt: number | undefined,
+): Promise<ImageProviderSelection> {
+	const preferGrok = args.provider === "grok";
+	const codexEnabled = options.providerEnabled?.("codex", createdAt) !== false;
+	const grokEnabled = options.providerEnabled?.("grok", createdAt) !== false;
+	const codexReady =
+		codexEnabled &&
+		options.codexTokens !== undefined &&
+		(await options.codexTokens.list()).length > 0;
+	const grokReady =
+		grokEnabled &&
+		options.grokTokens !== undefined &&
+		(await options.grokTokens.list()).length > 0;
+	const useGrok = preferGrok ? grokReady : grokReady && !codexReady;
+	const useCodex = !useGrok && codexReady;
+	return { preferGrok, codexEnabled, grokEnabled, useCodex, useGrok };
+}
+
+/**
+ * 選択したプロバイダーへ画像リクエストを送る
+ *
+ * @param selection - プロバイダーの選択結果
+ * @param context - 画像リクエストの入力
+ * @returns プロバイダーの応答
+ */
+async function requestImage(
+	selection: ImageProviderSelection,
+	context: ImageRequestContext,
+): Promise<Response> {
+	const { options } = context;
+	if (selection.useCodex && options.codexTokens !== undefined) {
+		return await requestCodexImage(options.codexTokens, context);
+	}
+	if (selection.useGrok && options.grokTokens !== undefined) {
+		return await requestGrokImage(options.grokTokens, context);
+	}
+	return await failWithoutProvider(selection, options);
+}
+
+/**
+ * Codex の画像生成または編集を送る
+ *
+ * @param tokens - Codex のアカウント管理
+ * @param context - 画像リクエストの入力
+ * @returns Codex の応答
+ */
+function requestCodexImage(
+	tokens: AccountTokenManager<CodexSession>,
+	context: ImageRequestContext,
+): Promise<Response> {
+	const { args, references, imagePool, exec, fetchFn } = context;
+	return imagePool.request({
+		provider: "codex",
+		tokens,
+		signal: exec.signal,
+		owner: exec.agent?.session,
+		rateLimitReset: codexRateLimitReset,
+		send: (session) =>
+			fetchFn(references === undefined ? IMAGE_GENERATE_URL : IMAGE_EDIT_URL, {
+				method: "POST",
+				headers: {
+					authorization: `Bearer ${session.accessToken}`,
+					"chatgpt-account-id": session.accountId,
+					originator: "codex_cli_rs",
+					"content-type": "application/json",
+					accept: "application/json",
+				},
+				body: JSON.stringify({
+					...buildImageGenerateBody(args),
+					...(references === undefined
+						? {}
+						: {
+								images: references.map((image_url) => ({ image_url })),
+							}),
+				}),
+				signal: exec.signal,
+			}),
+	});
+}
+
+/**
+ * Grok の画像編集に渡す参照画像のフィールドを作る
+ *
+ * @param references - 参照画像の data URL 列、新規生成なら undefined
+ * @returns リクエスト本文へ展開するフィールド
+ */
+function grokReferenceFields(
+	references: string[] | undefined,
+): Record<string, unknown> {
+	if (references === undefined) {
+		return {};
+	}
+	if (references.length === 1) {
+		return { image: { type: "image_url", url: references[0] } };
+	}
+	return {
+		images: references.map((url) => ({
+			type: "image_url",
+			url,
+		})),
+	};
+}
+
+/**
+ * Grok の画像生成または編集を送る
+ *
+ * @param tokens - Grok のアカウント管理
+ * @param context - 画像リクエストの入力
+ * @returns Grok の応答
+ */
+function requestGrokImage(
+	tokens: AccountTokenManager<GrokSession>,
+	context: ImageRequestContext,
+): Promise<Response> {
+	const { args, references, imagePool, exec, fetchFn } = context;
+	return imagePool.request({
+		provider: "grok",
+		tokens,
+		signal: exec.signal,
+		owner: exec.agent?.session,
+		rateLimitReset: grokRateLimitReset,
+		send: (session) =>
+			fetchFn(
+				references === undefined
+					? GROK_IMAGE_GENERATE_URL
+					: GROK_IMAGE_EDIT_URL,
+				{
+					method: "POST",
+					headers: {
+						authorization: `Bearer ${session.accessToken}`,
+						"content-type": "application/json",
+						accept: "application/json",
+					},
+					body: JSON.stringify({
+						...buildGrokImageGenerateBody(args),
+						...grokReferenceFields(references),
+					}),
+					signal: exec.signal,
+				},
+			),
+	});
+}
+
+/**
+ * 利用できるプロバイダーがないときの失敗を投げる ログアウト中ならログイン案内が先に出る
+ *
+ * @param selection - プロバイダーの選択結果
+ * @param options - ツールの依存
+ * @returns 常に例外を投げる
+ */
+async function failWithoutProvider(
+	selection: ImageProviderSelection,
+	options: ImageGenerateToolOptions,
+): Promise<never> {
+	if (!selection.codexEnabled && !selection.grokEnabled) {
+		throw new Error("image_generate: disabled for this session");
+	}
+	const codex = selection.codexEnabled ? options.codexTokens : undefined;
+	const grok = selection.grokEnabled ? options.grokTokens : undefined;
+	const manager = selection.preferGrok ? (grok ?? codex) : (codex ?? grok);
+	if (manager === undefined) {
+		throw new Error("image_generate: no image provider is configured");
+	}
+	await manager.session(); // logged out: throws the provider's log-in hint
+	throw new Error("image_generate: no image provider is logged in");
+}
+
+/**
+ * 生成画像をファイルへ書き出す
+ *
+ * @param images - 生成画像
+ * @param directory - 保存先ディレクトリ
+ * @returns 保存したファイルのパスとメディアタイプ
+ */
+async function saveGeneratedImages(
+	images: readonly GeneratedImage[],
+	directory: string,
+): Promise<{ path: string; mediaType: GeneratedImageMediaType }[]> {
+	await mkdir(directory, { recursive: true });
+	const saved: { path: string; mediaType: GeneratedImageMediaType }[] = [];
+	for (const [index, image] of images.entries()) {
+		const mediaType = sniffImageMediaType(image.data);
+		const path = join(directory, imageFileName(index, mediaType));
+		await writeFile(path, image.data);
+		saved.push({ path, mediaType });
+	}
+	return saved;
+}
+
+/**
+ * 生成画像を添付参照として保存する 呼び出し経路が画像入力に対応しない場合は空を返す
+ *
+ * @param images - 生成画像
+ * @param saved - 保存済みファイル
+ * @param options - ツールの依存
+ * @param exec - ツール実行コンテキスト
+ * @returns 出力スキーマ形式の画像参照
+ */
+async function attachGeneratedImages(
+	images: readonly GeneratedImage[],
+	saved: readonly { path: string; mediaType: GeneratedImageMediaType }[],
+	options: ImageGenerateToolOptions,
+	exec: ToolExecution,
+): Promise<ImageGenerateImageValue[]> {
+	// Inline display requires durable attachment references, and those may
+	// only enter session history on a route that declares image input.
+	// Either condition failing degrades to the text-only result.
+	const attachments = options.resolveAttachments?.();
+	const imageCapable =
+		attachments !== undefined &&
+		(await routeDeclaresImageInput(options.resolveLlm, exec));
+	const refs: ImageGenerateImageValue[] = [];
+	if (attachments === undefined || !imageCapable) {
+		return refs;
+	}
+	for (const [index, image] of images.entries()) {
+		const file = saved[index];
+		if (file === undefined) {
+			continue;
+		}
+		const ref = await attachments.saveImage({
+			data: image.data,
+			mediaType: file.mediaType,
+			name: basename(file.path),
+		});
+		refs.push({
+			attachmentId: ref.attachmentId,
+			mediaType: ref.mediaType,
+			bytes: ref.bytes,
+			width: ref.width,
+			height: ref.height,
+			...(ref.name === undefined ? {} : { name: ref.name }),
+		});
+	}
+	return refs;
+}
+
+/**
  * Build the `image_generate` tool definition.
  *
  * @param options - codex session source, fetch implementation, and image directory.
@@ -544,7 +830,6 @@ export function createImageGenerateTool(
 			content: result.content.filter((block) => block.type === "text"),
 		}),
 		async execute(args, exec) {
-			const fetchFn = options.fetchFn ?? proxiedFetch;
 			// Validate the prompt even when references cannot be resolved.
 			buildImageGenerateBody(args);
 			const references = await resolveReferenceImages(
@@ -552,154 +837,30 @@ export function createImageGenerateTool(
 				options.resolveAttachments?.(),
 				exec.signal,
 			);
-			// Provider selection: the preferred provider (default gpt) when logged
-			// in, the other one as the fallback. A configured-but-logged-out manager
-			// still resolves through `session()` below so the standard log-in hint
-			// surfaces.
-			const preferGrok = args.provider === "grok";
-			const createdAt = exec.agent?.session.header?.createdAt;
-			const codexEnabled =
-				options.providerEnabled?.("codex", createdAt) !== false;
-			const grokEnabled =
-				options.providerEnabled?.("grok", createdAt) !== false;
-			const codexReady =
-				codexEnabled &&
-				options.codexTokens !== undefined &&
-				(await options.codexTokens.list()).length > 0;
-			const grokReady =
-				grokEnabled &&
-				options.grokTokens !== undefined &&
-				(await options.grokTokens.list()).length > 0;
-			const useGrok = preferGrok ? grokReady : grokReady && !codexReady;
-			const useCodex = !useGrok && codexReady;
-			let response: Response;
-			if (useCodex && options.codexTokens !== undefined) {
-				response = await imagePool.request({
-					provider: "codex",
-					tokens: options.codexTokens,
-					signal: exec.signal,
-					owner: exec.agent?.session,
-					rateLimitReset: codexRateLimitReset,
-					send: (session) =>
-						fetchFn(
-							references === undefined ? IMAGE_GENERATE_URL : IMAGE_EDIT_URL,
-							{
-								method: "POST",
-								headers: {
-									authorization: `Bearer ${session.accessToken}`,
-									"chatgpt-account-id": session.accountId,
-									originator: "codex_cli_rs",
-									"content-type": "application/json",
-									accept: "application/json",
-								},
-								body: JSON.stringify({
-									...buildImageGenerateBody(args),
-									...(references === undefined
-										? {}
-										: {
-												images: references.map((image_url) => ({ image_url })),
-											}),
-								}),
-								signal: exec.signal,
-							},
-						),
-				});
-			} else if (useGrok && options.grokTokens !== undefined) {
-				response = await imagePool.request({
-					provider: "grok",
-					tokens: options.grokTokens,
-					signal: exec.signal,
-					owner: exec.agent?.session,
-					rateLimitReset: grokRateLimitReset,
-					send: (session) =>
-						fetchFn(
-							references === undefined
-								? GROK_IMAGE_GENERATE_URL
-								: GROK_IMAGE_EDIT_URL,
-							{
-								method: "POST",
-								headers: {
-									authorization: `Bearer ${session.accessToken}`,
-									"content-type": "application/json",
-									accept: "application/json",
-								},
-								body: JSON.stringify({
-									...buildGrokImageGenerateBody(args),
-									...(references === undefined
-										? {}
-										: references.length === 1
-											? { image: { type: "image_url", url: references[0] } }
-											: {
-													images: references.map((url) => ({
-														type: "image_url",
-														url,
-													})),
-												}),
-								}),
-								signal: exec.signal,
-							},
-						),
-				});
-			} else {
-				if (!codexEnabled && !grokEnabled) {
-					throw new Error("image_generate: disabled for this session");
-				}
-				const codex = codexEnabled ? options.codexTokens : undefined;
-				const grok = grokEnabled ? options.grokTokens : undefined;
-				const manager = preferGrok ? (grok ?? codex) : (codex ?? grok);
-				if (manager === undefined) {
-					throw new Error("image_generate: no image provider is configured");
-				}
-				await manager.session(); // logged out: throws the provider's log-in hint
-				throw new Error("image_generate: no image provider is logged in");
-			}
+			const selection = await selectImageProvider(
+				args,
+				options,
+				exec.agent?.session.header?.createdAt,
+			);
+			const response = await requestImage(selection, {
+				args,
+				references,
+				options,
+				imagePool,
+				exec,
+				fetchFn: options.fetchFn ?? proxiedFetch,
+			});
 			const images = parseImageGenerateResponse(await response.json());
-			const directory = options.imagesDir ?? imagesDirectory();
-			await mkdir(directory, { recursive: true });
-			const saved: { path: string; mediaType: GeneratedImageMediaType }[] = [];
-			for (const [index, image] of images.entries()) {
-				const mediaType = sniffImageMediaType(image.data);
-				const path = join(directory, imageFileName(index, mediaType));
-				await writeFile(path, image.data);
-				saved.push({ path, mediaType });
-			}
-			const paths = saved.map((entry) => entry.path);
-
-			// Inline display requires durable attachment references, and those may
-			// only enter session history on a route that declares image input.
-			// Either condition failing degrades to the text-only result.
-			const attachments = options.resolveAttachments?.();
-			const imageCapable =
-				attachments !== undefined &&
-				(await routeDeclaresImageInput(options.resolveLlm, exec));
-			const refs: ImageGenerateImageValue[] = [];
-			if (attachments !== undefined && imageCapable) {
-				for (const [index, image] of images.entries()) {
-					const file = saved[index];
-					if (file === undefined) {
-						continue;
-					}
-					const ref = await attachments.saveImage({
-						data: image.data,
-						mediaType: file.mediaType,
-						name: basename(file.path),
-					});
-					refs.push({
-						attachmentId: ref.attachmentId,
-						mediaType: ref.mediaType,
-						bytes: ref.bytes,
-						width: ref.width,
-						height: ref.height,
-						...(ref.name === undefined ? {} : { name: ref.name }),
-					});
-				}
-			}
-
+			const saved = await saveGeneratedImages(
+				images,
+				options.imagesDir ?? imagesDirectory(),
+			);
+			const refs = await attachGeneratedImages(images, saved, options, exec);
 			const revisedPrompt = images.find(
 				(image) => image.revisedPrompt !== undefined,
 			)?.revisedPrompt;
 			const value: ImageGenerateValue = {
-				paths,
+				paths: saved.map((entry) => entry.path),
 				...(refs.length > 0 ? { images: refs } : {}),
 				...(revisedPrompt === undefined ? {} : { revisedPrompt }),
 			};

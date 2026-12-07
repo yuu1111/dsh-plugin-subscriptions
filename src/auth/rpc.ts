@@ -480,19 +480,35 @@ function readUsageProvider(payload: unknown): TrackedProvider {
 	return provider;
 }
 
+/**
+ * 任意の空でない文字列フィールドを読む
+ *
+ * @param record - ペイロードのレコード
+ * @param field - フィールド名
+ * @returns 文字列、未指定なら undefined
+ */
+function readOptionalNonEmptyString(
+	record: Record<string, unknown>,
+	field: string,
+): string | undefined {
+	const value = record[field];
+	if (
+		value !== undefined &&
+		(typeof value !== "string" || value.length === 0)
+	) {
+		throw new BadRequest(
+			`payload.${field} must be a non-empty string when present`,
+		);
+	}
+	return value;
+}
+
 /** Validate the `accountUsage` payload's shape; the kind and scope are checked against the account's report later. */
 function readAccountUsage(payload: unknown): AccountUsagePayload {
 	const provider = readUsageProvider(payload);
 	const record = requireRecord(payload);
-	const { account, kind, scope, at } = record;
-	if (
-		account !== undefined &&
-		(typeof account !== "string" || account.length === 0)
-	) {
-		throw new BadRequest(
-			"payload.account must be a non-empty string when present",
-		);
-	}
+	const { kind, at } = record;
+	const account = readOptionalNonEmptyString(record, "account");
 	if (
 		kind !== undefined &&
 		(typeof kind !== "string" || !USAGE_QUERY_KINDS.includes(kind))
@@ -501,14 +517,7 @@ function readAccountUsage(payload: unknown): AccountUsagePayload {
 			`payload.kind must be one of ${USAGE_QUERY_KINDS.join(", ")} when present`,
 		);
 	}
-	if (
-		scope !== undefined &&
-		(typeof scope !== "string" || scope.length === 0)
-	) {
-		throw new BadRequest(
-			"payload.scope must be a non-empty string when present",
-		);
-	}
+	const scope = readOptionalNonEmptyString(record, "scope");
 	if (scope !== undefined && kind === undefined) {
 		throw new BadRequest("payload.scope needs payload.kind");
 	}
@@ -517,13 +526,31 @@ function readAccountUsage(payload: unknown): AccountUsagePayload {
 	}
 	return {
 		provider,
-		...(account === undefined ? {} : { account: account as string }),
+		...(account === undefined ? {} : { account }),
 		...(kind === undefined
 			? {}
 			: { kind: kind as NonNullable<AccountUsagePayload["kind"]> }),
-		...(scope === undefined ? {} : { scope: scope as string }),
+		...(scope === undefined ? {} : { scope }),
 		...(at === undefined ? {} : { at: at as number }),
 	};
+}
+
+/**
+ * ダッシュボードの任意のプロバイダー指定を読む
+ *
+ * @param provider - ペイロードの provider フィールド
+ * @returns プロバイダー、未指定なら undefined
+ */
+function readDashboardProvider(
+	provider: unknown,
+): TrackedProvider | "all" | undefined {
+	if (provider === undefined) {
+		return undefined;
+	}
+	if (provider === "all") {
+		return "all";
+	}
+	return readUsageProvider({ provider });
 }
 
 /** Validate the `usageDashboard` payload's optional filters and range. */
@@ -535,23 +562,9 @@ function readUsageDashboard(payload: unknown): UsageDashboardPayload {
 		throw new BadRequest("payload must be an object");
 	}
 	const record = requireRecord(payload);
-	const { provider, account, range } = record;
-	let parsedProvider: TrackedProvider | "all" | undefined;
-	if (provider !== undefined) {
-		if (provider === "all") {
-			parsedProvider = "all";
-		} else {
-			parsedProvider = readUsageProvider({ provider });
-		}
-	}
-	if (
-		account !== undefined &&
-		(typeof account !== "string" || account.length === 0)
-	) {
-		throw new BadRequest(
-			"payload.account must be a non-empty string when present",
-		);
-	}
+	const { provider, range } = record;
+	const parsedProvider = readDashboardProvider(provider);
+	const account = readOptionalNonEmptyString(record, "account");
 	if (
 		range !== undefined &&
 		(typeof range !== "string" ||
@@ -563,7 +576,7 @@ function readUsageDashboard(payload: unknown): UsageDashboardPayload {
 	}
 	return {
 		...(parsedProvider === undefined ? {} : { provider: parsedProvider }),
-		...(account === undefined ? {} : { account: account as string }),
+		...(account === undefined ? {} : { account }),
 		...(range === undefined ? {} : { range: range as DashboardRange }),
 	};
 }
@@ -711,6 +724,56 @@ function readSessionId(payload: unknown): string {
 	return readString(payload, "sessionId");
 }
 
+/**
+ * 任意の文字列フィールドを読む
+ *
+ * @param value - フィールドの値
+ * @param label - エラーメッセージに使うフィールドの表示名
+ * @returns 文字列、未指定なら undefined
+ */
+function readOptionalString(value: unknown, label: string): string | undefined {
+	if (value !== undefined && typeof value !== "string") {
+		throw new BadRequest(`${label} must be a string when present`);
+	}
+	return value;
+}
+
+/**
+ * プロキシのパスワード指定を読む
+ *
+ * @param value - password フィールドの値
+ * @returns 文字列か null、未指定なら undefined
+ */
+function readOptionalPassword(value: unknown): string | null | undefined {
+	if (value !== undefined && value !== null && typeof value !== "string") {
+		throw new BadRequest(
+			"payload.password must be a string or null when present",
+		);
+	}
+	return value;
+}
+
+/**
+ * プロキシのバイパス一覧を読む
+ *
+ * @param value - bypass フィールドの値
+ * @returns 文字列の配列、未指定なら undefined
+ */
+function readOptionalBypass(value: unknown): string[] | undefined {
+	if (value === undefined) {
+		return undefined;
+	}
+	if (
+		!Array.isArray(value) ||
+		value.some((entry) => typeof entry !== "string")
+	) {
+		throw new BadRequest(
+			"payload.bypass must be an array of strings when present",
+		);
+	}
+	return value;
+}
+
 /** Validate a `proxySet` payload into a shape `ProxyInput` accepts. */
 function readProxyInput(payload: unknown): ProxyInput {
 	const record = requireRecord(payload);
@@ -720,40 +783,43 @@ function readProxyInput(payload: unknown): ProxyInput {
 	if (typeof record.url !== "string") {
 		throw new BadRequest("payload.url must be a string");
 	}
-	let username: string | undefined;
-	if (record.username !== undefined) {
-		if (typeof record.username !== "string") {
-			throw new BadRequest("payload.username must be a string when present");
-		}
-		username = record.username;
-	}
-	let password: string | null | undefined;
-	if (record.password !== undefined) {
-		if (record.password !== null && typeof record.password !== "string") {
-			throw new BadRequest(
-				"payload.password must be a string or null when present",
-			);
-		}
-		password = record.password;
-	}
-	let bypass: string[] | undefined;
-	if (record.bypass !== undefined) {
-		if (
-			!Array.isArray(record.bypass) ||
-			record.bypass.some((entry) => typeof entry !== "string")
-		) {
-			throw new BadRequest(
-				"payload.bypass must be an array of strings when present",
-			);
-		}
-		bypass = record.bypass;
-	}
+	const username = readOptionalString(record.username, "payload.username");
+	const password = readOptionalPassword(record.password);
+	const bypass = readOptionalBypass(record.bypass);
 	return {
 		enabled: record.enabled,
 		url: record.url,
 		...(username === undefined ? {} : { username }),
 		...(password === undefined ? {} : { password }),
 		...(bypass === undefined ? {} : { bypass }),
+	};
+}
+
+/**
+ * `proxyTest` のドラフトプロキシを読む
+ *
+ * @param draftRecord - payload.proxy の値
+ * @returns 検証済みのドラフト
+ */
+function readProxyDraft(draftRecord: unknown): ProxyDraft {
+	if (!isRecord(draftRecord)) {
+		throw new BadRequest("payload.proxy must be an object when present");
+	}
+	if (typeof draftRecord.url !== "string" || draftRecord.url.length === 0) {
+		throw new BadRequest("payload.proxy.url must be a non-empty string");
+	}
+	const username = readOptionalString(
+		draftRecord.username,
+		"payload.proxy.username",
+	);
+	const password = readOptionalString(
+		draftRecord.password,
+		"payload.proxy.password",
+	);
+	return {
+		url: draftRecord.url,
+		...(username === undefined ? {} : { username }),
+		...(password === undefined ? {} : { password }),
 	};
 }
 
@@ -773,78 +839,123 @@ function readProxyTestPayload(payload: unknown): {
 	if (url !== undefined && (typeof url !== "string" || url.length === 0)) {
 		throw new BadRequest("payload.url must be a non-empty string when present");
 	}
-	let proxy: ProxyDraft | undefined;
-	if (record.proxy !== undefined) {
-		const draftRecord = record.proxy;
-		if (!isRecord(draftRecord)) {
-			throw new BadRequest("payload.proxy must be an object when present");
-		}
-		if (typeof draftRecord.url !== "string" || draftRecord.url.length === 0) {
-			throw new BadRequest("payload.proxy.url must be a non-empty string");
-		}
-		let username: string | undefined;
-		if (draftRecord.username !== undefined) {
-			if (typeof draftRecord.username !== "string") {
-				throw new BadRequest(
-					"payload.proxy.username must be a string when present",
-				);
-			}
-			username = draftRecord.username;
-		}
-		let password: string | undefined;
-		if (draftRecord.password !== undefined) {
-			if (typeof draftRecord.password !== "string") {
-				throw new BadRequest(
-					"payload.proxy.password must be a string when present",
-				);
-			}
-			password = draftRecord.password;
-		}
-		proxy = {
-			url: draftRecord.url,
-			...(username === undefined ? {} : { username }),
-			...(password === undefined ? {} : { password }),
-		};
-	}
+	const proxy =
+		record.proxy === undefined ? undefined : readProxyDraft(record.proxy);
 	return {
 		...(url === undefined ? {} : { url }),
 		...(proxy === undefined ? {} : { proxy }),
 	};
 }
 
-async function dispatch(
+/**
+ * 使用量履歴コントローラーが無ければ利用不可として投げる
+ *
+ * @param usageHistory - 使用量履歴コントローラー
+ * @returns 使用量履歴コントローラー
+ */
+function requireUsageHistory(
+	usageHistory: UsageHistoryController | undefined,
+): UsageHistoryController {
+	if (usageHistory === undefined) {
+		throw new UsageUnavailable("usage history is unavailable");
+	}
+	return usageHistory;
+}
+
+/**
+ * 全プロバイダーのログイン状態を、設定の表示情報付きで返す
+ *
+ * @param controller - 認証コントローラー
+ * @param providerSettings - プロバイダー設定コントローラー
+ * @returns プロバイダーごとの状態
+ */
+async function providersStatus(
 	controller: AuthController,
-	speed: SpeedController,
-	proxy: ProxyConfigController | undefined,
-	modelDefaults: ModelDefaultsController | undefined,
+	providerSettings: ProviderSettingsController | undefined,
+): Promise<{ providers: Record<string, unknown> }> {
+	const entries = await Promise.all(
+		PROVIDER_IDS.map(
+			async (provider) =>
+				[
+					provider,
+					await controller.status(provider).catch(
+						(error: unknown) =>
+							({
+								busy: false,
+								accounts: [],
+								detail: error instanceof Error ? error.message : String(error),
+							}) satisfies ProviderStatus,
+					),
+				] as const,
+		),
+	);
+	return {
+		providers: Object.fromEntries(
+			entries.map(([provider, status]) => {
+				const displayName = providerSettings?.displayName?.(provider);
+				const visibleModels = providerSettings?.visibleModels?.(provider);
+				const enabled = providerSettings?.enabled?.(provider);
+				return [
+					provider,
+					{
+						...status,
+						...(displayName ? { displayName } : {}),
+						...(visibleModels === undefined ? {} : { visibleModels }),
+						...(enabled === false ? { enabled: false } : {}),
+					},
+				];
+			}),
+		),
+	};
+}
+
+/**
+ * 使用量履歴に関するエンドポイントを処理する
+ *
+ * @param endpoint - エンドポイント名
+ * @param payload - リクエストのペイロード
+ * @param usageHistory - 使用量履歴コントローラー
+ * @returns 応答、対象外のエンドポイントなら undefined
+ */
+async function dispatchUsageHistory(
 	endpoint: string,
 	payload: unknown,
-	signal: AbortSignal,
-	providerSettings?: ProviderSettingsController,
-	usageHistory?: UsageHistoryController,
-): Promise<RpcResult<unknown>> {
+	usageHistory: UsageHistoryController | undefined,
+): Promise<RpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "usageDashboard": {
 			const input = readUsageDashboard(payload);
-			if (usageHistory === undefined) {
-				throw new UsageUnavailable("usage history is unavailable");
-			}
-			return ok(await usageHistory.usageDashboard(input));
+			return ok(await requireUsageHistory(usageHistory).usageDashboard(input));
 		}
 		case "accountUsage": {
 			const input = readAccountUsage(payload);
-			if (usageHistory === undefined) {
-				throw new UsageUnavailable("usage history is unavailable");
-			}
-			return ok(await usageHistory.accountUsage(input));
+			return ok(await requireUsageHistory(usageHistory).accountUsage(input));
 		}
 		case "clearUsageHistory": {
 			const provider = readClearUsage(payload);
-			if (usageHistory === undefined) {
-				throw new UsageUnavailable("usage history is unavailable");
-			}
-			return ok(await usageHistory.clearUsageHistory(provider));
+			return ok(
+				await requireUsageHistory(usageHistory).clearUsageHistory(provider),
+			);
 		}
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * プロバイダー設定に関するエンドポイントを処理する
+ *
+ * @param endpoint - エンドポイント名
+ * @param payload - リクエストのペイロード
+ * @param providerSettings - プロバイダー設定コントローラー
+ * @returns 応答、対象外のエンドポイントなら undefined
+ */
+async function dispatchProviderSettings(
+	endpoint: string,
+	payload: unknown,
+	providerSettings: ProviderSettingsController | undefined,
+): Promise<RpcResult<unknown> | undefined> {
+	switch (endpoint) {
 		case "providerSettings":
 			if (!providerSettings) {
 				throw new BadRequest("provider settings are unavailable");
@@ -872,43 +983,27 @@ async function dispatch(
 			await providerSettings.setEnabled(provider, enabled);
 			return ok({ ok: true });
 		}
-		case "status": {
-			const entries = await Promise.all(
-				PROVIDER_IDS.map(
-					async (provider) =>
-						[
-							provider,
-							await controller.status(provider).catch(
-								(error: unknown) =>
-									({
-										busy: false,
-										accounts: [],
-										detail:
-											error instanceof Error ? error.message : String(error),
-									}) satisfies ProviderStatus,
-							),
-						] as const,
-				),
-			);
-			return ok({
-				providers: Object.fromEntries(
-					entries.map(([provider, status]) => {
-						const displayName = providerSettings?.displayName?.(provider);
-						const visibleModels = providerSettings?.visibleModels?.(provider);
-						const enabled = providerSettings?.enabled?.(provider);
-						return [
-							provider,
-							{
-								...status,
-								...(displayName ? { displayName } : {}),
-								...(visibleModels === undefined ? {} : { visibleModels }),
-								...(enabled === false ? { enabled: false } : {}),
-							},
-						];
-					}),
-				),
-			});
-		}
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * ログインとアカウント操作に関するエンドポイントを処理する
+ *
+ * @param controller - 認証コントローラー
+ * @param endpoint - エンドポイント名
+ * @param payload - リクエストのペイロード
+ * @param signal - 呼び出し元のキャンセルシグナル
+ * @returns 応答、対象外のエンドポイントなら undefined
+ */
+async function dispatchAccount(
+	controller: AuthController,
+	endpoint: string,
+	payload: unknown,
+	signal: AbortSignal,
+): Promise<RpcResult<unknown> | undefined> {
+	switch (endpoint) {
 		case "login": {
 			const provider = readProvider(payload);
 			return ok(
@@ -944,6 +1039,27 @@ async function dispatch(
 				),
 			);
 		}
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * リセット償還と画像・動画の読み出しに関するエンドポイントを処理する
+ *
+ * @param controller - 認証コントローラー
+ * @param endpoint - エンドポイント名
+ * @param payload - リクエストのペイロード
+ * @param signal - 呼び出し元のキャンセルシグナル
+ * @returns 応答、対象外のエンドポイントなら undefined
+ */
+async function dispatchResetAndMedia(
+	controller: AuthController,
+	endpoint: string,
+	payload: unknown,
+	signal: AbortSignal,
+): Promise<RpcResult<unknown> | undefined> {
+	switch (endpoint) {
 		case "prepareReset":
 			if (!controller.prepareReset) {
 				throw new BadRequest("Reset redemption unavailable");
@@ -965,24 +1081,69 @@ async function dispatch(
 			return ok(await controller.readImage(readImageRef(payload), signal));
 		case "video":
 			return ok(await controller.readVideo(readVideoName(payload), signal));
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * ペイロードの任意のモデル指定を読む
+ *
+ * @param payload - リクエストのペイロード
+ * @returns モデル id、未指定なら undefined
+ */
+function readOptionalModel(payload: unknown): string | undefined {
+	return readField(payload, "model") === undefined
+		? undefined
+		: readString(payload, "model");
+}
+
+/**
+ * 速度ティアに関するエンドポイントを処理する
+ *
+ * @param speed - 速度コントローラー
+ * @param endpoint - エンドポイント名
+ * @param payload - リクエストのペイロード
+ * @returns 応答、対象外のエンドポイントなら undefined
+ */
+async function dispatchSpeed(
+	speed: SpeedController,
+	endpoint: string,
+	payload: unknown,
+): Promise<RpcResult<unknown> | undefined> {
+	switch (endpoint) {
 		case "speed":
 			return ok(
-				await speed.speed(
-					readSessionId(payload),
-					readField(payload, "model") === undefined
-						? undefined
-						: readString(payload, "model"),
-				),
+				await speed.speed(readSessionId(payload), readOptionalModel(payload)),
 			);
 		case "setSpeed":
 			await speed.setSpeed(
 				readSessionId(payload),
 				readSpeedTier(payload),
-				readField(payload, "model") === undefined
-					? undefined
-					: readString(payload, "model"),
+				readOptionalModel(payload),
 			);
 			return ok({ ok: true });
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * プロキシとモデル既定値に関するエンドポイントを処理する
+ *
+ * @param proxy - プロキシ設定コントローラー
+ * @param modelDefaults - モデル既定値コントローラー
+ * @param endpoint - エンドポイント名
+ * @param payload - リクエストのペイロード
+ * @returns 応答、対象外のエンドポイントなら undefined
+ */
+async function dispatchConfig(
+	proxy: ProxyConfigController | undefined,
+	modelDefaults: ModelDefaultsController | undefined,
+	endpoint: string,
+	payload: unknown,
+): Promise<RpcResult<unknown> | undefined> {
+	switch (endpoint) {
 		case "proxyGet":
 			if (proxy === undefined) {
 				throw new BadRequest("proxy configuration is unavailable");
@@ -1014,10 +1175,35 @@ async function dispatch(
 			}
 			return ok({ ok: true });
 		default:
-			throw new BadRequest(
-				`unknown /subscriptions-auth endpoint "${endpoint}"`,
-			);
+			return undefined;
 	}
+}
+
+async function dispatch(
+	controller: AuthController,
+	speed: SpeedController,
+	proxy: ProxyConfigController | undefined,
+	modelDefaults: ModelDefaultsController | undefined,
+	endpoint: string,
+	payload: unknown,
+	signal: AbortSignal,
+	providerSettings?: ProviderSettingsController,
+	usageHistory?: UsageHistoryController,
+): Promise<RpcResult<unknown>> {
+	if (endpoint === "status") {
+		return ok(await providersStatus(controller, providerSettings));
+	}
+	const result =
+		(await dispatchUsageHistory(endpoint, payload, usageHistory)) ??
+		(await dispatchProviderSettings(endpoint, payload, providerSettings)) ??
+		(await dispatchAccount(controller, endpoint, payload, signal)) ??
+		(await dispatchResetAndMedia(controller, endpoint, payload, signal)) ??
+		(await dispatchSpeed(speed, endpoint, payload)) ??
+		(await dispatchConfig(proxy, modelDefaults, endpoint, payload));
+	if (result === undefined) {
+		throw new BadRequest(`unknown /subscriptions-auth endpoint "${endpoint}"`);
+	}
+	return result;
 }
 
 /**

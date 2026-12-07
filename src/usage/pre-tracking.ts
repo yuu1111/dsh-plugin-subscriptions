@@ -221,6 +221,36 @@ function utcDay(time: unknown): string | undefined {
 	return date.toISOString().slice(0, 10);
 }
 
+// 1 つのセッションを畳み込む間に持ち回る経路と slot
+interface FoldState {
+	context: Route | undefined;
+	slot: Slot | undefined;
+}
+
+/**
+ * 再試行の開始イベントを受けた後の slot を返す
+ *
+ * dsh-token-meter と同じく、再試行は slot を閉じ、再試行された試行が加算される
+ *
+ * @param slot - 直前の slot
+ * @param data - 再試行開始イベントのデータ
+ * @returns 再試行後の slot
+ */
+function slotAfterRetry(
+	slot: Slot | undefined,
+	data: unknown,
+): Slot | undefined {
+	if (
+		slot !== undefined &&
+		isObject(data) &&
+		slot.turn === data.turn &&
+		slot.step === data.step
+	) {
+		return undefined;
+	}
+	return slot;
+}
+
 /**
  * Folds DSH session logs into per-provider, per-model totals of the usage
  * before `trackingStartedAt` (PRE-FOLD). Pure: no clock, no I/O. Logs are
@@ -255,38 +285,34 @@ export class PreTrackingFolder {
 	// Fold one session's complete log.
 	add(log: HostSessionLog): void {
 		const inherited = Math.max(0, log.inheritedEventCount);
-		let context: Route | undefined;
-		let slot: Slot | undefined;
+		const state: FoldState = { context: undefined, slot: undefined };
 		for (const [index, event] of log.events.entries()) {
 			const own =
 				index >= inherited &&
 				isEventTime(event.time) &&
 				event.time < this.trackingStartedAt;
-			if (event.type === HOST_EVENT.requestContext) {
-				context = routeOf(event.data) ?? context;
-			} else if (event.type === HOST_EVENT.retryStarted) {
-				// dsh-token-meter: a retry closes the slot, so the retried attempt adds.
-				if (
-					slot !== undefined &&
-					isObject(event.data) &&
-					slot.turn === event.data.turn &&
-					slot.step === event.data.step
-				) {
-					slot = undefined;
-				}
-			} else if (event.type === HOST_EVENT.compactionSummary) {
-				if (own && isObject(event.data)) {
-					this.count(
-						routeOf(event.data),
-						usageOf(event.data.usage),
-						event.time,
-					);
-				}
-			} else {
-				const sample = this.sampleOf(event, context);
-				if (sample !== undefined) {
-					slot = this.place(slot, sample, own);
-				}
+			this.foldEvent(event, own, state);
+		}
+	}
+
+	// Fold one event into the running route context and slot of its session.
+	private foldEvent(
+		event: HostSessionEvent,
+		own: boolean,
+		state: FoldState,
+	): void {
+		if (event.type === HOST_EVENT.requestContext) {
+			state.context = routeOf(event.data) ?? state.context;
+		} else if (event.type === HOST_EVENT.retryStarted) {
+			state.slot = slotAfterRetry(state.slot, event.data);
+		} else if (event.type === HOST_EVENT.compactionSummary) {
+			if (own && isObject(event.data)) {
+				this.count(routeOf(event.data), usageOf(event.data.usage), event.time);
+			}
+		} else {
+			const sample = this.sampleOf(event, state.context);
+			if (sample !== undefined) {
+				state.slot = this.place(state.slot, sample, own);
 			}
 		}
 	}

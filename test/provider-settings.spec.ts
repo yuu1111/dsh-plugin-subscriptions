@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { defined } from "../src/core/defined.js";
 import {
 	ProviderSettingsStore,
 	validatePreferences,
@@ -42,7 +43,11 @@ void test("display names persist per provider, trim whitespace and clear back to
 				'{"modelDisplayNames":{"__proto__":"Safe","toString":"Also safe"}}',
 			),
 		);
-		assert.equal(safe.modelDisplayNames?.__proto__, "Safe");
+		assert.equal(
+			Object.getOwnPropertyDescriptor(safe.modelDisplayNames ?? {}, "__proto__")
+				?.value,
+			"Safe",
+		);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -269,8 +274,16 @@ void test("provider settings reject invalid contexts and unsupported tools; ids 
 		"codex",
 		JSON.parse('{"contextWindows":{"__proto__":512000,"toString":123}}'),
 	);
-	assert.equal(prefs.contextWindows?.__proto__, 512000);
-	assert.equal(prefs.contextWindows?.["toString"], 123);
+	assert.equal(
+		Object.getOwnPropertyDescriptor(prefs.contextWindows ?? {}, "__proto__")
+			?.value,
+		512000,
+	);
+	assert.equal(
+		Object.getOwnPropertyDescriptor(prefs.contextWindows ?? {}, "toString")
+			?.value,
+		123,
+	);
 });
 
 void test("failed persistence leaves live settings unchanged and permits a later retry", async () => {
@@ -306,7 +319,7 @@ void test("Codex subagent speed defaults persist independently and validate mode
 		assert.equal(restored.subagentSpeed("missing"), "standard");
 		assert.equal(restored.contextWindow("codex", "m"), 512000);
 		const copy = restored.get("codex");
-		copy.subagentSpeeds!.m = "standard";
+		defined(copy.subagentSpeeds, "subagentSpeeds is missing").m = "standard";
 		assert.equal(restored.subagentSpeed("m"), "fast");
 		await restored.set("codex", {
 			subagentSpeeds: JSON.parse('{"__proto__":"fast","toString":"standard"}'),

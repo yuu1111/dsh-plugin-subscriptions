@@ -12,6 +12,7 @@ import {
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
 import { ToolCallId } from "../core/compat.js";
+import { defined } from "../core/defined.js";
 import { isRecord } from "../core/is-record.js";
 import type {
 	ResolvedToolResultBlock,
@@ -338,6 +339,147 @@ interface ReplayHistory {
 	slots: Map<number, Map<number, number>>;
 }
 
+/** The envelope of one assistant message, once it is known to belong to this route and model. */
+interface ReadableEnvelope {
+	binding: Partial<ThinkingBinding>;
+	contentIntact: boolean;
+	entries: unknown[];
+}
+
+/**
+ * Read the replay envelope of an assistant message of the request's own route
+ * and model.
+ *
+ * @param message - one history message.
+ * @param replay - the request's route and model.
+ * @returns the readable envelope, or undefined when the message has none.
+ */
+function readEnvelope(
+	message: TranslatableMessage,
+	replay: ThinkingReplayContext,
+): ReadableEnvelope | undefined {
+	if (message.role !== "assistant") {
+		return undefined;
+	}
+	const source = message.source;
+	if (
+		source?.kind !== "model" ||
+		source.provider !== replay.provider ||
+		source.model !== replay.model
+	) {
+		return undefined;
+	}
+	const state = source.replayState;
+	if (state === null || typeof state !== "object") {
+		return undefined;
+	}
+	const envelope = state as { response?: unknown; blocks?: unknown };
+	const response = envelope.response as
+		| Partial<AnthropicReplayResponse>
+		| null
+		| undefined;
+	if (
+		response === null ||
+		typeof response !== "object" ||
+		response.kind !== "anthropic" ||
+		response.version !== 2
+	) {
+		return undefined;
+	}
+	const entries = envelope.blocks;
+	if (!Array.isArray(entries) || entries.length !== message.content.length) {
+		return undefined;
+	}
+	const binding: Partial<ThinkingBinding> = {
+		...(typeof response.prefix === "string" ? { prefix: response.prefix } : {}),
+		...(response.prev === null || typeof response.prev === "string"
+			? { prev: response.prev }
+			: {}),
+		...(response.reset === true ? { reset: true as const } : {}),
+	};
+	return {
+		binding,
+		contentIntact:
+			typeof response.content === "string" &&
+			response.content === responseContentDigest(message.content),
+		entries,
+	};
+}
+
+/**
+ * Build the wire block and digest one stored reasoning entry replays as.
+ *
+ * @param entry - the stored replay entry of the block.
+ * @param text - the reasoning text as received.
+ * @returns the wire block and its digest, or undefined for an unsigned block.
+ */
+function replayWire(
+	entry: Record<string, unknown> | null | undefined,
+	text: string,
+): { wire: Record<string, unknown>; digest: string } | undefined {
+	if (entry === null || typeof entry !== "object") {
+		return undefined;
+	}
+	if (typeof entry.redactedData === "string" && entry.redactedData.length > 0) {
+		return {
+			wire: { type: "redacted_thinking", data: entry.redactedData },
+			digest: replayDigest(entry.redactedData),
+		};
+	}
+	if (typeof entry.signature === "string" && entry.signature.length > 0) {
+		// The text goes back exactly as it was received, with its signature.
+		return {
+			wire: { type: "thinking", thinking: text, signature: entry.signature },
+			digest: replayDigest(entry.signature),
+		};
+	}
+	return undefined;
+}
+
+/**
+ * Register the replayable reasoning blocks of one response as candidates.
+ *
+ * @param history - the history under assembly, extended in place.
+ * @param message - the assistant message.
+ * @param envelope - the message's readable envelope.
+ * @param responseIndex - the index of the message's response record.
+ * @returns the candidate index of each replayable block, by content position.
+ */
+function registerCandidates(
+	history: ReplayHistory,
+	message: TranslatableMessage,
+	envelope: ReadableEnvelope,
+	responseIndex: number,
+): Map<number, number> {
+	// The first thinking block followed whatever the request sent last; each
+	// later one follows the previous thinking block of the same response.
+	let predecessor: string | null | undefined = envelope.binding.prev;
+	const slots = new Map<number, number>();
+	for (const [position, block] of message.content.entries()) {
+		if (block.type !== "reasoning") {
+			continue;
+		}
+		const replayable = replayWire(
+			envelope.entries[position] as Record<string, unknown> | null | undefined,
+			block.text,
+		);
+		if (replayable !== undefined && predecessor !== undefined) {
+			slots.set(
+				position,
+				history.candidates.push({
+					block: replayable.wire,
+					digest: replayable.digest,
+					predecessor,
+					response: responseIndex,
+				}) - 1,
+			);
+		}
+		// An unsigned block breaks the chain: nothing after it in this response can be placed.
+		predecessor = replayable?.digest;
+	}
+	return slots;
+}
+
 /** Read the stored replay metadata of a history: responses of the request's own route and model only. */
 function replayHistory(
 	messages: readonly TranslatableMessage[],
@@ -353,114 +495,71 @@ function replayHistory(
 		return history;
 	}
 	for (const [messageIndex, message] of messages.entries()) {
-		if (message.role !== "assistant") {
+		const envelope = readEnvelope(message, replay);
+		if (envelope === undefined) {
 			continue;
 		}
-		const source = message.source;
-		if (
-			source?.kind !== "model" ||
-			source.provider !== replay.provider ||
-			source.model !== replay.model
-		) {
-			continue;
-		}
-		const state = source.replayState;
-		if (state === null || typeof state !== "object") {
-			continue;
-		}
-		const envelope = state as { response?: unknown; blocks?: unknown };
-		const response = envelope.response as
-			| Partial<AnthropicReplayResponse>
-			| null
-			| undefined;
-		if (
-			response === null ||
-			typeof response !== "object" ||
-			response.kind !== "anthropic" ||
-			response.version !== 2
-		) {
-			continue;
-		}
-		const entries = envelope.blocks;
-		if (!Array.isArray(entries) || entries.length !== message.content.length) {
-			continue;
-		}
-		const binding: Partial<ThinkingBinding> = {
-			...(typeof response.prefix === "string"
-				? { prefix: response.prefix }
-				: {}),
-			...(response.prev === null || typeof response.prev === "string"
-				? { prev: response.prev }
-				: {}),
-			...(response.reset === true ? { reset: true as const } : {}),
-		};
 		const index =
 			history.responses.push({
-				binding,
-				contentIntact:
-					typeof response.content === "string" &&
-					response.content === responseContentDigest(message.content),
+				binding: envelope.binding,
+				contentIntact: envelope.contentIntact,
 			}) - 1;
 		history.responseOf.set(messageIndex, index);
-		// The first thinking block followed whatever the request sent last; each
-		// later one follows the previous thinking block of the same response.
-		let predecessor: string | null | undefined = binding.prev;
-		const slots = new Map<number, number>();
-		for (const [position, block] of message.content.entries()) {
-			if (block.type !== "reasoning") {
-				continue;
-			}
-			const entry = entries[position] as
-				| Record<string, unknown>
-				| null
-				| undefined;
-			let wire: Record<string, unknown> | undefined;
-			let digest: string | undefined;
-			if (
-				entry !== null &&
-				typeof entry === "object" &&
-				typeof entry.redactedData === "string" &&
-				entry.redactedData.length > 0
-			) {
-				wire = { type: "redacted_thinking", data: entry.redactedData };
-				digest = replayDigest(entry.redactedData);
-			} else if (
-				entry !== null &&
-				typeof entry === "object" &&
-				typeof entry.signature === "string" &&
-				entry.signature.length > 0
-			) {
-				// The text goes back exactly as it was received, with its signature.
-				wire = {
-					type: "thinking",
-					thinking: block.text,
-					signature: entry.signature,
-				};
-				digest = replayDigest(entry.signature);
-			}
-			if (
-				wire !== undefined &&
-				digest !== undefined &&
-				predecessor !== undefined
-			) {
-				slots.set(
-					position,
-					history.candidates.push({
-						block: wire,
-						digest,
-						predecessor,
-						response: index,
-					}) - 1,
-				);
-			}
-			// An unsigned block breaks the chain: nothing after it in this response can be placed.
-			predecessor = digest;
-		}
+		const slots = registerCandidates(history, message, envelope, index);
 		if (slots.size > 0) {
 			history.slots.set(messageIndex, slots);
 		}
 	}
 	return history;
+}
+
+/**
+ * Whether a candidate may still be sent: its response is not older than a
+ * refusal, its content is intact, and its prefix matches this request.
+ *
+ * @param history - the replay metadata of the history.
+ * @param barrier - index of the newest response recording a refusal, or -1.
+ * @param index - the candidate index.
+ * @returns true when the candidate can be sent.
+ */
+function usableCandidate(
+	history: ReplayHistory,
+	barrier: number,
+	index: number,
+): boolean {
+	const candidate = history.candidates[index];
+	const response =
+		candidate === undefined ? undefined : history.responses[candidate.response];
+	if (candidate === undefined || response === undefined) {
+		return false;
+	}
+	return (
+		candidate.response >= barrier &&
+		response.contentIntact &&
+		response.binding.prefix !== undefined &&
+		response.binding.prefix === response.prefixHere
+	);
+}
+
+/**
+ * Index of the newest candidate whose digest equals a recorded predecessor.
+ *
+ * @param history - the replay metadata of the history.
+ * @param at - the candidate the search starts below.
+ * @param predecessor - the digest to find.
+ * @returns the candidate index, or -1 when none matches.
+ */
+function findPredecessor(
+	history: ReplayHistory,
+	at: number,
+	predecessor: string,
+): number {
+	for (let earlier = at - 1; earlier >= 0; earlier--) {
+		if (history.candidates[earlier]?.digest === predecessor) {
+			return earlier;
+		}
+	}
+	return -1;
 }
 
 /**
@@ -484,35 +583,12 @@ function selectThinking(
 	if (replay === undefined || replay.disabled === true) {
 		return chosen;
 	}
-	let barrier = -1;
-	for (const [index, response] of history.responses.entries()) {
-		if (response.binding.reset === true) {
-			barrier = index;
-		}
-	}
-	const usable = (index: number): boolean => {
-		const candidate = history.candidates[index];
-		const response =
-			candidate === undefined
-				? undefined
-				: history.responses[candidate.response];
-		if (candidate === undefined || response === undefined) {
-			return false;
-		}
-		return (
-			candidate.response >= barrier &&
-			response.contentIntact &&
-			response.binding.prefix !== undefined &&
-			response.binding.prefix === response.prefixHere
-		);
-	};
-	let at = -1;
-	for (let index = history.candidates.length - 1; index >= 0; index--) {
-		if (usable(index)) {
-			at = index;
-			break;
-		}
-	}
+	const barrier = history.responses.findLastIndex(
+		(response) => response.binding.reset === true,
+	);
+	const usable = (index: number): boolean =>
+		usableCandidate(history, barrier, index);
+	let at = history.candidates.findLastIndex((_, index) => usable(index));
 	while (at >= 0) {
 		chosen.add(at);
 		const current = history.candidates[at];
@@ -523,13 +599,7 @@ function selectThinking(
 		if (predecessor === null) {
 			break;
 		}
-		let previous = -1;
-		for (let earlier = at - 1; earlier >= 0; earlier--) {
-			if (history.candidates[earlier]?.digest === predecessor) {
-				previous = earlier;
-				break;
-			}
-		}
+		const previous = findPredecessor(history, at, predecessor);
 		at = previous !== -1 && usable(previous) ? previous : -1;
 	}
 	return chosen;
@@ -650,6 +720,31 @@ function generatedToolId(id: string, attempt: number): string {
 }
 
 /**
+ * Collect every tool-call id the history stores, as called or as answered.
+ *
+ * @param messages - the request's messages.
+ * @returns the distinct stored ids.
+ */
+function storedToolIds(messages: readonly TranslatableMessage[]): Set<string> {
+	const stored = new Set<string>();
+	for (const message of messages) {
+		const answered =
+			message.role === "tool" ? toolMessageCallId(message) : undefined;
+		if (answered !== undefined) {
+			stored.add(answered);
+		}
+		for (const block of message.content) {
+			if (block.type === "tool-call") {
+				stored.add(String(block.id));
+			} else if (block.type === "tool-result") {
+				stored.add(String(block.toolCallId));
+			}
+		}
+	}
+	return stored;
+}
+
+/**
  * The wire id of every tool call and tool result in one request.
  *
  * A session can switch providers, so its history can hold calls another
@@ -674,21 +769,7 @@ function generatedToolId(id: string, attempt: number): string {
 function anthropicToolIds(
 	messages: readonly TranslatableMessage[],
 ): (id: string) => string {
-	const stored = new Set<string>();
-	for (const message of messages) {
-		const answered =
-			message.role === "tool" ? toolMessageCallId(message) : undefined;
-		if (answered !== undefined) {
-			stored.add(answered);
-		}
-		for (const block of message.content) {
-			if (block.type === "tool-call") {
-				stored.add(String(block.id));
-			} else if (block.type === "tool-result") {
-				stored.add(String(block.toolCallId));
-			}
-		}
-	}
+	const stored = storedToolIds(messages);
 	const taken = new Set([...stored].filter((id) => ANTHROPIC_TOOL_ID.test(id)));
 	const generated = new Map<string, string>();
 	for (const id of stored) {
@@ -756,6 +837,319 @@ function conversationStart(messages: readonly TranslatableMessage[]): number {
 	return index === -1 ? messages.length : index;
 }
 
+/** One wire message under assembly, with the responses that started in it. */
+interface WorkingMessage {
+	role: "user" | "assistant";
+	content: Record<string, unknown>[];
+	responses: number[];
+}
+
+/**
+ * Turn one history content block into its wire block.
+ *
+ * @param message - the message holding the block.
+ * @param block - the content block.
+ * @param position - the block's position in the message.
+ * @param ctx - the history, tool-id mapping and placeholder registry of the request.
+ * @returns the wire block, or undefined when nothing is sent for it.
+ */
+function toWireBlock(
+	message: TranslatableMessage,
+	block: TranslatableBlock,
+	position: number,
+	ctx: {
+		role: "user" | "assistant";
+		slots: Map<number, number> | undefined;
+		toolId: (id: string) => string;
+		placeholders: Map<Record<string, unknown>, number>;
+	},
+): Record<string, unknown> | undefined {
+	switch (block.type) {
+		case "reasoning": {
+			const candidate = ctx.slots?.get(position);
+			if (candidate === undefined) {
+				return undefined;
+			}
+			const placeholder: Record<string, unknown> = { type: "thinking" };
+			ctx.placeholders.set(placeholder, candidate);
+			return placeholder;
+		}
+		case "text":
+			if (block.text.trim().length === 0) {
+				return undefined;
+			}
+			return {
+				type: "text",
+				text:
+					message.role === "system"
+						? `${SYSTEM_REMINDER_OPEN}${block.text}${SYSTEM_REMINDER_CLOSE}`
+						: block.text,
+			};
+		case "tool-call":
+			return ctx.role === "assistant"
+				? toolUseWireBlock(block, ctx.toolId)
+				: {
+						type: "text",
+						text: `[tool call ${block.name}: ${block.arguments}]`,
+					};
+		case "tool-result":
+			return {
+				type: "tool_result",
+				tool_use_id: ctx.toolId(String(block.toolCallId)),
+				content: toolResultContent(block),
+				...(block.isError === true ? { is_error: true } : {}),
+			};
+		case "image":
+			// An unresolved ImageBlock carries only an attachment reference; the
+			// adapter resolves images before translation, so this is skipped.
+			return "dataBase64" in block
+				? {
+						type: "image",
+						source: {
+							type: "base64",
+							media_type: block.mediaType,
+							data: block.dataBase64,
+						},
+					}
+				: undefined;
+		default:
+			// Unknown blocks carry nothing the Messages API accepts.
+			return undefined;
+	}
+}
+
+/**
+ * Turn a tool-role message into its `tool_result` wire block.
+ *
+ * @param message - the tool-role message.
+ * @param toolId - maps a stored tool-call id to its wire id.
+ * @returns the wire block.
+ */
+function toolResultWireBlock(
+	message: TranslatableMessage,
+	toolId: (id: string) => string,
+): Record<string, unknown> {
+	const id = toolMessageCallId(message);
+	if (id === undefined) {
+		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
+	}
+	return {
+		type: "tool_result",
+		tool_use_id: toolId(id),
+		content: toolResultContent({
+			type: "tool-result",
+			toolCallId: ToolCallId(id),
+			content: message.content,
+		}),
+		...(message.isError === true ? { is_error: true } : {}),
+	};
+}
+
+/**
+ * Lead a user message with its tool results, leaving other roles alone.
+ *
+ * @param message - one assembled message, reordered in place.
+ * @returns the same message.
+ */
+function withLeadingToolResults(message: AnthropicMessage): AnthropicMessage {
+	if (message.role === "user") {
+		leadWithToolResults(message);
+	}
+	return message;
+}
+
+/**
+ * Add blocks to the last wire message when it has the same role, else start a new message.
+ *
+ * @param out - the wire messages so far, extended in place.
+ * @param role - the role of the blocks.
+ * @param blocks - the wire blocks to add.
+ * @returns true when a new message was started.
+ */
+function appendWireBlocks(
+	out: AnthropicMessage[],
+	role: "user" | "assistant",
+	blocks: Record<string, unknown>[],
+): boolean {
+	const last = out[out.length - 1];
+	// A merged block is not where its response started when it was produced,
+	// so the response's prefix cannot match.
+	if (last !== undefined && last.role === role) {
+		last.content.push(...blocks);
+		return false;
+	}
+	out.push({ role, content: blocks });
+	return true;
+}
+
+/**
+ * Turn the history into wire messages, merging consecutive same-role ones.
+ *
+ * @param messages - ordered conversation messages.
+ * @param history - the replay metadata of the history; response records get their wire message index.
+ * @param toolId - maps a stored tool-call id to its wire id.
+ * @param placeholders - receives the placeholder block of each replayable thinking block.
+ * @returns the wire messages.
+ */
+function buildWireMessages(
+	messages: readonly TranslatableMessage[],
+	history: ReplayHistory,
+	toolId: (id: string) => string,
+	placeholders: Map<Record<string, unknown>, number>,
+): AnthropicMessage[] {
+	const out: AnthropicMessage[] = [];
+	const start = conversationStart(messages);
+	for (const [index, message] of messages.entries()) {
+		// A leading system message is an opening instruction; toAnthropicSystem
+		// owns those. A later one rides here so the cached prefix ahead of it
+		// stays byte-identical.
+		if (message.role === "system" && index < start) {
+			continue;
+		}
+		const role: "user" | "assistant" =
+			message.role === "assistant" ? "assistant" : "user";
+		if (message.role === "tool") {
+			appendWireBlocks(out, "user", [toolResultWireBlock(message, toolId)]);
+			continue;
+		}
+		const ctx = { role, slots: history.slots.get(index), toolId, placeholders };
+		const blocks = message.content
+			.map((block, position) => toWireBlock(message, block, position, ctx))
+			.filter((block) => block !== undefined);
+		if (blocks.length === 0) {
+			continue;
+		}
+		const response = history.responseOf.get(index);
+		if (appendWireBlocks(out, role, blocks) && response !== undefined) {
+			defined(
+				history.responses[response],
+				"response record is missing",
+			).wireMessage = out.length - 1;
+		}
+	}
+	return out.map(withLeadingToolResults);
+}
+
+/**
+ * Compute the prefix digest at each response's start and return the hash of the whole request.
+ *
+ * @param working - the wire messages as currently assembled.
+ * @param history - the replay metadata; each response's `prefixHere` is rewritten.
+ * @param placeholders - placeholder blocks, which are left out of the prefix.
+ * @param base - the request-level prefix.
+ * @returns the hash covering every message.
+ */
+function hashPrefixes(
+	working: readonly WorkingMessage[],
+	history: ReplayHistory,
+	placeholders: ReadonlyMap<Record<string, unknown>, number>,
+	base: string,
+): Hash {
+	const hash = prefixHash(base);
+	for (const response of history.responses) {
+		delete response.prefixHere;
+	}
+	for (const message of working) {
+		const digest = prefixDigest(hash);
+		for (const responseIndex of message.responses) {
+			defined(
+				history.responses[responseIndex],
+				"response record is missing",
+			).prefixHere = digest;
+		}
+		hash.update(`\u0002${message.role}`);
+		for (const block of message.content) {
+			if (!placeholders.has(block)) {
+				hashBlock(hash, message.role, block);
+			}
+		}
+	}
+	return hash;
+}
+
+/**
+ * Drop unchosen thinking, omit messages left empty and merge newly adjacent same-role messages.
+ *
+ * @param working - the wire messages as currently assembled.
+ * @param placeholders - placeholder blocks and their candidate indexes.
+ * @param chosen - the candidate indexes to send.
+ * @returns the compacted messages and whether any message was omitted.
+ */
+function compactWorking(
+	working: readonly WorkingMessage[],
+	placeholders: ReadonlyMap<Record<string, unknown>, number>,
+	chosen: ReadonlySet<number>,
+): { next: WorkingMessage[]; droppedEmpty: boolean } {
+	let droppedEmpty = false;
+	const next: WorkingMessage[] = [];
+	for (const message of working) {
+		const remaining = message.content.filter((block) => {
+			const candidate = placeholders.get(block);
+			return candidate === undefined || chosen.has(candidate);
+		});
+		if (remaining.length === 0) {
+			droppedEmpty = true;
+			continue;
+		}
+		const previous = next[next.length - 1];
+		if (previous !== undefined && previous.role === message.role) {
+			previous.content.push(...message.content);
+			if (previous.role === "user") {
+				leadWithToolResults(previous);
+			}
+		} else {
+			next.push({
+				role: message.role,
+				content: message.content,
+				responses: message.responses,
+			});
+		}
+	}
+	return { next, droppedEmpty };
+}
+
+/**
+ * Replace each placeholder by its signed thinking block, or drop it when unchosen.
+ *
+ * @param working - the settled wire messages.
+ * @param placeholders - placeholder blocks and their candidate indexes.
+ * @param chosen - the candidate indexes to send.
+ * @param history - the replay metadata holding the candidates.
+ * @returns the final messages, the thinking blocks replayed and the digest of the last one.
+ */
+function resolvePlaceholders(
+	working: readonly WorkingMessage[],
+	placeholders: ReadonlyMap<Record<string, unknown>, number>,
+	chosen: ReadonlySet<number>,
+	history: ReplayHistory,
+): { messages: AnthropicMessage[]; replayed: number; prev: string | null } {
+	let prev: string | null = null;
+	let replayed = 0;
+	const messages: AnthropicMessage[] = working.map((message) => ({
+		role: message.role,
+		content: message.content.flatMap((block) => {
+			const candidate = placeholders.get(block);
+			if (candidate === undefined) {
+				return [block];
+			}
+			if (!chosen.has(candidate)) {
+				return [];
+			}
+			const entry = history.candidates[candidate];
+			if (entry === undefined) {
+				throw new LlmError(
+					"thinking replay candidate is missing",
+					"INVALID_REQUEST",
+				);
+			}
+			replayed += 1;
+			prev = entry.digest;
+			return [entry.block];
+		}),
+	}));
+	return { messages, replayed, prev };
+}
+
 /**
  * Convert harness messages into Anthropic messages. Consecutive same-role
  * messages merge into one message with multiple content blocks; tool results
@@ -789,134 +1183,15 @@ export function assembleAnthropicMessages(
 ): AnthropicMessagesAssembly {
 	const history = replayHistory(messages, replay);
 	const toolId = anthropicToolIds(messages);
-	const out: AnthropicMessage[] = [];
 	/** Placeholder object of each candidate, so the final position is known before choosing. */
 	const placeholders = new Map<Record<string, unknown>, number>();
-	const start = conversationStart(messages);
-	for (const [index, message] of messages.entries()) {
-		// A leading system message is an opening instruction; toAnthropicSystem
-		// owns those. A later one rides here so the cached prefix ahead of it
-		// stays byte-identical.
-		if (message.role === "system" && index < start) {
-			continue;
-		}
-		const role = message.role === "assistant" ? "assistant" : "user";
-		const blocks: Record<string, unknown>[] = [];
-		if (message.role === "tool") {
-			const id = toolMessageCallId(message);
-			if (id === undefined) {
-				throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-			}
-			blocks.push({
-				type: "tool_result",
-				tool_use_id: toolId(id),
-				content: toolResultContent({
-					type: "tool-result",
-					toolCallId: ToolCallId(id),
-					content: message.content,
-				}),
-				...(message.isError === true ? { is_error: true } : {}),
-			});
-			const last = out[out.length - 1];
-			if (last?.role === "user") {
-				last.content.push(...blocks);
-			} else {
-				out.push({ role: "user", content: blocks });
-			}
-			continue;
-		}
-		const slots = history.slots.get(index);
-		for (const [position, block] of message.content.entries()) {
-			switch (block.type) {
-				case "reasoning": {
-					const candidate = slots?.get(position);
-					if (candidate !== undefined) {
-						const placeholder: Record<string, unknown> = { type: "thinking" };
-						placeholders.set(placeholder, candidate);
-						blocks.push(placeholder);
-					}
-					break;
-				}
-				case "text":
-					if (block.text.trim().length === 0) {
-						break;
-					}
-					blocks.push({
-						type: "text",
-						text:
-							message.role === "system"
-								? `${SYSTEM_REMINDER_OPEN}${block.text}${SYSTEM_REMINDER_CLOSE}`
-								: block.text,
-					});
-					break;
-				case "tool-call":
-					blocks.push(
-						role === "assistant"
-							? toolUseWireBlock(block, toolId)
-							: {
-									type: "text",
-									text: `[tool call ${block.name}: ${block.arguments}]`,
-								},
-					);
-					break;
-				case "tool-result":
-					blocks.push({
-						type: "tool_result",
-						tool_use_id: toolId(String(block.toolCallId)),
-						content: toolResultContent(block),
-						...(block.isError === true ? { is_error: true } : {}),
-					});
-					break;
-				case "image":
-					if ("dataBase64" in block) {
-						blocks.push({
-							type: "image",
-							source: {
-								type: "base64",
-								media_type: block.mediaType,
-								data: block.dataBase64,
-							},
-						});
-					}
-					// An unresolved ImageBlock carries only an attachment reference; the
-					// adapter resolves images before translation, so this is skipped.
-					break;
-				default:
-					// Unknown blocks carry nothing the Messages API accepts.
-					break;
-			}
-		}
-		if (blocks.length === 0) {
-			continue;
-		}
-		const response = history.responseOf.get(index);
-		const last = out[out.length - 1];
-		if (last !== undefined && last.role === role) {
-			// Merged into an earlier message: not where the response started when
-			// it was produced, so its prefix cannot match.
-			last.content.push(...blocks);
-		} else {
-			if (response !== undefined) {
-				history.responses[response]!.wireMessage = out.length;
-			}
-			out.push({ role, content: blocks });
-		}
-	}
-	for (const message of out) {
-		if (message.role === "user") {
-			leadWithToolResults(message);
-		}
-	}
+	const out = buildWireMessages(messages, history, toolId, placeholders);
 	// The prefix of every position: the request base, then each message's role
 	// and its non-thinking blocks, cache markers aside. If dropping unchosen
 	// thinking leaves a thinking-only assistant message empty, omit it, merge any
 	// newly adjacent same-role messages, and recompute prefixes so later turns
 	// bind to the actual compacted wire sequence rather than an empty message.
-	let working: {
-		role: "user" | "assistant";
-		content: Record<string, unknown>[];
-		responses: number[];
-	}[] = out.map((message) => ({
+	let working: WorkingMessage[] = out.map((message) => ({
 		role: message.role,
 		content: message.content,
 		responses: [],
@@ -929,85 +1204,27 @@ export function assembleAnthropicMessages(
 	let chosen = new Set<number>();
 	let hash = prefixHash(replay?.base ?? "");
 	for (;;) {
-		hash = prefixHash(replay?.base ?? "");
-		for (const response of history.responses) {
-			delete response.prefixHere;
-		}
-		for (const message of working) {
-			const digest = prefixDigest(hash);
-			for (const responseIndex of message.responses) {
-				history.responses[responseIndex]!.prefixHere = digest;
-			}
-			hash.update(`\u0002${message.role}`);
-			for (const block of message.content) {
-				if (!placeholders.has(block)) {
-					hashBlock(hash, message.role, block);
-				}
-			}
-		}
+		hash = hashPrefixes(working, history, placeholders, replay?.base ?? "");
 		chosen = selectThinking(history, replay);
-		let droppedEmpty = false;
-		const next: typeof working = [];
-		for (const message of working) {
-			const remaining = message.content.filter((block) => {
-				const candidate = placeholders.get(block);
-				return candidate === undefined || chosen.has(candidate);
-			});
-			if (remaining.length === 0) {
-				droppedEmpty = true;
-				continue;
-			}
-			const previous = next[next.length - 1];
-			if (previous !== undefined && previous.role === message.role) {
-				previous.content.push(...message.content);
-				if (previous.role === "user") {
-					leadWithToolResults(previous);
-				}
-			} else {
-				next.push({
-					role: message.role,
-					content: message.content,
-					responses: message.responses,
-				});
-			}
-		}
+		const { next, droppedEmpty } = compactWorking(
+			working,
+			placeholders,
+			chosen,
+		);
 		if (!droppedEmpty) {
 			break;
 		}
 		working = next;
 	}
-	let prev: string | null = null;
-	let replayed = 0;
-	const finalMessages: AnthropicMessage[] = working.map((message) => ({
-		role: message.role,
-		content: message.content.flatMap((block) => {
-			const candidate = placeholders.get(block);
-			if (candidate === undefined) {
-				return [block];
-			}
-			if (!chosen.has(candidate)) {
-				return [];
-			}
-			const entry = history.candidates[candidate];
-			if (entry === undefined) {
-				throw new LlmError(
-					"thinking replay candidate is missing",
-					"INVALID_REQUEST",
-				);
-			}
-			replayed += 1;
-			prev = entry.digest;
-			return [entry.block];
-		}),
-	}));
+	const resolved = resolvePlaceholders(working, placeholders, chosen, history);
 	return {
-		messages: finalMessages,
+		messages: resolved.messages,
 		binding: {
 			prefix: prefixDigest(hash),
-			prev: replay?.disabled === true ? null : prev,
+			prev: replay?.disabled === true ? null : resolved.prev,
 			...(replay?.disabled === true ? { reset: true as const } : {}),
 		},
-		replayedThinking: replayed,
+		replayedThinking: resolved.replayed,
 	};
 }
 
@@ -1108,6 +1325,20 @@ export function toAnthropicSystem(
 }
 
 /**
+ * Order two names by code unit.
+ *
+ * @param left - first name.
+ * @param right - second name.
+ * @returns a negative, zero or positive number for sorting.
+ */
+function compareNames(left: string, right: string): number {
+	if (left < right) {
+		return -1;
+	}
+	return left > right ? 1 : 0;
+}
+
+/**
  * Map harness tool schemas to Anthropic tools, in name order.
  *
  * `tools` renders at position 0 of the cached prefix, so any reordering
@@ -1123,9 +1354,7 @@ export function toAnthropicTools(
 	tools: readonly ToolSchema[],
 ): Record<string, unknown>[] {
 	return [...tools]
-		.sort((left, right) =>
-			left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
-		)
+		.sort((left, right) => compareNames(left.name, right.name))
 		.map((tool) => ({
 			name: tool.name,
 			description: tool.description,
@@ -1420,6 +1649,70 @@ export function anthropicFailure(
 	return new LlmError(message, "SERVER");
 }
 
+/** Input-side token counts held until the terminal usage chunk. */
+interface PendingUsage {
+	inputTokens: number;
+	cacheReadTokens?: number;
+	cacheWriteTokens?: number;
+}
+
+/**
+ * Replace the start-of-message usage figures with the fields a `message_delta` reports.
+ *
+ * @param total - the usage object of the `message_delta` event.
+ * @param pending - the usage recorded at `message_start`.
+ * @returns the cumulative input-side usage.
+ */
+function cumulativeUsage(
+	total: NonNullable<AnthropicStreamEvent["usage"]>,
+	pending: PendingUsage | undefined,
+): PendingUsage {
+	const cacheRead = total.cache_read_input_tokens ?? pending?.cacheReadTokens;
+	const cacheWrite =
+		total.cache_creation_input_tokens ?? pending?.cacheWriteTokens;
+	return {
+		inputTokens: total.input_tokens ?? pending?.inputTokens ?? 0,
+		...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}),
+		...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
+	};
+}
+
+/**
+ * Map an Anthropic `stop_reason` to the harness finish reason.
+ *
+ * @param reason - the wire stop reason.
+ * @param current - the reason to keep when the wire one is unknown or absent.
+ * @returns the harness finish reason.
+ */
+function mapStopReason(
+	reason: string | undefined,
+	current: "stop" | "tool-calls" | "max-tokens",
+): "stop" | "tool-calls" | "max-tokens" {
+	switch (reason) {
+		case "end_turn":
+		case "stop_sequence":
+			return "stop";
+		case "tool_use":
+			return "tool-calls";
+		case "max_tokens":
+			return "max-tokens";
+		default:
+			return current;
+	}
+}
+
+/**
+ * Append a `signature_delta` fragment to a reasoning block.
+ *
+ * @param block - the open block the delta targets.
+ * @param fragment - the signature fragment, when the event carries one.
+ */
+function appendSignature(block: OpenBlock, fragment: string | undefined): void {
+	if (block.kind === "reasoning") {
+		block.signature = (block.signature ?? "") + (fragment ?? "");
+	}
+}
+
 /**
  * Push-model Anthropic SSE translator: feed each parsed event object to
  * {@link push} and collect the emitted harness StreamChunks. Block indexes
@@ -1443,13 +1736,7 @@ export class AnthropicStreamTranslator {
 	constructor(private readonly binding?: ThinkingBinding) {}
 
 	private sawAnyBlock = false;
-	private pendingUsage:
-		| {
-				inputTokens: number;
-				cacheReadTokens?: number;
-				cacheWriteTokens?: number;
-		  }
-		| undefined;
+	private pendingUsage: PendingUsage | undefined;
 	private outputTokens: number | undefined;
 	private stopReason: "stop" | "tool-calls" | "max-tokens" = "stop";
 	private usageEmitted = false;
@@ -1539,6 +1826,220 @@ export class AnthropicStreamTranslator {
 		chunks.push({ type: "usage", usage });
 	}
 
+	// Record the usage a `message_start` event reports.
+	// @param event - the `message_start` event.
+	private onMessageStart(event: AnthropicStreamEvent): void {
+		const usage = event.message?.usage;
+		if (usage === undefined) {
+			return;
+		}
+		this.pendingUsage = {
+			inputTokens: usage.input_tokens ?? 0,
+			...(usage.cache_read_input_tokens !== undefined
+				? { cacheReadTokens: usage.cache_read_input_tokens }
+				: {}),
+			...(usage.cache_creation_input_tokens !== undefined
+				? { cacheWriteTokens: usage.cache_creation_input_tokens }
+				: {}),
+		};
+		this.outputTokens = usage.output_tokens ?? this.outputTokens;
+	}
+
+	// Open the harness block a `content_block_start` event begins.
+	// @param event - the `content_block_start` event.
+	// @param chunks - output list the produced chunks are appended to.
+	private onBlockStart(
+		event: AnthropicStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const wireIndex = event.index ?? 0;
+		const block = event.content_block;
+		switch (block?.type) {
+			case "text":
+				this.open(wireIndex, "text", chunks);
+				break;
+			case "thinking":
+				this.startThinking(wireIndex, block, chunks);
+				break;
+			case "redacted_thinking": {
+				// Encrypted reasoning: nothing readable to show, but the payload
+				// must go back verbatim for the model to keep its reasoning.
+				const opened = this.open(wireIndex, "reasoning", chunks);
+				opened.text = REDACTED_THINKING_TEXT;
+				if (typeof block.data === "string") {
+					opened.redactedData = block.data;
+				}
+				chunks.push({
+					type: "reasoning-delta",
+					index: opened.index,
+					text: REDACTED_THINKING_TEXT,
+				});
+				break;
+			}
+			case "tool_use": {
+				const opened = this.open(
+					wireIndex,
+					"tool-call",
+					chunks,
+					block.id ?? "",
+					block.name,
+				);
+				chunks.push({
+					type: "tool-call-delta",
+					index: opened.index,
+					id: ToolCallId(opened.callId),
+					...(block.name === undefined ? {} : { name: block.name }),
+					argumentsDelta: "",
+				});
+				break;
+			}
+			default:
+				break;
+		}
+	}
+
+	// Open a reasoning block, keeping whatever signature and text the start event carries.
+	// @param wireIndex - the wire index of the block.
+	// @param block - the `thinking` content block of the start event.
+	// @param chunks - output list the produced chunks are appended to.
+	private startThinking(
+		wireIndex: number,
+		block: NonNullable<AnthropicStreamEvent["content_block"]>,
+		chunks: StreamChunk[],
+	): void {
+		const opened = this.open(wireIndex, "reasoning", chunks);
+		// Both fields normally arrive empty and fill in through deltas;
+		// keep whatever the start event already carries.
+		if (typeof block.signature === "string" && block.signature.length > 0) {
+			opened.signature = block.signature;
+		}
+		if (typeof block.thinking === "string" && block.thinking.length > 0) {
+			opened.text = block.thinking;
+			chunks.push({
+				type: "reasoning-delta",
+				index: opened.index,
+				text: block.thinking,
+			});
+		}
+	}
+
+	// Append the delta of a `content_block_delta` event to its open block.
+	// @param event - the `content_block_delta` event.
+	// @param chunks - output list the produced chunks are appended to.
+	private onBlockDelta(
+		event: AnthropicStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const block = this.blocks.get(event.index ?? 0);
+		const delta = event.delta;
+		if (block === undefined || delta === undefined) {
+			return;
+		}
+		switch (delta.type) {
+			case "text_delta":
+				block.text += delta.text ?? "";
+				chunks.push({
+					type: "text-delta",
+					index: block.index,
+					text: delta.text ?? "",
+				});
+				break;
+			case "thinking_delta":
+				block.text += delta.thinking ?? "";
+				chunks.push({
+					type: "reasoning-delta",
+					index: block.index,
+					text: delta.thinking ?? "",
+				});
+				break;
+			case "input_json_delta":
+				block.text += delta.partial_json ?? "";
+				chunks.push({
+					type: "tool-call-delta",
+					index: block.index,
+					id: ToolCallId(block.callId),
+					...(block.name === undefined ? {} : { name: block.name }),
+					argumentsDelta: delta.partial_json ?? "",
+				});
+				break;
+			case "signature_delta":
+				// Not harness content: the signature rides in the finish
+				// envelope so the next request can replay this thinking block.
+				appendSignature(block, delta.signature);
+				break;
+			default:
+				// Future deltas carry no harness content.
+				break;
+		}
+	}
+
+	// Close the block a `content_block_stop` event ends.
+	// @param event - the `content_block_stop` event.
+	// @param chunks - output list the produced chunks are appended to.
+	private onBlockStop(
+		event: AnthropicStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const wireIndex = event.index ?? 0;
+		const block = this.blocks.get(wireIndex);
+		if (block === undefined) {
+			return;
+		}
+		this.blocks.delete(wireIndex);
+		this.close(block, chunks);
+	}
+
+	// Fold a `message_delta` event's output tokens, cumulative usage and stop reason in.
+	// @param event - the `message_delta` event.
+	private onMessageDelta(event: AnthropicStreamEvent): void {
+		if (event.usage?.output_tokens !== undefined) {
+			this.outputTokens = event.usage.output_tokens;
+		}
+		// When the server runs a tool search inside the turn, `message_start` reports only the first iteration's input;
+		// `message_delta` then carries the cumulative total. Replace the start figures only for the fields it sends,
+		// so an ordinary reply (no input fields in the delta) keeps reporting exactly what it did before.
+		const total = event.usage;
+		if (
+			total !== undefined &&
+			(total.input_tokens !== undefined ||
+				total.cache_read_input_tokens !== undefined ||
+				total.cache_creation_input_tokens !== undefined)
+		) {
+			this.pendingUsage = cumulativeUsage(total, this.pendingUsage);
+		}
+		this.stopReason = mapStopReason(event.delta?.stop_reason, this.stopReason);
+	}
+
+	// Close every open block and emit usage and the terminal finish chunk.
+	// @param chunks - output list the produced chunks are appended to.
+	private onMessageStop(chunks: StreamChunk[]): void {
+		this.terminated = true;
+		for (const [wireIndex, block] of this.blocks) {
+			this.blocks.delete(wireIndex);
+			this.close(block, chunks);
+		}
+		this.emitUsage(chunks);
+		if (this.stopReason === "stop" && !this.sawAnyBlock) {
+			chunks.push({
+				type: "finish",
+				reason: {
+					kind: "error",
+					failure: {
+						message: "model returned a completed response with no content",
+						code: EMPTY_RESPONSE_CODE,
+					},
+				},
+			});
+			return;
+		}
+		const replayState = this.replayState();
+		chunks.push({
+			type: "finish",
+			reason: { kind: this.stopReason },
+			...(replayState === undefined ? {} : { replayState }),
+		});
+	}
+
 	// Process one parsed Anthropic SSE event.
 	// @param event - the parsed event object.
 	// @returns the StreamChunks this event produced (possibly none).
@@ -1548,230 +2049,31 @@ export class AnthropicStreamTranslator {
 		}
 		const chunks: StreamChunk[] = [];
 		switch (event.type) {
-			case "message_start": {
-				const usage = event.message?.usage;
-				if (usage !== undefined) {
-					this.pendingUsage = {
-						inputTokens: usage.input_tokens ?? 0,
-						...(usage.cache_read_input_tokens !== undefined
-							? { cacheReadTokens: usage.cache_read_input_tokens }
-							: {}),
-						...(usage.cache_creation_input_tokens !== undefined
-							? { cacheWriteTokens: usage.cache_creation_input_tokens }
-							: {}),
-					};
-					this.outputTokens = usage.output_tokens ?? this.outputTokens;
-				}
-				return chunks;
-			}
-			case "content_block_start": {
-				const wireIndex = event.index ?? 0;
-				const block = event.content_block;
-				switch (block?.type) {
-					case "text":
-						this.open(wireIndex, "text", chunks);
-						break;
-					case "thinking": {
-						const opened = this.open(wireIndex, "reasoning", chunks);
-						// Both fields normally arrive empty and fill in through deltas;
-						// keep whatever the start event already carries.
-						if (
-							typeof block.signature === "string" &&
-							block.signature.length > 0
-						) {
-							opened.signature = block.signature;
-						}
-						if (
-							typeof block.thinking === "string" &&
-							block.thinking.length > 0
-						) {
-							opened.text = block.thinking;
-							chunks.push({
-								type: "reasoning-delta",
-								index: opened.index,
-								text: block.thinking,
-							});
-						}
-						break;
-					}
-					case "redacted_thinking": {
-						// Encrypted reasoning: nothing readable to show, but the payload
-						// must go back verbatim for the model to keep its reasoning.
-						const opened = this.open(wireIndex, "reasoning", chunks);
-						opened.text = REDACTED_THINKING_TEXT;
-						if (typeof block.data === "string") {
-							opened.redactedData = block.data;
-						}
-						chunks.push({
-							type: "reasoning-delta",
-							index: opened.index,
-							text: REDACTED_THINKING_TEXT,
-						});
-						break;
-					}
-					case "tool_use": {
-						const opened = this.open(
-							wireIndex,
-							"tool-call",
-							chunks,
-							block.id ?? "",
-							block.name,
-						);
-						chunks.push({
-							type: "tool-call-delta",
-							index: opened.index,
-							id: ToolCallId(opened.callId),
-							...(block.name === undefined ? {} : { name: block.name }),
-							argumentsDelta: "",
-						});
-						break;
-					}
-					default:
-						break;
-				}
-				return chunks;
-			}
-			case "content_block_delta": {
-				const wireIndex = event.index ?? 0;
-				const block = this.blocks.get(wireIndex);
-				const delta = event.delta;
-				if (block === undefined || delta === undefined) {
-					return chunks;
-				}
-				switch (delta.type) {
-					case "text_delta":
-						block.text += delta.text ?? "";
-						chunks.push({
-							type: "text-delta",
-							index: block.index,
-							text: delta.text ?? "",
-						});
-						break;
-					case "thinking_delta":
-						block.text += delta.thinking ?? "";
-						chunks.push({
-							type: "reasoning-delta",
-							index: block.index,
-							text: delta.thinking ?? "",
-						});
-						break;
-					case "input_json_delta":
-						block.text += delta.partial_json ?? "";
-						chunks.push({
-							type: "tool-call-delta",
-							index: block.index,
-							id: ToolCallId(block.callId),
-							...(block.name === undefined ? {} : { name: block.name }),
-							argumentsDelta: delta.partial_json ?? "",
-						});
-						break;
-					case "signature_delta":
-						// Not harness content: the signature rides in the finish
-						// envelope so the next request can replay this thinking block.
-						if (block.kind === "reasoning") {
-							block.signature =
-								(block.signature ?? "") + (delta.signature ?? "");
-						}
-						break;
-					default:
-						// Future deltas carry no harness content.
-						break;
-				}
-				return chunks;
-			}
-			case "content_block_stop": {
-				const wireIndex = event.index ?? 0;
-				const block = this.blocks.get(wireIndex);
-				if (block === undefined) {
-					return chunks;
-				}
-				this.blocks.delete(wireIndex);
-				this.close(block, chunks);
-				return chunks;
-			}
-			case "message_delta": {
-				if (event.usage?.output_tokens !== undefined) {
-					this.outputTokens = event.usage.output_tokens;
-				}
-				// When the server runs a tool search inside the turn, `message_start` reports only the first iteration's input;
-				// `message_delta` then carries the cumulative total. Replace the start figures only for the fields it sends,
-				// so an ordinary reply (no input fields in the delta) keeps reporting exactly what it did before.
-				const total = event.usage;
-				if (
-					total !== undefined &&
-					(total.input_tokens !== undefined ||
-						total.cache_read_input_tokens !== undefined ||
-						total.cache_creation_input_tokens !== undefined)
-				) {
-					this.pendingUsage = {
-						inputTokens:
-							total.input_tokens ?? this.pendingUsage?.inputTokens ?? 0,
-						...((total.cache_read_input_tokens ??
-							this.pendingUsage?.cacheReadTokens) !== undefined
-							? {
-									cacheReadTokens: (total.cache_read_input_tokens ??
-										this.pendingUsage?.cacheReadTokens) as number,
-								}
-							: {}),
-						...((total.cache_creation_input_tokens ??
-							this.pendingUsage?.cacheWriteTokens) !== undefined
-							? {
-									cacheWriteTokens: (total.cache_creation_input_tokens ??
-										this.pendingUsage?.cacheWriteTokens) as number,
-								}
-							: {}),
-					};
-				}
-				switch (event.delta?.stop_reason) {
-					case "end_turn":
-					case "stop_sequence":
-						this.stopReason = "stop";
-						break;
-					case "tool_use":
-						this.stopReason = "tool-calls";
-						break;
-					case "max_tokens":
-						this.stopReason = "max-tokens";
-						break;
-					default:
-						break;
-				}
-				return chunks;
-			}
-			case "message_stop": {
-				this.terminated = true;
-				for (const [wireIndex, block] of this.blocks) {
-					this.blocks.delete(wireIndex);
-					this.close(block, chunks);
-				}
-				this.emitUsage(chunks);
-				if (this.stopReason === "stop" && !this.sawAnyBlock) {
-					chunks.push({
-						type: "finish",
-						reason: {
-							kind: "error",
-							failure: {
-								message: "model returned a completed response with no content",
-								code: EMPTY_RESPONSE_CODE,
-							},
-						},
-					});
-				} else {
-					const replayState = this.replayState();
-					chunks.push({
-						type: "finish",
-						reason: { kind: this.stopReason },
-						...(replayState === undefined ? {} : { replayState }),
-					});
-				}
-				return chunks;
-			}
+			case "message_start":
+				this.onMessageStart(event);
+				break;
+			case "content_block_start":
+				this.onBlockStart(event, chunks);
+				break;
+			case "content_block_delta":
+				this.onBlockDelta(event, chunks);
+				break;
+			case "content_block_stop":
+				this.onBlockStop(event, chunks);
+				break;
+			case "message_delta":
+				this.onMessageDelta(event);
+				break;
+			case "message_stop":
+				this.onMessageStop(chunks);
+				break;
 			case "error":
 				throw anthropicFailure(event.error);
 			default:
 				// ping and future event types carry no harness content.
-				return chunks;
+				break;
 		}
+		return chunks;
 	}
 }
 

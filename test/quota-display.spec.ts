@@ -11,6 +11,7 @@ import {
 } from "../src/client/quota-display.js";
 import { callSubscriptionsAuth } from "../src/client/subscriptions-rpc.js";
 import { readUsageCache, subscribeUsage } from "../src/client/usage-cache.js";
+import { defined } from "../src/core/defined.js";
 import { interpolate } from "./interpolate.js";
 
 void test("used/remaining handles bounds and unknown telemetry without inventing allowance", () => {
@@ -25,7 +26,7 @@ void test("used/remaining handles bounds and unknown telemetry without inventing
 		assert.equal(quotaPercent(used, "remaining"), remaining);
 		assert.equal(
 			quotaPercent(used, "used"),
-			Math.round(Math.min(100, Math.max(0, used!))),
+			Math.round(Math.min(100, Math.max(0, defined(used, "used is missing")))),
 		);
 	}
 	for (const value of [undefined, null, NaN, Infinity, -Infinity, "0", false]) {
@@ -174,12 +175,18 @@ void test("shared usage reads and notifications do not issue RPCs; failures reta
 	const request = { provider: "codex", account: "synthetic" };
 	await callSubscriptionsAuth(rpc, "usage", request);
 	assert.equal(updates, 1);
-	const cached = readUsageCache(rpc, "codex:synthetic")!;
+	const cached = defined(
+		readUsageCache(rpc, "codex:synthetic"),
+		"readUsageCache(rpc, 'codex:synthetic') is missing",
+	);
 	assert.equal(cached.windows?.[0]?.usedPercent, 28);
 	assert.equal(calls, 1);
 	failed = true;
 	await assert.rejects(callSubscriptionsAuth(rpc, "usage", request), /offline/);
-	const stale = readUsageCache(rpc, "codex:synthetic")!;
+	const stale = defined(
+		readUsageCache(rpc, "codex:synthetic"),
+		"readUsageCache(rpc, 'codex:synthetic') is missing",
+	);
 	assert.equal(stale.fetchedAt, 10);
 	assert.equal(stale.refreshFailed, true);
 	assert.equal(stale.windows, cached.windows);
@@ -266,7 +273,7 @@ void test("receipt times cannot masquerade as quota fetch times; cache remains a
 	const response = await callSubscriptionsAuth<
 		import("../src/client/SubscriptionsSection.js").ProviderUsage
 	>(rpc, "usage", { ...request, force: true });
-	assert.ok(response.receivedAt! > 0);
+	assert.ok(defined(response.receivedAt, "response.receivedAt is missing") > 0);
 	assert.equal(response.fetchedAt, undefined);
 	assert.equal(response.staleAt, undefined);
 	assert.equal("receivedAt" in raw, false);

@@ -105,6 +105,64 @@ function googleAccountSuspended(body: string): boolean {
 }
 
 /**
+ * Read the provider-issued request id from a response header.
+ *
+ * @param response - the failed response.
+ * @param header - the header name, when the provider has one.
+ * @returns the trimmed non-empty id, or undefined.
+ */
+function requestIdOf(
+	response: Response,
+	header: string | undefined,
+): string | undefined {
+	const raw =
+		header === undefined ? undefined : response.headers.get(header)?.trim();
+	return raw !== undefined && raw.length > 0 ? raw : undefined;
+}
+
+/**
+ * Map a non-2xx response onto a stable error code.
+ *
+ * @param status - the HTTP status.
+ * @param body - the complete response body.
+ * @param shown - the display-truncated body.
+ * @returns the error code.
+ */
+function codeOfFailure(
+	status: number,
+	body: string,
+	shown: string,
+): ConstructorParameters<typeof LlmError>[1] {
+	// A 403 covers two unrelated failures: a credential this route will not
+	// accept, and an account Google has permanently disabled. Only the former is
+	// an authentication problem; classifying the ban as `AUTH` showed it to the
+	// user as an invalid API key, so the real reason never reached the surface.
+	// A 401 is always about the credential itself and is never a ToS ban.
+	if (status === 401) {
+		return "AUTH";
+	}
+	if (status === 403) {
+		return googleAccountSuspended(body) ? ACCOUNT_SUSPENDED_CODE : "AUTH";
+	}
+	if (status === 429) {
+		return "RATE_LIMIT";
+	}
+	if (isQuotaExceededError(shown)) {
+		return QUOTA_EXCEEDED_CODE;
+	}
+	if (status === 400 && isContextWindowExceededError(shown)) {
+		return CONTEXT_WINDOW_EXCEEDED_CODE;
+	}
+	if (status === 408 || status === 504) {
+		return "TIMEOUT";
+	}
+	if (status >= 500) {
+		return "SERVER";
+	}
+	return `HTTP_${String(status)}` as `HTTP_${number}`;
+}
+
+/**
  * Build an LlmError from a non-2xx provider response, mapping the status to a
  * stable code and, for a rate-limited request, the disclosed reset instant to
  * the `providerRetryAfterMs` the retry plugin waits out.
@@ -133,14 +191,7 @@ export async function httpLlmError(
 	}
 	// Truncated for display only; the readers below need the whole body to parse it.
 	const shown = body.slice(0, 500);
-	const rawRequestId =
-		options.requestIdHeader === undefined
-			? undefined
-			: response.headers.get(options.requestIdHeader)?.trim();
-	const requestId =
-		rawRequestId !== undefined && rawRequestId.length > 0
-			? rawRequestId
-			: undefined;
+	const requestId = requestIdOf(response, options.requestIdHeader);
 	const requestTag =
 		requestId === undefined || options.requestIdHeader === undefined
 			? ""
@@ -149,29 +200,7 @@ export async function httpLlmError(
 		shown.length > 0
 			? `${label} error (HTTP ${String(response.status)})${requestTag}: ${shown}`
 			: `${label} error (HTTP ${String(response.status)})${requestTag}`;
-	let code: ConstructorParameters<typeof LlmError>[1];
-	// A 403 covers two unrelated failures: a credential this route will not
-	// accept, and an account Google has permanently disabled. Only the former is
-	// an authentication problem; classifying the ban as `AUTH` showed it to the
-	// user as an invalid API key, so the real reason never reached the surface.
-	// A 401 is always about the credential itself and is never a ToS ban.
-	if (response.status === 401) {
-		code = "AUTH";
-	} else if (response.status === 403) {
-		code = googleAccountSuspended(body) ? ACCOUNT_SUSPENDED_CODE : "AUTH";
-	} else if (response.status === 429) {
-		code = "RATE_LIMIT";
-	} else if (isQuotaExceededError(shown)) {
-		code = QUOTA_EXCEEDED_CODE;
-	} else if (response.status === 400 && isContextWindowExceededError(shown)) {
-		code = CONTEXT_WINDOW_EXCEEDED_CODE;
-	} else if (response.status === 408 || response.status === 504) {
-		code = "TIMEOUT";
-	} else if (response.status >= 500) {
-		code = "SERVER";
-	} else {
-		code = `HTTP_${String(response.status)}` as `HTTP_${number}`;
-	}
+	const code = codeOfFailure(response.status, body, shown);
 	const now = Date.now();
 	// The provider's reader runs on a 429 and nowhere else. Providers attach
 	// their rate-limit headers to every response, so reading them on a transient

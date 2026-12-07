@@ -38,67 +38,102 @@ export function validateModels(
 ): ModelEntry[] {
 	const seen = new Set<string>();
 	return models.map((model) => {
-		if (model.id.length === 0) {
-			throw new Error(`${label}: catalog model ids must be non-empty`);
-		}
-		if (model.name !== undefined && model.name.length === 0) {
-			throw new Error(
-				`${label}: catalog model "${model.id}" has an empty name`,
-			);
-		}
-		if (
-			model.contextWindow !== undefined &&
-			(!Number.isInteger(model.contextWindow) || model.contextWindow <= 0)
-		) {
-			throw new Error(
-				`${label}: catalog model "${model.id}" contextWindow must be a positive integer`,
-			);
-		}
-		if (
-			model.maxTokens !== undefined &&
-			(!Number.isInteger(model.maxTokens) || model.maxTokens <= 0)
-		) {
-			throw new Error(
-				`${label}: catalog model "${model.id}" maxTokens must be a positive integer`,
-			);
-		}
-		if (
-			model.inputModalities !== undefined &&
-			(model.inputModalities.length === 0 ||
-				model.inputModalities.some(
-					(modality) => modality !== "text" && modality !== "image",
-				))
-		) {
-			throw new Error(
-				`${label}: catalog model "${model.id}" inputModalities must be a non-empty list of "text"/"image"`,
-			);
-		}
-		if (
-			model.wire !== undefined &&
-			model.wire !== "chat-completions" &&
-			model.wire !== "responses"
-		) {
-			throw new Error(
-				`${label}: catalog model "${model.id}" wire must be "chat-completions" or "responses"`,
-			);
-		}
+		assertModelFields(model, label);
 		if (seen.has(model.id)) {
 			throw new Error(`${label}: duplicate catalog model "${model.id}"`);
 		}
 		seen.add(model.id);
-		return {
-			id: model.id,
-			...(model.name === undefined ? {} : { name: model.name }),
-			...(model.contextWindow === undefined
-				? {}
-				: { contextWindow: model.contextWindow }),
-			...(model.maxTokens === undefined ? {} : { maxTokens: model.maxTokens }),
-			...(model.inputModalities === undefined
-				? {}
-				: { inputModalities: [...model.inputModalities] }),
-			...(model.wire === undefined ? {} : { wire: model.wire }),
-		};
+		return copyModelEntry(model);
 	});
+}
+
+/**
+ * 値が正の整数であるかを判定する
+ *
+ * @param value - 判定する値
+ * @returns 正の整数なら true
+ */
+function isPositiveInteger(value: number): boolean {
+	return Number.isInteger(value) && value > 0;
+}
+
+/**
+ * 入力モダリティの設定が不正かを判定する
+ *
+ * @param modalities - 設定されたモダリティ
+ * @returns 空、または未知の値を含むなら true
+ */
+function invalidModalities(modalities: readonly string[]): boolean {
+	return (
+		modalities.length === 0 ||
+		modalities.some((modality) => modality !== "text" && modality !== "image")
+	);
+}
+
+/**
+ * カタログのモデル 1 件について、ID 以外の各項目を検証する
+ *
+ * @param model - 検証するモデル
+ * @param label - プロバイダー名を示す診断用の接頭辞
+ */
+function assertModelFields(model: ModelEntry, label: string): void {
+	if (model.id.length === 0) {
+		throw new Error(`${label}: catalog model ids must be non-empty`);
+	}
+	if (model.name !== undefined && model.name.length === 0) {
+		throw new Error(`${label}: catalog model "${model.id}" has an empty name`);
+	}
+	if (
+		model.contextWindow !== undefined &&
+		!isPositiveInteger(model.contextWindow)
+	) {
+		throw new Error(
+			`${label}: catalog model "${model.id}" contextWindow must be a positive integer`,
+		);
+	}
+	if (model.maxTokens !== undefined && !isPositiveInteger(model.maxTokens)) {
+		throw new Error(
+			`${label}: catalog model "${model.id}" maxTokens must be a positive integer`,
+		);
+	}
+	if (
+		model.inputModalities !== undefined &&
+		invalidModalities(model.inputModalities)
+	) {
+		throw new Error(
+			`${label}: catalog model "${model.id}" inputModalities must be a non-empty list of "text"/"image"`,
+		);
+	}
+	if (
+		model.wire !== undefined &&
+		model.wire !== "chat-completions" &&
+		model.wire !== "responses"
+	) {
+		throw new Error(
+			`${label}: catalog model "${model.id}" wire must be "chat-completions" or "responses"`,
+		);
+	}
+}
+
+/**
+ * 設定済みの項目だけを持つモデルのコピーを作る
+ *
+ * @param model - コピー元のモデル
+ * @returns 未設定の項目を含まない新しいモデル
+ */
+function copyModelEntry(model: ModelEntry): ModelEntry {
+	return {
+		id: model.id,
+		...(model.name === undefined ? {} : { name: model.name }),
+		...(model.contextWindow === undefined
+			? {}
+			: { contextWindow: model.contextWindow }),
+		...(model.maxTokens === undefined ? {} : { maxTokens: model.maxTokens }),
+		...(model.inputModalities === undefined
+			? {}
+			: { inputModalities: [...model.inputModalities] }),
+		...(model.wire === undefined ? {} : { wire: model.wire }),
+	};
 }
 
 /**

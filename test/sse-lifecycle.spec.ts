@@ -10,12 +10,13 @@ for (const stop of [
 ] as const) {
 	void test(`SSE ${stop} cancels the unread response body`, async () => {
 		let cancelled = 0;
-		const frame =
-			stop === "provider-finish"
-				? 'data: {"type":"response.completed","response":{}}\n\n'
-				: stop === "malformed"
-					? "data: invalid-json\n\n"
-					: "data: first\n\n";
+		const frames = {
+			"provider-finish":
+				'data: {"type":"response.completed","response":{}}\n\n',
+			malformed: "data: invalid-json\n\n",
+			"consumer-return": "data: first\n\n",
+		} as const;
+		const frame = frames[stop];
 		const body = new ReadableStream<Uint8Array>({
 			start(controller) {
 				controller.enqueue(new TextEncoder().encode(frame));

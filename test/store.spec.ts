@@ -26,6 +26,7 @@ import {
 	saveAccountSession,
 	setDefaultAccount,
 } from "../src/auth/store.js";
+import { defined } from "../src/core/defined.js";
 import { isRecord } from "../src/core/is-record.js";
 import { AccountTokenManager } from "../src/providers/base/accounts.js";
 
@@ -183,7 +184,10 @@ void test("Codex email fallback upgrades to user identity on re-login and refres
 			userSession,
 			path,
 		);
-		const entry = (await loadStore(path)).codex!;
+		const entry = defined(
+			(await loadStore(path)).codex,
+			"codex entry is missing",
+		);
 		assert.deepEqual(Object.keys(entry.accounts), [userKey]);
 		assert.equal(entry.default, userKey);
 		assert.equal(entry.accounts[userKey]?.accessToken, via);
@@ -346,7 +350,10 @@ void test("Codex migration does not overwrite a colliding canonical entry", asyn
 			},
 		}),
 	);
-	const entry = (await loadStore(path)).codex!;
+	const entry = defined(
+		(await loadStore(path)).codex,
+		"codex entry is missing",
+	);
 	assert.equal(Object.keys(entry.accounts).length, 2);
 	assert.equal(entry.default, CODEX.accountId);
 	assert.equal(entry.accounts[key]?.refreshToken, "other");

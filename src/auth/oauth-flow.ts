@@ -113,6 +113,88 @@ function familyUnavailable(error: unknown): boolean {
 }
 
 /**
+ * サーバーを指定のホストとポートで待ち受けさせる
+ *
+ * @param server - 待ち受けさせるサーバー
+ * @param port - 待ち受けるポート
+ * @param host - ループバックのホスト
+ * @returns 待ち受けが始まると解決する Promise
+ */
+function listenServer(
+	server: Server,
+	port: number,
+	host: string,
+): Promise<void> {
+	return new Promise<void>((resolve, reject) => {
+		const onError = (error: Error): void => reject(error);
+		server.once("error", onError);
+		server.listen(port, host, () => {
+			server.removeListener("error", onError);
+			resolve();
+		});
+	});
+}
+
+/**
+ * 一覧のサーバーをすべて閉じる
+ *
+ * @param servers - 閉じるサーバー
+ */
+function closeServers(servers: Server[]): void {
+	for (const server of servers) {
+		server.close();
+	}
+}
+
+interface CandidateResult {
+	bound?: BoundServers;
+	failed: boolean;
+	error?: unknown;
+}
+
+/**
+ * 1 つの候補ポートを全ホストで束ねる
+ *
+ * @param handler - 全サーバーで共有するリクエストハンドラ
+ * @param hosts - 束ねるループバックのホスト
+ * @param candidate - 試すポート(0 は動的割り当て)
+ * @returns 束ねたサーバー、またはホストが使えなかった失敗
+ */
+async function bindCandidate(
+	handler: RequestListener,
+	hosts: readonly string[],
+	candidate: number,
+): Promise<CandidateResult> {
+	const servers: Server[] = [];
+	let port = candidate;
+	for (const host of hosts) {
+		const server = createServer(handler);
+		try {
+			await listenServer(server, port, host);
+			const address = server.address() as AddressInfo | null;
+			if (address === null) {
+				throw new Error(`callback server on ${host}:${port} has no address`);
+			}
+			if (port === 0) {
+				port = address.port;
+			}
+			servers.push(server);
+		} catch (error) {
+			server.close();
+			if (familyUnavailable(error)) {
+				continue;
+			}
+			closeServers(servers);
+			return { failed: true, error };
+		}
+	}
+	if (servers.length === 0) {
+		return { failed: false };
+	}
+	return { bound: { servers, port }, failed: false };
+}
+
+/**
  * Listen on the first port of the spec free on every loopback family;
  * rejects when every port fails. Ephemeral ports (0) are retried so each
  * family can be re-bound onto the first family's assigned port.
@@ -127,51 +209,57 @@ async function listen(
 	);
 	let lastError: unknown;
 	for (const candidate of candidates) {
-		const servers: Server[] = [];
-		let port = candidate;
-		let unusable = false;
-		for (const host of hosts) {
-			const server = createServer(handler);
-			try {
-				await new Promise<void>((resolve, reject) => {
-					const onError = (error: Error): void => reject(error);
-					server.once("error", onError);
-					server.listen(port, host, () => {
-						server.removeListener("error", onError);
-						resolve();
-					});
-				});
-				const address = server.address() as AddressInfo | null;
-				if (address === null) {
-					throw new Error(`callback server on ${host}:${port} has no address`);
-				}
-				if (port === 0) {
-					port = address.port;
-				}
-				servers.push(server);
-			} catch (error) {
-				server.close();
-				if (familyUnavailable(error)) {
-					continue;
-				}
-				lastError = error;
-				unusable = true;
-				break;
-			}
+		const result = await bindCandidate(handler, hosts, candidate);
+		if (result.bound !== undefined) {
+			return result.bound;
 		}
-		if (unusable || servers.length === 0) {
-			for (const server of servers) {
-				server.close();
-			}
-			continue;
+		if (result.failed) {
+			lastError = result.error;
 		}
-		return { servers, port };
 	}
 	throw lastError instanceof Error
 		? lastError
 		: new Error(
 				`callback server could not listen on ${spec.host} (ports ${spec.ports.join(", ")})`,
 			);
+}
+
+/**
+ * 貼り付けられた入力から認可コードと state を取り出す
+ *
+ * @param trimmed - 前後を除いた貼り付け文字列(リダイレクト URL、クエリ文字列、コード単体のいずれか)
+ * @returns 見つかったコードと state(無ければ undefined)
+ */
+function parsePastedInput(trimmed: string): {
+	code: string | undefined;
+	state: string | undefined;
+} {
+	if (/^https?:\/\//i.test(trimmed)) {
+		return paramsCodeAndState(new URL(trimmed).searchParams);
+	}
+	if (trimmed.includes("code=")) {
+		return paramsCodeAndState(new URLSearchParams(trimmed));
+	}
+	if (trimmed.length > 0 && !/\s/.test(trimmed)) {
+		return { code: trimmed, state: undefined };
+	}
+	return { code: undefined, state: undefined };
+}
+
+/**
+ * クエリからコードと state を読み取る
+ *
+ * @param params - 解析済みのクエリパラメータ
+ * @returns コードと state(無ければ undefined)
+ */
+function paramsCodeAndState(params: URLSearchParams): {
+	code: string | undefined;
+	state: string | undefined;
+} {
+	return {
+		code: params.get("code") ?? undefined,
+		state: params.get("state") ?? undefined,
+	};
 }
 
 /**
@@ -296,20 +384,7 @@ export class OAuthFlowManager {
 				if (settled) {
 					throw new Error(`the ${provider} login attempt already finished`);
 				}
-				const trimmed = rawInput.trim();
-				let code: string | undefined;
-				let pastedState: string | undefined;
-				if (/^https?:\/\//i.test(trimmed)) {
-					const url = new URL(trimmed);
-					code = url.searchParams.get("code") ?? undefined;
-					pastedState = url.searchParams.get("state") ?? undefined;
-				} else if (trimmed.includes("code=")) {
-					const params = new URLSearchParams(trimmed);
-					code = params.get("code") ?? undefined;
-					pastedState = params.get("state") ?? undefined;
-				} else if (trimmed.length > 0 && !/\s/.test(trimmed)) {
-					code = trimmed;
-				}
+				const { code, state: pastedState } = parsePastedInput(rawInput.trim());
 				if (code === undefined || code.length === 0) {
 					throw new Error("no authorization code found in the pasted input");
 				}

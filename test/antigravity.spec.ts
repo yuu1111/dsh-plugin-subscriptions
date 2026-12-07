@@ -15,6 +15,7 @@ import type {
 	CompatibleContentBlock as ContentBlock,
 } from "../src/core/compat.js";
 import { ToolCallId } from "../src/core/compat.js";
+import { defined } from "../src/core/defined.js";
 import { noop, noopAsync } from "../src/core/noop.js";
 import {
 	ANTIGRAVITY_AUTHORIZE_URL,
@@ -977,7 +978,10 @@ void test("Antigravity catalogs stay account-scoped and invalidate after account
 		["alice"],
 	);
 	assert.deepEqual(reads.sort(), ["alice", "bob"]);
-	accounts.set("bob", { ...accounts.get("bob")!, accessToken: "bob-new" });
+	accounts.set("bob", {
+		...defined(accounts.get("bob"), "accounts.get('bob') is missing"),
+		accessToken: "bob-new",
+	});
 	adapter.clearAccountCatalog("bob");
 	assert.deepEqual(
 		(await adapter.listModels("antigravity")).map((model) => model.id),
@@ -994,7 +998,7 @@ void test("Antigravity catalogs stay account-scoped and invalidate after account
 void test("Antigravity retries a 401 with the selected account and refreshed project", async () => {
 	const refreshed: string[] = [];
 	const { tokens, accounts } = accountTokens(async (value) => {
-		refreshed.push(value.account!);
+		refreshed.push(defined(value.account, "value.account is missing"));
 		return {
 			...value,
 			accessToken: "bob-refreshed",
@@ -1107,7 +1111,10 @@ void test("Antigravity fails over between accounts through the shared pool befor
 		runtime,
 		pool: () => pool,
 		fetchFn: async (_input, init) => {
-			const token = new Headers(init?.headers).get("authorization")!;
+			const token = defined(
+				new Headers(init?.headers).get("authorization"),
+				"authorization header is missing",
+			);
 			visited.push(token);
 			if (token === "Bearer alice") {
 				return new Response("quota limited", {
@@ -2061,10 +2068,12 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 	const raw = await fetchAntigravityModels(session, runtime, async () =>
 		Response.json(antigravityCatalog()),
 	);
-	const snapshot = sanitizeSnapshot(
-		JSON.parse(JSON.stringify({ at: Date.now(), models: raw })),
-	)!;
-	assert.ok(snapshot);
+	const snapshot = defined(
+		sanitizeSnapshot(
+			JSON.parse(JSON.stringify({ at: Date.now(), models: raw })),
+		),
+		"snapshot is missing",
+	);
 	let generated = 0;
 	const adapter = new AntigravityAdapter({
 		tokens,

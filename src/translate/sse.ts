@@ -6,6 +6,48 @@ export interface SseEvent {
 	event?: string;
 }
 
+interface SseLineState {
+	dataLines: string[];
+	eventName: string | undefined;
+}
+
+/**
+ * 1 行分の SSE を状態へ反映し、イベントが確定したらそれを返す
+ *
+ * @param line - 改行を除いた 1 行
+ * @param state - 蓄積中のデータ行とイベント名
+ * @param onActivity - コメント行を受け取ったときの通知
+ * @returns 確定したイベント(確定しない行なら undefined)
+ */
+function applySseLine(
+	line: string,
+	state: SseLineState,
+	onActivity?: () => void,
+): SseEvent | undefined {
+	if (line.length === 0) {
+		const event =
+			state.dataLines.length > 0
+				? {
+						data: state.dataLines.join("\n"),
+						...(state.eventName === undefined
+							? {}
+							: { event: state.eventName }),
+					}
+				: undefined;
+		state.dataLines = [];
+		state.eventName = undefined;
+		return event;
+	}
+	if (line.startsWith(":")) {
+		onActivity?.();
+	} else if (line.startsWith("data:")) {
+		state.dataLines.push(line.slice(5).replace(/^ /, ""));
+	} else if (line.startsWith("event:")) {
+		state.eventName = line.slice(6).replace(/^ /, "");
+	}
+	return undefined;
+}
+
 /**
  * Decode an SSE byte stream into events.
  *
@@ -20,8 +62,7 @@ export async function* parseSse(
 	const reader = stream.getReader();
 	const decoder = new TextDecoder();
 	let pending = "";
-	let dataLines: string[] = [];
-	let eventName: string | undefined;
+	const state: SseLineState = { dataLines: [], eventName: undefined };
 	try {
 		while (true) {
 			const { done, value } = await reader.read();
@@ -38,21 +79,9 @@ export async function* parseSse(
 				if (line.endsWith("\r")) {
 					line = line.slice(0, -1);
 				}
-				if (line.length === 0) {
-					if (dataLines.length > 0) {
-						yield {
-							data: dataLines.join("\n"),
-							...(eventName === undefined ? {} : { event: eventName }),
-						};
-					}
-					dataLines = [];
-					eventName = undefined;
-				} else if (line.startsWith(":")) {
-					onActivity?.();
-				} else if (line.startsWith("data:")) {
-					dataLines.push(line.slice(5).replace(/^ /, ""));
-				} else if (line.startsWith("event:")) {
-					eventName = line.slice(6).replace(/^ /, "");
+				const event = applySseLine(line, state, onActivity);
+				if (event !== undefined) {
+					yield event;
 				}
 			}
 		}

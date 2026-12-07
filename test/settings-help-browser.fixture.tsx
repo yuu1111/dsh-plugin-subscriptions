@@ -1,9 +1,15 @@
 import { createRoot } from "react-dom/client";
 import { en, zh } from "../src/client/locales.js";
 import { UsageBadgeDisplaySetting } from "../src/client/UsageBadgeDisplaySetting.js";
+import { defined } from "../src/core/defined.js";
 
 const dictionary = location.search.includes("locale=zh") ? zh : en;
-createRoot(document.getElementById("root")!).render(
+createRoot(
+	defined(
+		document.getElementById("root"),
+		"document.getElementById('root') is missing",
+	),
+).render(
 	<>
 		<button type="button">Before settings</button>
 		<UsageBadgeDisplaySetting

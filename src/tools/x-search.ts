@@ -121,6 +121,74 @@ interface XSearchOutput {
 }
 
 /**
+ * 引用 URL を重複なく加える
+ *
+ * @param citations - 追加先の引用 URL
+ * @param url - 追加する候補
+ */
+function pushCitation(citations: string[], url: unknown): void {
+	if (typeof url === "string" && url.length > 0 && !citations.includes(url)) {
+		citations.push(url);
+	}
+}
+
+/**
+ * メッセージの内容パーツから回答文と引用を取り出す
+ *
+ * @param part - 内容パーツ
+ * @param parts - 回答文の出力先
+ * @param citations - 引用 URL の出力先
+ */
+function collectContentPart(
+	part: unknown,
+	parts: string[],
+	citations: string[],
+): void {
+	if (!isRecord(part)) {
+		return;
+	}
+	if (
+		(part.type === "output_text" || part.type === "text") &&
+		typeof part.text === "string" &&
+		part.text.trim().length > 0
+	) {
+		parts.push(part.text.trim());
+	}
+	if (!Array.isArray(part.annotations)) {
+		return;
+	}
+	for (const annotation of part.annotations) {
+		if (isRecord(annotation) && annotation.type === "url_citation") {
+			pushCitation(citations, annotation.url);
+		}
+	}
+}
+
+/**
+ * 出力項目がメッセージなら、その内容パーツから回答文と引用を取り出す
+ *
+ * @param item - 出力項目
+ * @param parts - 回答文の出力先
+ * @param citations - 引用 URL の出力先
+ */
+function collectOutputItem(
+	item: unknown,
+	parts: string[],
+	citations: string[],
+): void {
+	if (
+		!isRecord(item) ||
+		item.type !== "message" ||
+		!Array.isArray(item.content)
+	) {
+		return;
+	}
+	for (const part of item.content) {
+		collectContentPart(part, parts, citations);
+	}
+}
+
+/**
  * Extract the answer text and citation URLs from a Responses payload: the
  * `output_text` shortcut or message output parts for the answer, and both
  * top-level `citations` and inline `url_citation` annotations for sources.
@@ -130,54 +198,24 @@ interface XSearchOutput {
  */
 export function parseXSearchResponse(payload: unknown): XSearchOutput {
 	const body = isRecord(payload) ? payload : {};
-	let answer =
+	const answer =
 		typeof body.output_text === "string" ? body.output_text.trim() : "";
 	const citations: string[] = [];
-	const push = (url: unknown): void => {
-		if (typeof url === "string" && url.length > 0 && !citations.includes(url)) {
-			citations.push(url);
-		}
-	};
 	if (Array.isArray(body.citations)) {
 		for (const citation of body.citations) {
-			push(citation);
+			pushCitation(citations, citation);
 		}
 	}
 	const parts: string[] = [];
 	if (Array.isArray(body.output)) {
 		for (const item of body.output) {
-			if (
-				!isRecord(item) ||
-				item.type !== "message" ||
-				!Array.isArray(item.content)
-			) {
-				continue;
-			}
-			for (const part of item.content) {
-				if (!isRecord(part)) {
-					continue;
-				}
-				if (
-					(part.type === "output_text" || part.type === "text") &&
-					typeof part.text === "string" &&
-					part.text.trim().length > 0
-				) {
-					parts.push(part.text.trim());
-				}
-				if (Array.isArray(part.annotations)) {
-					for (const annotation of part.annotations) {
-						if (isRecord(annotation) && annotation.type === "url_citation") {
-							push(annotation.url);
-						}
-					}
-				}
-			}
+			collectOutputItem(item, parts, citations);
 		}
 	}
-	if (answer.length === 0) {
-		answer = parts.join("\n\n");
-	}
-	return { answer, citations };
+	return {
+		answer: answer.length === 0 ? parts.join("\n\n") : answer,
+		citations,
+	};
 }
 
 /** Bound a call-card title's query. */

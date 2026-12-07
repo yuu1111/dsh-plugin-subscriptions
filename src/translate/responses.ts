@@ -59,6 +59,140 @@ function toolResultText(block: ResolvedToolResultBlock): string {
 }
 
 /**
+ * 直近に再送した推論アイテム配列の参照
+ */
+interface ReplayState {
+	last: readonly ReasoningReplayItem[] | undefined;
+}
+
+/**
+ * Responses 入力の組み立て対象になる 1 メッセージ
+ */
+type InputMessage = ReturnType<typeof withToolResultImages>[number];
+
+/**
+ * role=tool のメッセージを function_call_output アイテムへ変換する
+ *
+ * @param message - ツール結果のメッセージ
+ * @returns function_call_output アイテム
+ */
+function toolMessageOutput(message: InputMessage): Record<string, unknown> {
+	const callId =
+		message.toolCallId ??
+		message.tool_call_id ??
+		(message.source?.kind === "tool"
+			? String(message.source.callId)
+			: undefined);
+	if (callId === undefined) {
+		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
+	}
+	return {
+		type: "function_call_output",
+		call_id: callId,
+		output: message.content
+			.map((block) => (block.type === "text" ? block.text : ""))
+			.join(""),
+	};
+}
+
+/**
+ * ツール呼び出しの前に置く推論アイテムを入力へ追加する 同じ配列は 1 度だけ再送する
+ *
+ * @param input - 追加先の入力アイテム列
+ * @param encrypted - 呼び出しに対応する推論アイテム
+ * @param replay - 直近に再送した配列の参照
+ */
+function appendReasoningReplay(
+	input: Record<string, unknown>[],
+	encrypted: readonly ReasoningReplayItem[] | undefined,
+	replay: ReplayState,
+): void {
+	if (encrypted === undefined || encrypted === replay.last) {
+		return;
+	}
+	for (const item of encrypted) {
+		input.push({
+			type: "reasoning",
+			...(item.id === undefined ? {} : { id: item.id }),
+			...(item.summary === undefined ? {} : { summary: item.summary }),
+			...(item.status === undefined ? {} : { status: item.status }),
+			encrypted_content: item.encrypted_content,
+		});
+	}
+	replay.last = encrypted;
+}
+
+/**
+ * user / assistant メッセージのブロックを Responses の入力アイテムへ変換して追加する
+ *
+ * @param input - 追加先の入力アイテム列
+ * @param message - 変換するメッセージ
+ * @param reasoningFor - 呼び出し ID から推論アイテムを引く関数
+ * @param replay - 直近に再送した配列の参照
+ */
+function appendMessageItems(
+	input: Record<string, unknown>[],
+	message: InputMessage,
+	reasoningFor:
+		| ((callId: string) => readonly ReasoningReplayItem[] | undefined)
+		| undefined,
+	replay: ReplayState,
+): void {
+	const role = message.role;
+	let content: Record<string, unknown>[] = [];
+	const flushMessage = (): void => {
+		if (content.length === 0) {
+			return;
+		}
+		input.push({ type: "message", role, content });
+		content = [];
+	};
+	for (const block of message.content) {
+		switch (block.type) {
+			case "text":
+				content.push({
+					type: role === "assistant" ? "output_text" : "input_text",
+					text: block.text,
+				});
+				break;
+			case "tool-call":
+				flushMessage();
+				appendReasoningReplay(input, reasoningFor?.(String(block.id)), replay);
+				input.push({
+					type: "function_call",
+					call_id: String(block.id),
+					name: block.name,
+					arguments: block.arguments,
+				});
+				break;
+			case "tool-result":
+				flushMessage();
+				input.push({
+					type: "function_call_output",
+					call_id: String(block.toolCallId),
+					output: toolResultText(block),
+				});
+				break;
+			case "image":
+				if ("dataBase64" in block) {
+					content.push({
+						type: "input_image",
+						image_url: `data:${block.mediaType};base64,${block.dataBase64}`,
+					});
+				}
+				// An unresolved ImageBlock carries only an attachment reference; the
+				// adapter resolves images before translation, so this is skipped.
+				break;
+			default:
+				// reasoning's text form is not replayed (encrypted replay rides
+				// reasoningFor), unknown blocks.
+				break;
+		}
+	}
+	flushMessage();
+}
+
+/**
  * Convert harness messages into Responses `instructions` + `input` items.
  * System-role messages become `instructions`; an explicit `system` argument
  * wins over them when both exist. Reasoning blocks are never replayed in
@@ -88,7 +222,7 @@ export function toResponsesInput(
 	// round trip unless the completed reasoning items ride back in; dedupe by
 	// ARRAY REFERENCE so parallel calls of one response (which share one array
 	// instance) replay the items once, before the first of them]
-	let lastReplay: readonly ReasoningReplayItem[] | undefined;
+	const replay: ReplayState = { last: undefined };
 	for (const message of withToolResultImages(messages)) {
 		if (message.role === "system") {
 			for (const block of message.content) {
@@ -101,91 +235,10 @@ export function toResponsesInput(
 		// Current harness tool results are first-class role=tool messages.
 		// Responses represents their text as function_call_output items.
 		if (message.role === "tool") {
-			const callId =
-				message.toolCallId ??
-				message.tool_call_id ??
-				(message.source?.kind === "tool"
-					? String(message.source.callId)
-					: undefined);
-			if (callId === undefined) {
-				throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-			}
-			input.push({
-				type: "function_call_output",
-				call_id: callId,
-				output: message.content
-					.map((block) => (block.type === "text" ? block.text : ""))
-					.join(""),
-			});
+			input.push(toolMessageOutput(message));
 			continue;
 		}
-		const role = message.role;
-		let content: Record<string, unknown>[] = [];
-		const flushMessage = (): void => {
-			if (content.length === 0) {
-				return;
-			}
-			input.push({ type: "message", role, content });
-			content = [];
-		};
-		for (const block of message.content) {
-			switch (block.type) {
-				case "text":
-					content.push({
-						type: role === "assistant" ? "output_text" : "input_text",
-						text: block.text,
-					});
-					break;
-				case "tool-call": {
-					flushMessage();
-					const encrypted = reasoningFor?.(String(block.id));
-					if (encrypted !== undefined && encrypted !== lastReplay) {
-						for (const item of encrypted) {
-							input.push({
-								type: "reasoning",
-								...(item.id === undefined ? {} : { id: item.id }),
-								...(item.summary === undefined
-									? {}
-									: { summary: item.summary }),
-								...(item.status === undefined ? {} : { status: item.status }),
-								encrypted_content: item.encrypted_content,
-							});
-						}
-						lastReplay = encrypted;
-					}
-					input.push({
-						type: "function_call",
-						call_id: String(block.id),
-						name: block.name,
-						arguments: block.arguments,
-					});
-					break;
-				}
-				case "tool-result":
-					flushMessage();
-					input.push({
-						type: "function_call_output",
-						call_id: String(block.toolCallId),
-						output: toolResultText(block),
-					});
-					break;
-				case "image":
-					if ("dataBase64" in block) {
-						content.push({
-							type: "input_image",
-							image_url: `data:${block.mediaType};base64,${block.dataBase64}`,
-						});
-					}
-					// An unresolved ImageBlock carries only an attachment reference; the
-					// adapter resolves images before translation, so this is skipped.
-					break;
-				default:
-					// reasoning's text form is not replayed (encrypted replay rides
-					// reasoningFor), unknown blocks.
-					break;
-			}
-		}
-		flushMessage();
+		appendMessageItems(input, message, reasoningFor, replay);
 	}
 	const instructions =
 		system ?? (systemTexts.length > 0 ? systemTexts.join("\n\n") : undefined);
@@ -486,193 +539,27 @@ export class ResponsesStreamTranslator {
 			return [];
 		}
 		const chunks: StreamChunk[] = [];
-		if (
-			(event.type === "response.output_item.added" ||
-				event.type === "response.output_item.done") &&
-			event.item?.type === "function_call"
-		) {
-			this.declaredCalls.add(
-				typeof event.item.call_id === "string" ? event.item.call_id : "",
-			);
-		}
-		if (event.type === "response.function_call_arguments.done") {
-			this.completedCallItems.add(
-				typeof event.item_id === "string" ? `${event.item_id}:call` : "",
-			);
-		}
+		this.trackCalls(event);
 		switch (event.type) {
-			case "response.output_item.added": {
-				const item = event.item;
-				if (item?.type === "function_call" && item.id !== undefined) {
-					this.sawToolCall = true;
-					const callId = item.call_id ?? "";
-					const block = this.open(
-						`${item.id}:call`,
-						"tool-call",
-						chunks,
-						callId,
-						item.name,
-					);
-					chunks.push({
-						type: "tool-call-delta",
-						index: block.index,
-						id: ToolCallId(callId),
-						...(item.name === undefined ? {} : { name: item.name }),
-						argumentsDelta: "",
-					});
-				}
+			case "response.output_item.added":
+				this.onItemAdded(event, chunks);
 				return chunks;
-			}
-			case "response.output_text.delta": {
-				const key = `${event.item_id ?? ""}:text:${String(event.content_index ?? 0)}`;
-				const block = this.textBlock(key, chunks);
-				block.text += event.delta ?? "";
-				chunks.push({
-					type: "text-delta",
-					index: block.index,
-					text: event.delta ?? "",
-				});
+			case "response.output_text.delta":
+				this.onTextDelta(event, chunks);
 				return chunks;
-			}
 			case "response.reasoning_summary_text.delta":
-			case "response.reasoning_text.delta": {
-				const sub = event.summary_index ?? event.content_index ?? 0;
-				const key = `${event.item_id ?? ""}:reason:${String(sub)}`;
-				const block = this.reasoningBlock(key, chunks);
-				block.text += event.delta ?? "";
-				chunks.push({
-					type: "reasoning-delta",
-					index: block.index,
-					text: event.delta ?? "",
-				});
+			case "response.reasoning_text.delta":
+				this.onReasoningDelta(event, chunks);
 				return chunks;
-			}
-			case "response.function_call_arguments.delta": {
-				const key = `${event.item_id ?? ""}:call`;
-				let block = this.blocks.get(key);
-				if (block === undefined) {
-					// The item.added event was missed; open the block from the delta alone.
-					this.sawToolCall = true;
-					block = this.open(key, "tool-call", chunks);
-				}
-				block.text += event.delta ?? "";
-				chunks.push({
-					type: "tool-call-delta",
-					index: block.index,
-					id: ToolCallId(block.callId),
-					...(block.name === undefined ? {} : { name: block.name }),
-					argumentsDelta: event.delta ?? "",
-				});
+			case "response.function_call_arguments.delta":
+				this.onArgumentsDelta(event, chunks);
 				return chunks;
-			}
-			case "response.output_item.done": {
-				const item = event.item;
-				if (item === undefined || item.id === undefined) {
-					return chunks;
-				}
-				if (item.type === "function_call") {
-					const key = `${item.id}:call`;
-					// The provider may deliver the complete arguments only on done.
-					const block = this.blocks.get(key);
-					if (
-						block !== undefined &&
-						block.text.length === 0 &&
-						item.arguments !== undefined
-					) {
-						block.text = item.arguments;
-					}
-					this.close(key, chunks);
-				} else if (item.type === "message") {
-					if (
-						![...this.blocks.keys()].some((key) =>
-							key.startsWith(`${item.id}:text:`),
-						)
-					) {
-						// No deltas arrived for this item; synthesize blocks from the done payload.
-						for (const [partIndex, part] of (item.content ?? []).entries()) {
-							// An explicit empty string is valid silent output, just like an empty delta.
-							if (
-								part?.type !== "output_text" ||
-								typeof part.text !== "string"
-							) {
-								continue;
-							}
-							const block = this.open(
-								`${item.id}:text:${partIndex}`,
-								"text",
-								chunks,
-							);
-							block.text = part.text;
-							this.close(`${item.id}:text:${partIndex}`, chunks);
-						}
-					}
-					this.closeItem(item.id, chunks);
-				} else {
-					this.closeItem(item.id, chunks);
-				}
+			case "response.output_item.done":
+				this.onItemDone(event, chunks);
 				return chunks;
-			}
-			case "response.completed": {
-				// Do not let an empty text block hide a call that was declared but never
-				// assembled. Compare call_id, not item.id: gateways may rewrite item IDs.
-				for (const item of event.response?.output ?? []) {
-					if (item.type === "function_call") {
-						this.declaredCalls.add(
-							typeof item.call_id === "string" ? item.call_id : "",
-						);
-					}
-				}
-				const callBlocks = this.order.filter(
-					(block) => block.kind === "tool-call",
-				);
-				const representedCalls = new Set(
-					callBlocks.map((block) => block.callId),
-				);
-				const representedItems = new Set(callBlocks.map((block) => block.key));
-				const missingCall =
-					[...this.declaredCalls].some(
-						(id) => id.length === 0 || !representedCalls.has(id),
-					) ||
-					[...this.completedCallItems].some(
-						(key) => key.length === 0 || !representedItems.has(key),
-					);
-				this.terminated = true;
-				this.closeAll(chunks);
-				const usage = event.response?.usage;
-				if (usage !== undefined) {
-					chunks.push({ type: "usage", usage: mapResponsesUsage(usage) });
-				}
-				if (missingCall) {
-					chunks.push({
-						type: "finish",
-						reason: {
-							kind: "error",
-							failure: {
-								message:
-									"completed response contains an unassembled function call",
-								code: "MALFORMED_RESPONSE",
-							},
-						},
-					});
-				} else if (this.order.length === 0) {
-					chunks.push({
-						type: "finish",
-						reason: {
-							kind: "error",
-							failure: {
-								message: "model returned a completed response with no content",
-								code: EMPTY_RESPONSE_CODE,
-							},
-						},
-					});
-				} else {
-					chunks.push({
-						type: "finish",
-						reason: { kind: this.sawToolCall ? "tool-calls" : "stop" },
-					});
-				}
+			case "response.completed":
+				this.onCompleted(event, chunks);
 				return chunks;
-			}
 			case "response.failed":
 				throw responsesFailure(
 					event.response?.error?.code,
@@ -698,6 +585,211 @@ export class ResponsesStreamTranslator {
 			default:
 				// response.created, response.in_progress, content_part events, etc.: no chunks.
 				return chunks;
+		}
+	}
+
+	// Remember declared and argument-complete calls so completion can detect unassembled ones.
+	private trackCalls(event: ResponsesStreamEvent): void {
+		if (
+			(event.type === "response.output_item.added" ||
+				event.type === "response.output_item.done") &&
+			event.item?.type === "function_call"
+		) {
+			this.declaredCalls.add(
+				typeof event.item.call_id === "string" ? event.item.call_id : "",
+			);
+		}
+		if (event.type === "response.function_call_arguments.done") {
+			this.completedCallItems.add(
+				typeof event.item_id === "string" ? `${event.item_id}:call` : "",
+			);
+		}
+	}
+
+	private onItemAdded(
+		event: ResponsesStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const item = event.item;
+		if (item?.type !== "function_call" || item.id === undefined) {
+			return;
+		}
+		this.sawToolCall = true;
+		const callId = item.call_id ?? "";
+		const block = this.open(
+			`${item.id}:call`,
+			"tool-call",
+			chunks,
+			callId,
+			item.name,
+		);
+		chunks.push({
+			type: "tool-call-delta",
+			index: block.index,
+			id: ToolCallId(callId),
+			...(item.name === undefined ? {} : { name: item.name }),
+			argumentsDelta: "",
+		});
+	}
+
+	private onTextDelta(
+		event: ResponsesStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const key = `${event.item_id ?? ""}:text:${String(event.content_index ?? 0)}`;
+		const block = this.textBlock(key, chunks);
+		block.text += event.delta ?? "";
+		chunks.push({
+			type: "text-delta",
+			index: block.index,
+			text: event.delta ?? "",
+		});
+	}
+
+	private onReasoningDelta(
+		event: ResponsesStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const sub = event.summary_index ?? event.content_index ?? 0;
+		const key = `${event.item_id ?? ""}:reason:${String(sub)}`;
+		const block = this.reasoningBlock(key, chunks);
+		block.text += event.delta ?? "";
+		chunks.push({
+			type: "reasoning-delta",
+			index: block.index,
+			text: event.delta ?? "",
+		});
+	}
+
+	private onArgumentsDelta(
+		event: ResponsesStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const key = `${event.item_id ?? ""}:call`;
+		let block = this.blocks.get(key);
+		if (block === undefined) {
+			// The item.added event was missed; open the block from the delta alone.
+			this.sawToolCall = true;
+			block = this.open(key, "tool-call", chunks);
+		}
+		block.text += event.delta ?? "";
+		chunks.push({
+			type: "tool-call-delta",
+			index: block.index,
+			id: ToolCallId(block.callId),
+			...(block.name === undefined ? {} : { name: block.name }),
+			argumentsDelta: event.delta ?? "",
+		});
+	}
+
+	private onItemDone(event: ResponsesStreamEvent, chunks: StreamChunk[]): void {
+		const item = event.item;
+		if (item === undefined || item.id === undefined) {
+			return;
+		}
+		if (item.type === "function_call") {
+			const key = `${item.id}:call`;
+			// The provider may deliver the complete arguments only on done.
+			const block = this.blocks.get(key);
+			if (
+				block !== undefined &&
+				block.text.length === 0 &&
+				item.arguments !== undefined
+			) {
+				block.text = item.arguments;
+			}
+			this.close(key, chunks);
+			return;
+		}
+		if (item.type === "message") {
+			this.synthesizeMessageBlocks(item.id, item.content, chunks);
+		}
+		this.closeItem(item.id, chunks);
+	}
+
+	// No deltas arrived for a done message item: synthesize blocks from its payload.
+	private synthesizeMessageBlocks(
+		itemId: string,
+		content: NonNullable<ResponsesStreamEvent["item"]>["content"],
+		chunks: StreamChunk[],
+	): void {
+		if (
+			[...this.blocks.keys()].some((key) => key.startsWith(`${itemId}:text:`))
+		) {
+			return;
+		}
+		for (const [partIndex, part] of (content ?? []).entries()) {
+			// An explicit empty string is valid silent output, just like an empty delta.
+			if (part?.type !== "output_text" || typeof part.text !== "string") {
+				continue;
+			}
+			const block = this.open(`${itemId}:text:${partIndex}`, "text", chunks);
+			block.text = part.text;
+			this.close(`${itemId}:text:${partIndex}`, chunks);
+		}
+	}
+
+	// Do not let an empty text block hide a call that was declared but never
+	// assembled. Compare call_id, not item.id: gateways may rewrite item IDs.
+	private hasUnassembledCall(event: ResponsesStreamEvent): boolean {
+		for (const item of event.response?.output ?? []) {
+			if (item.type === "function_call") {
+				this.declaredCalls.add(
+					typeof item.call_id === "string" ? item.call_id : "",
+				);
+			}
+		}
+		const callBlocks = this.order.filter((block) => block.kind === "tool-call");
+		const representedCalls = new Set(callBlocks.map((block) => block.callId));
+		const representedItems = new Set(callBlocks.map((block) => block.key));
+		return (
+			[...this.declaredCalls].some(
+				(id) => id.length === 0 || !representedCalls.has(id),
+			) ||
+			[...this.completedCallItems].some(
+				(key) => key.length === 0 || !representedItems.has(key),
+			)
+		);
+	}
+
+	private onCompleted(
+		event: ResponsesStreamEvent,
+		chunks: StreamChunk[],
+	): void {
+		const missingCall = this.hasUnassembledCall(event);
+		this.terminated = true;
+		this.closeAll(chunks);
+		const usage = event.response?.usage;
+		if (usage !== undefined) {
+			chunks.push({ type: "usage", usage: mapResponsesUsage(usage) });
+		}
+		if (missingCall) {
+			chunks.push({
+				type: "finish",
+				reason: {
+					kind: "error",
+					failure: {
+						message: "completed response contains an unassembled function call",
+						code: "MALFORMED_RESPONSE",
+					},
+				},
+			});
+		} else if (this.order.length === 0) {
+			chunks.push({
+				type: "finish",
+				reason: {
+					kind: "error",
+					failure: {
+						message: "model returned a completed response with no content",
+						code: EMPTY_RESPONSE_CODE,
+					},
+				},
+			});
+		} else {
+			chunks.push({
+				type: "finish",
+				reason: { kind: this.sawToolCall ? "tool-calls" : "stop" },
+			});
 		}
 	}
 }
@@ -789,10 +881,11 @@ export async function* streamResponses(
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(sseEvent.data);
-		} catch {
+		} catch (error) {
 			throw new LlmError(
 				`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`,
 				"MALFORMED_RESPONSE",
+				{ cause: error },
 			);
 		}
 		if (!isResponsesStreamEvent(parsed)) {

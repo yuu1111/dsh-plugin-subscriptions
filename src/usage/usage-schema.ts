@@ -173,6 +173,52 @@ export function sanitizeModels(
 	return sanitizeBuckets(value, provider === CACHE_WRITE_SPLIT_PROVIDER);
 }
 
+/**
+ * 1 モデル分の集計から検証済みのトークン数を取り出す
+ *
+ * @param sums - 検証する集計オブジェクト
+ * @param split - キャッシュ書き込みの内訳を残すかどうか
+ * @returns 検証済みのトークン数 (不正な値があれば undefined)
+ */
+function sanitizeCounts(sums: Json, split: boolean): TokenCounts | undefined {
+	const {
+		inputTokens,
+		outputTokens,
+		cacheReadTokens,
+		cacheWriteTokens,
+		reasoningTokens,
+	} = sums;
+	if (
+		!isCount(inputTokens) ||
+		!isCount(outputTokens) ||
+		!isCount(cacheReadTokens) ||
+		!isCount(cacheWriteTokens) ||
+		!isCount(reasoningTokens)
+	) {
+		return undefined;
+	}
+	const counts: TokenCounts = {
+		inputTokens,
+		outputTokens,
+		cacheReadTokens,
+		cacheWriteTokens,
+		reasoningTokens,
+	};
+	if (split) {
+		for (const bucket of SPLIT_BUCKETS) {
+			const count = sums[bucket];
+			if (count === undefined) {
+				continue;
+			}
+			if (!isCount(count)) {
+				return undefined;
+			}
+			counts[bucket] = count;
+		}
+	}
+	return counts;
+}
+
 /** {@link sanitizeModels} with the split buckets kept only when `split`. */
 function sanitizeBuckets(
 	value: unknown,
@@ -186,40 +232,9 @@ function sanitizeBuckets(
 		if (!isObject(sums)) {
 			return undefined;
 		}
-		const {
-			inputTokens,
-			outputTokens,
-			cacheReadTokens,
-			cacheWriteTokens,
-			reasoningTokens,
-		} = sums;
-		if (
-			!isCount(inputTokens) ||
-			!isCount(outputTokens) ||
-			!isCount(cacheReadTokens) ||
-			!isCount(cacheWriteTokens) ||
-			!isCount(reasoningTokens)
-		) {
+		const counts = sanitizeCounts(sums, split);
+		if (counts === undefined) {
 			return undefined;
-		}
-		const counts: TokenCounts = {
-			inputTokens,
-			outputTokens,
-			cacheReadTokens,
-			cacheWriteTokens,
-			reasoningTokens,
-		};
-		if (split) {
-			for (const bucket of SPLIT_BUCKETS) {
-				const count = sums[bucket];
-				if (count === undefined) {
-					continue;
-				}
-				if (!isCount(count)) {
-					return undefined;
-				}
-				counts[bucket] = count;
-			}
 		}
 		Object.defineProperty(models, model, {
 			value: counts,

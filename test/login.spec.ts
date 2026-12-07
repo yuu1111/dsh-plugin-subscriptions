@@ -19,15 +19,16 @@ import { join } from "node:path";
 import { after, type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { readClaudeCodeCredentials } from "../src/auth/claude-code-creds.js";
+import { SubscriptionsAuthController } from "../src/auth/controller.js";
 import { DeviceFlowManager } from "../src/auth/device-flow.js";
 import { OAuthFlowManager } from "../src/auth/oauth-flow.js";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../src/auth/rpc.js";
 import type { ClaudeSession, StoredSession } from "../src/auth/store.js";
 import { accountKeyOf, authFilePath, listAccounts } from "../src/auth/store.js";
 import type { RpcResult } from "../src/core/compat.js";
+import { defined } from "../src/core/defined.js";
 import { noop } from "../src/core/noop.js";
 import * as plugin from "../src/index.js";
-import { SubscriptionsAuthController } from "../src/auth/controller.js";
 import {
 	CLAUDE_AUTHORIZE_URL,
 	CLAUDE_CALLBACK_PATH,
@@ -886,7 +887,12 @@ void test("login(antigravity): no client configuration opens the Google PKCE aut
 					assert.equal(url.searchParams.get("access_type"), "offline");
 					assert.ok((url.searchParams.get("state") ?? "").length >= 43);
 					assert.equal(
-						new URL(url.searchParams.get("redirect_uri")!).pathname,
+						new URL(
+							defined(
+								url.searchParams.get("redirect_uri"),
+								"url.searchParams.get('redirect_uri') is missing",
+							),
+						).pathname,
 						"/oauth-callback",
 					);
 					assert.equal(url.searchParams.has("client_secret"), false);

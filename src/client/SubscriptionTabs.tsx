@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { defined } from "../core/defined.js";
 
 /**
  * サブスクリプションタブ 1 件の定義
@@ -36,7 +37,12 @@ function revealDelta(el: HTMLDivElement, tab: HTMLButtonElement): number {
 		: 4;
 	const left = item.left - viewport.left - inset;
 	const right = item.right - viewport.right + inset;
-	const raw = left < -EPSILON ? left : right > EPSILON ? right : 0;
+	let raw = 0;
+	if (left < -EPSILON) {
+		raw = left;
+	} else if (right > EPSILON) {
+		raw = right;
+	}
 	return Math.max(-el.scrollLeft, Math.min(maxScroll - el.scrollLeft, raw));
 }
 
@@ -231,7 +237,8 @@ export function SubscriptionTabs<T extends string>({
 							id={`${prefix}-tab-${tab.id}`}
 							ref={(node) => {
 								if (node) {
-									refs.current![tab.key] = node;
+									defined(refs.current, "refs.current is missing")[tab.key] =
+										node;
 								} else {
 									delete refs.current?.[tab.key];
 								}

@@ -1,4 +1,5 @@
 import type { FetchFn } from "../../core/async.js";
+import { defined } from "../../core/defined.js";
 import { proxiedFetch } from "../../core/http.js";
 
 /** Stable `major.minor.patch` only: prerelease and platform tags are not client versions. */
@@ -15,7 +16,10 @@ export function compareVersions(a: string, b: string): number {
 	const left = a.split(".").map(Number);
 	const right = b.split(".").map(Number);
 	const different = left.findIndex((part, index) => part !== right[index]);
-	return different === -1 ? 0 : left[different]! - right[different]!;
+	return different === -1
+		? 0
+		: defined(left[different], "left[different] is missing") -
+				defined(right[different], "right[different] is missing");
 }
 
 /**

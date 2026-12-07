@@ -14,6 +14,7 @@ import {
 	saveAccountSession,
 } from "../../auth/store.js";
 import { withTimeout } from "../../core/async.js";
+import { defined } from "../../core/defined.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { TokenManagerOptions } from "./token-manager.js";
 import { TokenManager } from "./token-manager.js";
@@ -246,7 +247,10 @@ export class AccountTokenManager<S extends TimedSession> {
 						// Move the binding as well as the cache entry: logout can delete
 						// aliases, so callbacks must not keep relying on the old key.
 						// Retain the manager itself to preserve its in-flight refresh.
-						this.managers.set(canonical, manager!);
+						this.managers.set(
+							canonical,
+							defined(manager, "manager is missing"),
+						);
 						if (this.managers.get(boundAccount) === manager) {
 							this.managers.delete(boundAccount);
 						}

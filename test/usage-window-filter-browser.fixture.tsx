@@ -1,5 +1,7 @@
+import type { ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { SubscriptionsSection } from "../src/client/SubscriptionsSection.js";
+import { defined } from "../src/core/defined.js";
 import { parseAntigravityQuotaSummary } from "../src/providers/antigravity/usage.js";
 import type { ProviderPreferences } from "../src/settings/provider-settings.js";
 import { antigravityQuotaSummary } from "./fixtures/antigravity-quota-summary.js";
@@ -13,7 +15,11 @@ const models = [
 	{ id: "claude-sonnet-4-6", name: "Claude Sonnet" },
 ];
 const rpc = {
-	call: async (_channel: string, endpoint: string, payload: any) => {
+	call: async (
+		_channel: string,
+		endpoint: string,
+		payload: { settings: ProviderPreferences },
+	) => {
 		let value: unknown;
 		switch (endpoint.split(".").at(-1)) {
 			case "status":
@@ -94,7 +100,10 @@ const rpc = {
 		}
 		return { ok: true, value };
 	},
-} as any;
-createRoot(document.getElementById("root")!).render(
-	<SubscriptionsSection rpc={rpc} />,
-);
+} as ComponentProps<typeof SubscriptionsSection>["rpc"];
+createRoot(
+	defined(
+		document.getElementById("root"),
+		"document.getElementById('root') is missing",
+	),
+).render(<SubscriptionsSection rpc={rpc} />);

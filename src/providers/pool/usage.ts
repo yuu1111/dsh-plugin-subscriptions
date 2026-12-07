@@ -139,23 +139,9 @@ export class PoolUsageTracker {
 		}
 		const entry = this.entries.get(key);
 		if (entry !== undefined) {
-			const fresh = Date.now() - entry.at < (entry.cooldownMs ?? this.ttlMs);
-			if (entry.snapshot !== undefined) {
-				const quota = this.score(member, entry, normalized);
-				if (fresh) {
-					return quota;
-				}
-				if (
-					!quota.exhausted &&
-					!quota.creditFunded &&
-					entry.at !== Number.NEGATIVE_INFINITY
-				) {
-					void this.refresh(key, fetcher).catch(() => undefined);
-					return quota;
-				}
-				// A reset may have restored the subscription since the last lookup.
-			} else if (fresh) {
-				return this.failedQuota(member, entry.error, entry.lastSnapshot);
+			const cached = this.cachedQuota(member, entry, key, fetcher, normalized);
+			if (cached !== undefined) {
+				return cached;
 			}
 			// The cooldown expired: fall through to a fresh, blocking attempt.
 		}
@@ -169,6 +155,43 @@ export class PoolUsageTracker {
 				entry?.snapshot ?? entry?.lastSnapshot,
 			);
 		}
+	}
+
+	// The quota answered straight from the cache, or undefined when a blocking
+	// refresh is due. A reset may have restored the subscription since the last
+	// lookup, so an exhausted or credit-funded stale snapshot is not reused.
+	// @param member - the pool member to score.
+	// @param entry - the cached entry of the member.
+	// @param key - the cache key of the member.
+	// @param fetcher - the member's usage fetcher.
+	// @param normalized - whether to score on the normalized scale.
+	// @returns the cached quota, or undefined when the entry cannot answer.
+	private cachedQuota(
+		member: ConcretePoolMember,
+		entry: CacheEntry,
+		key: string,
+		fetcher: () => Promise<ProviderUsage>,
+		normalized: boolean,
+	): MemberQuota | undefined {
+		const fresh = Date.now() - entry.at < (entry.cooldownMs ?? this.ttlMs);
+		if (entry.snapshot === undefined) {
+			return fresh
+				? this.failedQuota(member, entry.error, entry.lastSnapshot)
+				: undefined;
+		}
+		const quota = this.score(member, entry, normalized);
+		if (fresh) {
+			return quota;
+		}
+		if (
+			!quota.exhausted &&
+			!quota.creditFunded &&
+			entry.at !== Number.NEGATIVE_INFINITY
+		) {
+			void this.refresh(key, fetcher).catch(() => undefined);
+			return quota;
+		}
+		return undefined;
 	}
 
 	// Keep a known blocked or credit-funded state through usage-endpoint failures.
@@ -216,18 +239,9 @@ export class PoolUsageTracker {
 			entry !== undefined &&
 			Date.now() - entry.at < (entry.cooldownMs ?? this.ttlMs)
 		) {
-			if (entry.snapshot !== undefined) {
-				if (!force) {
-					return entry.snapshot;
-				}
-			} else if (entry.lastSnapshot !== undefined) {
-				// A stale-but-real snapshot beats surfacing the cooldown error to
-				// every display surface — this is what was previously showing, so
-				// keep showing it (even through a forced refresh: retrying past the
-				// cooldown is exactly the retry storm `cooldownMs` exists to avoid).
-				return entry.lastSnapshot;
-			} else {
-				throw entry.error;
+			const cooling = this.coolingSnapshot(entry, force);
+			if (cooling !== undefined) {
+				return cooling;
 			}
 		}
 		try {
@@ -245,6 +259,28 @@ export class PoolUsageTracker {
 			}
 			throw error;
 		}
+	}
+
+	// The snapshot answered while the entry's window is live, or undefined when
+	// a forced refresh must fetch again. A failed entry rethrows its error.
+	// @param entry - the live cache entry.
+	// @param force - whether a fresh snapshot is bypassed.
+	// @returns the snapshot to display, or undefined to refetch.
+	private coolingSnapshot(
+		entry: CacheEntry,
+		force: boolean,
+	): ProviderUsage | undefined {
+		if (entry.snapshot !== undefined) {
+			return force ? undefined : entry.snapshot;
+		}
+		if (entry.lastSnapshot !== undefined) {
+			// A stale-but-real snapshot beats surfacing the cooldown error to
+			// every display surface — this is what was previously showing, so
+			// keep showing it (even through a forced refresh: retrying past the
+			// cooldown is exactly the retry storm `cooldownMs` exists to avoid).
+			return entry.lastSnapshot;
+		}
+		throw entry.error;
 	}
 
 	// Decorate a copy for UI consumers; raw snapshots and routing stay unchanged.

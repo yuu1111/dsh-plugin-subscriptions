@@ -7,6 +7,7 @@ import type { SubscriptionUsageBadgeInjected } from "../src/client/SubscriptionU
 import { SubscriptionUsageBadge } from "../src/client/SubscriptionUsageBadge.js";
 import { callSubscriptionsAuth } from "../src/client/subscriptions-rpc.js";
 import { UsageBadgeDisplaySetting } from "../src/client/UsageBadgeDisplaySetting.js";
+import { defined } from "../src/core/defined.js";
 import { noop } from "../src/core/noop.js";
 import { interpolate } from "./interpolate.js";
 
@@ -32,6 +33,31 @@ const currentModel = async () => {
 	document.documentElement.dataset.lastRead = selection.provider;
 	return selection;
 };
+
+/**
+ * Build the usage windows the fixture reports for a provider.
+ *
+ * @param provider - the provider the usage call targets.
+ * @returns the synthetic usage windows.
+ */
+function usageWindows(provider: string | undefined): unknown[] {
+	if (provider === "antigravity") {
+		return Array.from({ length: 30 }, (_, i) => ({
+			kind: "other",
+			scope: `gemini-model-${i}`,
+			usedPercent: i,
+		}));
+	}
+	if (provider === "codex") {
+		return codexValues.map((usedPercent, i) => ({
+			kind: i === 0 ? "session" : "weekly",
+			usedPercent,
+			...(codexStale ? { resetsAt: Date.now() - 1000 } : {}),
+		}));
+	}
+	return [{ kind: "weekly", usedPercent: 25 }];
+}
+
 const rpc = {
 	call: async (
 		_channel: string,
@@ -101,20 +127,7 @@ const rpc = {
 					supported: true,
 					fetchedAt: Date.now() - (codexStale ? 600_000 : 1000),
 					staleAt: Date.now() + (codexStale ? -300_000 : 299_000),
-					windows:
-						payload.provider === "antigravity"
-							? Array.from({ length: 30 }, (_, i) => ({
-									kind: "other",
-									scope: `gemini-model-${i}`,
-									usedPercent: i,
-								}))
-							: payload.provider === "codex"
-								? codexValues.map((usedPercent, i) => ({
-										kind: i === 0 ? "session" : "weekly",
-										usedPercent,
-										...(codexStale ? { resetsAt: Date.now() - 1000 } : {}),
-									}))
-								: [{ kind: "weekly", usedPercent: 25 }],
+					windows: usageWindows(payload.provider),
 				},
 			};
 		}
@@ -251,4 +264,9 @@ function App() {
 		</>
 	);
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(
+	defined(
+		document.getElementById("root"),
+		"document.getElementById('root') is missing",
+	),
+).render(<App />);

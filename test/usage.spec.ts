@@ -35,7 +35,9 @@ const { fetchGrokUsage, grokTierName } = await import(
 	"../src/providers/grok/adapter.js"
 );
 const plugin = await import("../src/index.js");
-const { SubscriptionsAuthController } = await import("../src/auth/controller.js");
+const { SubscriptionsAuthController } = await import(
+	"../src/auth/controller.js"
+);
 const { OAuthFlowManager } = await import("../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../src/auth/device-flow.js");
 const { PoolUsageTracker } = await import("../src/providers/pool/usage.js");

@@ -53,6 +53,42 @@ function accountSection(
 	return isRecord(section) ? section : undefined;
 }
 
+/**
+ * Validate one persisted reasoning effort entry.
+ *
+ * @param entry - the raw effort entry.
+ * @param seen - ids already accepted for this model; the new id is added on success.
+ * @returns the validated effort, or undefined when malformed or duplicated.
+ */
+function sanitizeEffort(
+	entry: unknown,
+	seen: Set<string>,
+): NonNullable<DiscoveredModel["reasoning"]>["efforts"][number] | undefined {
+	if (!isRecord(entry)) {
+		return undefined;
+	}
+	const effort = entry;
+	if (
+		typeof effort.id !== "string" ||
+		effort.id.length === 0 ||
+		typeof effort.name !== "string" ||
+		effort.name.length === 0 ||
+		(effort.description !== undefined &&
+			typeof effort.description !== "string") ||
+		seen.has(effort.id)
+	) {
+		return undefined;
+	}
+	seen.add(effort.id);
+	return {
+		id: ReasoningEffortId(effort.id),
+		name: effort.name,
+		...(effort.description === undefined
+			? {}
+			: { description: effort.description }),
+	};
+}
+
 /** Validate one persisted reasoning block, or undefined when malformed. */
 function sanitizeReasoning(
 	value: unknown,
@@ -67,29 +103,11 @@ function sanitizeReasoning(
 	const seen = new Set<string>();
 	const efforts: NonNullable<DiscoveredModel["reasoning"]>["efforts"] = [];
 	for (const entry of raw.efforts) {
-		if (!isRecord(entry)) {
+		const effort = sanitizeEffort(entry, seen);
+		if (effort === undefined) {
 			return undefined;
 		}
-		const effort = entry;
-		if (
-			typeof effort.id !== "string" ||
-			effort.id.length === 0 ||
-			typeof effort.name !== "string" ||
-			effort.name.length === 0 ||
-			(effort.description !== undefined &&
-				typeof effort.description !== "string") ||
-			seen.has(effort.id)
-		) {
-			return undefined;
-		}
-		seen.add(effort.id);
-		efforts.push({
-			id: ReasoningEffortId(effort.id),
-			name: effort.name,
-			...(effort.description === undefined
-				? {}
-				: { description: effort.description }),
-		});
+		efforts.push(effort);
 	}
 	if (
 		raw.defaultEffort !== undefined &&
@@ -105,42 +123,136 @@ function sanitizeReasoning(
 	};
 }
 
+/**
+ * Whether an optional field is absent or satisfies a check.
+ *
+ * @param value - the raw field value.
+ * @param check - the validity predicate for a present value.
+ * @returns true when the field is absent or valid.
+ */
+function absentOr(value: unknown, check: (value: unknown) => boolean): boolean {
+	return value === undefined || check(value);
+}
+
+/** Whether a value is a positive integer. */
+function isPositiveInteger(value: unknown): boolean {
+	return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+/** Whether a value is a positive safe integer. */
+function isPositiveSafeInteger(value: unknown): boolean {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+/**
+ * Whether a model's identity and numeric fields are well-formed.
+ *
+ * @param raw - the raw persisted model.
+ * @returns true when every present field has its expected type and range.
+ */
+function hasValidScalars(raw: Record<string, unknown>): boolean {
+	return (
+		typeof raw.id === "string" &&
+		raw.id.length > 0 &&
+		typeof raw.name === "string" &&
+		raw.name.length > 0 &&
+		absentOr(raw.description, (v) => typeof v === "string") &&
+		absentOr(raw.contextWindow, isPositiveInteger) &&
+		absentOr(raw.maxContextWindow, isPositiveSafeInteger) &&
+		absentOr(
+			raw.contextWindowOptions,
+			(v) => Array.isArray(v) && v.length > 0 && v.every(isPositiveSafeInteger),
+		) &&
+		absentOr(raw.maxOutputTokens, isPositiveSafeInteger) &&
+		absentOr(raw.priority, (v) => typeof v === "number" && Number.isFinite(v))
+	);
+}
+
+/**
+ * Whether a model's enum-like and flag fields are well-formed.
+ *
+ * @param raw - the raw persisted model.
+ * @returns true when every present field holds one of its allowed values.
+ */
+function hasValidFlags(raw: Record<string, unknown>): boolean {
+	return (
+		absentOr(raw.thinkingType, (v) => v === "enabled" || v === "adaptive") &&
+		absentOr(raw.fastTier, (v) => typeof v === "boolean") &&
+		absentOr(
+			raw.copilotWire,
+			(v) => v === "chat-completions" || v === "responses",
+		) &&
+		absentOr(raw.copilotResponses, (v) => typeof v === "boolean") &&
+		absentOr(
+			raw.inputModalities,
+			(v) =>
+				Array.isArray(v) &&
+				v.length > 0 &&
+				v.every((modality) => modality === "text" || modality === "image"),
+		)
+	);
+}
+
+/**
+ * Validate one persisted Antigravity profile.
+ *
+ * @param profile - the raw profile.
+ * @returns the validated profile, or undefined when malformed.
+ */
+function sanitizeAntigravity(
+	profile: unknown,
+): DiscoveredModel["antigravity"] | undefined {
+	if (!isRecord(profile)) {
+		return undefined;
+	}
+	if (
+		typeof profile.visible !== "boolean" ||
+		(profile.thinkingLevel !== undefined &&
+			(typeof profile.thinkingLevel !== "string" ||
+				!["LOW", "MEDIUM", "HIGH"].includes(profile.thinkingLevel))) ||
+		(profile.thinkingBudget !== undefined &&
+			(typeof profile.thinkingBudget !== "number" ||
+				!Number.isSafeInteger(profile.thinkingBudget) ||
+				profile.thinkingBudget < -1))
+	) {
+		return undefined;
+	}
+	return {
+		visible: profile.visible,
+		...(profile.thinkingLevel === undefined
+			? {}
+			: {
+					thinkingLevel: profile.thinkingLevel as "LOW" | "MEDIUM" | "HIGH",
+				}),
+		...(profile.thinkingBudget === undefined
+			? {}
+			: { thinkingBudget: profile.thinkingBudget as number }),
+	};
+}
+
+/**
+ * A one-key object when the value is present, otherwise an empty object.
+ *
+ * @typeParam K - the key name.
+ * @typeParam V - the value type.
+ * @param key - the property to set.
+ * @param value - the value, or undefined to omit the property.
+ * @returns an object ready to spread into a result.
+ */
+function present<K extends string, V>(
+	key: K,
+	value: V | undefined,
+): { [P in K]?: V } {
+	return value === undefined ? {} : ({ [key]: value } as { [P in K]?: V });
+}
+
 /** Validate one persisted model, or undefined when malformed. */
 function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 	if (!isRecord(value)) {
 		return undefined;
 	}
 	const raw = value;
-	if (
-		typeof raw.id !== "string" ||
-		raw.id.length === 0 ||
-		typeof raw.name !== "string" ||
-		raw.name.length === 0 ||
-		(raw.description !== undefined && typeof raw.description !== "string") ||
-		(raw.contextWindow !== undefined &&
-			(typeof raw.contextWindow !== "number" ||
-				!Number.isInteger(raw.contextWindow) ||
-				raw.contextWindow <= 0)) ||
-		(raw.maxContextWindow !== undefined &&
-			(typeof raw.maxContextWindow !== "number" ||
-				!Number.isSafeInteger(raw.maxContextWindow) ||
-				raw.maxContextWindow <= 0)) ||
-		(raw.contextWindowOptions !== undefined &&
-			(!Array.isArray(raw.contextWindowOptions) ||
-				raw.contextWindowOptions.length === 0 ||
-				raw.contextWindowOptions.some(
-					(option) =>
-						typeof option !== "number" ||
-						!Number.isSafeInteger(option) ||
-						option <= 0,
-				))) ||
-		(raw.maxOutputTokens !== undefined &&
-			(typeof raw.maxOutputTokens !== "number" ||
-				!Number.isSafeInteger(raw.maxOutputTokens) ||
-				raw.maxOutputTokens <= 0)) ||
-		(raw.priority !== undefined &&
-			(typeof raw.priority !== "number" || !Number.isFinite(raw.priority)))
-	) {
+	if (!hasValidScalars(raw) || !hasValidFlags(raw)) {
 		return undefined;
 	}
 	const reasoning =
@@ -148,103 +260,42 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 	if (raw.reasoning !== undefined && reasoning === undefined) {
 		return undefined;
 	}
-	const thinkingType = raw.thinkingType;
-	if (
-		thinkingType !== undefined &&
-		thinkingType !== "enabled" &&
-		thinkingType !== "adaptive"
-	) {
+	const antigravity =
+		raw.antigravity === undefined
+			? undefined
+			: sanitizeAntigravity(raw.antigravity);
+	if (raw.antigravity !== undefined && antigravity === undefined) {
 		return undefined;
 	}
-	const fastTier = raw.fastTier;
-	if (fastTier !== undefined && typeof fastTier !== "boolean") {
-		return undefined;
-	}
-	const copilotWire = raw.copilotWire;
-	if (
-		copilotWire !== undefined &&
-		copilotWire !== "chat-completions" &&
-		copilotWire !== "responses"
-	) {
-		return undefined;
-	}
-	const copilotResponses = raw.copilotResponses;
-	if (copilotResponses !== undefined && typeof copilotResponses !== "boolean") {
-		return undefined;
-	}
-	const inputModalities = raw.inputModalities;
-	if (
-		inputModalities !== undefined &&
-		(!Array.isArray(inputModalities) ||
-			inputModalities.length === 0 ||
-			inputModalities.some(
-				(modality) => modality !== "text" && modality !== "image",
-			))
-	) {
-		return undefined;
-	}
-	let antigravity: DiscoveredModel["antigravity"];
-	if (raw.antigravity !== undefined) {
-		const profile = raw.antigravity;
-		if (!isRecord(profile)) {
-			return undefined;
-		}
-		if (
-			typeof profile.visible !== "boolean" ||
-			(profile.thinkingLevel !== undefined &&
-				(typeof profile.thinkingLevel !== "string" ||
-					!["LOW", "MEDIUM", "HIGH"].includes(profile.thinkingLevel))) ||
-			(profile.thinkingBudget !== undefined &&
-				(typeof profile.thinkingBudget !== "number" ||
-					!Number.isSafeInteger(profile.thinkingBudget) ||
-					profile.thinkingBudget < -1))
-		) {
-			return undefined;
-		}
-		antigravity = {
-			visible: profile.visible,
-			...(profile.thinkingLevel === undefined
-				? {}
-				: {
-						thinkingLevel: profile.thinkingLevel as "LOW" | "MEDIUM" | "HIGH",
-					}),
-			...(profile.thinkingBudget === undefined
-				? {}
-				: { thinkingBudget: profile.thinkingBudget as number }),
-		};
-	}
+	const contextWindowOptions = raw.contextWindowOptions as number[] | undefined;
+	const inputModalities = raw.inputModalities as
+		| ("text" | "image")[]
+		| undefined;
 	return {
-		id: raw.id,
-		name: raw.name,
-		...(raw.description === undefined
-			? {}
-			: { description: raw.description as string }),
-		...(raw.contextWindow === undefined
-			? {}
-			: { contextWindow: raw.contextWindow as number }),
-		...(raw.maxContextWindow === undefined
-			? {}
-			: { maxContextWindow: raw.maxContextWindow as number }),
-		...(raw.contextWindowOptions === undefined
-			? {}
-			: { contextWindowOptions: [...(raw.contextWindowOptions as number[])] }),
-		...(raw.maxOutputTokens === undefined
-			? {}
-			: { maxOutputTokens: raw.maxOutputTokens as number }),
-		...(raw.priority === undefined ? {} : { priority: raw.priority as number }),
-		...(reasoning === undefined ? {} : { reasoning }),
-		...(thinkingType === undefined
-			? {}
-			: { thinkingType: thinkingType as "enabled" | "adaptive" }),
-		...(antigravity === undefined ? {} : { antigravity }),
-		...(fastTier === undefined ? {} : { fastTier }),
-		...(copilotWire === undefined
-			? {}
-			: { copilotWire: copilotWire as "chat-completions" | "responses" }),
-		...(copilotResponses === undefined ? {} : { copilotResponses }),
-		...(inputModalities === undefined
-			? {}
-			: { inputModalities: [...inputModalities] as ("text" | "image")[] }),
+		id: raw.id as string,
+		name: raw.name as string,
+		...present("description", raw.description as string | undefined),
+		...present("contextWindow", raw.contextWindow as number | undefined),
+		...present("maxContextWindow", raw.maxContextWindow as number | undefined),
+		...present(
+			"contextWindowOptions",
+			contextWindowOptions && [...contextWindowOptions],
+		),
+		...present("maxOutputTokens", raw.maxOutputTokens as number | undefined),
+		...present("priority", raw.priority as number | undefined),
+		...present("reasoning", reasoning),
+		...present(
+			"thinkingType",
+			raw.thinkingType as "enabled" | "adaptive" | undefined,
+		),
+		...present("antigravity", antigravity),
+		...present("fastTier", raw.fastTier as boolean | undefined),
+		...present(
+			"copilotWire",
+			raw.copilotWire as "chat-completions" | "responses" | undefined,
+		),
+		...present("copilotResponses", raw.copilotResponses as boolean | undefined),
+		...present("inputModalities", inputModalities && [...inputModalities]),
 	};
 }
 

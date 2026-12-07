@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { defined } from "../src/core/defined.js";
 import {
 	nodeUsageFileSystem,
 	type UsageFileSystem,
@@ -362,7 +363,10 @@ void test("consecutive clearProvider calls within the same millisecond remain mo
 	// Clock has not advanced (same millisecond). Second clear must still advance clearedAt.
 	await store.clearProvider(provider);
 	const secondClear = store.clearedAt(provider);
-	assert.ok(secondClear !== undefined && secondClear > firstClear!);
+	assert.ok(
+		secondClear !== undefined &&
+			secondClear > defined(firstClear, "firstClear is missing"),
+	);
 });
 
 void test("quotaUsedPercent and quotaPeakPercent persist across open/closed files and reconcile across peers", async (t) => {
