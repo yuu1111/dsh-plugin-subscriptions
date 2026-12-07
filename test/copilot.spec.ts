@@ -89,10 +89,13 @@ test('exchangeCopilotToken maps the wire response and presents the editor identi
   assert.equal(pair.accessToken, 'copilot-token')
   assert.equal(pair.expiresAt, 2_000_000_000_000)
   const [sent] = headers(COPILOT_TOKEN_URL)
+  assert.ok(sent)
   assert.equal(sent.authorization, 'Bearer gh-token')
   // The exact version depends on the module-level cache (see the version
   // tests above); only the shape is asserted here.
-  assert.match(sent['editor-version'], /^vscode\/\d+\.\d+\.\d+$/)
+  const editorVersion = sent['editor-version']
+  assert.ok(editorVersion, 'editor-version header was not sent')
+  assert.match(editorVersion, /^vscode\/\d+\.\d+\.\d+$/)
   assert.equal(sent['copilot-integration-id'], 'vscode-chat')
 })
 
@@ -157,7 +160,7 @@ test('refreshCopilot re-exchanges and preserves the account', async () => {
     account: 'octocat',
   })
   // The refresh exchanges with the GITHUB token, never the stale Copilot one.
-  assert.equal(headers(COPILOT_TOKEN_URL)[0].authorization, 'Bearer gh-token')
+  assert.equal(headers(COPILOT_TOKEN_URL)[0]?.authorization, 'Bearer gh-token')
 })
 
 /** Minimal generate options for the request body builders. */
@@ -1203,7 +1206,9 @@ test('hand-built requests anchor replay on the first message id', async () => {
     for await (const chunk of adapter.stream(bare)) {
       void chunk
     }
-    const sameConversation = [STREAM_OPTIONS.messages[0], ...toolRoundTripHistory()]
+    const [firstMessage] = STREAM_OPTIONS.messages
+    assert.ok(firstMessage)
+    const sameConversation = [firstMessage, ...toolRoundTripHistory()]
     for await (const chunk of adapter.stream({ ...bare, messages: sameConversation })) {
       void chunk
     }

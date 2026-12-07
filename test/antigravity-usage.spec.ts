@@ -27,7 +27,9 @@ test('summary tolerates snake case and percent strings but never invents a windo
     null,
   ] }] })
   assert.deepEqual(windows.map(window => [window.kind, Math.round(window.usedPercent)]), [['session', 1], ['weekly', 50]])
-  assert.equal(windows[0].resetsAt, undefined)
+  const [firstWindow] = windows
+  assert.ok(firstWindow)
+  assert.equal(firstWindow.resetsAt, undefined)
   for (const malformed of [null, [], {}, { groups: {} }, { groups: [null, {}, { displayName: 'Unknown', buckets: [] }] }]) {
     assert.deepEqual(parseAntigravityQuotaSummary(malformed), [])
   }

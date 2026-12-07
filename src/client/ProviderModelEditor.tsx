@@ -185,7 +185,10 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
   const known = new Set(allModels.map(model => model.id))
   const savedIds = savedModelIds(draft.visibleModels, draft.modelDisplayNames, draft.subagentSpeeds)
   const missing = savedIds.filter(id => !known.has(id)).map(id => ({ id, name: id } as ModelRow))
-  const customName = (id: string) => Object.hasOwn(draft.modelDisplayNames ?? {}, id) ? draft.modelDisplayNames![id] : ''
+  const customName = (id: string): string => {
+    const names = draft.modelDisplayNames
+    return names !== undefined && Object.hasOwn(names, id) ? names[id] ?? '' : ''
+  }
   const editName = (id: string, value: string) => {
     const names: Record<string, string> = Object.assign(Object.create(null), draft.modelDisplayNames)
     if (value.trim()) names[id] = value

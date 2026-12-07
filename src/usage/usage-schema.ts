@@ -217,7 +217,10 @@ export function sanitizeAccount(provider: TrackedProvider, value: unknown): Acco
  */
 export function modelsOfDays(days: DaySums): ModelSums {
   let models: ModelSums = {}
-  for (const day of Object.keys(days).sort()) models = combineModels(models, days[day])
+  for (const day of Object.keys(days).sort()) {
+    const sums = days[day]
+    if (sums !== undefined) models = combineModels(models, sums)
+  }
   return pruneModels(models)
 }
 

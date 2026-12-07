@@ -211,7 +211,7 @@ export class ProviderSettingsStore {
 
   modelName(provider: ProviderId, model: string, fallback: string): string {
     const names = this.current.providers[provider]?.modelDisplayNames
-    return names && Object.hasOwn(names, model) ? names[model] : fallback
+    return names && Object.hasOwn(names, model) ? names[model] ?? fallback : fallback
   }
 
   contextWindow(provider: ProviderId, model: string): number | undefined {
@@ -222,7 +222,7 @@ export class ProviderSettingsStore {
   /** Read on every request so saved changes apply to the next subagent request. */
   subagentSpeed(model: string): SubagentSpeedTier {
     const speeds = this.current.providers.codex?.subagentSpeeds
-    return speeds && Object.hasOwn(speeds, model) ? speeds[model] : 'standard'
+    return speeds && Object.hasOwn(speeds, model) ? speeds[model] ?? 'standard' : 'standard'
   }
 
   /** The Settings-page Claude cache TTL; undefined follows the plugin config. Read per request, so no clone. */

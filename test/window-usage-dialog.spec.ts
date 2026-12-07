@@ -327,7 +327,8 @@ test('formatCompactTokens, formatPercent, computeNiceTicks, and heatmap helpers'
 
   const ticks = computeNiceTicks(2_500_000, 4)
   assert.equal(ticks[0], 0)
-  assert.ok(ticks[ticks.length - 1] >= 2_500_000)
+  const topTick = ticks[ticks.length - 1]
+  assert.ok(topTick !== undefined && topTick >= 2_500_000)
   assert.ok(ticks.length >= 4 && ticks.length <= 6)
 
   assert.equal(heatmapLevel(0, 1_000), 0)
@@ -337,7 +338,7 @@ test('formatCompactTokens, formatPercent, computeNiceTicks, and heatmap helpers'
   const grid = buildHeatmapWeeks(sampleResponse().heatmap)
   assert.ok(grid.weeks.length >= 1)
   assert.equal(grid.maxTokens, 2_500_000)
-  assert.equal(grid.weeks[0].length, 7)
+  assert.equal(grid.weeks[0]?.length, 7)
 })
 
 test('usageDashboardReducer transitions filters, date selection, and clear state cleanly', () => {
@@ -538,7 +539,9 @@ test('Quota cycle combo chart renders dual axes, handles missing quota % without
 
   const res = sampleResponse()
   // Render with pinned current cycle (68% used, peak 72%, resets in 4h) + historical n/a cycle
-  const currentId = res.quotaCycles[0].id
+  const currentCycle = res.quotaCycles[0]
+  assert.ok(currentCycle)
+  const currentId = currentCycle.id
   const pinnedHtml = renderToStaticMarkup(createElement(ActiveWindowsPanel, {
     windows: res.quotaCycles,
     now: res.generatedAt,
@@ -555,7 +558,9 @@ test('Quota cycle combo chart renders dual axes, handles missing quota % without
   assert.match(pinnedHtml, /Weekly \(1\)/)
 
   // Filter to weekly and pin the cycle without quotaUsedPercent -> shows Quota % n/a, never 0% used
-  const weeklyId = res.quotaCycles[1].id
+  const weeklyCycle = res.quotaCycles[1]
+  assert.ok(weeklyCycle)
+  const weeklyId = weeklyCycle.id
   const weeklyHtml = renderToStaticMarkup(createElement(ActiveWindowsPanel, {
     windows: res.quotaCycles,
     now: res.generatedAt,

@@ -126,7 +126,7 @@ test('developer messages from DSH 0.1.7 are not attributed to the assistant', ()
   const messages: TranslatableMessage[] = [
     { role: 'developer', content: [{ type: 'text', text: 'Tool inventory changed.' }] },
   ]
-  assert.equal(toResponsesInput(messages).input[0].role, 'developer')
+  assert.equal(toResponsesInput(messages).input[0]?.role, 'developer')
   assert.deepEqual(toChatMessages(messages), [{ role: 'developer', content: 'Tool inventory changed.' }])
   assert.deepEqual(toAnthropicMessages(messages), [{ role: 'user', content: [{ type: 'text', text: 'Tool inventory changed.' }] }])
 })
@@ -141,8 +141,10 @@ test('toResponsesInput: first-class tool images follow the function output', () 
     ],
   }]).input
   assert.deepEqual(input.map(item => item.type), ['function_call_output', 'message'])
-  assert.equal(input[0].output, 'caption')
-  assert.equal((input[1].content as Record<string, unknown>[])[1].type, 'input_image')
+  const [output, followUp] = input
+  assert.ok(output && followUp, 'output and image follow-up must both be present')
+  assert.equal(output.output, 'caption')
+  assert.equal((followUp.content as Record<string, unknown>[])[1]?.type, 'input_image')
 })
 
 test('resolveImages preserves first-class tool call ids', async () => {
@@ -155,8 +157,8 @@ test('resolveImages preserves first-class tool call ids', async () => {
   const resolved = await resolveImages([result], {
     readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
   } as never)
-  assert.equal(resolved[0].toolCallId, 'call-image')
-  assert.equal(toResponsesInput(resolved).input[0].call_id, 'call-image')
+  assert.equal(resolved[0]?.toolCallId, 'call-image')
+  assert.equal(toResponsesInput(resolved).input[0]?.call_id, 'call-image')
 })
 
 test('toResponsesInput: system-role messages become instructions unless options.system wins', () => {
@@ -277,9 +279,11 @@ test('resolveImages: passthrough, loud failure without attachments, and resoluti
     readImage: (ref: unknown) => Promise.resolve({ ref, data: new Uint8Array([104, 105]) }),
   } as never
   const resolved = await resolveImages(withImage, attachments)
-  assert.deepEqual(resolved[0].content[0], { type: 'image', mediaType: 'image/png', dataBase64: 'aGk=' })
-  assert.match((resolved[0].content[1] as { text: string }).text, /image_generate.referenceImages/)
-  assert.match((resolved[0].content[1] as { text: string }).text, /"attachmentId":"a1"/)
+  const [first] = resolved
+  assert.ok(first, 'the message must survive resolution')
+  assert.deepEqual(first.content[0], { type: 'image', mediaType: 'image/png', dataBase64: 'aGk=' })
+  assert.match((first.content[1] as { text: string }).text, /image_generate.referenceImages/)
+  assert.match((first.content[1] as { text: string }).text, /"attachmentId":"a1"/)
 })
 
 test('tool-result images: resolve attachments and retain parallel results before image follow-up', async () => {
@@ -305,7 +309,9 @@ test('tool-result images: resolve attachments and retain parallel results before
   assert.equal(reads, 2)
   assert.deepEqual(messages, before, 'must not mutate stored history')
   const anthropic = toAnthropicMessages(resolved)
-  for (const result of anthropic[1].content) {
+  const toolTurn = anthropic[1]
+  assert.ok(toolTurn, 'the tool results must ride in the second message')
+  for (const result of toolTurn.content) {
     assert.equal(result.type, 'tool_result')
     assert.deepEqual((result.content as unknown[])[1], {
       type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aGk=' },
@@ -313,12 +319,16 @@ test('tool-result images: resolve attachments and retain parallel results before
   }
   const responses = toResponsesInput(resolved).input
   assert.deepEqual(responses.map(item => item.type), ['function_call', 'function_call', 'function_call_output', 'function_call_output', 'message'])
-  const responseImages = (responses[4].content as Record<string, unknown>[]).filter(part => part.type === 'input_image')
+  const responseFollowUp = responses[4]
+  assert.ok(responseFollowUp, 'the image follow-up message must be present')
+  const responseImages = (responseFollowUp.content as Record<string, unknown>[]).filter(part => part.type === 'input_image')
   assert.equal(responseImages.length, 2)
-  assert.equal(responseImages[0].image_url, 'data:image/png;base64,aGk=')
+  assert.equal(responseImages[0]?.image_url, 'data:image/png;base64,aGk=')
   const chat = toChatMessages(resolved)
   assert.deepEqual(chat.map(item => item.role), ['assistant', 'tool', 'tool', 'user'])
-  assert.equal((chat[3].content as Record<string, unknown>[]).filter(part => part.type === 'image_url').length, 2)
+  const chatFollowUp = chat[3]
+  assert.ok(chatFollowUp, 'the image follow-up message must be present')
+  assert.equal((chatFollowUp.content as Record<string, unknown>[]).filter(part => part.type === 'image_url').length, 2)
   await assert.rejects(() => resolveImages(messages, undefined), (error: unknown) => error instanceof LlmError && error.code === 'UNSUPPORTED')
   await assert.rejects(() => resolveImages(messages, { readImage: async () => { throw new Error('read failed') } } as never), /read failed/)
 })
@@ -331,17 +341,21 @@ test('tool-result images: image-only errors, multiple images and separate turns 
     { role: 'user', content: [{ type: 'tool-result', toolCallId: ToolCallId('second'), content: [{ type: 'text', text: 'caption' }, image] }] },
   ]
   const anthropic = toAnthropicMessages(messages)
-  assert.equal(anthropic[0].content[0].is_error, true)
-  assert.equal((anthropic[0].content[0].content as unknown[]).length, 2)
+  const erroredResult = anthropic[0]?.content[0]
+  assert.ok(erroredResult, 'the errored tool result must be present')
+  assert.equal(erroredResult.is_error, true)
+  assert.equal((erroredResult.content as unknown[]).length, 2)
   const responses = toResponsesInput(messages).input
-  assert.equal(responses[0].output, '', 'image-only result still answers its tool call')
-  assert.equal((responses[1].content as unknown[]).length, 3, 'label followed by two images')
-  assert.equal(responses[2].role, 'assistant')
-  assert.equal(responses[3].output, 'caption')
-  assert.equal((responses[4].content as unknown[]).length, 2)
+  const [imageOnlyOutput, firstImages, assistantTurn, captionOutput, secondImages] = responses
+  assert.ok(imageOnlyOutput && firstImages && assistantTurn && captionOutput && secondImages, 'five response items expected')
+  assert.equal(imageOnlyOutput.output, '', 'image-only result still answers its tool call')
+  assert.equal((firstImages.content as unknown[]).length, 3, 'label followed by two images')
+  assert.equal(assistantTurn.role, 'assistant')
+  assert.equal(captionOutput.output, 'caption')
+  assert.equal((secondImages.content as unknown[]).length, 2)
   const chat = toChatMessages(messages)
   assert.deepEqual(chat.map(item => item.role), ['tool', 'user', 'assistant', 'tool', 'user'])
-  assert.deepEqual((chat[1].content as Record<string, unknown>[])[1], {
+  assert.deepEqual((chat[1]?.content as Record<string, unknown>[])[1], {
     type: 'image_url', image_url: { url: 'data:image/jpeg;base64,aGk=' },
   })
 })
@@ -469,7 +483,7 @@ test('toAnthropicMessages: merge, tool_use input parsing, tool_result', () => {
   const malformed = toAnthropicMessages([
     message('assistant', [toolCall('c', 'n', '{bad')]),
   ])
-  assert.deepEqual(malformed[0].content[0], { type: 'tool_use', id: 'c', name: 'n', input: {} })
+  assert.deepEqual(malformed[0]?.content[0], { type: 'tool_use', id: 'c', name: 'n', input: {} })
 })
 
 test('toAnthropicMessages: a replayed tool call in a user message rides as text', () => {
@@ -517,7 +531,7 @@ test('toAnthropicMessages: merged user message keeps tool_result blocks in one l
   const plain = toAnthropicMessages([
     message('user', [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }]),
   ])
-  assert.deepEqual(plain[0].content, [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }])
+  assert.deepEqual(plain[0]?.content, [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }])
 })
 
 test('toAnthropicMessages: resolved image parts become base64 image blocks', () => {
@@ -615,7 +629,7 @@ test('toAnthropicMessages: a system reminder merged with tool results stays behi
     message('user', [toolResult('c1', 'ok')]),
     message('system', [{ type: 'text', text: 'terse mode' }]),
   ])
-  assert.deepEqual(messages[2].content, [
+  assert.deepEqual(messages[2]?.content, [
     { type: 'tool_result', tool_use_id: 'c1', content: 'ok' },
     { type: 'text', text: '<system-reminder>terse mode</system-reminder>' },
   ], 'tool_result blocks must still lead the merged message')
@@ -646,8 +660,10 @@ test('markMessageCache marks a tool_result block when the turn ends on one', () 
     { type: 'tool_result', tool_use_id: 'c2', content: 'ok' },
   ]
   markMessageCache([{ role: 'user', content }])
-  assert.equal(content[0].cache_control, undefined)
-  assert.deepEqual(content[1].cache_control, { type: 'ephemeral' })
+  const [unmarked, marked] = content
+  assert.ok(unmarked && marked, 'both tool_result blocks must be present')
+  assert.equal(unmarked.cache_control, undefined)
+  assert.deepEqual(marked.cache_control, { type: 'ephemeral' })
 })
 
 test('cacheControl spells five minutes by omitting ttl, and one hour explicitly', () => {

@@ -240,14 +240,14 @@ export async function httpLlmError(
  * @returns the reset instant, or undefined when the body does not name one.
  */
 function googleQuotaReset(body: string, now: number): number | undefined {
-  const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(body)
-  if (delay !== null) {
-    const ms = durationMs(delay[1])
+  const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(body)?.[1]
+  if (delay !== undefined) {
+    const ms = durationMs(delay)
     if (ms !== undefined && ms > 0) return now + ms
   }
-  const stamp = /"quotaResetTimeStamp"\s*:\s*"([^"]+)"/.exec(body)
-  if (stamp === null) return undefined
-  const instant = Date.parse(stamp[1])
+  const stamp = /"quotaResetTimeStamp"\s*:\s*"([^"]+)"/.exec(body)?.[1]
+  if (stamp === undefined) return undefined
+  const instant = Date.parse(stamp)
   return Number.isFinite(instant) && instant > now ? instant : undefined
 }
 
@@ -972,8 +972,8 @@ export function deterministicSessionId(sessionId?: string): string {
     return str
   }
   const bytes = createHash('sha256').update(str).digest().subarray(0, 16)
-  bytes[6] = (bytes[6] & 0x0f) | 0x80
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  bytes.writeUInt8((bytes.readUInt8(6) & 0x0f) | 0x80, 6)
+  bytes.writeUInt8((bytes.readUInt8(8) & 0x3f) | 0x80, 8)
   const hex = bytes.toString('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
 }

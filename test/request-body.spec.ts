@@ -55,6 +55,7 @@ test('Responses providers preserve optional escalation fields and apply strict o
   ] as const
   for (const [provider, body] of bodies) {
     const [mapped] = body.tools as Record<string, unknown>[]
+    assert.ok(mapped, `${provider}: tools must map to one entry`)
     assert.deepEqual(mapped.parameters, original, `${provider}: preserve optional, non-nullable fields`)
     assert.deepEqual(mapped, {
       type: 'function', name: 'bash', description: 'Run a command', parameters: original,
@@ -105,8 +106,10 @@ test('codex: tool controls and orphan-call repair coexist for every tools shape'
     const body = codexRequestBody(options(tools), { input }, false)
     const repaired = body.input as Record<string, unknown>[]
     assert.equal(repaired.length, 2)
-    assert.equal(repaired[1].call_id, 'call_missing')
-    assert.match(String(repaired[1].output), /outcome is unknown/)
+    const synthesized = repaired[1]
+    assert.ok(synthesized, 'repair must append a synthesized output')
+    assert.equal(synthesized.call_id, 'call_missing')
+    assert.match(String(synthesized.output), /outcome is unknown/)
     assert.equal(input.length, 1, 'request repair must not mutate history')
     assert.equal(body.tool_choice, tools?.length ? 'auto' : undefined)
     assert.equal(body.parallel_tool_calls, tools?.length ? true : undefined)

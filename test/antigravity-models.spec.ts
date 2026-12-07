@@ -20,12 +20,14 @@ test('explicit Gemini and Claude variants expose one model and only advertised e
     ['gemini-4-argon', 'Gemini 4 Argon', ['medium', 'high']],
     ['claude-sonnet-5-5', 'Claude Sonnet 5.5', ['low', 'medium', 'high']],
   ])
-  assert.equal(groups[0].contextWindow, 100000)
-  assert.equal(groups[0].maxOutputTokens, 8000)
-  assert.equal(selectAntigravityVariant(groups[0], 'low').id, 'claude-opus-5-5-low')
-  assert.equal(selectAntigravityVariant(groups[0]).id, 'claude-opus-5-5-high')
-  assert.throws(() => selectAntigravityVariant(groups[0], 'medium'), /does not support/)
-  assert.throws(() => selectAntigravityVariant(groups[0], 'constructor'), /does not support/)
+  const [opus] = groups
+  assert.ok(opus)
+  assert.equal(opus.contextWindow, 100000)
+  assert.equal(opus.maxOutputTokens, 8000)
+  assert.equal(selectAntigravityVariant(opus, 'low').id, 'claude-opus-5-5-low')
+  assert.equal(selectAntigravityVariant(opus).id, 'claude-opus-5-5-high')
+  assert.throws(() => selectAntigravityVariant(opus, 'medium'), /does not support/)
+  assert.throws(() => selectAntigravityVariant(opus, 'constructor'), /does not support/)
 })
 
 test('unrelated models with identical names and unknown effort-like ids stay separate', () => {
@@ -43,12 +45,16 @@ test('cached internal and known retired ids are hidden without generating new va
     { id: 'gemini-3.8-flash-tiered', name: 'Gemini 3.8 Flash (Tiered)' },
   ])
   assert.deepEqual(groups.map(group => group.id), ['gemini-3.8-flash-tiered'])
-  assert.equal(groups[0].variants, undefined, 'a tiered name alone is not evidence of callable variants')
+  const [tiered] = groups
+  assert.ok(tiered)
+  assert.equal(tiered.variants, undefined, 'a tiered name alone is not evidence of callable variants')
 })
 
 test('groups retain only the variants available in their account', () => {
-  const alice = groupAntigravityModels([{ id: 'gemini-4-argon-low', name: 'Argon Low' }, { id: 'gemini-4-argon-high', name: 'Argon High' }])[0]
-  const bob = groupAntigravityModels([{ id: 'gemini-4-argon-high', name: 'Argon High' }])[0]
+  const [alice] = groupAntigravityModels([{ id: 'gemini-4-argon-low', name: 'Argon Low' }, { id: 'gemini-4-argon-high', name: 'Argon High' }])
+  const [bob] = groupAntigravityModels([{ id: 'gemini-4-argon-high', name: 'Argon High' }])
+  assert.ok(alice)
+  assert.ok(bob)
   assert.equal(selectAntigravityVariant(alice, 'low').id, 'gemini-4-argon-low')
   assert.throws(() => selectAntigravityVariant(bob, 'low'), /does not support/)
 })
@@ -80,11 +86,13 @@ test('Hydrogen xhigh joins its family as a fourth effort', () => {
     { id: 'gemini-4-hydrogen-xhigh', name: 'Gemini 4 Hydrogen (XHigh)', antigravity: { visible: true } },
   ])
   assert.equal(groups.length, 1)
-  assert.equal(groups[0].id, 'gemini-4-hydrogen')
-  assert.equal(groups[0].name, 'Gemini 4 Hydrogen')
-  assert.deepEqual(groups[0].reasoning?.efforts.map(effort => [effort.id, effort.name]), [
+  const [hydrogen] = groups
+  assert.ok(hydrogen)
+  assert.equal(hydrogen.id, 'gemini-4-hydrogen')
+  assert.equal(hydrogen.name, 'Gemini 4 Hydrogen')
+  assert.deepEqual(hydrogen.reasoning?.efforts.map(effort => [effort.id, effort.name]), [
     ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra High'],
   ])
-  assert.equal(groups[0].reasoning?.defaultEffort, 'high')
-  assert.equal(selectAntigravityVariant(groups[0], 'xhigh').id, 'gemini-4-hydrogen-xhigh')
+  assert.equal(hydrogen.reasoning?.defaultEffort, 'high')
+  assert.equal(selectAntigravityVariant(hydrogen, 'xhigh').id, 'gemini-4-hydrogen-xhigh')
 })

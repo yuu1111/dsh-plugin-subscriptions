@@ -57,6 +57,12 @@ function routed(routes: Record<string, unknown | Response>, calls: RecordedCall[
   }
 }
 
+function firstDeclaration(payload: ReturnType<typeof toAntigravityRequest>) {
+  const declaration = payload.request.tools?.[0]?.functionDeclarations[0]
+  assert.ok(declaration)
+  return declaration
+}
+
 function message(role: Message['role'], content: ContentBlock[], source?: Message['source']): CompatibleMessage {
   return {
     id: MessageId(`m-${Math.random().toString(36).slice(2)}`),
@@ -119,7 +125,9 @@ test('exchangeAntigravityCode stores tokens, project, account, and plan without 
   assert.equal(result.projectId, 'project-live')
   assert.equal(result.account, 'person@example.invalid')
   assert.equal(result.plan, 'Google AI Pro')
-  const tokenForm = new URLSearchParams(String(calls[0].init?.body))
+  const [tokenCall] = calls
+  assert.ok(tokenCall)
+  const tokenForm = new URLSearchParams(String(tokenCall.init?.body))
   assert.equal(tokenForm.get('client_id'), oauth.clientId)
   assert.equal(tokenForm.get('client_secret'), oauth.clientSecret)
   assert.equal(tokenForm.get('code_verifier'), 'verifier-1')
@@ -134,7 +142,9 @@ test('refreshAntigravity preserves a rotating-token omission and account metadat
   assert.equal(result.refreshToken, session.refreshToken)
   assert.equal(result.projectId, session.projectId)
   assert.equal(result.account, session.account)
-  const form = new URLSearchParams(String(calls[0].init?.body))
+  const [refreshCall] = calls
+  assert.ok(refreshCall)
+  const form = new URLSearchParams(String(refreshCall.init?.body))
   assert.equal(form.get('grant_type'), 'refresh_token')
   assert.equal(form.get('refresh_token'), session.refreshToken)
 })
@@ -211,11 +221,11 @@ test('request conversion carries system, images, tools, tool results, and signed
   ]
   const payload = toAntigravityRequest(options([]), messages, 'project-123')
   assert.equal(payload.project, 'project-123')
-  assert.equal(payload.request.systemInstruction?.parts[0].text, 'Be useful.')
-  assert.equal(payload.request.tools?.[0].functionDeclarations[0].name, 'bash')
+  assert.equal(payload.request.systemInstruction?.parts[0]?.text, 'Be useful.')
+  assert.equal(payload.request.tools?.[0]?.functionDeclarations[0]?.name, 'bash')
   const modelParts = payload.request.contents.find(content => content.role === 'model')?.parts ?? []
-  assert.equal(modelParts[1].functionCall?.name, 'bash')
-  assert.equal(modelParts[1].thoughtSignature, 'signed-thought')
+  assert.equal(modelParts[1]?.functionCall?.name, 'bash')
+  assert.equal(modelParts[1]?.thoughtSignature, 'signed-thought')
   const result = payload.request.contents.flatMap(content => content.parts).find(part => part.functionResponse)
   assert.deepEqual(result?.functionResponse?.response, { ok: true })
 
@@ -241,7 +251,7 @@ test('first-class harness tool messages become correlated function responses', (
     { role: 'tool', toolCallId: 'current-call', content: [{ type: 'text', text: 'done' }] },
   ]
   const parts = toAntigravityRequest(options([]), messages, 'project-123').request.contents.flatMap(entry => entry.parts)
-  assert.deepEqual(parts[1].functionResponse, {
+  assert.deepEqual(parts[1]?.functionResponse, {
     id: 'current-call', name: 'bash', response: { output: 'done' },
   })
 })
@@ -322,8 +332,8 @@ test('streamGenerateContent SSE and generateContent URL/forwarding are both supp
   await requestAntigravityContent(session, payload, false, runtime, routed({
     [`${runtime.baseURL}/v1internal:generateContent`]: { response: {} },
   }, calls))
-  assert.equal(calls[0].init?.method, 'POST')
-  assert.equal(new Headers(calls[0].init?.headers).get('authorization'), 'Bearer access-token')
+  assert.equal(calls[0]?.init?.method, 'POST')
+  assert.equal(new Headers(calls[0]?.init?.headers).get('authorization'), 'Bearer access-token')
 })
 
 test('local merge preserves explicit Hub UA for catalog, usage and generation', async () => {
@@ -373,8 +383,8 @@ test('Antigravity discovery retains valid output caps without confusing maxToken
       ...Object.fromEntries(invalid.map((value, index) => [`invalid-${index}`, { maxTokens: 131072, maxOutputTokens: value }])),
     } },
   }))
-  assert.equal(models[0].maxOutputTokens, 65535)
-  assert.equal(models[1].maxOutputTokens, 32768)
+  assert.equal(models[0]?.maxOutputTokens, 65535)
+  assert.equal(models[1]?.maxOutputTokens, 32768)
   for (const model of models.slice(2)) assert.equal(Object.hasOwn(model, 'maxOutputTokens'), false)
 })
 
@@ -433,7 +443,7 @@ test('Antigravity uses persisted output limits after restart without a network r
     fetchFn: async () => Response.json({ models: { 'gemini-3.1-pro-low': { maxOutputTokens: 65535 } } }),
   })
   assert.equal((await initial.resolveOwnModel('antigravity', 'gemini-3.1-pro-low', 'alice')).defaultMaxTokens, 65535)
-  assert.equal(saved?.models[0].maxOutputTokens, 65535)
+  assert.equal(saved?.models[0]?.maxOutputTokens, 65535)
   let fetches = 0
   const restarted = new AntigravityAdapter({
     tokens, models: [], discovery: true, streamIdleTimeoutMs: 1000, runtime, catalogStore,
@@ -538,7 +548,7 @@ test('Antigravity preserves tool-result images after parallel tool responses', (
   const responseIndex = parts.findIndex(part => part.functionResponse)
   const imageIndex = parts.findIndex(part => part.inlineData)
   assert.ok(responseIndex >= 0 && imageIndex > responseIndex)
-  assert.equal(parts[imageIndex].inlineData?.data, 'aW1hZ2U=')
+  assert.equal(parts[imageIndex]?.inlineData?.data, 'aW1hZ2U=')
 })
 
 test('Antigravity fails over between accounts through the shared pool before emitting content', async () => {
@@ -584,13 +594,13 @@ test('Antigravity uses JSON Schema for Gemini and a detached custom-tool subset 
     required: ['path'], additionalProperties: false,
   } }]
   const original = structuredClone(input.tools)
-  const gemini = toAntigravityRequest(input, [], session.projectId).request.tools![0].functionDeclarations[0]
+  const gemini = firstDeclaration(toAntigravityRequest(input, [], session.projectId))
   assert.equal(gemini.parameters, undefined)
   const json = gemini.parametersJsonSchema as Record<string, unknown>
   assert.equal(json.$schema, undefined)
   assert.equal(json.$defs, undefined)
   assert.deepEqual((json.properties as Record<string, unknown>).path, { type: ['string', 'null'], description: 'path', minLength: 1 })
-  const claude = toAntigravityRequest({ ...input, model: 'claude-sonnet-4-6' }, [], session.projectId).request.tools![0].functionDeclarations[0]
+  const claude = firstDeclaration(toAntigravityRequest({ ...input, model: 'claude-sonnet-4-6' }, [], session.projectId))
   assert.equal(claude.parametersJsonSchema, undefined)
   const legacy = claude.parameters as Record<string, unknown>
   assert.deepEqual(legacy.required, ['path'])
@@ -623,7 +633,7 @@ test('Antigravity custom tools widen alternatives instead of rejecting the reque
   const original = structuredClone(parameters)
   for (const model of ['claude-sonnet-4-6', 'claude-opus-4-6-thinking', 'gpt-oss-120b-medium']) {
     const input = { ...options([]), model, tools: [{ name: 'sheet', description: '', parameters }] }
-    const declaration = toAntigravityRequest(input, [], session.projectId).request.tools![0].functionDeclarations[0]
+    const declaration = firstDeclaration(toAntigravityRequest(input, [], session.projectId))
     const properties = (declaration.parameters as { properties: Record<string, unknown> }).properties
     // Heterogeneous alternatives are unconstrained rather than narrowed to one branch.
     assert.deepEqual(properties.cell, { description: 'value' })
@@ -702,9 +712,13 @@ test('Gemini 3 marks unsigned foreign tool-call steps during a model switch', ()
   ]
   const calls = toAntigravityRequest(options([]), messages, session.projectId).request.contents
     .flatMap(content => content.parts).filter(part => part.functionCall)
-  assert.equal(calls[0].thoughtSignature, 'skip_thought_signature_validator')
-  assert.equal(calls[1].thoughtSignature, undefined)
-  assert.equal(calls[2].thoughtSignature, 'skip_thought_signature_validator')
+  const [firstCall, secondCall, thirdCall] = calls
+  assert.ok(firstCall)
+  assert.ok(secondCall)
+  assert.ok(thirdCall)
+  assert.equal(firstCall.thoughtSignature, 'skip_thought_signature_validator')
+  assert.equal(secondCall.thoughtSignature, undefined)
+  assert.equal(thirdCall.thoughtSignature, 'skip_thought_signature_validator')
   const gemini2 = toAntigravityRequest({ ...options([]), model: 'gemini-2.5-pro' }, messages, session.projectId)
   assert.equal(gemini2.request.contents.flatMap(content => content.parts).find(part => part.functionCall)?.thoughtSignature, undefined)
 })
@@ -718,12 +732,12 @@ test('Antigravity replays signed text and reasoning only for the same provider a
   }
   const messages = [message('assistant', [{ type: 'reasoning', text: 'thought' }, { type: 'text', text: 'answer' }], source)]
   const payload = toAntigravityRequest(options([]), messages, session.projectId)
-  assert.deepEqual(payload.request.contents[0].parts, [
+  assert.deepEqual(payload.request.contents[0]?.parts, [
     { thought: true, text: 'thought', thoughtSignature: 'reasoning-signature' },
     { text: 'answer', thoughtSignature: 'text-signature' },
   ])
   const changed = toAntigravityRequest({ ...options([]), model: 'claude-sonnet-4-6' }, messages, session.projectId)
-  assert.deepEqual(changed.request.contents[0].parts, [{ text: 'answer' }])
+  assert.deepEqual(changed.request.contents[0]?.parts, [{ text: 'answer' }])
 })
 
 test('Antigravity falls back from daily to production before streaming on endpoint failure', async () => {
@@ -768,9 +782,9 @@ test('Antigravity catalog discovery shares endpoint fallback', async () => {
     if (calls.length === 1) throw new TypeError('network failure')
     return Response.json({ models: { 'gemini-3-flash': { displayName: 'Gemini' } } })
   })
-  assert.equal(models[0].id, 'gemini-3-flash')
+  assert.equal(models[0]?.id, 'gemini-3-flash')
   assert.equal(calls.length, 2)
-  assert.ok(calls[1].startsWith('https://cloudcode-pa.googleapis.com/'))
+  assert.ok(calls[1]?.startsWith('https://cloudcode-pa.googleapis.com/'))
 })
 
 test('Antigravity OAuth selects defaults or one complete override source without mixing secrets', async () => {
@@ -821,9 +835,12 @@ test(
     const parts = payload.request.contents.find(content => content.role === 'model')?.parts ?? []
     const calls = parts.filter(part => part.functionCall !== undefined)
     assert.equal(calls.length, 2)
-    assert.equal(calls[0].thoughtSignature, 'skip_thought_signature_validator')
+    const [firstCall, secondCall] = calls
+    assert.ok(firstCall)
+    assert.ok(secondCall)
+    assert.equal(firstCall.thoughtSignature, 'skip_thought_signature_validator')
     // Only the first call of a step is validated, so the second stays as it is.
-    assert.equal(calls[1].thoughtSignature, undefined)
+    assert.equal(secondCall.thoughtSignature, undefined)
   },
 )
 
@@ -1089,8 +1106,10 @@ test('partial shared summary supplements only uncovered selectable model quotas'
   }, calls))
   const fallback = usage.windows?.filter(window => window.scope === 'gemini-4-argon-high')
   assert.equal(fallback?.length, 1)
-  assert.equal(fallback?.[0].kind, 'other', 'reset proximity does not prove a 5h or weekly cadence')
-  assert.ok(Math.abs(fallback![0].usedPercent - 4) < 0.001)
+  const [fallbackWindow] = fallback ?? []
+  assert.ok(fallbackWindow)
+  assert.equal(fallbackWindow.kind, 'other', 'reset proximity does not prove a 5h or weekly cadence')
+  assert.ok(Math.abs(fallbackWindow.usedPercent - 4) < 0.001)
   assert.ok(usage.windows?.some(window => window.scope === 'gemini-3.8-flash-high'))
   assert.equal(usage.windows?.length, 4)
   assert.equal(calls.filter(call => call.url.includes('fetchAvailableModels')).length, 1)
@@ -1123,7 +1142,7 @@ test('usage summary fallback excludes internal and non-selectable model quota wi
     },
   }))
   assert.deepEqual(usage.windows?.map(window => window.scope), ['gemini-4-argon-high'])
-  assert.equal(usage.windows?.[0].kind, 'other', 'fallback must not claim an unreported 5h or weekly limit')
+  assert.equal(usage.windows?.[0]?.kind, 'other', 'fallback must not claim an unreported 5h or weekly limit')
 })
 
 test('usage cancellation and throttling do not trigger legacy fallback requests', async () => {

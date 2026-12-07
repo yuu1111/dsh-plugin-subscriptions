@@ -116,10 +116,12 @@ test('simultaneous provider and secondary-account snapshots survive in the share
   const stores = [catalogStore('codex', path), catalogStore('grok', path), catalogStore('antigravity', path), accountCatalogStore('antigravity', 'second', path)]
   try {
     await Promise.all(stores.map((store, index) => store.save({ at: 1, models: [{ id: `m${index}`, name: `M${index}` }] })))
-    for (const [index, store] of stores.entries()) assert.equal((await store.load())?.models[0].id, `m${index}`)
-    await Promise.all([stores[0].clear(), stores[3].save({ at: 2, models: [{ id: 'updated', name: 'Updated' }] })])
-    assert.equal(await stores[0].load(), undefined)
-    assert.equal((await stores[3].load())?.models[0].id, 'updated')
+    for (const [index, store] of stores.entries()) assert.equal((await store.load())?.models[0]?.id, `m${index}`)
+    const [codexStore, , , secondStore] = stores
+    assert.ok(codexStore && secondStore)
+    await Promise.all([codexStore.clear(), secondStore.save({ at: 2, models: [{ id: 'updated', name: 'Updated' }] })])
+    assert.equal(await codexStore.load(), undefined)
+    assert.equal((await secondStore.load())?.models[0]?.id, 'updated')
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 
@@ -132,7 +134,7 @@ test('the installed plugin route resolves pooled models without waiting for anot
   const connection = createFakeConnection()
   ctx.provide('connection', connection.connection)
   const prototypes = [CodexAdapter.prototype, AntigravityAdapter.prototype] as unknown as { fetchCatalog: (...args: unknown[]) => Promise<unknown[]> }[]
-  const originals = prototypes.map(value => value.fetchCatalog)
+  const originals = prototypes.map(prototype => ({ prototype, fetchCatalog: prototype.fetchCatalog }))
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
   for (const prototype of prototypes) prototype.fetchCatalog = async () => { await gate; return [] }
@@ -161,7 +163,7 @@ test('the installed plugin route resolves pooled models without waiting for anot
     await selection?.catch(() => undefined)
     await pause(20)
     await runtime.dispose()
-    prototypes.forEach((value, index) => { value.fetchCatalog = originals[index] })
+    originals.forEach(({ prototype, fetchCatalog }) => { prototype.fetchCatalog = fetchCatalog })
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
     await rm(home, { recursive: true, force: true })
   }

@@ -481,15 +481,14 @@ export function createImageGenerateTool(options: ImageGenerateToolOptions): Tool
       const images = parseImageGenerateResponse(await response.json())
       const directory = options.imagesDir ?? imagesDirectory()
       await mkdir(directory, { recursive: true })
-      const paths: string[] = []
-      const mediaTypes: GeneratedImageMediaType[] = []
+      const saved: { path: string; mediaType: GeneratedImageMediaType }[] = []
       for (const [index, image] of images.entries()) {
         const mediaType = sniffImageMediaType(image.data)
         const path = join(directory, imageFileName(index, mediaType))
         await writeFile(path, image.data)
-        paths.push(path)
-        mediaTypes.push(mediaType)
+        saved.push({ path, mediaType })
       }
+      const paths = saved.map(entry => entry.path)
 
       // Inline display requires durable attachment references, and those may
       // only enter session history on a route that declares image input.
@@ -500,10 +499,12 @@ export function createImageGenerateTool(options: ImageGenerateToolOptions): Tool
       const refs: ImageGenerateImageValue[] = []
       if (attachments !== undefined && imageCapable) {
         for (const [index, image] of images.entries()) {
+          const file = saved[index]
+          if (file === undefined) continue
           const ref = await attachments.saveImage({
             data: image.data,
-            mediaType: mediaTypes[index],
-            name: basename(paths[index]),
+            mediaType: file.mediaType,
+            name: basename(file.path),
           })
           refs.push({
             attachmentId: ref.attachmentId,

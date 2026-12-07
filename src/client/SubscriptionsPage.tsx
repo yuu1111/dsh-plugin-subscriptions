@@ -87,6 +87,7 @@ export function SubscriptionsPage(props: SubscriptionsPageProps) {
     if (nextIdx === undefined) return
     event.preventDefault()
     const nextTab = TABS[nextIdx]
+    if (nextTab === undefined) return
     selectTab(nextTab)
     tabRefs.current[nextTab]?.focus()
   }

@@ -143,7 +143,8 @@ test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as a va
   const messages = wire(claude(history).body)
 
   // The block the API refused: messages.1.content.1.tool_use.id.
-  const use = messages[1].content[1]
+  const use = messages[1]?.content[1]
+  assert.ok(use, 'the assistant turn must carry the tool_use block')
   assert.equal(use.type, 'tool_use')
   assert.match(String(use.id), ACCEPTED_ID)
   assert.ok(String(use.id).length <= 64)
@@ -151,7 +152,7 @@ test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as a va
   // form (a new rule, a per-process salt) rewrites their cached prefix and
   // drops their recorded thinking, so it must be a deliberate change.
   assert.equal(use.id, 'call_Ab1xxxxxxxxxxxxxxxxxxxxxxxxxxxxx_fc_68ac10_cWHdAeHUGHonL-O0')
-  assert.deepEqual(withoutCacheMarks(messages)[2].content[0], { type: 'tool_result', tool_use_id: use.id, content: 'a\nb' })
+  assert.deepEqual(withoutCacheMarks(messages)[2]?.content[0], { type: 'tool_result', tool_use_id: use.id, content: 'a\nb' })
   assertAccepted(messages)
   assertPaired(messages)
 
@@ -162,7 +163,7 @@ test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as a va
 })
 
 test('every tool-result history format answers its normalized tool_use', () => {
-  const ids = [1, 2, 3, 4, 5].map(codexCallId)
+  const ids = [codexCallId(1), codexCallId(2), codexCallId(3), codexCallId(4), codexCallId(5)] as const
   const history: TranslatableMessage[] = [
     user('go'),
     // Parallel calls whose results arrive as separate messages.
@@ -236,7 +237,7 @@ test('a normalized id never takes an id another call of the request already has'
   const { uses } = toolIds(messages)
   assert.equal(uses[0], alone)
   assert.equal(uses[1], 'call_x_fc_y_0qg745CdcD-FHQCU', 'derived again, deterministically')
-  assert.deepEqual(messages[1].content.map(block => [block.tool_use_id, block.content]), [[alone, 'genuine'], [uses[1], 'foreign']])
+  assert.deepEqual(messages[1]?.content.map(block => [block.tool_use_id, block.content]), [[alone, 'genuine'], [uses[1], 'foreign']])
   assertAccepted(messages)
   assertPaired(messages)
 })

@@ -211,14 +211,16 @@ export interface HeatmapGrid {
 
 /** Arrange chronological UTC daily buckets into Sun..Sat week columns for a GitHub-style calendar heatmap. */
 export function buildHeatmapWeeks(days: readonly DashboardDailyBucket[]): HeatmapGrid {
-  if (days.length === 0) return { weeks: [], monthLabels: [], maxTokens: 0 }
+  const [first] = days
+  if (first === undefined) return { weeks: [], monthLabels: [], maxTokens: 0 }
   let maxTokens = 0
   for (const day of days) {
     if (day.totalTokens > maxTokens) maxTokens = day.totalTokens
   }
-  const firstParts = days[0].date.split('-').map(Number)
-  const firstDow = firstParts.length === 3
-    ? new Date(Date.UTC(firstParts[0], firstParts[1] - 1, firstParts[2])).getUTCDay()
+  const firstParts = first.date.split('-').map(Number)
+  const [firstYear, firstMonth, firstDay] = firstParts
+  const firstDow = firstParts.length === 3 && firstYear !== undefined && firstMonth !== undefined && firstDay !== undefined
+    ? new Date(Date.UTC(firstYear, firstMonth - 1, firstDay)).getUTCDay()
     : 0
   const weeks: HeatmapCell[][] = []
   let currentWeek: HeatmapCell[] = []
@@ -243,19 +245,20 @@ export function buildHeatmapWeeks(days: readonly DashboardDailyBucket[]): Heatma
 
   const monthLabels: { col: number; label: string }[] = []
   let lastMonth = -1
-  for (let col = 0; col < weeks.length; col++) {
-    const firstDated = weeks[col].find(cell => cell.date !== undefined)
+  for (const [col, week] of weeks.entries()) {
+    const firstDated = week.find(cell => cell.date !== undefined)
     if (!firstDated?.date) continue
     const month = Number(firstDated.date.split('-')[1]) - 1
-    if (month !== lastMonth && month >= 0 && month < 12) {
+    const label = SHORT_MONTHS[month]
+    if (month !== lastMonth && label !== undefined) {
       const prev = monthLabels[monthLabels.length - 1]
       if (prev !== undefined && col - prev.col < 3) {
         // Replace a 1-2 week leading partial month at col 0 with the full incoming month.
         if (prev.col === 0) {
-          monthLabels[monthLabels.length - 1] = { col, label: SHORT_MONTHS[month] }
+          monthLabels[monthLabels.length - 1] = { col, label }
         }
       } else {
-        monthLabels.push({ col, label: SHORT_MONTHS[month] })
+        monthLabels.push({ col, label })
       }
       lastMonth = month
     }

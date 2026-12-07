@@ -102,9 +102,11 @@ test('fetchCodexUsage maps windows, plan, and reset timestamps', async () => {
     ],
   })
   assert.equal(requests.length, 1)
-  assert.match(requests[0].url, /backend-api\/wham\/usage/)
-  assert.equal(requests[0].headers['chatgpt-account-id'], 'acct-1')
-  assert.equal(requests[0].headers.authorization, 'Bearer at')
+  const [usageRequest] = requests
+  assert.ok(usageRequest)
+  assert.match(usageRequest.url, /backend-api\/wham\/usage/)
+  assert.equal(usageRequest.headers['chatgpt-account-id'], 'acct-1')
+  assert.equal(usageRequest.headers.authorization, 'Bearer at')
 })
 
 test('fetchCodexResetCredits maps only available Codex reset credits', async () => {
@@ -120,9 +122,11 @@ test('fetchCodexResetCredits maps only available Codex reset credits', async () 
     { id: 'credit-4' },
   ])
   assert.equal(requests.length, 1)
-  assert.ok(requests[0].url.includes('/rate-limit-reset-credits'))
-  assert.equal(requests[0].headers.authorization, 'Bearer at')
-  assert.equal(requests[0].headers['chatgpt-account-id'], 'acct-1')
+  const [creditsRequest] = requests
+  assert.ok(creditsRequest)
+  assert.ok(creditsRequest.url.includes('/rate-limit-reset-credits'))
+  assert.equal(creditsRequest.headers.authorization, 'Bearer at')
+  assert.equal(creditsRequest.headers['chatgpt-account-id'], 'acct-1')
 })
 
 test('fetchCodexResetCredits reports malformed payloads and endpoint errors', async () => {
@@ -185,6 +189,7 @@ test('fetchCodexUsage falls back to reset_after_seconds and tolerates missing wi
   assert.equal(usage.plan, undefined)
   assert.equal(usage.windows?.length, 1)
   const [window] = usage.windows ?? []
+  assert.ok(window)
   assert.equal(window.kind, 'session')
   assert.equal(window.usedPercent, 10)
   assert.ok(window.resetsAt !== undefined && window.resetsAt >= before + 100_000)
@@ -211,8 +216,10 @@ test('fetchClaudeUsage maps legacy buckets and skips null ones', async () => {
       { kind: 'weekly', scope: 'Sonnet', usedPercent: 21, durationMs: 604800000 },
     ],
   })
-  assert.equal(requests[0].headers['anthropic-beta'], 'oauth-2025-04-20')
-  assert.equal(requests[0].headers.authorization, 'Bearer at')
+  const [claudeRequest] = requests
+  assert.ok(claudeRequest)
+  assert.equal(claudeRequest.headers['anthropic-beta'], 'oauth-2025-04-20')
+  assert.equal(claudeRequest.headers.authorization, 'Bearer at')
 })
 
 test('fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)', async () => {
@@ -266,9 +273,11 @@ test('fetchGrokUsage maps the credits-config shape (weekly percent + reset)', as
       { kind: 'weekly', usedPercent: 2, durationMs: 604800000, resetsAt: Date.parse('2026-08-18T10:14:00Z') },
     ],
   })
-  assert.match(requests[0].url, /cli-chat-proxy\.grok\.com\/v1\/billing\?format=credits/)
-  assert.equal(requests[0].headers['x-xai-token-auth'], 'xai-grok-cli')
-  assert.equal(requests[0].headers.authorization, 'Bearer at')
+  const [grokRequest] = requests
+  assert.ok(grokRequest)
+  assert.match(grokRequest.url, /cli-chat-proxy\.grok\.com\/v1\/billing\?format=credits/)
+  assert.equal(grokRequest.headers['x-xai-token-auth'], 'xai-grok-cli')
+  assert.equal(grokRequest.headers.authorization, 'Bearer at')
 })
 
 test('fetchGrokUsage derives the percent from the legacy cent-valued shape', async () => {

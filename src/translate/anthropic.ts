@@ -352,7 +352,8 @@ function selectThinking(history: ReplayHistory, replay: ThinkingReplayContext | 
   for (const [index, response] of history.responses.entries()) if (response.binding.reset === true) barrier = index
   const usable = (index: number): boolean => {
     const candidate = history.candidates[index]
-    const response = history.responses[candidate.response]
+    const response = candidate === undefined ? undefined : history.responses[candidate.response]
+    if (candidate === undefined || response === undefined) return false
     return candidate.response >= barrier && response.contentIntact
       && response.binding.prefix !== undefined && response.binding.prefix === response.prefixHere
   }
@@ -360,11 +361,13 @@ function selectThinking(history: ReplayHistory, replay: ThinkingReplayContext | 
   for (let index = history.candidates.length - 1; index >= 0; index--) if (usable(index)) { at = index; break }
   while (at >= 0) {
     chosen.add(at)
-    const predecessor = history.candidates[at].predecessor
+    const current = history.candidates[at]
+    if (current === undefined) break
+    const predecessor = current.predecessor
     if (predecessor === null) break
     let previous = -1
     for (let earlier = at - 1; earlier >= 0; earlier--) {
-      if (history.candidates[earlier].digest === predecessor) { previous = earlier; break }
+      if (history.candidates[earlier]?.digest === predecessor) { previous = earlier; break }
     }
     at = previous !== -1 && usable(previous) ? previous : -1
   }
@@ -769,9 +772,13 @@ export function markMessageCache(messages: readonly AnthropicMessage[], ttl?: Pr
   let floor = blocks.length
   for (let mark = 0; mark < MESSAGE_CACHE_BREAKPOINTS; mark++) {
     let at = Math.min(blocks.length - 1 - mark * CACHE_BLOCK_STRIDE, floor - 1)
-    while (at >= 0 && isThinkingBlock(blocks[at])) at -= 1
-    if (at < 0) return
-    blocks[at].cache_control = cacheControl(ttl)
+    let block = blocks[at]
+    while (block !== undefined && isThinkingBlock(block)) {
+      at -= 1
+      block = blocks[at]
+    }
+    if (block === undefined) return
+    block.cache_control = cacheControl(ttl)
     floor = at
   }
 }
@@ -790,7 +797,8 @@ export function toAnthropicSystem(
   messages?: readonly TranslatableMessage[],
   ttl?: PromptCacheTtl,
 ): Record<string, unknown>[] {
-  const blocks: Record<string, unknown>[] = [{ type: 'text', text: CLAUDE_CODE_IDENTITY }]
+  const identity: Record<string, unknown> = { type: 'text', text: CLAUDE_CODE_IDENTITY }
+  const blocks: Record<string, unknown>[] = [identity]
   if (system !== undefined && system.length > 0) blocks.push({ type: 'text', text: system })
   const history = messages ?? []
   for (const message of history.slice(0, conversationStart(history))) {
@@ -805,7 +813,8 @@ export function toAnthropicSystem(
   // Anthropic processes `tools`, `system`, then `messages`, and rejects a
   // one-hour mark that follows a five-minute one (HTTP 400). This mark and the
   // message marks therefore share one TTL, which can never hit that ordering.
-  blocks[blocks.length - 1].cache_control = cacheControl(ttl)
+  const last = blocks.at(-1) ?? identity
+  last.cache_control = cacheControl(ttl)
   return blocks
 }
 

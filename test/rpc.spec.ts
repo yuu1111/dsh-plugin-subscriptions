@@ -213,6 +213,8 @@ test('status endpoint: one corrupt provider entry degrades alone, others still r
   assert.ok(result.ok, 'the status call itself must succeed')
   if (!result.ok) return
   const providers = (result.value as { providers: Record<string, { accounts: unknown[]; detail?: string }> }).providers
+  assert.ok(providers.codex, 'codex is reported')
+  assert.ok(providers.claude, 'claude is reported')
   assert.equal(providers.codex.accounts.length, 1, 'codex still reports its account')
   assert.equal(providers.claude.accounts.length, 0, 'the corrupt claude entry is skipped')
 })

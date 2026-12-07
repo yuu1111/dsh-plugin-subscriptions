@@ -239,7 +239,7 @@ test('unionAccountCatalogs keeps the first account\'s row and appends unique ids
         ],
   ))
   assert.deepEqual(models.map(model => model.id), ['sonnet', 'opus'])
-  assert.equal(models[0].name, 'Sonnet')
+  assert.equal(models[0]?.name, 'Sonnet')
 })
 
 test('unionAccountCatalogs reorders by catalog priority after the merge', async () => {
@@ -360,7 +360,7 @@ test('modelsForProvider lists only extra tiers, not account pools', async () => 
   )
   const extras = await pool.modelsForProvider('codex')
   assert.deepEqual(extras.map(model => model.id), ['smart'])
-  assert.equal(extras[0].provider, 'codex')
+  assert.equal(extras[0]?.provider, 'codex')
   // The account pool reuses the catalog row — it is not listed again.
   assert.equal(extras.some(model => model.id === 'm'), false)
   assert.deepEqual(await pool.modelsForProvider('claude'), [])

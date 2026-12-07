@@ -103,8 +103,8 @@ function resolveFileName(block: ToolCallBlock): string | undefined {
     if (typeof fileName === 'string' && fileName.length > 0) return fileName
   }
   const match = /^Saved video to (.+\.mp4)/m.exec(resultText(block))
-  if (match === null) return undefined
-  const path = match[1]
+  const path = match?.[1]
+  if (path === undefined) return undefined
   return path.slice(path.lastIndexOf('/') + 1)
 }
 

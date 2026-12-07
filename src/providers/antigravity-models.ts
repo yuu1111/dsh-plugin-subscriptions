@@ -45,7 +45,7 @@ export function groupAntigravityModels(models: readonly DiscoveredModel[]): Anti
     const efforts = EFFORTS.filter(effort => group.variants![effort] !== undefined)
     // Prefer High, matching the previous Claude/Pro behavior; never invent a missing tier.
     group.reasoning = {
-      efforts: efforts.map(id => ({ id: ReasoningEffortId(id), name: id === 'xhigh' ? 'Extra High' : id[0].toUpperCase() + id.slice(1) })),
+      efforts: efforts.map(id => ({ id: ReasoningEffortId(id), name: id === 'xhigh' ? 'Extra High' : id.charAt(0).toUpperCase() + id.slice(1) })),
       // Keep High as the default: XHigh is opt-in, not a silent behavior change.
       defaultEffort: ReasoningEffortId(efforts.includes('high') ? 'high' : efforts.at(-1)!),
     }

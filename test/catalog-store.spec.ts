@@ -37,10 +37,10 @@ test('catalog store round-trips per-provider snapshots in one file', async () =>
 
   const loaded = await grok.load()
   assert.equal(loaded?.at, 123)
-  assert.equal(loaded?.models[0].reasoning?.defaultEffort, 'high')
-  assert.equal(loaded?.models[0].reasoning?.efforts[0].description, 'extensive')
-  assert.equal((await codex.load())?.models[0].name, 'GPT-5.2 Codex')
-  assert.equal((await codex.load())?.models[0].maxContextWindow, 872000)
+  assert.equal(loaded?.models[0]?.reasoning?.defaultEffort, 'high')
+  assert.equal(loaded?.models[0]?.reasoning?.efforts[0]?.description, 'extensive')
+  assert.equal((await codex.load())?.models[0]?.name, 'GPT-5.2 Codex')
+  assert.equal((await codex.load())?.models[0]?.maxContextWindow, 872000)
 
   // Clearing one provider keeps the other.
   await grok.clear()
@@ -71,7 +71,10 @@ test('catalog store accepts old caches without output token limits', async () =>
   await writeFile(path, JSON.stringify({ grok: snapshot }))
   const loaded = await catalogStore('grok', path).load()
   assert.deepEqual(loaded, snapshot)
-  assert.equal(Object.hasOwn(loaded!.models[0], 'maxOutputTokens'), false)
+  assert.ok(loaded)
+  const [loadedModel] = loaded.models
+  assert.ok(loadedModel)
+  assert.equal(Object.hasOwn(loadedModel, 'maxOutputTokens'), false)
 })
 
 test('sanitizeSnapshot rejects invalid output token limits', () => {
@@ -114,13 +117,13 @@ test('sanitizeSnapshot drops malformed snapshots wholesale', () => {
   )
   // The codex fast-tier flag round-trips; a non-boolean one drops the snapshot.
   assert.equal(
-    sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: true }] })?.models[0].fastTier,
+    sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: true }] })?.models[0]?.fastTier,
     true,
   )
   assert.equal(sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: 'yes' }] }), undefined)
   // Copilot per-model modalities round-trip; malformed ones drop the snapshot.
   assert.deepEqual(
-    sanitizeSnapshot({ at: 1, models: [{ ...model, inputModalities: ['text', 'image'] }] })?.models[0].inputModalities,
+    sanitizeSnapshot({ at: 1, models: [{ ...model, inputModalities: ['text', 'image'] }] })?.models[0]?.inputModalities,
     ['text', 'image'],
   )
   assert.equal(sanitizeSnapshot({ at: 1, models: [{ ...model, inputModalities: [] }] }), undefined)

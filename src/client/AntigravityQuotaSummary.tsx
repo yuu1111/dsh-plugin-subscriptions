@@ -30,13 +30,17 @@ export function AntigravityQuotaSummary({ windows, t, mode }: {
 }) {
   const selectedMode = useQuotaDisplayMode()
   const quotaMode = mode ?? selectedMode
-  const titles = ['usageGeminiModels', 'usageClaudeGptModels', 'usageArgon'] as const
+  const titles: Record<(typeof ANTIGRAVITY_QUOTA_SCOPES)[number], SubscriptionsKey> = {
+    'Gemini Models': 'usageGeminiModels',
+    'Claude and GPT models': 'usageClaudeGptModels',
+    'Gemini 4 Argon': 'usageArgon',
+  }
   return <div style={{ display: 'grid', gap: 22, paddingTop: 10 }}>
-    {ANTIGRAVITY_QUOTA_SCOPES.map((scope, index) => {
+    {ANTIGRAVITY_QUOTA_SCOPES.map(scope => {
       const rows = windows.filter(window => window.scope === scope)
         .sort((a, b) => (a.kind === 'weekly' ? 0 : 1) - (b.kind === 'weekly' ? 0 : 1))
       if (!rows.length) return null
-      const title = t(titles[index])
+      const title = t(titles[scope])
       return <section key={scope} aria-label={title}>
         <h4 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>{title}</h4>
         <div style={{ display: 'grid', gap: 14 }}>

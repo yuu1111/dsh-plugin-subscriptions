@@ -59,7 +59,7 @@ test('startup skips a catalog younger than five minutes, then refreshes after on
     t.mock.timers.tick(60_000)
     await settle()
     assert.equal(requests, 1)
-    assert.equal((await cache.resolve(fetcher))?.[0].id, 'new')
+    assert.equal((await cache.resolve(fetcher))?.[0]?.id, 'new')
   } finally { stop() }
 })
 
@@ -91,7 +91,7 @@ test('failed background refresh preserves cached selection and waits an hour bef
     await settle()
     assert.equal(requests, 1)
     t.mock.timers.tick(59 * 60_000)
-    for (let i = 0; i < 20; i++) assert.equal((await cache.resolve(fetcher))?.[0].id, 'cached')
+    for (let i = 0; i < 20; i++) assert.equal((await cache.resolve(fetcher))?.[0]?.id, 'cached')
     assert.equal(requests, 1)
     t.mock.timers.tick(60_000)
     await settle()
@@ -147,7 +147,7 @@ test('registered plugin refreshes at startup and hourly, while menus and disposa
     for (let i = 0; i < 30; i++) await settle()
     t.mock.timers.tick(6 * 60_000)
     for (let i = 0; i < 10; i++) {
-      assert.equal((await llm.listModels('codex'))[0].id, 'cached')
+      assert.equal((await llm.listModels('codex'))[0]?.id, 'cached')
       await llm.resolveModelInfo('codex', 'cached')
     }
     assert.equal(requests, 1, 'six-minute-old cached menu reads do not fetch')

@@ -261,15 +261,17 @@ test('image_generate: grok fallback when codex is logged out', async () => {
   })
   const value = await tool.execute({ prompt: 'a cat', size: '1536x1024' }, fakeExec()) as { paths: string[] }
   assert.equal(requests.length, 1)
-  assert.equal(requests[0].url, 'https://api.x.ai/v1/images/generations')
-  assert.deepEqual(requests[0].body, {
+  assert.equal(requests[0]?.url, 'https://api.x.ai/v1/images/generations')
+  assert.deepEqual(requests[0]?.body, {
     prompt: 'a cat',
     model: 'grok-imagine-image-2.0',
     response_format: 'b64_json',
     aspect_ratio: '3:2',
   })
-  assert.ok(value.paths[0].endsWith('.jpg'), 'sniffed jpeg extension')
-  assert.deepEqual(readFileSync(value.paths[0]), jpeg)
+  const [imagePath] = value.paths
+  assert.ok(imagePath, 'an image file must be written')
+  assert.ok(imagePath.endsWith('.jpg'), 'sniffed jpeg extension')
+  assert.deepEqual(readFileSync(imagePath), jpeg)
 
   // Codex logged in → codex wins even with grok configured.
   const codexFirst = createImageGenerateTool({
@@ -279,11 +281,11 @@ test('image_generate: grok fallback when codex is logged out', async () => {
     imagesDir: dir,
   })
   await codexFirst.execute({ prompt: 'a cat' }, fakeExec())
-  assert.equal(requests[1].url, 'https://chatgpt.com/backend-api/codex/images/generations')
+  assert.equal(requests[1]?.url, 'https://chatgpt.com/backend-api/codex/images/generations')
 
   // provider: 'grok' → grok preferred even with codex logged in.
   await codexFirst.execute({ prompt: 'a cat', provider: 'grok' }, fakeExec())
-  assert.equal(requests[2].url, 'https://api.x.ai/v1/images/generations')
+  assert.equal(requests[2]?.url, 'https://api.x.ai/v1/images/generations')
 
   // provider: 'grok' with grok logged out → codex serves as fallback.
   const grokPreferred = createImageGenerateTool({
@@ -293,7 +295,7 @@ test('image_generate: grok fallback when codex is logged out', async () => {
     imagesDir: dir,
   })
   await grokPreferred.execute({ prompt: 'a cat', provider: 'grok' }, fakeExec())
-  assert.equal(requests[3].url, 'https://chatgpt.com/backend-api/codex/images/generations')
+  assert.equal(requests[3]?.url, 'https://chatgpt.com/backend-api/codex/images/generations')
 
   // Neither logged in → the standard log-in hint.
   const loggedOut = createImageGenerateTool({
@@ -314,8 +316,8 @@ test('parseImageGenerateResponse: b64 decode, revised prompt, empty data', () =>
     data: [{ b64_json: png.toString('base64'), revised_prompt: 'better prompt' }],
   })
   assert.equal(parsed.length, 1)
-  assert.deepEqual(parsed[0].data, png)
-  assert.equal(parsed[0].revisedPrompt, 'better prompt')
+  assert.deepEqual(parsed[0]?.data, png)
+  assert.equal(parsed[0]?.revisedPrompt, 'better prompt')
   assert.throws(() => parseImageGenerateResponse({ data: [] }), /no image data/)
   assert.throws(() => parseImageGenerateResponse({}), /no image data/)
 })
@@ -353,8 +355,10 @@ test('image_generate execute: writes files, error status, and logged-out', async
     fakeExec(),
   ) as { paths: string[] }
   assert.equal(value.paths.length, 1)
-  assert.ok(value.paths[0].startsWith(dir))
-  assert.deepEqual(readFileSync(value.paths[0]), png)
+  const [savedPath] = value.paths
+  assert.ok(savedPath, 'an image file must be written')
+  assert.ok(savedPath.startsWith(dir))
+  assert.deepEqual(readFileSync(savedPath), png)
   assert.equal(readdirSync(dir).length, 1)
   const body = lastBody() as Record<string, unknown>
   assert.deepEqual(body, { prompt: 'a tiny red square', model: 'gpt-image-2', size: '1024x1024', quality: 'low' })
@@ -450,8 +454,8 @@ test('image_generate: image-capable route commits attachments and returns image 
   ) as { paths: string[]; images?: { attachmentId: string; mediaType: string }[] }
   assert.equal(saved.length, 1)
   assert.equal(value.images?.length, 1)
-  assert.equal(value.images?.[0].attachmentId, 'att-1')
-  assert.equal(value.images?.[0].mediaType, 'image/png')
+  assert.equal(value.images?.[0]?.attachmentId, 'att-1')
+  assert.equal(value.images?.[0]?.mediaType, 'image/png')
 })
 
 test('image_generate: text-only route degrades to text without saving attachments', async () => {
@@ -492,14 +496,14 @@ test('image_generate render: image blocks when value.images present, text-only o
     images: [{ attachmentId: 'att-1', mediaType: 'image/png', bytes: 3, width: 2, height: 3, name: 'a.png' }],
   } as never)
   assert.equal(withImages.length, 2)
-  assert.equal(withImages[0].type, 'text')
+  assert.equal(withImages[0]?.type, 'text')
   assert.deepEqual(withImages[1], {
     type: 'image',
     attachment: { attachmentId: 'att-1', mediaType: 'image/png', bytes: 3, width: 2, height: 3, name: 'a.png' },
   })
   const textOnly = tool.output.render({ prompt: 'p' }, { paths: ['/tmp/a.png'] } as never)
   assert.equal(textOnly.length, 1)
-  assert.equal(textOnly[0].type, 'text')
+  assert.equal(textOnly[0]?.type, 'text')
 })
 
 /** Fetch stub answering a fixed sequence of responses, recording every request. */
@@ -595,16 +599,16 @@ test('video_generate execute: submit, poll to done, download and save', async ()
   assert.equal(readdirSync(dir).length, 1)
 
   assert.equal(requests.length, 4)
-  assert.equal(requests[0].url, 'https://api.x.ai/v1/videos/generations')
-  assert.deepEqual(requests[0].body, {
+  assert.equal(requests[0]?.url, 'https://api.x.ai/v1/videos/generations')
+  assert.deepEqual(requests[0]?.body, {
     prompt: 'a crashing wave',
     model: 'grok-imagine-video-1.5',
     duration: 8,
     resolution: '720p',
   })
-  assert.equal(requests[1].url, 'https://api.x.ai/v1/videos/req-1')
-  assert.equal(requests[2].url, 'https://api.x.ai/v1/videos/req-1')
-  assert.equal(requests[3].url, 'https://vidgen.x.ai/v.mp4')
+  assert.equal(requests[1]?.url, 'https://api.x.ai/v1/videos/req-1')
+  assert.equal(requests[2]?.url, 'https://api.x.ai/v1/videos/req-1')
+  assert.equal(requests[3]?.url, 'https://vidgen.x.ai/v.mp4')
 })
 
 test('video_generate execute: failed status, poll timeout, error status, logged-out', async () => {
@@ -665,7 +669,7 @@ test('video_generate presentCall and render', () => {
     duration: 8,
   } as never)
   assert.equal(rendered.length, 1)
-  assert.equal(rendered[0].type, 'text')
+  assert.equal(rendered[0]?.type, 'text')
   assert.match((rendered[0] as { text: string }).text, /Saved video to \/tmp\/v\.mp4 \(8s\)/)
   const meta = tool.output.presentationMeta?.({ prompt: 'p' }, {
     path: '/tmp/v.mp4',
@@ -727,15 +731,17 @@ for (const provider of ['gpt', 'grok'] as const) {
           fetchFn: wire.fetchFn, imagesDir: dir, resolveAttachments: () => store as never,
           resolveLlm: () => fakeLlm(['text', 'image']) as never })
         const value = await tool.execute({ prompt: 'change background', provider, referenceImages: references }, routedExec('codex', 'm')) as { paths: string[]; images: typeof ref[] }
-        assert.equal(wire.requests[0].url, provider === 'gpt' ? IMAGE_EDIT_URL : GROK_IMAGE_EDIT_URL)
-        const body = wire.requests[0].body as Record<string, unknown>
+        assert.equal(wire.requests[0]?.url, provider === 'gpt' ? IMAGE_EDIT_URL : GROK_IMAGE_EDIT_URL)
+        const body = wire.requests[0]?.body as Record<string, unknown>
         const urls = references.map((_, i) => `data:image/png;base64,${Buffer.from(i === 1 ? 'two' : 'one').toString('base64')}`)
         if (provider === 'gpt') assert.deepEqual(body.images, urls.map(image_url => ({ image_url })))
         else if (count === 1) assert.deepEqual(body.image, { type: 'image_url', url: urls[0] })
         else assert.deepEqual(body.images, urls.map(url => ({ type: 'image_url', url })))
         assert.equal(body.referenceImages, undefined)
         assert.deepEqual(reads, references.map(r => r.attachmentId))
-        assert.equal(readFileSync(value.paths[0], 'utf8'), 'one')
+        const [editedPath] = value.paths
+        assert.ok(editedPath, 'an edited image file must be written')
+        assert.equal(readFileSync(editedPath, 'utf8'), 'one')
         const rendered = tool.output.render({ prompt: 'change background' }, value as never)
         assert.match((rendered[0] as { text: string }).text, /Image references/)
         // Same structured reference is usable immediately inside a nested Code Mode call.
@@ -770,5 +776,5 @@ test('image editing: provider policy fallback remains editing; upstream errors d
     providerEnabled: p => p === 'grok', fetchFn: wire.fetchFn, resolveAttachments: () => store as never })
   await assert.rejects(() => tool.execute({ prompt: 'edit', provider: 'gpt', referenceImages: [ref] }, fakeExec()), /400/)
   assert.equal(wire.requests.length, 1)
-  assert.equal(wire.requests[0].url, GROK_IMAGE_EDIT_URL)
+  assert.equal(wire.requests[0]?.url, GROK_IMAGE_EDIT_URL)
 })

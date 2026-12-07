@@ -136,8 +136,9 @@ export class PoolAdapter extends LlmAdapter {
   private async assemblePools(): Promise<Map<string, PoolDefinition>> {
     const pools = await this.familyPools()
     for (const [id, members] of Object.entries(this.options.tiers)) {
-      if (members.length === 0) continue
-      const owner = members[0].provider
+      const [first] = members
+      if (first === undefined) continue
+      const owner = first.provider
       const key = poolKey(owner, id)
       if (pools.has(key)) this.warnOnce(`tier pool "${id}" overrides the account pool of the same id under ${owner}`)
       pools.set(key, { members, extra: true })
@@ -398,6 +399,7 @@ export class PoolAdapter extends LlmAdapter {
     const quotaFull = [...nearFull, ...creditFunded]
     if (stickyMember !== undefined && scored.includes(stickyMember)) {
       const best = scored[0]
+      if (best === undefined) return [...scored, ...quotaFull]
       const stickyUrgency = quotas.get(stickyMember)?.urgency ?? 0
       const bestUrgency = quotas.get(best)?.urgency ?? 0
       if (best === stickyMember || bestUrgency <= stickyUrgency * this.options.switchMargin) {

@@ -96,10 +96,11 @@ export function durationMs(text: string): number | undefined {
     pattern.lastIndex = index
     const match = pattern.exec(trimmed)
     if (match === null) break
-    const unit = units[match[2]]
-    if (unit >= previousUnit) return undefined
+    const [, amount, unitName] = match
+    const unit = unitName === undefined ? undefined : units[unitName]
+    if (amount === undefined || unit === undefined || unit >= previousUnit) return undefined
     previousUnit = unit
-    total += Number(match[1]) * unit
+    total += Number(amount) * unit
     index = pattern.lastIndex
     matched = true
   }

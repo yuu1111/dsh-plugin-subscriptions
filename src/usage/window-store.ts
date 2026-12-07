@@ -595,7 +595,7 @@ export class WindowStore {
       for (const { entry, delta, intoExisting } of writes) {
         const at = index.get(entry.id)
         if (intoExisting === true) {
-          const line = at === undefined ? undefined : lines[at].entry
+          const line = at === undefined ? undefined : lines[at]?.entry
           if (line === undefined || at === undefined) continue
           const merged = withSums(line, line, delta)
           const final = this.allowed({ ...merged, ...mergeQuotaFields(merged, entry) })
@@ -606,7 +606,7 @@ export class WindowStore {
         }
         // Once a closed line exists it is authoritative, even if a failed
         // open-file rewrite left a stale copy of the same id.
-        const base = (at === undefined ? undefined : lines[at].entry) ?? stored.get(entry.id)
+        const base = (at === undefined ? undefined : lines[at]?.entry) ?? stored.get(entry.id)
         const final = this.allowed(withSums({ ...entry, kind: reclassified.get(entry.id) ?? entry.kind }, base, delta))
         if (final === undefined) continue
         if (at === undefined) {

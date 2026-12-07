@@ -601,8 +601,10 @@ test('auth RPC: status / login / cancel round trip', async t => {
     const handler = await mountPlugin(t)
 
     const before = okValue<StatusValue>(await handler('status', {}, signal()), 'status')
-    assert.equal(before.providers.codex.accounts.length, 0)
-    assert.equal(before.providers.codex.busy, false)
+    const codexBefore = before.providers.codex
+    assert.ok(codexBefore, 'status reports the codex provider')
+    assert.equal(codexBefore.accounts.length, 0)
+    assert.equal(codexBefore.busy, false)
 
     try {
       const login = okValue<{ authorizeUrl: string }>(
@@ -611,13 +613,17 @@ test('auth RPC: status / login / cancel round trip', async t => {
       assert.ok(login.authorizeUrl.startsWith('https://'), 'login returns an authorize URL')
 
       const during = okValue<StatusValue>(await handler('status', {}, signal()), 'status while busy')
-      assert.equal(during.providers.codex.busy, true)
+      const codexDuring = during.providers.codex
+      assert.ok(codexDuring, 'status reports the codex provider while busy')
+      assert.equal(codexDuring.busy, true)
     } finally {
       okValue(await handler('cancel', { provider: 'codex' }, signal()), 'cancel')
     }
 
     const after = okValue<StatusValue>(await handler('status', {}, signal()), 'status after cancel')
-    assert.equal(after.providers.codex.busy, false)
+    const codexAfter = after.providers.codex
+    assert.ok(codexAfter, 'status reports the codex provider after cancel')
+    assert.equal(codexAfter.busy, false)
   })
 })
 

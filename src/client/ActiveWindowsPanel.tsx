@@ -151,8 +151,8 @@ export function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = 'a
     const stepVal = n > 0 ? PLOT_W / n : PLOT_W
     const segments: { points: string }[] = []
     let currentPts: string[] = []
-    for (let i = 0; i < n; i++) {
-      const pct = chartCycles[i].quotaUsedPercent
+    for (const [i, cycle] of chartCycles.entries()) {
+      const pct = cycle.quotaUsedPercent
       if (pct !== undefined && Number.isFinite(pct)) {
         const cx = PAD_LEFT + i * stepVal + stepVal / 2
         const cy = PAD_TOP + PLOT_H - (clampPercent(pct) / 100) * PLOT_H
@@ -553,6 +553,7 @@ export function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = 'a
               {/* X-axis chronological cycle labels (thinned to guarantee zero overlap) */}
               {xTickIndices.map(idx => {
                 const win = chartCycles[idx]
+                if (win === undefined) return null
                 const x = PAD_LEFT + idx * step + step / 2
                 const anchor = idx === 0 && chartCycles.length > 4
                   ? 'start'

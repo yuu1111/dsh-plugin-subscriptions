@@ -186,7 +186,7 @@ export type SubscriptionsSectionProps = Partial<SubscriptionsSectionInjected> & 
 }
 
 /** Card display metadata, in page order (names are brand names, not translated). */
-const PROVIDERS: readonly { id: SubscriptionProvider; name: string }[] = [
+const PROVIDERS: readonly [{ id: SubscriptionProvider; name: string }, ...{ id: SubscriptionProvider; name: string }[]] = [
   { id: 'codex', name: 'Codex (ChatGPT)' },
   { id: 'claude', name: 'Claude' },
   { id: 'grok', name: 'Grok (X Premium)' },
@@ -205,7 +205,9 @@ export function sortedSubscriptionProviders(statuses: Partial<Record<Subscriptio
     if (isProviderDisabled(status)) return 2
     return hasAccount(status) ? 0 : 1
   }
-  return [...PROVIDERS].sort((a, b) => {
+  const [head, ...tail] = PROVIDERS
+  const copy: [typeof head, ...(typeof head)[]] = [head, ...tail]
+  return copy.sort((a, b) => {
     const order = rank(statuses[a.id]) - rank(statuses[b.id])
     return order || (statuses[a.id]?.displayName || a.name).localeCompare(statuses[b.id]?.displayName || b.name)
       || a.id.localeCompare(b.id)

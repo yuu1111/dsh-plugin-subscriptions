@@ -142,9 +142,13 @@ test('model display names decorate list and resolution without changing routing 
     assert.equal((await route.resolveModel('codex', id)).name, '主账号 · 主力模型')
     await consume(route, id)
     assert.ok(raw.calls.includes('stream:a:m:/模型'))
-    assert.equal((await raw.listOwnModels('codex'))[0].name, 'Model')
+    const [ownModel] = await raw.listOwnModels('codex')
+    assert.ok(ownModel, 'the raw adapter lists a model')
+    assert.equal(ownModel.name, 'Model')
     await settings.set('codex', {})
-    assert.equal((await route.listModels('codex'))[0].name, 'Model')
+    const [routedModel] = await route.listModels('codex')
+    assert.ok(routedModel, 'the route lists a model')
+    assert.equal(routedModel.name, 'Model')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
@@ -154,8 +158,10 @@ test('account preferences validate, persist and distinguish absent and empty all
     const store = new ProviderSettingsStore(join(dir, 'settings.json'))
     await store.set('codex', { accounts: JSON.parse('{"__proto__":{"alias":"  Work  ","poolEnabled":false,"independentEntry":true,"poolModels":[]},"b":{}}') })
     const prefs = new ProviderSettingsStore(store.path).get('codex').accounts!
-    assert.equal(prefs['__proto__'].alias, 'Work')
-    assert.equal(accountAllowsPool(prefs['__proto__'], 'm'), false)
+    const protoPrefs = prefs['__proto__']
+    assert.ok(protoPrefs, 'an own __proto__ key survives the round trip')
+    assert.equal(protoPrefs.alias, 'Work')
+    assert.equal(accountAllowsPool(protoPrefs, 'm'), false)
     assert.equal(accountAllowsPool(prefs.b, 'm'), true)
     assert.equal(accountAllowsPool({ poolModels: [] }, 'm'), false)
     assert.equal(accountAllowsPool({ poolModels: ['m'] }, 'm'), true)
@@ -225,7 +231,9 @@ test('saved Antigravity variant allowlists survive grouped discovery across dire
     assert.equal(raw.calls.some(call => call.includes(':excluded:')), false)
     assert.equal(await readFile(path, 'utf8'), saved, 'routing does not rewrite saved account preferences')
     const revoked = settings.get('antigravity')
-    revoked.accounts!.primary.poolModels = []
+    const revokedPrimary = revoked.accounts?.primary
+    assert.ok(revokedPrimary, 'the saved primary account exists')
+    revokedPrimary.poolModels = []
     await settings.set('antigravity', revoked)
     pool.invalidate()
     await assert.rejects(route.resolveModel('antigravity', family), /No eligible/)

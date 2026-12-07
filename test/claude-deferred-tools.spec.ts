@@ -58,14 +58,18 @@ test('a pattern defers the matching tools and adds the search tool first; loaded
   assert.deepEqual(out.map(entry => entry.name), [TOOL_SEARCH_TOOL_NAME, 'bash', 'mcp__a__one', 'mcp__b__two', 'write'])
   assert.deepEqual(out[0], search)
   assert.equal(out.filter(entry => entry.defer_loading === true).length, 2)
-  assert.equal('defer_loading' in out[1], false)
-  assert.equal('defer_loading' in out[4], false)
+  const [, bash, , , write] = out
+  assert.ok(bash && write, 'loaded tools must be present')
+  assert.equal('defer_loading' in bash, false)
+  assert.equal('defer_loading' in write, false)
 })
 
 test('a tool DSH marked with deferLoading is deferred without any pattern', () => {
   const out = toAnthropicToolsDeferred([schema('bash'), schema('later', { deferLoading: true })], { deferPatterns: [] })
   assert.deepEqual(out.map(entry => entry.name), [TOOL_SEARCH_TOOL_NAME, 'bash', 'later'])
-  assert.equal(out[2].defer_loading, true)
+  const later = out[2]
+  assert.ok(later, 'the deferred tool must be present')
+  assert.equal(later.defer_loading, true)
 })
 
 test('deferring every ordinary tool is valid: the search tool is the loaded one', () => {
@@ -103,7 +107,9 @@ test('claudeRequestBody: the cache marks stay on system and messages, never on t
   const sent = body([schema('mcp__a__one'), schema('bash')], ['mcp__*'])
   for (const entry of sent.tools as Record<string, unknown>[]) assert.equal('cache_control' in entry, false)
   const system = sent.system as Record<string, unknown>[]
-  assert.notEqual(system[system.length - 1].cache_control, undefined)
+  const lastSystem = system[system.length - 1]
+  assert.ok(lastSystem, 'system blocks must be present')
+  assert.notEqual(lastSystem.cache_control, undefined)
 })
 
 const session: ClaudeSession = { accessToken: 'at', refreshToken: 'rt', expiresAt: Date.now() + 3_600_000, scopes: 'scope' }
@@ -175,7 +181,8 @@ test('the stream the endpoint sends when the search tool runs: server blocks are
   const ended = chunks.flatMap(chunk => (chunk.type === 'block-end' ? [chunk.block] : []))
   assert.deepEqual(ended.map(block => block.type), ['tool-call'], 'server_tool_use and tool_search_tool_result produce no harness block')
   const call = ended[0]
-  assert.equal(call.type === 'tool-call' && call.name, 'hora_atual')
+  assert.ok(call?.type === 'tool-call', 'the surviving block must be the client tool call')
+  assert.equal(call.name, 'hora_atual')
   assert.deepEqual(chunks.at(-1), { type: 'finish', reason: { kind: 'tool-calls' } })
   assert.equal(translator.terminated, true)
 })
@@ -198,7 +205,7 @@ test('usage of an ordinary reply is unchanged: message_delta repeats the message
   const usage = feed(events).chunks.find(chunk => chunk.type === 'usage')
   assert.deepEqual(usage, { type: 'usage', usage: { inputTokens: 422, outputTokens: 4, cacheReadTokens: 10, cacheWriteTokens: 5 } })
   // A delta with only output_tokens (the shape used before) leaves the start figures alone.
-  const legacy = [events[0], events[1], events[2], events[3], { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } }, events[5]]
+  const legacy = [...events.slice(0, 4), { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } }, ...events.slice(5)]
   assert.deepEqual(feed(legacy).chunks.find(chunk => chunk.type === 'usage'),
     { type: 'usage', usage: { inputTokens: 422, outputTokens: 4, cacheReadTokens: 10, cacheWriteTokens: 5 } })
 })
@@ -206,7 +213,9 @@ test('usage of an ordinary reply is unchanged: message_delta repeats the message
 test('claudeRequestBody: a tool DSH marked with deferLoading is deferred when core passes it through', () => {
   const sent = body([schema('bash'), schema('later', { deferLoading: true })])
   assert.deepEqual((sent.tools as Record<string, unknown>[]).map(entry => entry.name), [TOOL_SEARCH_TOOL_NAME, 'bash', 'later'])
-  assert.equal((sent.tools as Record<string, unknown>[])[2].defer_loading, true)
+  const later = (sent.tools as Record<string, unknown>[])[2]
+  assert.ok(later, 'the deferred tool must be present')
+  assert.equal(later.defer_loading, true)
 })
 
 test('the plugin Config defaults claudeDeferTools to an empty list and rejects non-arrays and non-strings', () => {

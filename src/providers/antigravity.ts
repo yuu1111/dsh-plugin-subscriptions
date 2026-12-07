@@ -389,16 +389,18 @@ interface AntigravityModelsResponse {
 
 /** Correct a stale Gemini version label only when the wire enum and the actual catalog ID agree. */
 function catalogName(id: string, model: AntigravityWireModel): string {
-  const fallback = id.split('-').map(word => word.length === 0 ? word : word[0].toUpperCase() + word.slice(1)).join(' ')
+  const fallback = id.split('-').map(word => word.length === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
   const label = model.displayName?.trim() || undefined
   const concrete = typeof model.model === 'string' && /^MODEL_GOOGLE_GEMINI_(\d+(?:_\d+)*)_([A-Z]+(?:_[A-Z]+)*)$/.exec(model.model)
   if (!concrete) return label ?? fallback
-  const version = concrete[1].replace(/_/g, '.')
-  const suffix = concrete[2].toLowerCase().split('_')
+  const [, rawVersion, rawSuffix] = concrete
+  if (rawVersion === undefined || rawSuffix === undefined) return label ?? fallback
+  const version = rawVersion.replace(/_/g, '.')
+  const suffix = rawSuffix.toLowerCase().split('_')
   if (id !== ['gemini', version, ...suffix].join('-')) return label ?? fallback
   const inLabel = label && /\bGemini\s+(\d+(?:\.\d+)*)\b/i.exec(label)
   if (label && (!inLabel || inLabel[1] === version)) return label
-  return ['Gemini', version, ...suffix.map(word => word[0].toUpperCase() + word.slice(1))].join(' ')
+  return ['Gemini', version, ...suffix.map(word => word.charAt(0).toUpperCase() + word.slice(1))].join(' ')
 }
 
 /** Fetch the authenticated account's live Antigravity model catalog. */
@@ -723,7 +725,7 @@ export class AntigravityAdapter extends LlmAdapter {
     const configured = this.options.models.find(entry => entry.id === model)
     const fixedLevel = discovered?.antigravity?.thinkingLevel?.toLowerCase()
     const fixedReasoning = fixedLevel === undefined ? antigravityReasoning(model)
-      : { efforts: [{ id: ReasoningEffortId(fixedLevel), name: fixedLevel[0].toUpperCase() + fixedLevel.slice(1) }] }
+      : { efforts: [{ id: ReasoningEffortId(fixedLevel), name: fixedLevel.charAt(0).toUpperCase() + fixedLevel.slice(1) }] }
     const reasoning = mergeReasoning(this.options.defaultEffortOf?.(model), discovered?.reasoning ?? fixedReasoning)
     const outputLimit = discovered?.maxOutputTokens
     const preferredMaxTokens = configured?.maxTokens ?? outputLimit ?? ANTIGRAVITY_DEFAULT_MAX_TOKENS
@@ -771,8 +773,9 @@ export class AntigravityAdapter extends LlmAdapter {
       const concrete = models?.find(entry => entry.id === options.model)
       const fixed = antigravityReasoning(options.model)?.efforts
       const profile = concrete?.antigravity
-      if (concrete !== undefined && (profile?.thinkingLevel !== undefined || fixed?.length === 1 && /-(low|medium|high)$/.test(options.model))) {
-        const effort = profile?.thinkingLevel?.toLowerCase() ?? fixed![0].id
+      const effort = profile?.thinkingLevel?.toLowerCase()
+        ?? (fixed?.length === 1 && /-(low|medium|high)$/.test(options.model) ? fixed[0]?.id : undefined)
+      if (concrete !== undefined && effort !== undefined) {
         if (options.reasoningEffort !== undefined && options.reasoningEffort !== effort) {
           throw new LlmError(`Antigravity model ${options.model} does not support reasoning effort ${options.reasoningEffort}`, 'UNSUPPORTED_REASONING_EFFORT')
         }

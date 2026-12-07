@@ -185,12 +185,13 @@ function claimObject(value: unknown): Record<string, unknown> | undefined {
 /** Resolve only recorded aliases, not an ambiguous workspace-wide match. */
 function resolveAccount(entry: ProviderAccounts<StoredSession>, key: string): string {
   const seen = new Set<string>()
-  while (!Object.hasOwn(entry.accounts, key)
-    && entry.aliases !== undefined
-    && Object.hasOwn(entry.aliases, key)
-    && !seen.has(key)) {
+  while (!Object.hasOwn(entry.accounts, key) && !seen.has(key)) {
+    const aliases = entry.aliases
+    if (aliases === undefined || !Object.hasOwn(aliases, key)) break
+    const target = aliases[key]
+    if (target === undefined) break
     seen.add(key)
-    key = entry.aliases[key]
+    key = target
   }
   return key
 }
@@ -207,7 +208,8 @@ function resolveCodexReference(entry: ProviderAccounts<CodexSession>, reference:
   if (wanted.length === 0) return reference
   const matches = Object.entries(entry.accounts).filter(([, session]) =>
     session.accountId === reference.trim() || codexEmail(session) === wanted)
-  return matches.length === 1 ? matches[0][0] : reference
+  const [match] = matches
+  return matches.length === 1 && match !== undefined ? match[0] : reference
 }
 
 /**

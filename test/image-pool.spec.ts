@@ -29,7 +29,9 @@ test('image pool: 429 switches accounts; generate/edit share affinity and cooldo
   assert.equal(await (await pool.request(options)).text(), 'ok')
   assert.deepEqual(attempts, ['first', 'second'])
   assert.equal(warnings.length, 1)
-  assert.ok(!warnings[0].includes('first'), 'logs do not expose account keys or tokens')
+  const [warning] = warnings
+  assert.ok(warning !== undefined, 'a warning was logged')
+  assert.ok(!warning.includes('first'), 'logs do not expose account keys or tokens')
   await pool.request(options)
   await pool.request({ ...options, owner: {} })
   assert.deepEqual(attempts, ['first', 'second', 'second', 'second'])

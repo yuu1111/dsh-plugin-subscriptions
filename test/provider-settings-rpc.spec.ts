@@ -21,7 +21,9 @@ test('provider settings RPC edits picker visibility without losing the editor ca
   const llm = new LlmRuntime(ctx)
   const registerAdapter = llm.registerAdapter.bind(llm)
   llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
-    adapters.set(routes[0], adapter)
+    const [route] = routes
+    assert.ok(route)
+    adapters.set(route, adapter)
     return registerAdapter(routes, adapter)
   }
   const connection = createFakeConnection()
@@ -60,12 +62,12 @@ test('provider settings RPC edits picker visibility without losing the editor ca
     assert.ok(catalog.ok)
     assert.deepEqual((catalog.value as { models: { id: string }[] }).models.map(model => model.id), ['m1', 'm2'])
     const rows = (catalog.value as { models: { id: string; efforts: { id: string }[]; configured?: string }[] }).models
-    assert.deepEqual(rows[0].efforts.map(effort => effort.id), ['high'])
-    assert.deepEqual(rows[1].efforts, [])
+    assert.deepEqual(rows[0]?.efforts.map(effort => effort.id), ['high'])
+    assert.deepEqual(rows[1]?.efforts, [])
     assert.equal((await call('setModelDefault', { provider: 'codex', model: 'm1', effort: 'high' })).ok, true)
     const updated = await call('providerSettings', { provider: 'codex' })
     assert.ok(updated.ok)
-    assert.equal((updated.value as { models: { configured?: string }[] }).models[0].configured, 'high')
+    assert.equal((updated.value as { models: { configured?: string }[] }).models[0]?.configured, 'high')
     assert.equal((await call('providerSettings', { provider: 'codex', force: 'yes' })).ok, false)
     assert.equal((await call('setProviderSettings', { provider: 'codex', settings: { contextWindows: { m1: 0 } } })).ok, false)
     assert.equal((await call('setProviderSettings', { provider: 'claude', settings: {} })).ok, false)
@@ -77,11 +79,11 @@ test('provider settings RPC edits picker visibility without losing the editor ca
     assert.ok(status.ok)
     assert.equal((status.value as { providers: { codex: { displayName?: string } } }).providers.codex.displayName, '我的 Codex')
     assert.equal(llm.listProviders().find(provider => provider.id === 'codex')?.name, '我的 Codex')
-    assert.equal((await adapters.get('codex')!.listModels('codex'))[0].name, '主力模型')
+    assert.equal((await adapters.get('codex')!.listModels('codex'))[0]?.name, '主力模型')
     const fresh = await call('providerSettings', { provider: 'codex', force: true })
     assert.ok(fresh.ok)
     assert.equal((fresh.value as { settings: { displayName: string } }).settings.displayName, '我的 Codex')
-    assert.equal((fresh.value as { models: { name: string }[] }).models[0].name, 'Model 1')
+    assert.equal((fresh.value as { models: { name: string }[] }).models[0]?.name, 'Model 1')
     assert.equal(llm.listProviders().find(provider => provider.id === 'codex')?.name, '我的 Codex')
     const renamed = await adapters.get('codex')!.resolveModel('codex', 'm1')
     assert.equal(renamed.id, 'm1')
@@ -129,7 +131,7 @@ test('Codex RPC saves live global budgets and rejects invalid values', async () 
   const llm = new LlmRuntime(ctx)
   const adapters = new Map<string, AccountAwareAdapter>()
   const register = llm.registerAdapter.bind(llm)
-  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { adapters.set(routes[0], adapter); return register(routes, adapter) }
+  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { const [route] = routes; assert.ok(route); adapters.set(route, adapter); return register(routes, adapter) }
   const connection = createFakeConnection()
   ctx.provide('connection', connection.connection)
   ctx.provide('tools', { register: () => () => {} })
@@ -168,7 +170,9 @@ test('Antigravity registers the real multi-account adapter with provider setting
   const llm = new LlmRuntime(ctx)
   const registerAdapter = llm.registerAdapter.bind(llm)
   llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
-    adapters.set(routes[0], adapter)
+    const [route] = routes
+    assert.ok(route)
+    adapters.set(route, adapter)
     return registerAdapter(routes, adapter)
   }
   const connection = createFakeConnection()
@@ -258,7 +262,7 @@ test('Antigravity cached roster remains available immediately after clearing and
   const llm = new LlmRuntime(ctx)
   const adapters = new Map<string, AccountAwareAdapter>()
   const register = llm.registerAdapter.bind(llm)
-  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { adapters.set(routes[0], adapter); return register(routes, adapter) }
+  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { const [route] = routes; assert.ok(route); adapters.set(route, adapter); return register(routes, adapter) }
   const connection = createFakeConnection()
   ctx.provide('connection', connection.connection)
   let runtime: ReturnType<typeof ctx.plugin> | undefined
@@ -293,7 +297,7 @@ test('Grok RPC exposes catalog context tiers and applies saved contextWindows ov
   const llm = new LlmRuntime(ctx)
   const adapters = new Map<string, AccountAwareAdapter>()
   const register = llm.registerAdapter.bind(llm)
-  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { adapters.set(routes[0], adapter); return register(routes, adapter) }
+  llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => { const [route] = routes; assert.ok(route); adapters.set(route, adapter); return register(routes, adapter) }
   const connection = createFakeConnection()
   ctx.provide('connection', connection.connection)
   ctx.provide('tools', { register: () => () => {} })

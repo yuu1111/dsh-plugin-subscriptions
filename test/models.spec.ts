@@ -353,8 +353,8 @@ test('codex discovery maps, filters hidden entries, and sorts by priority', asyn
   const adapter = codexAdapter({ session: codexSession, fetchFn })
   const models = await adapter.listModels('codex')
   assert.deepEqual(models.map(model => model.id), ['gpt-5.1-codex', 'gpt-5.2-codex'])
-  assert.equal(models[1].name, 'GPT-5.2 Codex')
-  assert.equal(models[1].description, 'newest')
+  assert.equal(models[1]?.name, 'GPT-5.2 Codex')
+  assert.equal(models[1]?.description, 'newest')
   // The TTL cache serves the second call without another fetch.
   await adapter.listModels('codex')
   assert.equal(calls(), 1)
@@ -458,7 +458,9 @@ test('codex discovery failure falls back to the static catalog with a warning', 
   const models = await adapter.listModels('codex')
   assert.deepEqual(models.map(model => model.id), ['gpt-5.1-codex'])
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /codex model discovery failed/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /codex model discovery failed/)
 })
 
 test('codex config override wins over discovery entirely', async () => {
@@ -735,14 +737,14 @@ test('codexRequestBody reconciles orphaned tool calls before dispatch', () => {
   )
   const input = missing.input as Record<string, unknown>[]
   assert.equal(input.length, 4)
-  assert.equal(input[0].type, 'function_call')
-  assert.equal(input[0].call_id, 'call-missing')
-  assert.equal(input[1].type, 'function_call_output')
-  assert.equal(input[1].call_id, 'call-missing')
-  assert.match(String(input[1].output), /outcome is unknown/)
-  assert.equal(input[2].call_id, 'call-ok')
-  assert.equal(input[3].type, 'function_call_output')
-  assert.equal(input[3].call_id, 'call-ok')
+  assert.equal(input[0]?.type, 'function_call')
+  assert.equal(input[0]?.call_id, 'call-missing')
+  assert.equal(input[1]?.type, 'function_call_output')
+  assert.equal(input[1]?.call_id, 'call-missing')
+  assert.match(String(input[1]?.output), /outcome is unknown/)
+  assert.equal(input[2]?.call_id, 'call-ok')
+  assert.equal(input[3]?.type, 'function_call_output')
+  assert.equal(input[3]?.call_id, 'call-ok')
 
   const balanced = codexRequestBody(
     { provider: 'codex', model: 'gpt-5.6-sol', messages: [] },
@@ -841,7 +843,7 @@ test('claudeRequestBody ships the cache breakpoints and never exceeds four', () 
   const marked = [...system, ...messages.flatMap(entry => entry.content)]
     .filter(block => block.cache_control !== undefined)
   assert.equal(marked.length, 4, 'one on system plus three across the history is Anthropic\'s maximum')
-  assert.deepEqual(system[system.length - 1].cache_control, { type: 'ephemeral' }, 'the tools+system prefix is cached')
+  assert.deepEqual(system.at(-1)?.cache_control, { type: 'ephemeral' }, 'the tools+system prefix is cached')
   assert.deepEqual(
     (body.tools as { name: string }[]).map(tool => tool.name),
     ['bash', 'write'],
@@ -946,7 +948,7 @@ test('claudeRequestBody omits tools, thinking and effort when the request carrie
 test('modalities: codex and claude declare image input; grok gates text-only models', async () => {
   const codex = codexAdapter({ session: codexSession, discovery: false })
   const codexModels = await codex.listModels('codex')
-  assert.deepEqual(codexModels[0].inputModalities, ['text', 'image'])
+  assert.deepEqual(codexModels[0]?.inputModalities, ['text', 'image'])
   const codexResolved = await codex.resolveModel('codex', 'gpt-5.1-codex')
   assert.deepEqual(codexResolved.inputModalities, ['text', 'image'])
 
@@ -956,7 +958,7 @@ test('modalities: codex and claude declare image input; grok gates text-only mod
     tokens: memoryTokens(claudeSession),
     discovery: false,
   })
-  assert.deepEqual((await claude.listModels('claude'))[0].inputModalities, ['text', 'image'])
+  assert.deepEqual((await claude.listModels('claude'))[0]?.inputModalities, ['text', 'image'])
 
   const grok = new GrokAdapter({
     models: [{ id: 'grok-4' }, { id: 'grok-code-fast-1' }, { id: 'grok-embedding-1' }],
@@ -965,9 +967,9 @@ test('modalities: codex and claude declare image input; grok gates text-only mod
     discovery: false,
   })
   const grokModels = await grok.listModels('grok')
-  assert.deepEqual(grokModels[0].inputModalities, ['text', 'image'])
-  assert.deepEqual(grokModels[1].inputModalities, ['text'])
-  assert.deepEqual(grokModels[2].inputModalities, ['text'])
+  assert.deepEqual(grokModels[0]?.inputModalities, ['text', 'image'])
+  assert.deepEqual(grokModels[1]?.inputModalities, ['text'])
+  assert.deepEqual(grokModels[2]?.inputModalities, ['text'])
   assert.deepEqual((await grok.resolveModel('grok', 'grok-4.6')).inputModalities, ['text', 'image'])
   assert.deepEqual((await grok.resolveModel('grok', 'grok-code-fast-1')).inputModalities, ['text'])
 })
@@ -979,7 +981,7 @@ test('modalities: config entry inputModalities win over the provider default', a
     tokens: memoryTokens(codexSession),
     discovery: false,
   })
-  assert.deepEqual((await adapter.listModels('codex'))[0].inputModalities, ['text'])
+  assert.deepEqual((await adapter.listModels('codex'))[0]?.inputModalities, ['text'])
   assert.deepEqual((await adapter.resolveModel('codex', 'gpt-5.1-codex')).inputModalities, ['text'])
 })
 
@@ -1064,12 +1066,12 @@ test('grok discovery merges CLI-catalog reasoning metadata by model id', async (
   })
   const models = await adapter.listModels('grok')
   assert.deepEqual(models.map(model => model.name), ['Grok 4.6', 'Grok 4.5', 'grok-build-0.1'])
-  assert.equal(models[0].description, 'frontier')
+  assert.equal(models[0]?.description, 'frontier')
 
   const g46 = await adapter.resolveModel('grok', 'grok-4.6')
   // The CLI lists levels strongest-first; the harness contract is weakest-first.
   assert.deepEqual(g46.reasoning?.efforts.map(effort => effort.id), ['low', 'medium', 'high', 'xhigh'])
-  assert.equal(g46.reasoning?.efforts[2].name, 'High Effort')
+  assert.equal(g46.reasoning?.efforts[2]?.name, 'High Effort')
   assert.equal(g46.reasoning?.efforts[2].description, 'extensive reasoning')
   // The top-level reasoning_effort wins over the double default flags.
   assert.equal(g46.reasoning?.defaultEffort, 'high')
@@ -1132,7 +1134,9 @@ test('grok discovery survives a CLI catalog failure with a warning', async () =>
   const models = await adapter.listModels('grok')
   assert.deepEqual(models.map(model => model.id), ['grok-4.6', 'grok-4.5', 'grok-build-0.1'])
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /CLI catalog fetch failed/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /CLI catalog fetch failed/)
   assert.equal((await adapter.resolveModel('grok', 'grok-4.6')).reasoning, undefined)
 })
 
@@ -1167,7 +1171,9 @@ test('grok discovery keeps last-known reasoning when the CLI catalog fails', asy
   assert.deepEqual(resolved.reasoning?.efforts.map(effort => effort.id), ['xhigh', 'high'])
   assert.equal(resolved.reasoning?.defaultEffort, 'high')
   assert.equal(resolved.context?.contextWindow, 500_000)
-  assert.match(warnings[0], /keeping last-known reasoning efforts/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /keeping last-known reasoning efforts/)
   await settle()
   assert.equal(store.saved()?.models.find(model => model.id === 'grok-4.6')?.reasoning?.defaultEffort, 'high')
 })
@@ -1228,7 +1234,9 @@ test('empty discovery payload falls back to the static catalog with a warning', 
   const models = await adapter.listModels('codex')
   assert.deepEqual(models.map(model => model.id), ['gpt-5.1-codex'])
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /empty catalog/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /empty catalog/)
 })
 
 /** An in-memory CatalogPersistence fake with a snapshot inspection hook. */
@@ -1540,10 +1548,10 @@ test('copilot listModels maps the discovered catalog and filters unusable entrie
   const models = await adapter.listModels('copilot')
   assert.deepEqual(models.map(model => model.id), ['gpt-4.1', 'o4-mini', 'gpt-5.6-sol'])
   // Vision support from the catalog becomes the model's input modalities.
-  assert.deepEqual(models[0].inputModalities, ['text', 'image'])
-  assert.deepEqual(models[1].inputModalities, ['text'])
-  assert.deepEqual(models[2].inputModalities, ['text', 'image'])
-  assert.equal(models[0].name, 'GPT-4.1')
+  assert.deepEqual(models[0]?.inputModalities, ['text', 'image'])
+  assert.deepEqual(models[1]?.inputModalities, ['text'])
+  assert.deepEqual(models[2]?.inputModalities, ['text', 'image'])
+  assert.equal(models[0]?.name, 'GPT-4.1')
 })
 
 test('copilot discovery records the wire protocol per model', async () => {
@@ -1704,7 +1712,7 @@ test('copilot listModels falls back to the static catalog on discovery failure',
   const adapter = copilotAdapter({ session: copilotSession, fetchFn, warnings })
   const models = await adapter.listModels('copilot')
   assert.deepEqual(models.map(model => model.id), ['gpt-4o'])
-  assert.deepEqual(models[0].inputModalities, ['text', 'image'])
+  assert.deepEqual(models[0]?.inputModalities, ['text', 'image'])
   assert.equal(warnings.length, 1)
 })
 
@@ -1715,7 +1723,9 @@ test('copilot listModels treats an empty discovered catalog as a failure', async
   const models = await adapter.listModels('copilot')
   assert.deepEqual(models.map(model => model.id), ['gpt-4o'])
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /empty catalog/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /empty catalog/)
 })
 
 test('copilot listModels without discovery serves the static catalog', async () => {
@@ -1981,7 +1991,7 @@ test('fetchCodexModels forwards the abort signal and rejects when it fires', asy
   controller.abort()
   await assert.rejects(pending)
   assert.equal(signals.length, 1)
-  assert.equal(signals[0].aborted, true)
+  assert.equal(signals[0]?.aborted, true)
 })
 
 test('listOwnModels rethrows abort instead of falling back to the static catalog', async () => {
@@ -2004,7 +2014,7 @@ test('withTimeout returns undefined and aborts a hanging catalog fetch', async (
   )
   assert.equal(models, undefined)
   assert.equal(signals.length, 1)
-  assert.equal(signals[0].aborted, true)
+  assert.equal(signals[0]?.aborted, true)
 })
 
 test('withTimeout still settles when work ignores the abort signal', async () => {
@@ -2041,7 +2051,9 @@ test('codex discovery failure serves the last discovered catalog instead of the 
   const models = await adapter.listOwnModels('codex', 'acct')
   assert.deepEqual(models.map(model => model.id), ['gpt-6-astra', 'gpt-5.5'])
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /using the last discovered catalog/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /using the last discovered catalog/)
   assert.deepEqual(await adapter.lastKnownOwnModels('codex', 'acct').then(known => known?.map(model => model.id)), ['gpt-6-astra', 'gpt-5.5'])
 })
 
@@ -2064,7 +2076,9 @@ test('codex hides an account whose token is rejected again after a forced refres
   assert.deepEqual(await adapter.listOwnModels('codex', 'acct'), [])
   assert.equal(calls(), 2, 'one attempt, one retry after the forced refresh')
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /rejected the login/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /rejected the login/)
   assert.equal(store.saved(), undefined, 'the invalidated catalog is dropped from disk too')
   assert.equal(await adapter.lastKnownOwnModels('codex', 'acct'), undefined)
 })
@@ -2108,7 +2122,9 @@ test('codex persists a non-default account catalog and reads it back when discov
     onWarn: message => { warnings.push(message) },
   })
   assert.deepEqual((await restarted.listOwnModels('codex', 'other')).map(model => model.id), discovered.map(model => model.id))
-  assert.match(warnings[0], /last discovered catalog/)
+  const [warning] = warnings
+  assert.ok(warning)
+  assert.match(warning, /last discovered catalog/)
 
   // Logging the account out drops its snapshot from disk as well.
   restarted.clearAccountCatalog('other')

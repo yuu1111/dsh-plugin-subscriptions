@@ -4,8 +4,8 @@
  * function clientConfig) for this out-of-tree plugin: the bundle calls
  * window.__ModuleLoader__.load({id, factory}) and resolves externals through
  * the injected require (the shell's loader module table). The node half
- * (lib/index.js) is emitted by tsc, not here — `clean` stays off so this
- * bundle never wipes it.
+ * (lib/index.js) is bundled by the same config; type declarations come from
+ * tsc, so `clean` stays off to keep them.
  */
 import { defineConfig } from 'tsdown'
 
@@ -38,10 +38,10 @@ const VENDORED_LIBRARY = /^@deepseek-ai\/(cosmokit|schemastery)(\/|$)/
 /** Generated descriptor/codec contribution with no shared runtime identity. */
 const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 
-export default defineConfig({
+const client = defineConfig({
   name: 'dsh-plugin-subscriptions/client',
   entry: { client: 'src/client/index.ts' },
-  // Single lib/ artifact dir shared with the tsc-emitted node half;
+  // Single lib/ artifact dir shared with the node half and tsc declarations;
   // entryFileNames pins the bundle at exactly lib/client.js.
   outDir: 'lib',
   format: 'cjs',
@@ -86,3 +86,17 @@ export default defineConfig({
     intro: 'var module = { exports: {} }; var exports = module.exports;',
   },
 })
+
+const node = defineConfig({
+  name: 'dsh-plugin-subscriptions',
+  entry: { index: 'src/index.ts' },
+  outDir: 'lib',
+  format: ['esm'],
+  platform: 'node',
+  target: 'es2024',
+  fixedExtension: false,
+  dts: false,
+  clean: false,
+})
+
+export default [node, client].flat()

@@ -298,7 +298,7 @@ test('translator: an empty completion finishes with an error', () => {
   const translator = new ChatCompletionsStreamTranslator()
   drain(translator, [{ choices: [{ delta: {}, finish_reason: 'stop' }] }])
   const [finish] = translator.flush()
-  assert.equal(finish.type, 'finish')
+  assert.ok(finish?.type === 'finish', 'flush must yield a finish chunk')
   assert.equal(finish.reason.kind, 'error')
 })
 

@@ -11,7 +11,7 @@ export function antigravityReasoning(model: string): LlmResolvedModelInfo['reaso
   const fixedEffort = /^(?:gemini|claude|gpt-oss)-.*-(low|medium|high)$/.exec(model)?.[1]
   const efforts = fixedEffort !== undefined ? [fixedEffort] : ids
   return efforts.length === 0 ? undefined : {
-    efforts: efforts.map(id => ({ id: ReasoningEffortId(id), name: id[0].toUpperCase() + id.slice(1) })),
+    efforts: efforts.map(id => ({ id: ReasoningEffortId(id), name: id.charAt(0).toUpperCase() + id.slice(1) })),
   }
 }
 

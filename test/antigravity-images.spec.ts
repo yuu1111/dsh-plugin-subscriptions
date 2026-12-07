@@ -102,8 +102,9 @@ for (const transport of ['SSE', 'JSON']) for (const text of [false, true]) {
     assert.equal(chunks.filter(c => c.type === 'finish').length, 1)
     const saved = JSON.parse(JSON.stringify(result.message({ provider: 'antigravity', model: OPTIONS.model, replayState: result.replayState })))
     const resolved = await resolveImages([saved], store)
-    const replay = toAntigravityContents(resolved, OPTIONS.model)[0].parts
-    assert.deepEqual(replay, parts)
+    const [replayContent] = toAntigravityContents(resolved, OPTIONS.model)
+    assert.ok(replayContent)
+    assert.deepEqual(replayContent.parts, parts)
     const image = result.blocks().find(block => block.type === 'image')
     assert.ok(image?.type === 'image')
     assert.equal(Buffer.from((await store.readImage(image.attachment)).data).toString('base64'), PNG)
@@ -129,7 +130,9 @@ for (const transport of ['SSE', 'JSON']) for (const final of [false, true]) {
     assert.equal(result.finish.kind, 'stop')
     const msg = result.message({ provider: 'antigravity', model: OPTIONS.model, replayState: result.replayState })
     const replay = toAntigravityContents(await resolveImages([msg], store), OPTIONS.model)
-    assert.deepEqual(replay[0].parts, [reasoning, IMAGE])
+    const [replayContent] = replay
+    assert.ok(replayContent)
+    assert.deepEqual(replayContent.parts, [reasoning, IMAGE])
   })
 }
 

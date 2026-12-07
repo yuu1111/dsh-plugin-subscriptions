@@ -1,0 +1,13 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"extends": [
+		"./node_modules/@yuu1111/oxc-config/oxlint/base.json",
+		"./node_modules/@yuu1111/oxc-config/oxlint/core.json",
+		"./node_modules/@yuu1111/oxc-config/oxlint/network.json"
+	],
+	"ignorePatterns": [
+		"lib",
+		"lib-test",
+		"node_modules"
+	]
+}

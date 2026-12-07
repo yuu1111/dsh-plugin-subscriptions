@@ -318,7 +318,9 @@ test('normalized urgency uses total duration, never guesses from time to reset',
   }
   const scores = [-1, 0, 1].map(ms => score(24 * hour, 6 * hour + ms))
   assert.equal(scores[1], 4)
-  assert.ok(scores[0] > scores[1] && scores[1] > scores[2] && scores[0] - scores[2] < 0.000001)
+  const [earlier, exact, later] = scores
+  assert.ok(earlier !== undefined && exact !== undefined && later !== undefined)
+  assert.ok(earlier > exact && exact > later && earlier - later < 0.000001)
   for (const duration of [undefined, 0, NaN, Infinity]) {
     for (const left of [-1, 6 * hour - 1, 6 * hour + 1]) assert.equal(score(duration, left, 25), 0.75)
   }

@@ -132,8 +132,8 @@ export function detectClaudeVersion(): string {
         stdio: ['ignore', 'pipe', 'ignore'],
         ...options,
       })
-      const match = raw.match(/(\d+\.\d+\.\d+)/)
-      if (match) return match[1]
+      const version = raw.match(/(\d+\.\d+\.\d+)/)?.[1]
+      if (version !== undefined) return version
     } catch {
       // Expected when Claude Code is absent; silently fall back to the floor.
     }
@@ -454,7 +454,7 @@ function claudeReasoning(capabilities: ClaudeModelCapabilities | undefined): Dis
   if (effort?.supported !== true) return undefined
   const efforts = CLAUDE_EFFORT_LEVELS
     .filter(level => effort[level]?.supported === true)
-    .map(level => ({ id: ReasoningEffortId(level), name: level[0].toUpperCase() + level.slice(1) }))
+    .map(level => ({ id: ReasoningEffortId(level), name: level.charAt(0).toUpperCase() + level.slice(1) }))
   return efforts.length > 0 ? { efforts } : undefined
 }
 

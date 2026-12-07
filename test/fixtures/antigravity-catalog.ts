@@ -21,7 +21,7 @@ export function antigravityCatalog() {
         ['gemini-4-argon', 'Gemini 4 Argon'], ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
         ['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
       ].flatMap(([id, name]) => ['low', 'medium', 'high'].map((effort, index) => [
-        `${id}-${effort}`, { displayName: `${name} (${effort[0].toUpperCase() + effort.slice(1)})`, thinkingLevel: index + 1, inputTokenLimit: 200000, maxOutputTokens: 16000 },
+        `${id}-${effort}`, { displayName: `${name} (${effort.charAt(0).toUpperCase() + effort.slice(1)})`, thinkingLevel: index + 1, inputTokenLimit: 200000, maxOutputTokens: 16000 },
       ]))),
       'gemini-3.8-flash-tiered': { displayName: 'Gemini 3.8 Flash Tiered', inputTokenLimit: 200000 },
       'gpt-oss-120b-medium': { displayName: 'GPT-OSS 120B (Medium)', thinkingLevel: 2 },

@@ -164,26 +164,25 @@ export function toAntigravityContents(messages: readonly TranslatableMessage[], 
     const metadata = replayBlocks(message, model, wireModel)
     const parts: AntigravityPart[] = []
     let sawFunctionCall = false
-    for (let index = 0; index < message.content.length; index++) {
-      const block = message.content[index]
+    for (const [index, block] of message.content.entries()) {
+      const signature = metadata[index]?.thoughtSignature
       switch (block.type) {
         case 'text':
           // Antigravity's Claude-backed models reject empty text parts.
           parts.push({
             text: block.text.trim().length > 0 ? block.text : '.',
-            ...metadata[index]?.thoughtSignature === undefined ? {} : { thoughtSignature: metadata[index].thoughtSignature },
+            ...signature === undefined ? {} : { thoughtSignature: signature },
           })
           break
         case 'reasoning': {
-          const thoughtSignature = metadata[index]?.thoughtSignature
-          if (thoughtSignature !== undefined) parts.push({ thought: true, text: block.text, thoughtSignature })
+          if (signature !== undefined) parts.push({ thought: true, text: block.text, thoughtSignature: signature })
           break
         }
         case 'image':
           if ('dataBase64' in block) {
             parts.push({
               inlineData: { mimeType: block.mediaType, data: block.dataBase64 },
-              ...metadata[index]?.thoughtSignature === undefined ? {} : { thoughtSignature: metadata[index].thoughtSignature },
+              ...signature === undefined ? {} : { thoughtSignature: signature },
             })
           }
           break
@@ -195,8 +194,7 @@ export function toAntigravityContents(messages: readonly TranslatableMessage[], 
           } catch {
             args = {}
           }
-          const replaySignature = metadata[index]?.thoughtSignature
-          const thoughtSignature = replaySignature ?? (!sawFunctionCall && requiresThoughtSignatures(model)
+          const thoughtSignature = signature ?? (!sawFunctionCall && requiresThoughtSignatures(model)
             ? SKIP_THOUGHT_SIGNATURE_VALIDATOR
             : undefined)
           parts.push({

@@ -195,6 +195,7 @@ function DailyTrendChart({
             {/* X-axis ticks */}
             {xTickIndices.map(idx => {
               const day = daily[idx]
+              if (day === undefined) return null
               const x = PAD_LEFT + idx * step + step / 2
               const anchor = idx === 0 ? 'start' : idx === daily.length - 1 ? 'end' : 'middle'
               return (
@@ -298,7 +299,7 @@ function DistributionChart({
 
   const rows = mode === 'model' ? models : providerBreakdown
   const visibleRows = mode === 'model' && !expanded ? models.slice(0, MAX_VISIBLE) : rows
-  const maxTokens = rows.length > 0 ? rows[0].totalTokens : 0
+  const maxTokens = rows[0]?.totalTokens ?? 0
 
   return (
     <section className="dsh-usage-card" aria-label={t('usageDistributionTitle')}>

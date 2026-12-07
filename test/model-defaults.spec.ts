@@ -282,6 +282,8 @@ test('overlapping saves do not lose either update', async () => {
   })
   // And both survive on disk, not just in memory.
   const onDisk = JSON.parse(readFileSync(modelDefaultsFilePath(), 'utf8')) as Record<string, Record<string, string>>
+  assert.ok(onDisk.codex, 'codex defaults are persisted')
+  assert.ok(onDisk.claude, 'claude defaults are persisted')
   assert.equal(onDisk.codex['model-a'], 'high')
   assert.equal(onDisk.codex['model-b'], 'low')
   assert.equal(onDisk.claude['model-c'], 'max')

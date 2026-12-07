@@ -10,10 +10,11 @@
  */
 export function decodeJwtPayload(token: string): Record<string, unknown> | undefined {
   const parts = token.split('.')
-  if (parts.length < 2) return undefined
+  const encodedPayload = parts[1]
+  if (encodedPayload === undefined) return undefined
   let parsed: unknown
   try {
-    parsed = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'))
   } catch {
     // Malformed base64url or non-JSON payload: the token is unusable for claims.
     return undefined

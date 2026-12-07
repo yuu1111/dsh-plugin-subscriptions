@@ -28,7 +28,9 @@ test('Antigravity account editor maps legacy choices only to discovered family r
   ])
   selected.delete(family)
   const saved = mergeAccountChanges({ accounts: { primary: preferences } }, { primary: { poolModels: [...selected] } })
-  assert.equal(accountPoolSelection(saved.accounts!.primary, catalog, 'antigravity').has(family), false, 'unchecking the family must not resurrect a hidden legacy selection')
+  const savedPrimary = saved.accounts?.primary
+  assert.ok(savedPrimary, 'the merged preferences keep the primary account')
+  assert.equal(accountPoolSelection(savedPrimary, catalog, 'antigravity').has(family), false, 'unchecking the family must not resurrect a hidden legacy selection')
   assert.deepEqual(accountPoolSelection(preferences, [], 'antigravity'), new Set(preferences.poolModels), 'an unavailable catalog must not erase or migrate saved IDs')
   assert.deepEqual(accountPoolSelection(preferences, catalog, 'codex'), new Set(preferences.poolModels))
   assert.deepEqual(preferences, original)

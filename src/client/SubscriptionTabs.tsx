@@ -140,7 +140,9 @@ export function SubscriptionTabs<T extends string>({ tabs, active, onSelect, pre
             else if (event.key === 'End') next = tabs.length - 1
             else return
             event.preventDefault()
-            refs.current?.[tabs[next].key]?.focus({ preventScroll: true })
+            const target = tabs[next]
+            if (target === undefined) return
+            refs.current?.[target.key]?.focus({ preventScroll: true })
           }}>
           {tab.content ?? tab.label}
         </button>)}

@@ -112,7 +112,7 @@ test('Codex email fallback upgrades to user identity on re-login and refresh', a
     const entry = (await loadStore(path)).codex!
     assert.deepEqual(Object.keys(entry.accounts), [userKey])
     assert.equal(entry.default, userKey)
-    assert.equal(entry.accounts[userKey].accessToken, via)
+    assert.equal(entry.accounts[userKey]?.accessToken, via)
     assert.equal((await getAccountSession('codex', emailKey, path))?.accessToken, via)
   }
 
@@ -200,7 +200,7 @@ test('Codex migration does not overwrite a colliding canonical entry', async () 
   const entry = (await loadStore(path)).codex!
   assert.equal(Object.keys(entry.accounts).length, 2)
   assert.equal(entry.default, CODEX.accountId)
-  assert.equal(entry.accounts[key].refreshToken, 'other')
+  assert.equal(entry.accounts[key]?.refreshToken, 'other')
 })
 
 test('two providers refreshing at once both keep their session', async () => {
@@ -238,7 +238,7 @@ test('two accounts of one provider refreshing at once both survive', async () =>
   ])
   const accounts = await listAccounts('claude', path)
   assert.deepEqual(accounts.map(entry => entry.key), ['alice@example.com', 'bob@example.com'])
-  assert.equal(accounts[0].session.accessToken, 'alice-new')
+  assert.equal(accounts[0]?.session.accessToken, 'alice-new')
 })
 
 test('writes to one path settle in call order', async () => {

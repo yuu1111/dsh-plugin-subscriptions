@@ -81,6 +81,7 @@ test('detectClaudeVersion reads a resolvable CLI rather than the fallback', () =
 /** The fallback must remain above the currently documented model floor. */
 test('detectClaudeVersion fallback is new enough for currently gated models', () => {
   const [major, minor, patch] = CLAUDE_CLI_FALLBACK_VERSION.split('.').map(Number)
+  assert.ok(major !== undefined && minor !== undefined && patch !== undefined, 'the fallback is a major.minor.patch version')
   assert.ok(major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 251))))
 })
 
