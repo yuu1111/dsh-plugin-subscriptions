@@ -15,7 +15,7 @@ import * as plugin from "../src/index.js";
 import type { AccountAwareAdapter } from "../src/providers/base/accounts.js";
 import { createFakeConnection } from "./fake-connection.js";
 
-await test("main speed and per-model subagent defaults stay independent through RPC, routing and restart", async (t) => {
+void test("main speed and per-model subagent defaults stay independent through RPC, routing and restart", async (t) => {
 	const home = await mkdtemp(join(tmpdir(), "subagent-speed-rpc-"));
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;

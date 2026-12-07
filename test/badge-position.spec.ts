@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { badgePosition } from "../src/client/use-badge-position.js";
 
-test("badge panel prefers above and clamps to viewport edges", () => {
+void test("badge panel prefers above and clamps to viewport edges", () => {
 	assert.deepEqual(
 		badgePosition(
 			{ left: 100, top: 400, bottom: 420 },

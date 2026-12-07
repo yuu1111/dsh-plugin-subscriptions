@@ -83,7 +83,7 @@ function harness(
 	return { tokens, stored, removed, notified, refreshes };
 }
 
-test("session() without an account serves the default (first) account", async () => {
+void test("session() without an account serves the default (first) account", async () => {
 	const { tokens } = harness({
 		accounts: { a1: session("at-1"), a2: session("at-2") },
 	});
@@ -91,7 +91,7 @@ test("session() without an account serves the default (first) account", async ()
 	assert.equal((await tokens.session("a2")).accessToken, "at-2");
 });
 
-test("session() with no accounts throws MISSING_CREDENTIAL", async () => {
+void test("session() with no accounts throws MISSING_CREDENTIAL", async () => {
 	const { tokens } = harness();
 	await assert.rejects(
 		tokens.session(),
@@ -100,7 +100,7 @@ test("session() with no accounts throws MISSING_CREDENTIAL", async () => {
 	);
 });
 
-test("concurrent refreshes of one account coalesce; accounts refresh independently", async () => {
+void test("concurrent refreshes of one account coalesce; accounts refresh independently", async () => {
 	let calls = 0;
 	const { tokens, refreshes } = harness({
 		accounts: {
@@ -129,7 +129,7 @@ test("concurrent refreshes of one account coalesce; accounts refresh independent
 	assert.deepEqual(refreshes.sort(), ["a1", "a2"]);
 });
 
-test("legacy and canonical keys share one in-flight refresh", async () => {
+void test("legacy and canonical keys share one in-flight refresh", async () => {
 	const expired = session("old", 1000);
 	const stored = new Map<string, TestSession>([["canonical", expired]]);
 	let calls = 0;
@@ -182,7 +182,7 @@ test("legacy and canonical keys share one in-flight refresh", async () => {
 	assert.equal(stored.has("canonical"), true);
 });
 
-test("a permanent refresh failure removes only that account and notifies once", async () => {
+void test("a permanent refresh failure removes only that account and notifies once", async () => {
 	const { tokens, stored, removed, notified } = harness({
 		accounts: { a1: session("at-1", 1000), a2: session("at-2") },
 		refresh: () => Promise.reject(new Error("invalid_grant")),
@@ -201,7 +201,7 @@ test("a permanent refresh failure removes only that account and notifies once", 
 	assert.equal((await tokens.session("a2")).accessToken, "at-2");
 });
 
-test("makeOptions receives the account key (per-account refresh wiring)", async () => {
+void test("makeOptions receives the account key (per-account refresh wiring)", async () => {
 	const seen: string[] = [];
 	const stored = new Map<string, TestSession>([["a1", session("at-1", 1000)]]);
 	const tokens = new AccountTokenManager<TestSession>({
@@ -236,7 +236,7 @@ test("makeOptions receives the account key (per-account refresh wiring)", async 
 	assert.deepEqual(seen, ["a1"]);
 });
 
-test("peek and hasSession read without refreshing", async () => {
+void test("peek and hasSession read without refreshing", async () => {
 	const { tokens, refreshes } = harness({
 		accounts: { a1: session("at-1", 1000) },
 	});
@@ -246,7 +246,7 @@ test("peek and hasSession read without refreshing", async () => {
 	assert.deepEqual(refreshes, []);
 });
 
-test("a permanent refresh failure keeps a session that a concurrent re-login just saved", async () => {
+void test("a permanent refresh failure keeps a session that a concurrent re-login just saved", async () => {
 	let reject!: (error: Error) => void;
 	const gate = new Promise<TestSession>((_, fail) => {
 		reject = fail;
@@ -271,7 +271,7 @@ test("a permanent refresh failure keeps a session that a concurrent re-login jus
 	assert.equal(stored.get("a1")?.accessToken, "fresh-login");
 });
 
-test("a permanent refresh failure still removes the account when nothing replaced it", async () => {
+void test("a permanent refresh failure still removes the account when nothing replaced it", async () => {
 	const { tokens, stored, removed, notified } = harness({
 		accounts: { a1: session("stale", -1) },
 		refresh: () => Promise.reject(new Error("invalid_grant")),

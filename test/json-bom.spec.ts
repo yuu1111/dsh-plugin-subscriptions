@@ -19,7 +19,7 @@ import {
 } from "../src/settings/model-defaults.js";
 import { ProviderSettingsStore } from "../src/settings/provider-settings.js";
 
-test("BOM-bearing JSON loads through all five stores; malformed JSON still follows each store’s error path", async () => {
+void test("BOM-bearing JSON loads through all five stores; malformed JSON still follows each store’s error path", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "subscriptions-bom-"));
 	const prior = process.env.DSH_HOME;
 	process.env.DSH_HOME = dir;

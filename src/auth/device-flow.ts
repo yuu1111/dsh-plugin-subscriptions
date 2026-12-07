@@ -18,30 +18,18 @@ const POLL_TRANSPORT_ATTEMPTS = 5;
 
 /** Static per-provider device-flow facts. */
 export interface DeviceFlowSpec {
-	/** OAuth App / GitHub App client id the device code is requested for. */
 	clientId: string;
-	/** Scope string requested at device-code time. */
 	scope: string;
-	/** Device-code endpoint (e.g. `https://github.com/login/device/code`). */
 	deviceCodeUrl: string;
-	/** Token polling endpoint (e.g. `https://github.com/login/oauth/access_token`). */
 	tokenUrl: string;
-	/** Fetch implementation (injectable for tests). */
 	fetchFn?: typeof fetch;
 }
 
 /** One in-flight device-flow login attempt. */
 export interface DeviceAttempt {
-	/** URL the user opens to authorize (e.g. `https://github.com/login/device`). */
 	readonly verificationUrl: string;
-	/** Short code the user types at the verification URL. */
 	readonly userCode: string;
-	/**
-	 * Poll until GitHub releases the access token.
-	 * @returns the GitHub OAuth access token; rejects on timeout, denial, or cancel.
-	 */
 	waitToken(): Promise<string>;
-	/** Abort the attempt; `waitToken` rejects with a cancellation error. */
 	cancel(): void;
 }
 
@@ -240,14 +228,9 @@ export class DeviceFlowManager {
 			resolveToken = resolve;
 			rejectToken = reject;
 		});
-		// The promise settles exactly once, from the poll loop below; an unhandled
-		// rejection must not surface if nobody awaited waitToken after a cancel.
 		tokenPromise.catch(() => undefined);
 
 		const settle = (error?: Error, token?: string): void => {
-			// Identity check: a late settle from a stale attempt (its poll loop or a
-			// cancel arriving after it already settled) must not kill a NEW attempt
-			// the user started for the same provider.
 			if (this.attempts.get(provider) !== attempt) {
 				return;
 			}
@@ -291,12 +274,9 @@ export class DeviceFlowManager {
 					});
 					result = parseDeviceToken(await pollResponse.json());
 				} catch (error) {
-					// A cancel rejects through this same path and must surface, never retry.
 					if (controller.signal.aborted) {
 						throw error;
 					}
-					// A dropped connection is not an answer from GitHub: keep the login
-					// alive instead of burning the user's remaining authorization window.
 					transportFailures += 1;
 					if (transportFailures >= POLL_TRANSPORT_ATTEMPTS) {
 						throw error;
@@ -315,7 +295,6 @@ export class DeviceFlowManager {
 					case "authorization_pending":
 						break;
 					case "slow_down":
-						// RFC 8628 §3.5: add five seconds to the poll interval.
 						intervalMs += 5000;
 						break;
 					case "access_denied":
@@ -353,8 +332,6 @@ export class DeviceFlowManager {
 		this.attempts.set(provider, attempt);
 
 		void poll().catch((error: unknown) => {
-			// Aborts land here from sleep/fetch; everything else is a transport or
-			// parse failure worth surfacing as the login failure.
 			settle(error instanceof Error ? error : new Error(String(error)));
 		});
 		return attempt;

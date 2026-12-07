@@ -6,7 +6,7 @@ import {
 	CodexClientVersionCache,
 } from "../src/providers/codex/client-version.js";
 
-test("Codex version lookup deduplicates, caches and refreshes public metadata without credentials", async () => {
+void test("Codex version lookup deduplicates, caches and refreshes public metadata without credentials", async () => {
 	let now = 1000;
 	let calls = 0;
 	const cache = new CodexClientVersionCache(
@@ -34,7 +34,7 @@ test("Codex version lookup deduplicates, caches and refreshes public metadata wi
 	assert.equal(calls, 3);
 });
 
-test("Codex version lookup rejects invalid, prerelease and regressed versions with retry cooldown", async () => {
+void test("Codex version lookup rejects invalid, prerelease and regressed versions with retry cooldown", async () => {
 	for (const version of [
 		undefined,
 		null,
@@ -59,7 +59,7 @@ test("Codex version lookup rejects invalid, prerelease and regressed versions wi
 	}
 });
 
-test("Codex version lookup preserves last good version after failure and retries after cooldown", async () => {
+void test("Codex version lookup preserves last good version after failure and retries after cooldown", async () => {
 	let now = 1000;
 	let calls = 0;
 	const cache = new CodexClientVersionCache(
@@ -81,7 +81,7 @@ test("Codex version lookup preserves last good version after failure and retries
 	assert.equal(await cache.resolve(), "0.156.0");
 });
 
-test("Codex version lookup bounds stalled transports and does not accept late results", async () => {
+void test("Codex version lookup bounds stalled transports and does not accept late results", async () => {
 	let finish!: (response: Response) => void;
 	let signal: AbortSignal | null | undefined;
 	const cache = new CodexClientVersionCache(

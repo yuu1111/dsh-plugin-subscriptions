@@ -81,7 +81,7 @@ async function consume(route: LlmAdapter, id: string) {
 	}
 }
 
-test("registered account routes preserve provider retry policy in the DSH runtime", async () => {
+void test("registered account routes preserve provider retry policy in the DSH runtime", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-runtime-"));
 	const raw = new Raw();
 	const policy = resolveRetryPolicy(
@@ -106,7 +106,7 @@ test("registered account routes preserve provider retry policy in the DSH runtim
 	}
 });
 
-test("DSH prepared calls keep the account whose capabilities were resolved", async () => {
+void test("DSH prepared calls keep the account whose capabilities were resolved", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-prepared-"));
 	const raw = new Raw();
 	let order = ["a", "b"];
@@ -143,7 +143,7 @@ test("DSH prepared calls keep the account whose capabilities were resolved", asy
 	}
 });
 
-test("DSH capability preparation promptly settles when cancelled during discovery", async () => {
+void test("DSH capability preparation promptly settles when cancelled during discovery", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-abort-"));
 	const raw = new Raw();
 	let release!: () => void;
@@ -191,7 +191,7 @@ test("DSH capability preparation promptly settles when cancelled during discover
 	}
 });
 
-test("revoking a prepared account refuses dispatch rather than bypassing preferences", async () => {
+void test("revoking a prepared account refuses dispatch rather than bypassing preferences", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-revoked-"));
 	const raw = new Raw();
 	const settings = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -236,7 +236,7 @@ test("revoking a prepared account refuses dispatch rather than bypassing prefere
 });
 
 for (const gateAt of ["accounts", "models"] as const) {
-	test(`independent-entry revocation during ${gateAt} lookup refuses dispatch`, async () => {
+	void test(`independent-entry revocation during ${gateAt} lookup refuses dispatch`, async () => {
 		const dir = await mkdtemp(join(tmpdir(), "account-independent-revoked-"));
 		let release!: () => void;
 		let entered!: () => void;
@@ -289,7 +289,7 @@ for (const gateAt of ["accounts", "models"] as const) {
 	});
 }
 
-test("model display names decorate list and resolution without changing routing or capabilities", async () => {
+void test("model display names decorate list and resolution without changing routing or capabilities", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "model-display-names-"));
 	try {
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -331,7 +331,7 @@ test("model display names decorate list and resolution without changing routing 
 	}
 });
 
-test("account preferences validate, persist and distinguish absent and empty allowlists", async () => {
+void test("account preferences validate, persist and distinguish absent and empty allowlists", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-preferences-"));
 	try {
 		const store = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -364,7 +364,7 @@ test("account preferences validate, persist and distinguish absent and empty all
 	}
 });
 
-test("legacy Antigravity pool selections admit their family without widening concrete routes", () => {
+void test("legacy Antigravity pool selections admit their family without widening concrete routes", () => {
 	const preferences = {
 		poolModels: [
 			"claude-sonnet-5-5-low",
@@ -462,7 +462,7 @@ test("legacy Antigravity pool selections admit their family without widening con
 	assert.deepEqual(preferences, original);
 });
 
-test("saved Antigravity variant allowlists survive grouped discovery across direct and pool routes", async () => {
+void test("saved Antigravity variant allowlists survive grouped discovery across direct and pool routes", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "antigravity-account-groups-"));
 	try {
 		const path = join(dir, "settings.json");
@@ -616,7 +616,7 @@ test("saved Antigravity variant allowlists survive grouped discovery across dire
 	}
 });
 
-test("unrelated Antigravity allowlists are rejected before catalog discovery", async () => {
+void test("unrelated Antigravity allowlists are rejected before catalog discovery", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "antigravity-precheck-"));
 	try {
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -666,7 +666,7 @@ test("unrelated Antigravity allowlists are rejected before catalog discovery", a
 	}
 });
 
-test("independent entries use stable IDs, raw account capabilities and no default fallback", async () => {
+void test("independent entries use stable IDs, raw account capabilities and no default fallback", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-route-"));
 	try {
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -734,7 +734,7 @@ test("independent entries use stable IDs, raw account capabilities and no defaul
 	}
 });
 
-test("singleton and explicit families/tiers enforce account and model exclusion at pool seams", async () => {
+void test("singleton and explicit families/tiers enforce account and model exclusion at pool seams", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-pool-"));
 	try {
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -809,7 +809,7 @@ test("singleton and explicit families/tiers enforce account and model exclusion 
 	}
 });
 
-test("a timed-out discovery falls back to the account's last known catalog", async () => {
+void test("a timed-out discovery falls back to the account's last known catalog", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "account-timeout-"));
 	try {
 		class Hanging extends Raw {

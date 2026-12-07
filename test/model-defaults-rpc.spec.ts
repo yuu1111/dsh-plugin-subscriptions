@@ -121,7 +121,7 @@ async function call(
 	return handler(endpoint, payload, new AbortController().signal);
 }
 
-test("modelDefaults serves the listed models with their advertised efforts", async () => {
+void test("modelDefaults serves the listed models with their advertised efforts", async () => {
 	const { handler } = await mount();
 	const result = await call(handler, "modelDefaults", {});
 	assert.equal(result.ok, true);
@@ -149,7 +149,7 @@ test("modelDefaults serves the listed models with their advertised efforts", asy
 	});
 });
 
-test("modelDefaults refresh validates force and re-announces the picker only on explicit refresh", async () => {
+void test("modelDefaults refresh validates force and re-announces the picker only on explicit refresh", async () => {
 	const { handler, fake } = await mount();
 	await call(handler, "modelDefaults", {});
 	await call(handler, "modelDefaults", { force: false });
@@ -168,7 +168,7 @@ test("modelDefaults refresh validates force and re-announces the picker only on 
 	assert.equal(fake.catalogClears, 1);
 });
 
-test("setModelDefault persists and the next modelDefaults reports it", async () => {
+void test("setModelDefault persists and the next modelDefaults reports it", async () => {
 	const { handler, fake } = await mount();
 	const set = await call(handler, "setModelDefault", {
 		provider: "codex",
@@ -189,7 +189,7 @@ test("setModelDefault persists and the next modelDefaults reports it", async () 
 	assert.equal(model?.configured, "high");
 });
 
-test("setModelDefault without effort clears the override", async () => {
+void test("setModelDefault without effort clears the override", async () => {
 	const { handler } = await mount();
 	await call(handler, "setModelDefault", {
 		provider: "codex",
@@ -211,7 +211,7 @@ test("setModelDefault without effort clears the override", async () => {
 	assert.equal(model?.configured, undefined);
 });
 
-test("setModelDefault rejects unknown providers and empty efforts", async () => {
+void test("setModelDefault rejects unknown providers and empty efforts", async () => {
 	const { handler } = await mount();
 	const badProvider = await call(handler, "setModelDefault", {
 		provider: "nope",
@@ -236,7 +236,7 @@ test("setModelDefault rejects unknown providers and empty efforts", async () => 
 	}
 });
 
-test("setModelDefault rejects an effort the model catalog does not advertise", async () => {
+void test("setModelDefault rejects an effort the model catalog does not advertise", async () => {
 	const { handler } = await mount();
 	// The fake catalog advertises low/high only; max must not be accepted.
 	const result = await call(handler, "setModelDefault", {
@@ -263,7 +263,7 @@ test("setModelDefault rejects an effort the model catalog does not advertise", a
 	assert.equal(model?.configured, undefined);
 });
 
-test("setModelDefault accepts an advertised effort and clears with no effort", async () => {
+void test("setModelDefault accepts an advertised effort and clears with no effort", async () => {
 	const { handler } = await mount();
 	const ok = await call(handler, "setModelDefault", {
 		provider: "codex",
@@ -278,7 +278,7 @@ test("setModelDefault accepts an advertised effort and clears with no effort", a
 	assert.equal(cleared.ok, true, "clearing always passes the whitelist");
 });
 
-test("modelDefaults leaves out configured tier rows", async () => {
+void test("modelDefaults leaves out configured tier rows", async () => {
 	// A tier resolves through the pool, which intersects its members' own
 	// capabilities and never consults the override for the tier id. Offering the
 	// row would save cleanly and change nothing the user can observe.

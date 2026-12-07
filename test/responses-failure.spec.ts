@@ -20,7 +20,7 @@ const OVERLOADED_EVENT: ResponsesStreamEvent = {
 	},
 };
 
-test("responsesFailure: upstream retry-after-ms becomes providerRetryAfterMs", () => {
+void test("responsesFailure: upstream retry-after-ms becomes providerRetryAfterMs", () => {
 	const error = responsesFailure("server_is_overloaded", "busy", {
 		"retry-after-ms": "314000",
 	});
@@ -28,14 +28,14 @@ test("responsesFailure: upstream retry-after-ms becomes providerRetryAfterMs", (
 	assert.equal(error.failure.providerRetryAfterMs, 314000);
 });
 
-test("responsesFailure: retry-after seconds are converted to ms", () => {
+void test("responsesFailure: retry-after seconds are converted to ms", () => {
 	const error = responsesFailure("server_is_overloaded", "busy", {
 		"retry-after": "120",
 	});
 	assert.equal(error.failure.providerRetryAfterMs, 120000);
 });
 
-test("responsesFailure: retry-after-ms wins over retry-after", () => {
+void test("responsesFailure: retry-after-ms wins over retry-after", () => {
 	const error = responsesFailure("busy", "busy", {
 		"retry-after": "1",
 		"retry-after-ms": "250000",
@@ -43,12 +43,12 @@ test("responsesFailure: retry-after-ms wins over retry-after", () => {
 	assert.equal(error.failure.providerRetryAfterMs, 250000);
 });
 
-test("responsesFailure: a payload without headers invents no backoff", () => {
+void test("responsesFailure: a payload without headers invents no backoff", () => {
 	const error = responsesFailure("server_is_overloaded", "busy", undefined);
 	assert.equal(error.failure.providerRetryAfterMs, undefined);
 });
 
-test("responsesFailure: unusable header values are ignored, not propagated", () => {
+void test("responsesFailure: unusable header values are ignored, not propagated", () => {
 	for (const headers of [
 		{ "retry-after": "not-a-number" },
 		{ "retry-after": "0" },
@@ -65,7 +65,7 @@ test("responsesFailure: unusable header values are ignored, not propagated", () 
 	}
 });
 
-test("responsesFailure: context-window and quota semantics are unchanged", () => {
+void test("responsesFailure: context-window and quota semantics are unchanged", () => {
 	assert.equal(
 		responsesFailure("context_window_exceeded", "too long").code,
 		CONTEXT_WINDOW_EXCEEDED_CODE,
@@ -76,7 +76,7 @@ test("responsesFailure: context-window and quota semantics are unchanged", () =>
 	);
 });
 
-test("error event: the nested error payload is what reaches the thrown error", () => {
+void test("error event: the nested error payload is what reaches the thrown error", () => {
 	const translator = new ResponsesStreamTranslator();
 	assert.throws(
 		() => translator.push(OVERLOADED_EVENT),
@@ -98,7 +98,7 @@ test("error event: the nested error payload is what reaches the thrown error", (
 	);
 });
 
-test("error event: a flat payload (Copilot-style) still resolves", () => {
+void test("error event: a flat payload (Copilot-style) still resolves", () => {
 	const translator = new ResponsesStreamTranslator();
 	assert.throws(
 		() =>
@@ -115,7 +115,7 @@ test("error event: a flat payload (Copilot-style) still resolves", () => {
 	);
 });
 
-test("malformed millisecond hints fall back to valid seconds without changing units", () => {
+void test("malformed millisecond hints fall back to valid seconds without changing units", () => {
 	for (const ms of [null, "", "junk", -1, false, [], {}, "9e99"]) {
 		assert.equal(
 			responsesFailure("busy", "busy", {

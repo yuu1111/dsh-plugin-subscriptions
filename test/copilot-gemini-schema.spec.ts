@@ -14,7 +14,7 @@ import {
 	sanitizeCopilotGeminiSchema,
 } from "../src/translate/copilot-gemini-schema.js";
 
-test("isCopilotGeminiModel matches bare and prefixed Gemini model IDs only", () => {
+void test("isCopilotGeminiModel matches bare and prefixed Gemini model IDs only", () => {
 	assert.equal(isCopilotGeminiModel("gemini-4-hydrogen"), true);
 	assert.equal(isCopilotGeminiModel("gemini-3.8-flash"), true);
 	assert.equal(isCopilotGeminiModel("google/gemini-4-argon"), true);
@@ -25,7 +25,7 @@ test("isCopilotGeminiModel matches bare and prefixed Gemini model IDs only", () 
 	assert.equal(isCopilotGeminiModel("grok-4.7"), false);
 });
 
-test("sanitizes DSH built-in str_replace_editor nullable oneOf parameters without mutating input", () => {
+void test("sanitizes DSH built-in str_replace_editor nullable oneOf parameters without mutating input", () => {
 	const input: Record<string, unknown> = {
 		type: "object",
 		properties: {
@@ -85,7 +85,7 @@ test("sanitizes DSH built-in str_replace_editor nullable oneOf parameters withou
 	assert.deepEqual(input, snapshot, "caller schema must never be mutated");
 });
 
-test("sanitizes DSH built-in workflow/action-card free objects and cordis untyped json properties", () => {
+void test("sanitizes DSH built-in workflow/action-card free objects and cordis untyped json properties", () => {
 	const workflowParams: Record<string, unknown> = {
 		type: "object",
 		properties: {
@@ -132,7 +132,7 @@ test("sanitizes DSH built-in workflow/action-card free objects and cordis untype
 	});
 });
 
-test("normalizes JSON Schema type arrays (nullable single-type and multi-type MCP schemas)", () => {
+void test("normalizes JSON Schema type arrays (nullable single-type and multi-type MCP schemas)", () => {
 	const mcpParams: Record<string, unknown> = {
 		type: "object",
 		properties: {
@@ -177,7 +177,7 @@ test("normalizes JSON Schema type arrays (nullable single-type and multi-type MC
 	]);
 });
 
-test("folds disjoint object unions, overlapping scalar anyOf, sibling type+anyOf, and root unions", () => {
+void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+anyOf, and root unions", () => {
 	const schema: Record<string, unknown> = {
 		type: "object",
 		properties: {
@@ -265,7 +265,7 @@ test("folds disjoint object unions, overlapping scalar anyOf, sibling type+anyOf
 	});
 });
 
-test("handles bare arrays, tuple prefixItems, array enums, non-string enums, $ref/$defs, cycles, x-*, and bad required", () => {
+void test("handles bare arrays, tuple prefixItems, array enums, non-string enums, $ref/$defs, cycles, x-*, and bad required", () => {
 	const schema: Record<string, unknown> = {
 		$schema: "https://json-schema.org/draft/2020-12/schema",
 		$id: "https://example.com/tool.json",
@@ -353,7 +353,7 @@ test("handles bare arrays, tuple prefixItems, array enums, non-string enums, $re
 	});
 });
 
-test("sanitizeCopilotGeminiChatTools deduplicates tool names and ensures non-empty descriptions", () => {
+void test("sanitizeCopilotGeminiChatTools deduplicates tool names and ensures non-empty descriptions", () => {
 	const tools: Record<string, unknown>[] = [
 		{
 			type: "function",

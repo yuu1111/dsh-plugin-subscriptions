@@ -12,20 +12,20 @@ import {
 	savedModelIds,
 } from "../src/client/model-filter.js";
 
-test("a provider without rows reports provider-empty, not an empty filter result", () => {
+void test("a provider without rows reports provider-empty, not an empty filter result", () => {
 	assert.equal(modelListState(0, 0), "provider-empty");
 });
 
-test("a query that matches nothing keeps the existing filter message", () => {
+void test("a query that matches nothing keeps the existing filter message", () => {
 	assert.equal(modelListState(3, 0), "filter-empty");
 });
 
-test("matches render rows, including the single-match and all-match cases", () => {
+void test("matches render rows, including the single-match and all-match cases", () => {
 	assert.equal(modelListState(3, 1), "rows");
 	assert.equal(modelListState(3, 3), "rows");
 });
 
-test("the empty-provider check is the FIRST branch, so a query cannot outrank it", () => {
+void test("the empty-provider check is the FIRST branch, so a query cannot outrank it", () => {
 	// Same input as the first case on purpose: what this pins is the ORDER of the two
 	// checks. Swapping them (asking 'did the query match?' first) turns the reported
 	// symptom back on — an empty provider would print the filter message again.
@@ -34,7 +34,7 @@ test("the empty-provider check is the FIRST branch, so a query cannot outrank it
 	// `matched` can never exceed `total`, so the only overlapping input is (0, 0).
 });
 
-test("saved visibility and display names are rows too, so they are never swallowed", () => {
+void test("saved visibility and display names are rows too, so they are never swallowed", () => {
 	assert.deepEqual(savedModelIds(["a"], { b: "Bee" }), ["a", "b"]);
 	assert.deepEqual(savedModelIds(["a", "a"], undefined), ["a"]);
 	assert.deepEqual(savedModelIds(undefined, undefined), []);
@@ -59,7 +59,7 @@ test("saved visibility and display names are rows too, so they are never swallow
 	);
 });
 
-test("the notice names the reason the payload proves, not a guess", () => {
+void test("the notice names the reason the payload proves, not a guess", () => {
 	// No account connected at all.
 	assert.equal(modelEditorNotice([]), "noAccount");
 	// Accounts exist but every discovery failed or timed out: retry, do not tell them to log in.
@@ -90,7 +90,7 @@ test("the notice names the reason the payload proves, not a guess", () => {
 	);
 });
 
-test("saved subagent speeds keep undiscovered models editable without duplicating rows", () => {
+void test("saved subagent speeds keep undiscovered models editable without duplicating rows", () => {
 	const saved = savedModelIds(undefined, undefined, { "saved-codex": "fast" });
 	assert.deepEqual(saved, ["saved-codex"]);
 	assert.equal(
@@ -112,7 +112,7 @@ test("saved subagent speeds keep undiscovered models editable without duplicatin
 	);
 });
 
-test("the combined decision counts saved rows and picks the honest notice", () => {
+void test("the combined decision counts saved rows and picks the honest notice", () => {
 	// Nothing discovered, nothing saved: no rows, and the reason is "no account yet".
 	assert.deepEqual(
 		modelEditorState({ discovered: 0, saved: 0, matched: 0, accounts: [] }),
@@ -153,7 +153,7 @@ test("the combined decision counts saved rows and picks the honest notice", () =
 		{ listState: "provider-empty", noticeKey: "modelDefaultsDiscoveryFailed" },
 	);
 });
-test("every notice has copy in both dictionaries, and the Chinese one is Chinese", () => {
+void test("every notice has copy in both dictionaries, and the Chinese one is Chinese", () => {
 	const keys = [
 		"modelDefaultsNoModels",
 		"modelDefaultsNoAccount",
@@ -172,7 +172,7 @@ test("every notice has copy in both dictionaries, and the Chinese one is Chinese
 	assert.match(en.modelDefaultsDiscoveryFailed, /refresh/i);
 });
 
-test("window labels stay compact and exact", () => {
+void test("window labels stay compact and exact", () => {
 	assert.equal(formatWindowLabel(256_000), "256K");
 	assert.equal(formatWindowLabel(500_000), "500K");
 	assert.equal(formatWindowLabel(1_000_000), "1M");
@@ -180,7 +180,7 @@ test("window labels stay compact and exact", () => {
 	assert.equal(formatWindowLabel(undefined), "");
 });
 
-test("the grok window picker offers catalog tiers minus the followed default", () => {
+void test("the grok window picker offers catalog tiers minus the followed default", () => {
 	assert.deepEqual(
 		contextWindowTiers({
 			defaultContextWindow: 256_000,
@@ -191,7 +191,7 @@ test("the grok window picker offers catalog tiers minus the followed default", (
 	assert.deepEqual(contextWindowTiers({ defaultContextWindow: 256_000 }), []);
 });
 
-test("the window picker keeps an unoffered saved tier visible instead of rewriting it", () => {
+void test("the window picker keeps an unoffered saved tier visible instead of rewriting it", () => {
 	const model = {
 		defaultContextWindow: 256_000,
 		contextWindowOptions: [256_000, 500_000],
@@ -230,7 +230,7 @@ test("the window picker keeps an unoffered saved tier visible instead of rewriti
 	}
 });
 
-test("the grok window picker copy exists in both languages", () => {
+void test("the grok window picker copy exists in both languages", () => {
 	for (const key of [
 		"modelsContextWindow",
 		"modelsContextFollow",
@@ -244,7 +244,7 @@ test("the grok window picker copy exists in both languages", () => {
 	assert.match(zh.modelsContextUnavailableOption, /\{value\}/);
 });
 
-test("an explicit override equal to the advertised default is not persisted", () => {
+void test("an explicit override equal to the advertised default is not persisted", () => {
 	const models = [
 		{ id: "grok-4.7", defaultContextWindow: 500_000 },
 		{ id: "codex-model", defaultContextWindow: 400_000 },

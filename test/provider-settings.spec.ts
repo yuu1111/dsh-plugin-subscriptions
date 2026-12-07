@@ -8,7 +8,7 @@ import {
 	validatePreferences,
 } from "../src/settings/provider-settings.js";
 
-test("display names persist per provider, trim whitespace and clear back to defaults", async () => {
+void test("display names persist per provider, trim whitespace and clear back to defaults", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "display-names-"));
 	try {
 		const store = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -48,7 +48,7 @@ test("display names persist per provider, trim whitespace and clear back to defa
 	}
 });
 
-test("Codex global budgets validate, persist, and clear independently of per-model settings", async () => {
+void test("Codex global budgets validate, persist, and clear independently of per-model settings", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "codex-budgets-"));
 	try {
 		const store = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -107,7 +107,7 @@ test("Codex global budgets validate, persist, and clear independently of per-mod
 	}
 });
 
-test("the Claude prompt-cache TTL is a Claude-only preference that persists and clears", async () => {
+void test("the Claude prompt-cache TTL is a Claude-only preference that persists and clears", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "cache-ttl-"));
 	try {
 		const store = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -145,7 +145,7 @@ test("the Claude prompt-cache TTL is a Claude-only preference that persists and 
 	}
 });
 
-test("provider selections survive refresh-independent reloads and concurrent provider saves", async () => {
+void test("provider selections survive refresh-independent reloads and concurrent provider saves", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "provider-settings-"));
 	try {
 		const path = join(dir, "settings.json");
@@ -179,7 +179,7 @@ test("provider selections survive refresh-independent reloads and concurrent pro
 	}
 });
 
-test("legacy Antigravity visibility keeps grouped picker entries without rewriting preferences", async () => {
+void test("legacy Antigravity visibility keeps grouped picker entries without rewriting preferences", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "antigravity-visibility-"));
 	try {
 		const store = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -202,7 +202,7 @@ test("legacy Antigravity visibility keeps grouped picker entries without rewriti
 	}
 });
 
-test("tool policies retain old-session settings across changes and restarts", async () => {
+void test("tool policies retain old-session settings across changes and restarts", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "provider-tools-"));
 	try {
 		const path = join(dir, "settings.json");
@@ -237,7 +237,7 @@ test("tool policies retain old-session settings across changes and restarts", as
 	}
 });
 
-test("provider settings reject invalid contexts and unsupported tools; ids are safe object keys", () => {
+void test("provider settings reject invalid contexts and unsupported tools; ids are safe object keys", () => {
 	for (const value of [0, -1, 1.2, Infinity, NaN, "500000"]) {
 		assert.throws(() =>
 			validatePreferences("codex", { contextWindows: { model: value } }),
@@ -273,7 +273,7 @@ test("provider settings reject invalid contexts and unsupported tools; ids are s
 	assert.equal(prefs.contextWindows?.toString, 123);
 });
 
-test("failed persistence leaves live settings unchanged and permits a later retry", async () => {
+void test("failed persistence leaves live settings unchanged and permits a later retry", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "provider-failure-"));
 	const { mkdir } = await import("node:fs/promises");
 	const store = new ProviderSettingsStore(join(dir, "settings.json"));
@@ -290,7 +290,7 @@ test("failed persistence leaves live settings unchanged and permits a later retr
 	}
 });
 
-test("Codex subagent speed defaults persist independently and validate model keys and tiers", async () => {
+void test("Codex subagent speed defaults persist independently and validate model keys and tiers", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "subagent-speeds-"));
 	const path = join(dir, "settings.json");
 	try {
@@ -339,7 +339,7 @@ test("Codex subagent speed defaults persist independently and validate model key
 	}
 });
 
-test("Antigravity defaults to disabled and setProviderEnabled preserves other preferences", async () => {
+void test("Antigravity defaults to disabled and setProviderEnabled preserves other preferences", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "antigravity-enabled-"));
 	try {
 		const store = new ProviderSettingsStore(join(dir, "settings.json"));

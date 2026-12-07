@@ -156,7 +156,7 @@ function credentialsDir(prefix: string, blob: string): string {
 // The constants the authorize request is built from
 // ---------------------------------------------------------------------------
 
-test("status reports the CLI version a route presents, only where one is wired", () =>
+void test("status reports the CLI version a route presents, only where one is wired", () =>
 	inIsolatedHome(async () => {
 		const controller = new SubscriptionsAuthController(
 			new OAuthFlowManager(),
@@ -176,7 +176,7 @@ test("status reports the CLI version a route presents, only where one is wired",
 		assert.equal("clientVersion" in (await controller.status("grok")), false);
 	}));
 
-test("Claude OAuth parameters match what Claude Code sends", () => {
+void test("Claude OAuth parameters match what Claude Code sends", () => {
 	// Literals on purpose. Every URL assertion below compares the request
 	// against these same constants, so only a literal can catch someone
 	// changing one — which is exactly the regression that shipped before.
@@ -194,7 +194,7 @@ test("Claude OAuth parameters match what Claude Code sends", () => {
 // Reading the Claude Code credential store
 // ---------------------------------------------------------------------------
 
-test(
+void test(
 	"readClaudeCodeCredentials returns session from .credentials.json",
 	needsFileStore,
 	async () => {
@@ -213,7 +213,7 @@ test(
 	},
 );
 
-test(
+void test(
 	"readClaudeCodeCredentials returns undefined when no credentials file",
 	needsFileStore,
 	async () => {
@@ -224,7 +224,7 @@ test(
 	},
 );
 
-test(
+void test(
 	"readClaudeCodeCredentials returns undefined for malformed JSON",
 	needsFileStore,
 	async () => {
@@ -239,7 +239,7 @@ test(
 	},
 );
 
-test(
+void test(
 	"readClaudeCodeCredentials returns undefined for incomplete credentials",
 	needsFileStore,
 	async () => {
@@ -261,7 +261,7 @@ test(
 	},
 );
 
-test(
+void test(
 	"readClaudeCodeCredentials returns undefined for EMPTY-string credentials",
 	needsFileStore,
 	async () => {
@@ -292,7 +292,7 @@ test(
 	},
 );
 
-test(
+void test(
 	"readClaudeCodeCredentials reads bare fields (no claudeAiOauth wrapper)",
 	needsFileStore,
 	async () => {
@@ -318,7 +318,7 @@ test(
 // login('claude'): the two paths
 // ---------------------------------------------------------------------------
 
-test("login(claude): credentials found → instant import, session persisted", async () => {
+void test("login(claude): credentials found → instant import, session persisted", async () => {
 	await inIsolatedHome(async () => {
 		const controller = makeController(() => FAKE_SESSION);
 		const { authorizeUrl } = await controller.login("claude");
@@ -332,7 +332,7 @@ test("login(claude): credentials found → instant import, session persisted", a
 	});
 });
 
-test(
+void test(
 	"login(claude): the shipped controller reads the credential store by default",
 	needsFileStore,
 	async () => {
@@ -363,7 +363,7 @@ test(
 	},
 );
 
-test("login(claude): credentials absent → OAuth fallback with Claude Code parameters", async () => {
+void test("login(claude): credentials absent → OAuth fallback with Claude Code parameters", async () => {
 	await inIsolatedHome(async () => {
 		const controller = makeController(() => undefined);
 		try {
@@ -409,7 +409,7 @@ test("login(claude): credentials absent → OAuth fallback with Claude Code para
 	});
 });
 
-test("login(codex): status stays busy through the token exchange so the Settings page keeps polling", async () => {
+void test("login(codex): status stays busy through the token exchange so the Settings page keeps polling", async () => {
 	await inIsolatedHome(async () => {
 		// The loopback flow drops its attempt the moment the code arrives, while
 		// the exchange + persist still runs for seconds on a slow link. The page
@@ -510,7 +510,7 @@ test("login(codex): status stays busy through the token exchange so the Settings
 	});
 });
 
-test("login(claude): a later import cancels the OAuth attempt left in flight", async () => {
+void test("login(claude): a later import cancels the OAuth attempt left in flight", async () => {
 	await inIsolatedHome(async () => {
 		// The user clicks Connect with no credentials, then logs in through the
 		// CLI and clicks again. Without the cancel, the first attempt's listener
@@ -647,7 +647,7 @@ async function deliverCallback(
 	return held;
 }
 
-test("login(claude): an import beats a token exchange that is still running", async () => {
+void test("login(claude): an import beats a token exchange that is still running", async () => {
 	await inIsolatedHome(async () => {
 		let credentials: ClaudeSession | undefined;
 		const flows = new OAuthFlowManager();
@@ -684,7 +684,7 @@ test("login(claude): an import beats a token exchange that is still running", as
 	});
 });
 
-test("login(claude): an import beats a token exchange that then fails", async () => {
+void test("login(claude): an import beats a token exchange that then fails", async () => {
 	await inIsolatedHome(async () => {
 		// The mirror of the success case: the superseded exchange loses its
 		// network instead of returning a token. Its failure belongs to a claim
@@ -726,7 +726,7 @@ test("login(claude): an import beats a token exchange that then fails", async ()
 	});
 });
 
-test("login(claude): a logout beats a token exchange that is still running", async () => {
+void test("login(claude): a logout beats a token exchange that is still running", async () => {
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
 		const controller = makeController(() => undefined, flows);
@@ -754,7 +754,7 @@ test("login(claude): a logout beats a token exchange that is still running", asy
 	});
 });
 
-test("claude: an import and a logout fired together settle in call order", async () => {
+void test("claude: an import and a logout fired together settle in call order", async () => {
 	await inIsolatedHome(async () => {
 		// Both endpoints read-modify-write the same store file. Fired without an
 		// await between them they would race there, so the writes are queued per
@@ -813,7 +813,7 @@ function okValue<T>(result: RpcResult<unknown>, what: string): T {
 	return result.value as T;
 }
 
-test("auth RPC: status / login / cancel round trip", async (t) => {
+void test("auth RPC: status / login / cancel round trip", async (t) => {
 	await inIsolatedHome(async () => {
 		// Driven through codex, whose login always takes the OAuth branch: this
 		// covers the endpoint routing and the status shape the Settings page
@@ -863,7 +863,7 @@ test("auth RPC: status / login / cancel round trip", async (t) => {
 	});
 });
 
-test("auth RPC: an unknown provider is rejected, not dispatched", async (t) => {
+void test("auth RPC: an unknown provider is rejected, not dispatched", async (t) => {
 	await inIsolatedHome(async () => {
 		const handler = await mountPlugin(t);
 		const result = await handler("login", { provider: "gemini" }, signal());
@@ -874,7 +874,7 @@ test("auth RPC: an unknown provider is rejected, not dispatched", async (t) => {
 	});
 });
 
-test("login(antigravity): no client configuration opens the Google PKCE authorization flow", async () => {
+void test("login(antigravity): no client configuration opens the Google PKCE authorization flow", async () => {
 	await inIsolatedHome(() =>
 		withEnv("ANTIGRAVITY_CLIENT_ID", "", () =>
 			withEnv("ANTIGRAVITY_CLIENT_SECRET", "", async () => {

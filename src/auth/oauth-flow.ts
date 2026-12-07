@@ -239,7 +239,6 @@ export class OAuthFlowManager {
 				return;
 			}
 			if (url.searchParams.get("state") !== input.state) {
-				// A stray or replayed redirect must not kill the real attempt.
 				response.writeHead(400, { "content-type": "text/plain" });
 				response.end("state mismatch");
 				return;

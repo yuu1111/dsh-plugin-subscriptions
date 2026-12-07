@@ -29,7 +29,7 @@ import type { UsageWindow } from "../src/client/SubscriptionsSection.js";
 import type { ProviderUsageDisplay } from "../src/client/SubscriptionUsageBadge.js";
 import { visibleUsageWindows } from "../src/client/usage-window-filter.js";
 
-await test("media tool views render the preparing phase before arguments are available", () => {
+void test("media tool views render the preparing phase before arguments are available", () => {
 	for (const [Component, name] of [
 		[ImageGenerateToolview, "image_generate"],
 		[VideoGenerateToolview, "video_generate"],
@@ -51,7 +51,7 @@ await test("media tool views render the preparing phase before arguments are ava
 	}
 });
 
-await test("media views observe streaming prompt updates and settled arguments", () => {
+void test("media views observe streaming prompt updates and settled arguments", () => {
 	for (const [Component, name] of [
 		[ImageGenerateToolview, "image_generate"],
 		[VideoGenerateToolview, "video_generate"],
@@ -110,7 +110,7 @@ function legacyView(block: ToolCallBlock): ToolCallBlock {
 	return copy;
 }
 
-await test("media views support legacy calls without argument views", () => {
+void test("media views support legacy calls without argument views", () => {
 	for (const [Component, name] of [
 		[ImageGenerateToolview, "image_generate"],
 		[VideoGenerateToolview, "video_generate"],
@@ -175,7 +175,7 @@ function display(
 	};
 }
 
-await test("Codex exhaustion notice renders localized credits and reset guidance only for all displayed exhausted accounts", () => {
+void test("Codex exhaustion notice renders localized credits and reset guidance only for all displayed exhausted accounts", () => {
 	const d = display("codex", [{ kind: "weekly", usedPercent: 100 }]);
 	d.accounts.push({
 		key: "second",
@@ -227,7 +227,7 @@ await test("Codex exhaustion notice renders localized credits and reset guidance
 	);
 });
 
-await test("native shared account panel follows used/remaining quota display mode despite an Argon-only whitelist", () => {
+void test("native shared account panel follows used/remaining quota display mode despite an Argon-only whitelist", () => {
 	const shared: UsageWindow[] = [
 		{ kind: "weekly", scope: "Gemini Models", usedPercent: 27 },
 		{ kind: "session", scope: "Gemini Models", usedPercent: 7 },
@@ -301,7 +301,7 @@ await test("native shared account panel follows used/remaining quota display mod
 	}
 });
 
-await test("Antigravity compact readout selects exact current model, not the entire catalog", () => {
+void test("Antigravity compact readout selects exact current model, not the entire catalog", () => {
 	const d = display("antigravity", [
 		...windows,
 		{ kind: "weekly", scope: "gemini-model-59", usedPercent: 81 },
@@ -318,7 +318,7 @@ await test("Antigravity compact readout selects exact current model, not the ent
 	assert.ok(compactSegment(d, "gemini-model-1").length < 90);
 });
 
-await test("the compact readout drops window labels, freshness, overflow and credits", () => {
+void test("the compact readout drops window labels, freshness, overflow and credits", () => {
 	const d = display("codex", [
 		{ kind: "session", usedPercent: 13 },
 		{ kind: "weekly", usedPercent: 25 },
@@ -338,7 +338,7 @@ await test("the compact readout drops window labels, freshness, overflow and cre
 	);
 });
 
-await test("compact summary counts signed-in accounts without aggregating their percentages", () => {
+void test("compact summary counts signed-in accounts without aggregating their percentages", () => {
 	const d = display("codex", [
 		{ kind: "session", usedPercent: 13 },
 		{ kind: "weekly", usedPercent: 25 },
@@ -362,7 +362,7 @@ await test("compact summary counts signed-in accounts without aggregating their 
 	);
 });
 
-await test("enabledBadgeRoster skips disabled Antigravity accounts so the badge neither polls nor displays them", () => {
+void test("enabledBadgeRoster skips disabled Antigravity accounts so the badge neither polls nor displays them", () => {
 	const roster = enabledBadgeRoster({
 		codex: { busy: false, accounts: [{ key: "c1", isDefault: true }] },
 		antigravity: {
@@ -382,7 +382,7 @@ await test("enabledBadgeRoster skips disabled Antigravity accounts so the badge 
 	]);
 });
 
-await test("preview promotes current-model windows without losing, merging, or mutating data", () => {
+void test("preview promotes current-model windows without losing, merging, or mutating data", () => {
 	const original = structuredClone(windows);
 	const { shown, hidden } = previewWindows(windows, "gemini-model-59");
 	assert.equal(shown.length, 4);
@@ -394,7 +394,7 @@ await test("preview promotes current-model windows without losing, merging, or m
 	assert.deepEqual(previewWindows(windows.slice(0, 2)).hidden, []);
 });
 
-await test("rendered account keeps other windows in a closed native disclosure with localized labels", () => {
+void test("rendered account keeps other windows in a closed native disclosure with localized labels", () => {
 	for (const dictionary of [en, zh]) {
 		const translate = (
 			key: keyof typeof en,
@@ -419,7 +419,7 @@ await test("rendered account keeps other windows in a closed native disclosure w
 	}
 });
 
-await test("Google dialog previews and disclosure counts only include selected models", () => {
+void test("Google dialog previews and disclosure counts only include selected models", () => {
 	const filtered = visibleUsageWindows("antigravity", windows, [
 		"gemini-model-1",
 		"gemini-model-59",
@@ -455,7 +455,7 @@ await test("Google dialog previews and disclosure counts only include selected m
 	}
 });
 
-await test("provider ordering stays independent from model-window filtering", () => {
+void test("provider ordering stays independent from model-window filtering", () => {
 	const all = [display("codex"), display()];
 	assert.deepEqual(collapsedDisplays(all, "antigravity"), [all[1]]);
 	assert.deepEqual(expandedDisplays(all, "antigravity"), [all[1], all[0]]);
@@ -464,7 +464,7 @@ await test("provider ordering stays independent from model-window filtering", ()
 	assert.deepEqual(collapsedDisplays(all, "grok"), []);
 });
 
-await test("a non-subscription model clears the badge instead of keeping the last subscription", () => {
+void test("a non-subscription model clears the badge instead of keeping the last subscription", () => {
 	const codex = { provider: "codex", model: "gpt-test" };
 	const anti = { provider: "antigravity", model: "gemini-model-59" };
 	const api = { provider: "deepseek", model: "deepseek-chat" };
@@ -504,7 +504,7 @@ await test("a non-subscription model clears the badge instead of keeping the las
 	);
 });
 
-await test("data icon supports both DSH export names without requiring either named import", () => {
+void test("data icon supports both DSH export names without requiring either named import", () => {
 	const modern = () => createElement("svg", { "data-version": "modern" });
 	const legacy = () => createElement("svg", { "data-version": "legacy" });
 	assert.equal(
@@ -525,7 +525,7 @@ await test("data icon supports both DSH export names without requiring either na
 	assert.equal(renderToStaticMarkup(createElement(usageBadgeIcon({}))), "");
 });
 
-await test("Antigravity previews only the exact current model, retaining all hidden windows", () => {
+void test("Antigravity previews only the exact current model, retaining all hidden windows", () => {
 	const original = structuredClone(windows);
 	assert.deepEqual(previewWindows(windows, undefined, "antigravity"), {
 		shown: [],
@@ -559,7 +559,7 @@ await test("Antigravity previews only the exact current model, retaining all hid
 	}
 });
 
-await test("inactive Antigravity renders every model inside a closed disclosure", () => {
+void test("inactive Antigravity renders every model inside a closed disclosure", () => {
 	const translate = (key: keyof typeof en, params?: Record<string, unknown>) =>
 		en[key].replace(/\{(\w+)\}/g, (_, name: string) =>
 			String(params?.[name] ?? ""),
@@ -577,7 +577,7 @@ await test("inactive Antigravity renders every model inside a closed disclosure"
 	assert.ok(!html.includes('open=""'));
 });
 
-await test("model reader observes switches within the same provider and handles missing directories", async () => {
+void test("model reader observes switches within the same provider and handles missing directories", async () => {
 	let model = "one";
 	const read = createCurrentModelReader(
 		() => ({
@@ -608,7 +608,7 @@ await test("model reader observes switches within the same provider and handles 
 	);
 });
 
-await test("Antigravity badge previews variant quota scopes for the grouped current model", () => {
+void test("Antigravity badge previews variant quota scopes for the grouped current model", () => {
 	const windows: UsageWindow[] = [
 		{ kind: "other", scope: "claude-opus-5-5-medium", usedPercent: 70 },
 		{ kind: "other", scope: "gemini-4-argon-high", usedPercent: 20 },
@@ -619,7 +619,7 @@ await test("Antigravity badge previews variant quota scopes for the grouped curr
 	assert.deepEqual(preview.hidden, [windows[0]]);
 });
 
-await test("the compact readout keeps the percentage mode and unknown values, and leaves source detail to the dialog", () => {
+void test("the compact readout keeps the percentage mode and unknown values, and leaves source detail to the dialog", () => {
 	const d = display("claude", [
 		{ kind: "weekly", scope: "Opus", usedPercent: 28 },
 	]);

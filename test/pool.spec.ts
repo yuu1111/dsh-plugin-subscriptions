@@ -44,7 +44,7 @@ const OPTIONS: GenerateOptions = {
 	messages: [],
 };
 
-test("prepared pools dispatch only members whose capabilities were resolved", async () => {
+void test("prepared pools dispatch only members whose capabilities were resolved", async () => {
 	const adapter = new FakeAdapter(() => serveOk());
 	adapter.resolveOwnModel = async (provider, model, account?: string) => {
 		if (account === "a1") {
@@ -75,7 +75,7 @@ test("prepared pools dispatch only members whose capabilities were resolved", as
 });
 
 for (const withUsage of [false, true]) {
-	test(`pool handles terminal failure before content (usage=${withUsage}) like a thrown failure`, async () => {
+	void test(`pool handles terminal failure before content (usage=${withUsage}) like a thrown failure`, async () => {
 		const adapter = new FakeAdapter(async function* (_options, account) {
 			if (account === "a1") {
 				if (withUsage) {
@@ -104,7 +104,7 @@ for (const withUsage of [false, true]) {
 	});
 }
 
-test("pool preserves external terminal failure code and provider facts", async () => {
+void test("pool preserves external terminal failure code and provider facts", async () => {
 	const adapter = new FakeAdapter(async function* () {
 		yield {
 			type: "finish",
@@ -130,7 +130,7 @@ test("pool preserves external terminal failure code and provider facts", async (
 	assert.deepEqual(adapter.accounts, ["a1"]);
 });
 
-test("pool canonicalizes legacy aliases before deduplication", async () => {
+void test("pool canonicalizes legacy aliases before deduplication", async () => {
 	const adapter = new FakeAdapter(() => serveOk());
 	const pool = new PoolAdapter({
 		adapters: { codex: adapter },
@@ -160,7 +160,7 @@ test("pool canonicalizes legacy aliases before deduplication", async () => {
 	assert.deepEqual(adapter.accounts, ["canonical"]);
 });
 
-test("pool context intersects each account and each model, including same-provider tiers", async () => {
+void test("pool context intersects each account and each model, including same-provider tiers", async () => {
 	const adapter = new FakeAdapter(() => serveOk());
 	const visited: string[] = [];
 	adapter.resolveOwnModel = async (
@@ -378,7 +378,7 @@ function source(
 	return { catalogs: accounts.map((account) => ({ account, models })) };
 }
 
-test("unionAccountCatalogs keeps the first account's row and appends unique ids", async () => {
+void test("unionAccountCatalogs keeps the first account's row and appends unique ids", async () => {
 	const models = await unionAccountCatalogs(["plus", "max"], (account) =>
 		Promise.resolve(
 			account === "plus"
@@ -396,7 +396,7 @@ test("unionAccountCatalogs keeps the first account's row and appends unique ids"
 	assert.equal(models[0]?.name, "Sonnet");
 });
 
-test("unionAccountCatalogs reorders by catalog priority after the merge", async () => {
+void test("unionAccountCatalogs reorders by catalog priority after the merge", async () => {
 	const models = await unionAccountCatalogs(["plus", "pro"], (account) =>
 		Promise.resolve(
 			account === "plus"
@@ -461,7 +461,7 @@ test("unionAccountCatalogs reorders by catalog priority after the merge", async 
 	);
 });
 
-test("unionAccountCatalogs sits out an account that throws so siblings still list", async () => {
+void test("unionAccountCatalogs sits out an account that throws so siblings still list", async () => {
 	const models = await unionAccountCatalogs(["expired", "ok"], (account) =>
 		account === "ok"
 			? Promise.resolve([
@@ -475,7 +475,7 @@ test("unionAccountCatalogs sits out an account that throws so siblings still lis
 	);
 });
 
-test("unionAccountCatalogs sits out an account that exceeds the timeout", async () => {
+void test("unionAccountCatalogs sits out an account that exceeds the timeout", async () => {
 	const started = Date.now();
 	const models = await unionAccountCatalogs(
 		["plus", "max"],
@@ -504,7 +504,7 @@ test("unionAccountCatalogs sits out an account that exceeds the timeout", async 
 	assert.ok(Date.now() - started < 500);
 });
 
-test("buildAccountPools pools two accounts of one provider under the wire id", () => {
+void test("buildAccountPools pools two accounts of one provider under the wire id", () => {
 	const pools = buildAccountPools({
 		claude: source("claude", ["claude-sonnet-4-5-20250929"], ["alice", "bob"]),
 	});
@@ -525,7 +525,7 @@ test("buildAccountPools pools two accounts of one provider under the wire id", (
 	);
 });
 
-test("buildAccountPools does not cross providers or invent a family key", () => {
+void test("buildAccountPools does not cross providers or invent a family key", () => {
 	const pools = buildAccountPools({
 		copilot: source("copilot", ["gpt-5.4", "claude-sonnet-4.5"]),
 		codex: source("codex", ["gpt-5.4"]),
@@ -551,7 +551,7 @@ test("buildAccountPools does not cross providers or invent a family key", () => 
 	);
 });
 
-test("buildAccountPools only pools accounts whose catalog lists the model", () => {
+void test("buildAccountPools only pools accounts whose catalog lists the model", () => {
 	const pools = buildAccountPools({
 		claude: {
 			catalogs: [
@@ -579,7 +579,7 @@ test("buildAccountPools only pools accounts whose catalog lists the model", () =
 	]);
 });
 
-test("buildAccountPools records a single-account model as a one-member route", () => {
+void test("buildAccountPools records a single-account model as a one-member route", () => {
 	const pools = buildAccountPools({
 		claude: source("claude", ["claude-sonnet-5"], ["alice"]),
 		codex: source("codex", ["gpt-5.4"], ["a1", "a2"]),
@@ -590,7 +590,7 @@ test("buildAccountPools records a single-account model as a one-member route", (
 	assert.equal(pools.get(poolKey("codex", "gpt-5.4"))?.members.length, 2);
 });
 
-test("modelsForProvider lists only extra tiers, not account pools", async () => {
+void test("modelsForProvider lists only extra tiers, not account pools", async () => {
 	const { pool } = makePool(
 		{ codex: new FakeAdapter(() => serveOk()) },
 		{
@@ -611,7 +611,7 @@ test("modelsForProvider lists only extra tiers, not account pools", async () => 
 	assert.deepEqual(await pool.modelsForProvider("claude"), []);
 });
 
-test("a model listed by one account is pinned to that account", async () => {
+void test("a model listed by one account is pinned to that account", async () => {
 	const family = new Map<string, PoolDefinition>([
 		[
 			poolKey("codex", "pro-only"),
@@ -630,14 +630,14 @@ test("a model listed by one account is pinned to that account", async () => {
 	assert.deepEqual(codex.accounts, ["max"]);
 });
 
-test("owns recognizes the account pool on its provider and catalog id", async () => {
+void test("owns recognizes the account pool on its provider and catalog id", async () => {
 	const { pool } = makePool({ codex: new FakeAdapter(() => serveOk()) });
 	assert.equal(await pool.owns("codex", "m"), true);
 	assert.equal(await pool.owns("claude", "m"), false);
 	assert.equal(await pool.owns("codex", "unknown"), false);
 });
 
-test("a tier overriding an account-pool id wins with a single warning", async () => {
+void test("a tier overriding an account-pool id wins with a single warning", async () => {
 	const { pool, warnings } = makePool(
 		{
 			codex: new FakeAdapter(() => serveOk()),
@@ -657,7 +657,7 @@ test("a tier overriding an account-pool id wins with a single warning", async ()
 	);
 });
 
-test("invalidate drops the pools snapshot so the next read reassembles", async () => {
+void test("invalidate drops the pools snapshot so the next read reassembles", async () => {
 	let reads = 0;
 	const familiesFn = async (): Promise<Map<string, PoolDefinition>> => {
 		reads += 1;
@@ -675,7 +675,7 @@ test("invalidate drops the pools snapshot so the next read reassembles", async (
 	assert.equal(reads, 2);
 });
 
-test("priority: the first healthy account serves", async () => {
+void test("priority: the first healthy account serves", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool } = makePool({ codex });
 	const chunks = await collect(pool.stream(OPTIONS));
@@ -684,7 +684,7 @@ test("priority: the first healthy account serves", async () => {
 	assert.equal(codex.calls, 1);
 });
 
-test("priority: a configured member without an account uses the default account", async () => {
+void test("priority: a configured member without an account uses the default account", async () => {
 	const codex = new FakeAdapter(() => serveOk("codex"));
 	const family = new Map<string, PoolDefinition>([
 		[
@@ -705,7 +705,7 @@ test("priority: a configured member without an account uses the default account"
 	assert.deepEqual(codex.accounts, ["alice"]);
 });
 
-test("priority: a cooling account is skipped", async () => {
+void test("priority: a cooling account is skipped", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool, health } = makePool({ codex });
 	health.markUnavailable(memberKey("codex", "a1", "m"), 60_000, "QUOTA");
@@ -714,7 +714,7 @@ test("priority: a cooling account is skipped", async () => {
 	assert.deepEqual(codex.accounts, ["a2"]);
 });
 
-test("priority: a sticky session keeps its account after the leader recovers", async () => {
+void test("priority: a sticky session keeps its account after the leader recovers", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool, health } = makePool({ codex });
 	const options = { ...OPTIONS, sessionId: SessionId("s1") };
@@ -748,7 +748,7 @@ function windowUsage(usedPercent: number, horizonMs: number): ProviderUsage {
 	};
 }
 
-test("quota_aware: the most urgent window (soon reset, plenty left) wins", async () => {
+void test("quota_aware: the most urgent window (soon reset, plenty left) wins", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool } = makePool(
 		{ codex },
@@ -765,7 +765,7 @@ test("quota_aware: the most urgent window (soon reset, plenty left) wins", async
 });
 
 for (const strategy of ["quota_aware", "quota_normalized"] as const) {
-	test(`${strategy}: independently selects across mixed session and weekly windows`, async () => {
+	void test(`${strategy}: independently selects across mixed session and weekly windows`, async () => {
 		const codex = new FakeAdapter((_options, account) => serveOk(account));
 		// a1: Session window has 3h left (ratio ~1.33), weekly window has 6d left (ratio ~1.05)
 		// a2: Session window has 5h left (ratio 1.0), weekly window has 36h (~1.5d) left with 95% quota (ratio ~4.4)
@@ -822,7 +822,7 @@ for (const strategy of ["quota_aware", "quota_normalized"] as const) {
 }
 
 for (const strategy of ["quota_aware", "quota_normalized"] as const) {
-	test(`${strategy}: a near-full account is deferred behind a healthy account`, async () => {
+	void test(`${strategy}: a near-full account is deferred behind a healthy account`, async () => {
 		const codex = new FakeAdapter((_options, account) => serveOk(account));
 		const { pool } = makePool(
 			{ codex },
@@ -845,7 +845,7 @@ for (const strategy of [
 	"quota_normalized",
 ] as const) {
 	for (const full of [100, 105]) {
-		test(`${strategy}: ${full}% never spends credits ahead of 95%`, async () => {
+		void test(`${strategy}: ${full}% never spends credits ahead of 95%`, async () => {
 			const codex = new FakeAdapter((_options, account) => serveOk(account));
 			const { pool } = makePool(
 				{ codex },
@@ -866,7 +866,7 @@ for (const strategy of [
 		});
 	}
 
-	test(`${strategy}: all exhausted accounts stop with actionable quota notice, without requests`, async () => {
+	void test(`${strategy}: all exhausted accounts stop with actionable quota notice, without requests`, async () => {
 		const codex = new FakeAdapter(() => serveOk("would spend credits"));
 		const { pool, warnings } = makePool(
 			{ codex },
@@ -897,7 +897,7 @@ for (const strategy of [
 		);
 	});
 
-	test(`${strategy}: remaining credits keep a fully used account available after included quota`, async () => {
+	void test(`${strategy}: remaining credits keep a fully used account available after included quota`, async () => {
 		const codex = new FakeAdapter((_options, account) => serveOk(account));
 		const funded = {
 			...windowUsage(100, 60_000),
@@ -917,7 +917,7 @@ for (const strategy of [
 		assert.deepEqual(codex.accounts, ["a1"]);
 	});
 
-	test(`${strategy}: included quota is spent before a credit-funded account`, async () => {
+	void test(`${strategy}: included quota is spent before a credit-funded account`, async () => {
 		const codex = new FakeAdapter((_options, account) => serveOk(account));
 		const funded = {
 			...windowUsage(100, 60_000),
@@ -937,7 +937,7 @@ for (const strategy of [
 		assert.deepEqual(codex.accounts, ["a2"]);
 	});
 
-	test(`${strategy}: sticky credit-funded account yields when another account still has near-full included quota`, async () => {
+	void test(`${strategy}: sticky credit-funded account yields when another account still has near-full included quota`, async () => {
 		const funded = {
 			...windowUsage(100, 60_000),
 			credits: { hasCredits: true, unlimited: false, balance: "12.5" },
@@ -962,7 +962,7 @@ for (const strategy of [
 		assert.deepEqual(codex.accounts, ["a1", "a2"]);
 	});
 
-	test(`${strategy}: sticky credit-funded account holds when all included quota is exhausted`, async () => {
+	void test(`${strategy}: sticky credit-funded account holds when all included quota is exhausted`, async () => {
 		const funded = {
 			...windowUsage(100, 60_000),
 			credits: { hasCredits: true, unlimited: false, balance: "12.5" },
@@ -1003,7 +1003,7 @@ for (const strategy of [
 		assert.deepEqual(codex.accounts, ["a2", "a2", "a1"]);
 	});
 
-	test(`${strategy}: sticky account loses eligibility once exhausted and returns after reset`, async () => {
+	void test(`${strategy}: sticky account loses eligibility once exhausted and returns after reset`, async () => {
 		let firstUsed = 10;
 		const codex = new FakeAdapter((_options, account) => serveOk(account));
 		const { pool, usage } = makePool(
@@ -1030,7 +1030,7 @@ for (const strategy of [
 	});
 }
 
-test("quota_aware: near-full accounts rank by remaining quota rather than pool order", async () => {
+void test("quota_aware: near-full accounts rank by remaining quota rather than pool order", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool } = makePool(
 		{ codex },
@@ -1046,7 +1046,7 @@ test("quota_aware: near-full accounts rank by remaining quota rather than pool o
 	assert.deepEqual(codex.accounts, ["a2"]);
 });
 
-test("quota_aware: fallback failure never falls through to a known exhausted account", async () => {
+void test("quota_aware: fallback failure never falls through to a known exhausted account", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1"
 			? serveOk("would spend credits")
@@ -1066,7 +1066,7 @@ test("quota_aware: fallback failure never falls through to a known exhausted acc
 	assert.deepEqual(codex.accounts, ["a2"]);
 });
 
-test("quota_aware: an account without telemetry sinks behind a measured one", async () => {
+void test("quota_aware: an account without telemetry sinks behind a measured one", async () => {
 	const copilot = new FakeAdapter((_options, account) => serveOk(account));
 	const family = new Map<string, PoolDefinition>([
 		[
@@ -1092,7 +1092,7 @@ test("quota_aware: an account without telemetry sinks behind a measured one", as
 	assert.deepEqual(copilot.accounts, ["a2"]);
 });
 
-test("quota_aware: hysteresis holds the sticky account until the margin is beaten", async () => {
+void test("quota_aware: hysteresis holds the sticky account until the margin is beaten", async () => {
 	const data: Record<string, ProviderUsage> = {
 		"codex/a1": windowUsage(0, 100 * 60_000),
 		"codex/a2": windowUsage(0, 10 * 60_000),
@@ -1120,7 +1120,7 @@ test("quota_aware: hysteresis holds the sticky account until the margin is beate
 	assert.equal((switched[0] as { text: string }).text, "a1");
 });
 
-test("stream: a pre-chunk quota failure cools the whole account and fails over", async () => {
+void test("stream: a pre-chunk quota failure cools the whole account and fails over", async () => {
 	const usageCalls: string[] = [];
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1"
@@ -1162,7 +1162,7 @@ test("stream: a pre-chunk quota failure cools the whole account and fails over",
 	assert.equal(usageCalls.length, 2);
 });
 
-test("stream: a claude quota failure cools only the failing member", async () => {
+void test("stream: a claude quota failure cools only the failing member", async () => {
 	const claude = new FakeAdapter((_options, account) =>
 		account === "a1"
 			? serveFail(new LlmError("lane full", "QUOTA"))
@@ -1193,7 +1193,7 @@ test("stream: a claude quota failure cools only the failing member", async () =>
 	);
 });
 
-test("stream: a transient failure does not invalidate the usage snapshot", async () => {
+void test("stream: a transient failure does not invalidate the usage snapshot", async () => {
 	const usageCalls: string[] = [];
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1"
@@ -1222,7 +1222,7 @@ test("stream: a transient failure does not invalidate the usage snapshot", async
 	assert.equal(usageCalls.length, 1);
 });
 
-test("stream: quota_aware selection never re-hits a usage endpoint still cooling down from a 429 (issue #46)", async () => {
+void test("stream: quota_aware selection never re-hits a usage endpoint still cooling down from a 429 (issue #46)", async () => {
 	// Every quota_aware stream() re-consults quotaFor for every usable member
 	// (see select() above), so a real completion loop calls it once per
 	// request. Anthropic's usage endpoint rate-limits progressively — each hit
@@ -1261,7 +1261,7 @@ test("stream: quota_aware selection never re-hits a usage endpoint still cooling
 	);
 });
 
-test("stream: a caller abandoning the stream closes the member stream", async () => {
+void test("stream: a caller abandoning the stream closes the member stream", async () => {
 	let closed = false;
 	async function* longServe(): AsyncIterable<StreamChunk> {
 		try {
@@ -1280,7 +1280,7 @@ test("stream: a caller abandoning the stream closes the member stream", async ()
 	assert.equal(closed, true);
 });
 
-test("stream: a post-chunk failure propagates without switching accounts", async () => {
+void test("stream: a post-chunk failure propagates without switching accounts", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1"
 			? servePartial(new LlmError("boom", "SERVER"))
@@ -1294,7 +1294,7 @@ test("stream: a post-chunk failure propagates without switching accounts", async
 	assert.deepEqual(codex.accounts, ["a1"]);
 });
 
-test("stream: request-fault failures rethrow without trying other accounts", async () => {
+void test("stream: request-fault failures rethrow without trying other accounts", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1"
 			? serveFail(new LlmError("too long", "CONTEXT_WINDOW_EXCEEDED"))
@@ -1310,7 +1310,7 @@ test("stream: request-fault failures rethrow without trying other accounts", asy
 	assert.equal(health.isAvailable(memberKey("codex", "a1", "m")), true);
 });
 
-test("stream: an empty completion fails over without parking the member", async () => {
+void test("stream: an empty completion fails over without parking the member", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1"
 			? serveFail(
@@ -1327,7 +1327,7 @@ test("stream: an empty completion fails over without parking the member", async 
 	assert.equal(health.isMemberAvailable("codex", "a1", "m"), true);
 });
 
-test("stream: empty completions in one session do not stall another session", async () => {
+void test("stream: empty completions in one session do not stall another session", async () => {
 	const codex = new FakeAdapter((options, account) =>
 		options.sessionId === SessionId("poison")
 			? serveFail(
@@ -1360,7 +1360,7 @@ for (const strategy of [
 	"quota_aware",
 	"quota_normalized",
 ] as const) {
-	test(`stream: ${strategy} gives no wait when the member with an empty completion can retry at once`, async () => {
+	void test(`stream: ${strategy} gives no wait when the member with an empty completion can retry at once`, async () => {
 		for (const limitMs of [60 * 60_000, 3 * 24 * 60 * 60_000]) {
 			let empties = 0;
 			const codex = new FakeAdapter((_options, account) => {
@@ -1399,7 +1399,7 @@ for (const strategy of [
 	});
 }
 
-test("stream: an empty first stream counts as a transient failure", async () => {
+void test("stream: an empty first stream counts as a transient failure", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		account === "a1" ? serveEmpty() : serveOk("a2"),
 	);
@@ -1408,7 +1408,7 @@ test("stream: an empty first stream counts as a transient failure", async () => 
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 });
 
-test("stream: an exhausted pool throws RATE_LIMIT with the earliest recovery hint", async () => {
+void test("stream: an exhausted pool throws RATE_LIMIT with the earliest recovery hint", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		serveFail(
 			new LlmError(account, "RATE_LIMIT", {
@@ -1433,7 +1433,7 @@ test("stream: an exhausted pool throws RATE_LIMIT with the earliest recovery hin
 	});
 });
 
-test("Codex stream overload preserves the reported seconds through pool exhaustion", async (t) => {
+void test("Codex stream overload preserves the reported seconds through pool exhaustion", async (t) => {
 	const now = Date.now();
 	t.mock.timers.enable({ apis: ["Date"], now });
 	const { ResponsesStreamTranslator } = await import(
@@ -1466,7 +1466,7 @@ test("Codex stream overload preserves the reported seconds through pool exhausti
 	}
 });
 
-test("stream: a transport failure on a single-member pool is reported as TRANSPORT, not RATE_LIMIT (issue #139)", async () => {
+void test("stream: a transport failure on a single-member pool is reported as TRANSPORT, not RATE_LIMIT (issue #139)", async () => {
 	const transport = new LlmError(
 		"codex API request failed: ECONNRESET",
 		"TRANSPORT",
@@ -1507,7 +1507,7 @@ test("stream: a transport failure on a single-member pool is reported as TRANSPO
 	);
 });
 
-test("stream: a pool whose every member is already cooling reports the cooling reason (issue #139)", async () => {
+void test("stream: a pool whose every member is already cooling reports the cooling reason (issue #139)", async () => {
 	const codex = new FakeAdapter(() => serveOk());
 	const { pool, health } = makePool({ codex });
 	const now = Date.now();
@@ -1538,7 +1538,7 @@ test("stream: a pool whose every member is already cooling reports the cooling r
 	assert.equal(codex.calls, 0);
 });
 
-test("stream: a mixed failover keeps the last member's code with the cooling member's recovery hint", async () => {
+void test("stream: a mixed failover keeps the last member's code with the cooling member's recovery hint", async () => {
 	const codex = new FakeAdapter((_options, account) =>
 		serveFail(
 			account === "a1"
@@ -1562,7 +1562,7 @@ test("stream: a mixed failover keeps the last member's code with the cooling mem
 	});
 });
 
-test("resolveModel uses the pool display name", async () => {
+void test("resolveModel uses the pool display name", async () => {
 	const family = new Map<string, PoolDefinition>([
 		[
 			poolKey("codex", "m"),
@@ -1585,7 +1585,7 @@ test("resolveModel uses the pool display name", async () => {
 	assert.equal(resolved.description, "Latest frontier model.");
 });
 
-test("resolveModel intersects member capabilities conservatively", async () => {
+void test("resolveModel intersects member capabilities conservatively", async () => {
 	const first = new FakeAdapter(() => serveOk(), {
 		context: { contextWindow: 200_000 },
 		defaultMaxTokens: 128_000,
@@ -1649,7 +1649,7 @@ class FailingResolveAdapter extends FakeAdapter {
 	}
 }
 
-test("resolveModel skips a member that fails to resolve and warns once", async () => {
+void test("resolveModel skips a member that fails to resolve and warns once", async () => {
 	const ok = new FakeAdapter(() => serveOk(), {
 		context: { contextWindow: 200_000 },
 	});
@@ -1677,7 +1677,7 @@ test("resolveModel skips a member that fails to resolve and warns once", async (
 	);
 });
 
-test("resolveModel throws NO_ADAPTER only when every member fails to resolve", async () => {
+void test("resolveModel throws NO_ADAPTER only when every member fails to resolve", async () => {
 	const { pool } = makePool({
 		codex: new FailingResolveAdapter(),
 	});
@@ -1688,7 +1688,7 @@ test("resolveModel throws NO_ADAPTER only when every member fails to resolve", a
 	);
 });
 
-test("resolveModel reports unknown modalities when members share none", async () => {
+void test("resolveModel reports unknown modalities when members share none", async () => {
 	const family = new Map<string, PoolDefinition>([
 		[
 			poolKey("codex", "smart"),
@@ -1711,7 +1711,7 @@ test("resolveModel reports unknown modalities when members share none", async ()
 	assert.equal(resolved.inputModalities, undefined);
 });
 
-test("resolveModel: a pool id equal to the catalog wire id cannot recurse", async () => {
+void test("resolveModel: a pool id equal to the catalog wire id cannot recurse", async () => {
 	const codex = new FakeAdapter(() => serveOk(), {
 		context: { contextWindow: 100_000 },
 	});

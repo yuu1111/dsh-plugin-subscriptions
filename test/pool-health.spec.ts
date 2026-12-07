@@ -20,7 +20,7 @@ import {
 	TRANSIENT_COOLDOWN_MS,
 } from "../src/providers/pool/health.js";
 
-test("classifyPoolFailure: quota and rate-limit cool the whole account (account-level quota)", () => {
+void test("classifyPoolFailure: quota and rate-limit cool the whole account (account-level quota)", () => {
 	assert.deepEqual(
 		classifyPoolFailure(new LlmError("quota", "QUOTA"), "codex"),
 		{
@@ -41,7 +41,7 @@ test("classifyPoolFailure: quota and rate-limit cool the whole account (account-
 	);
 });
 
-test("classifyPoolFailure: claude quota failures stay member-scoped (per-model lanes)", () => {
+void test("classifyPoolFailure: claude quota failures stay member-scoped (per-model lanes)", () => {
 	assert.deepEqual(
 		classifyPoolFailure(new LlmError("quota", "QUOTA"), "claude"),
 		{
@@ -53,7 +53,7 @@ test("classifyPoolFailure: claude quota failures stay member-scoped (per-model l
 	);
 });
 
-test("classifyPoolFailure: an Antigravity quota parks only the exhausted model", () => {
+void test("classifyPoolFailure: an Antigravity quota parks only the exhausted model", () => {
 	// One model's 35-hour quota reset must not park the account's other models.
 	const error = new LlmError("quota", "RATE_LIMIT", {
 		providerRetryAfterMs: 35 * 3_600_000,
@@ -66,7 +66,7 @@ test("classifyPoolFailure: an Antigravity quota parks only the exhausted model",
 	});
 });
 
-test("classifyPoolFailure: the provider retry-after wins over the default cooldown", () => {
+void test("classifyPoolFailure: the provider retry-after wins over the default cooldown", () => {
 	const error = new LlmError("slow down", "RATE_LIMIT", {
 		providerRetryAfterMs: 42_000,
 	});
@@ -78,7 +78,7 @@ test("classifyPoolFailure: the provider retry-after wins over the default cooldo
 	});
 });
 
-test("classifyPoolFailure: auth failures park the account until re-login", () => {
+void test("classifyPoolFailure: auth failures park the account until re-login", () => {
 	for (const code of [
 		"AUTH",
 		"INVALID_CREDENTIAL",
@@ -96,7 +96,7 @@ test("classifyPoolFailure: auth failures park the account until re-login", () =>
 	}
 });
 
-test("classifyPoolFailure: a suspended account parks the whole account like an auth failure", () => {
+void test("classifyPoolFailure: a suspended account parks the whole account like an auth failure", () => {
 	// A terms-of-service ban is permanent and account-wide: retrying the member can
 	// never succeed, so the pool must switch away from every model on it, while the
 	// verdict is not a credential fault and keeps its own reason on the record.
@@ -117,7 +117,7 @@ test("classifyPoolFailure: a suspended account parks the whole account like an a
 	});
 });
 
-test("classifyPoolFailure: transient server failures cool the member briefly", () => {
+void test("classifyPoolFailure: transient server failures cool the member briefly", () => {
 	for (const code of ["SERVER", "TIMEOUT"] as const) {
 		assert.deepEqual(classifyPoolFailure(new LlmError("oops", code), "codex"), {
 			action: "switch",
@@ -128,21 +128,21 @@ test("classifyPoolFailure: transient server failures cool the member briefly", (
 	}
 });
 
-test("classifyPoolFailure: transport failures switch without a health record", () => {
+void test("classifyPoolFailure: transport failures switch without a health record", () => {
 	assert.deepEqual(
 		classifyPoolFailure(new LlmError("dns", "TRANSPORT"), "codex"),
 		{ action: "switch" },
 	);
 });
 
-test("classifyPoolFailure: an empty completion switches without a health record", () => {
+void test("classifyPoolFailure: an empty completion switches without a health record", () => {
 	assert.deepEqual(
 		classifyPoolFailure(new LlmError("empty", "EMPTY_RESPONSE"), "codex"),
 		{ action: "switch" },
 	);
 });
 
-test("classifyPoolFailure: plan/model availability switches the member", () => {
+void test("classifyPoolFailure: plan/model availability switches the member", () => {
 	for (const code of ["HTTP_402", "HTTP_404"] as const) {
 		assert.deepEqual(
 			classifyPoolFailure(new LlmError("unavailable", code), "codex"),
@@ -156,7 +156,7 @@ test("classifyPoolFailure: plan/model availability switches the member", () => {
 	}
 });
 
-test("classifyPoolFailure: request-fault and unknown failures rethrow", () => {
+void test("classifyPoolFailure: request-fault and unknown failures rethrow", () => {
 	for (const code of [
 		"CONTEXT_WINDOW_EXCEEDED",
 		"ABORTED",
@@ -175,7 +175,7 @@ test("classifyPoolFailure: request-fault and unknown failures rethrow", () => {
 	});
 });
 
-test("PoolHealthRegistry: members cool down and recover on expiry", () => {
+void test("PoolHealthRegistry: members cool down and recover on expiry", () => {
 	const registry = new PoolHealthRegistry();
 	const key = memberKey("codex", "a1", "gpt-5.4");
 	assert.equal(registry.isAvailable(key, 1000), true);
@@ -184,7 +184,7 @@ test("PoolHealthRegistry: members cool down and recover on expiry", () => {
 	assert.equal(registry.isAvailable(key, 6000), true);
 });
 
-test("PoolHealthRegistry: a longer existing cooldown wins", () => {
+void test("PoolHealthRegistry: a longer existing cooldown wins", () => {
 	const registry = new PoolHealthRegistry();
 	const key = memberKey("claude", "a1", "claude-sonnet-5");
 	registry.markUnavailable(key, 10_000, "QUOTA", 0);
@@ -193,7 +193,7 @@ test("PoolHealthRegistry: a longer existing cooldown wins", () => {
 	assert.equal(registry.isAvailable(key, 10_000), true);
 });
 
-test("PoolHealthRegistry: an account-wide record parks every member of the account only", () => {
+void test("PoolHealthRegistry: an account-wide record parks every member of the account only", () => {
 	const registry = new PoolHealthRegistry();
 	registry.markUnavailable(accountKey("codex", "a1"), 60_000, "RATE_LIMIT", 0);
 	assert.equal(
@@ -219,7 +219,7 @@ test("PoolHealthRegistry: an account-wide record parks every member of the accou
 	);
 });
 
-test("PoolHealthRegistry: earliestRecovery reports the soonest expiry among the given keys", () => {
+void test("PoolHealthRegistry: earliestRecovery reports the soonest expiry among the given keys", () => {
 	const registry = new PoolHealthRegistry();
 	const keys = new Set([
 		memberKey("codex", "a1", "a"),
@@ -233,7 +233,7 @@ test("PoolHealthRegistry: earliestRecovery reports the soonest expiry among the 
 	assert.equal(registry.earliestRecovery(keys, 5000), 9000);
 });
 
-test("PoolHealthRegistry: earliestRecovery ignores records outside the given keys", () => {
+void test("PoolHealthRegistry: earliestRecovery ignores records outside the given keys", () => {
 	const registry = new PoolHealthRegistry();
 	registry.markUnavailable(
 		memberKey("grok", "a1", "other-pool-member"),
@@ -250,7 +250,7 @@ test("PoolHealthRegistry: earliestRecovery ignores records outside the given key
 	assert.equal(registry.earliestRecovery(keys, 0), 9000);
 });
 
-test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reason that parked it", () => {
+void test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reason that parked it", () => {
 	const registry = new PoolHealthRegistry();
 	const keys = new Set([
 		memberKey("codex", "a1", "a"),
@@ -271,7 +271,7 @@ test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reason th
 	});
 });
 
-test("PoolHealthRegistry: clear drops one account, or the whole provider when no account is given", () => {
+void test("PoolHealthRegistry: clear drops one account, or the whole provider when no account is given", () => {
 	const registry = new PoolHealthRegistry();
 	registry.markUnavailable(memberKey("codex", "a1", "a"), 60_000, "AUTH", 0);
 	registry.markUnavailable(accountKey("codex", "a1"), 60_000, "AUTH", 0);

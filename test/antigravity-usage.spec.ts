@@ -4,7 +4,7 @@ import { antigravityQuotaApplies } from "../src/core/antigravity-model-id.js";
 import { parseAntigravityQuotaSummary } from "../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "./fixtures/antigravity-quota-summary.js";
 
-test("provider summary yields exactly the shared weekly/5h groups and Argon weekly limit", () => {
+void test("provider summary yields exactly the shared weekly/5h groups and Argon weekly limit", () => {
 	const windows = parseAntigravityQuotaSummary(antigravityQuotaSummary());
 	assert.deepEqual(
 		windows.map((window) => [
@@ -23,7 +23,7 @@ test("provider summary yields exactly the shared weekly/5h groups and Argon week
 	assert.ok(windows.every((window) => Number.isFinite(window.resetsAt)));
 });
 
-test("summary tolerates snake case and percent strings but never invents a window or fraction", () => {
+void test("summary tolerates snake case and percent strings but never invents a window or fraction", () => {
 	const windows = parseAntigravityQuotaSummary({
 		groups: [
 			{
@@ -67,7 +67,7 @@ test("summary tolerates snake case and percent strings but never invents a windo
 	}
 });
 
-test("native Gemini shared quotas include Argon and Claude/GPT stays separate", () => {
+void test("native Gemini shared quotas include Argon and Claude/GPT stays separate", () => {
 	assert.equal(
 		antigravityQuotaApplies("Gemini Models", "gemini-3.8-flash"),
 		true,

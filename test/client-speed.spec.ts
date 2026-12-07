@@ -6,7 +6,7 @@ const { createSpeedLoader, createSpeedSetter } = await import(
 	"../src/client/SpeedSelect.js"
 );
 
-test("Speed selector resolves a child default for the current model and rechecks model switches", async () => {
+void test("Speed selector resolves a child default for the current model and rechecks model switches", async () => {
 	const requests: unknown[] = [];
 	const connection: Pick<ConnectionHandle, "rpc"> = {
 		rpc: {
@@ -57,7 +57,7 @@ test("Speed selector resolves a child default for the current model and rechecks
 	);
 });
 
-test("Speed setter captures the selected Codex model for durable per-model choices", async () => {
+void test("Speed setter captures the selected Codex model for durable per-model choices", async () => {
 	const requests: unknown[] = [];
 	const connection: Pick<ConnectionHandle, "rpc"> = {
 		rpc: {
@@ -83,7 +83,7 @@ test("Speed setter captures the selected Codex model for durable per-model choic
 	]);
 });
 
-test("Speed loader rejects a stale model result rather than publishing it after a switch", async () => {
+void test("Speed loader rejects a stale model result rather than publishing it after a switch", async () => {
 	let current = { provider: "codex", model: "a" };
 	let release!: () => void;
 	const started = new Promise<void>((done) => {

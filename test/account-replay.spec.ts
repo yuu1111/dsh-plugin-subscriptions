@@ -23,7 +23,7 @@ import {
 } from "../src/translate/antigravity/translate.js";
 
 for (const mode of ["independent", "pool"] as const) {
-	test(`${mode} routes retain signed replay only for the originating account and model`, async () => {
+	void test(`${mode} routes retain signed replay only for the originating account and model`, async () => {
 		const dir = await mkdtemp(join(tmpdir(), "account-replay-"));
 		const model = "gemini-3-test";
 		let wire: ReturnType<typeof toAntigravityContents> = [];

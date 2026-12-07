@@ -73,7 +73,7 @@ function accounts() {
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("native registry can list and resolve cached account models before a stalled refresh completes", async (t) => {
+void test("native registry can list and resolve cached account models before a stalled refresh completes", async (t) => {
 	const home = await mkdtemp(join(tmpdir(), "picker-latency-"));
 	let release!: () => void;
 	const gate = new Promise<void>((resolve) => {
@@ -165,7 +165,7 @@ test("native registry can list and resolve cached account models before a stalle
 	}
 });
 
-test("non-default Antigravity catalogs survive restart and explicit refresh still waits for new data", async () => {
+void test("non-default Antigravity catalogs survive restart and explicit refresh still waits for new data", async () => {
 	const { tokens } = accounts();
 	const stores = { a: memoryStore(Date.now()), b: memoryStore(Date.now()) };
 	let release!: () => void;
@@ -218,7 +218,7 @@ test("non-default Antigravity catalogs survive restart and explicit refresh stil
 	}
 });
 
-test("simultaneous provider and secondary-account snapshots survive in the shared catalog file", async () => {
+void test("simultaneous provider and secondary-account snapshots survive in the shared catalog file", async () => {
 	const home = await mkdtemp(join(tmpdir(), "catalog-concurrent-"));
 	const path = join(home, "models.json");
 	const stores = [
@@ -249,7 +249,7 @@ test("simultaneous provider and secondary-account snapshots survive in the share
 	}
 });
 
-test("the installed plugin route resolves pooled models without waiting for another provider catalog", async (t) => {
+void test("the installed plugin route resolves pooled models without waiting for another provider catalog", async (t) => {
 	const home = await mkdtemp(join(tmpdir(), "pool-picker-latency-"));
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;
@@ -359,7 +359,7 @@ test("the installed plugin route resolves pooled models without waiting for anot
 	}
 });
 
-test("scheduled discovery still retries rejected credentials and clears the old catalog", async () => {
+void test("scheduled discovery still retries rejected credentials and clears the old catalog", async () => {
 	const { tokens } = accounts();
 	const store = memoryStore();
 	let calls = 0;

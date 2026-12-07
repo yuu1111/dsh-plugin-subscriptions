@@ -68,7 +68,7 @@ const DEVICE_CODE = {
 	expires_in: 60,
 };
 
-test("device flow: pending polls resolve to the access token", async () => {
+void test("device flow: pending polls resolve to the access token", async () => {
 	const { fetchFn, bodies } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE],
 		[TOKEN_URL]: [
@@ -102,7 +102,7 @@ test("device flow: pending polls resolve to the access token", async () => {
 	}
 });
 
-test("device flow: slow_down keeps polling and still resolves", async () => {
+void test("device flow: slow_down keeps polling and still resolves", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE],
 		[TOKEN_URL]: [{ error: "slow_down" }, { access_token: "gh-token" }],
@@ -112,7 +112,7 @@ test("device flow: slow_down keeps polling and still resolves", async () => {
 	assert.equal(await attempt.waitToken(), "gh-token");
 });
 
-test("device flow: access_denied rejects the login", async () => {
+void test("device flow: access_denied rejects the login", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE],
 		[TOKEN_URL]: [{ error: "access_denied" }],
@@ -123,7 +123,7 @@ test("device flow: access_denied rejects the login", async () => {
 	assert.equal(manager.isBusy("copilot"), false);
 });
 
-test("device flow: an expired device code rejects the login", async () => {
+void test("device flow: an expired device code rejects the login", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE],
 		[TOKEN_URL]: [{ error: "expired_token" }],
@@ -133,7 +133,7 @@ test("device flow: an expired device code rejects the login", async () => {
 	await assert.rejects(attempt.waitToken(), /expired/);
 });
 
-test("device flow: cancel rejects waitToken and frees the provider slot", async () => {
+void test("device flow: cancel rejects waitToken and frees the provider slot", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE, DEVICE_CODE],
 		[TOKEN_URL]: [
@@ -154,7 +154,7 @@ test("device flow: cancel rejects waitToken and frees the provider slot", async 
 	again.cancel();
 });
 
-test("device flow: a second concurrent attempt for one provider is refused", async () => {
+void test("device flow: a second concurrent attempt for one provider is refused", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE, DEVICE_CODE],
 		[TOKEN_URL]: [{ error: "authorization_pending" }],
@@ -168,7 +168,7 @@ test("device flow: a second concurrent attempt for one provider is refused", asy
 	attempt.cancel();
 });
 
-test("device flow: a malformed device-code response fails the start", async () => {
+void test("device flow: a malformed device-code response fails the start", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [{ device_code: "dc-1" }],
 	});
@@ -177,7 +177,7 @@ test("device flow: a malformed device-code response fails the start", async () =
 	assert.equal(manager.isBusy("copilot"), false);
 });
 
-test("device flow: a transport failure before the device code is retried", async () => {
+void test("device flow: a transport failure before the device code is retried", async () => {
 	const { fetchFn, bodies } = fakeFetch({
 		[DEVICE_CODE_URL]: [new Error("read ECONNRESET"), DEVICE_CODE],
 		[TOKEN_URL]: [{ access_token: "gh-token" }],
@@ -191,7 +191,7 @@ test("device flow: a transport failure before the device code is retried", async
 	assert.equal(await attempt.waitToken(), "gh-token");
 });
 
-test("device flow: an HTTP error response is not retried", async () => {
+void test("device flow: an HTTP error response is not retried", async () => {
 	const { fetchFn, bodies } = fakeFetch({
 		[DEVICE_CODE_URL]: [new Response("nope", { status: 403 }), DEVICE_CODE],
 	});
@@ -202,7 +202,7 @@ test("device flow: an HTTP error response is not retried", async () => {
 	assert.equal(bodies(DEVICE_CODE_URL).length, 1);
 });
 
-test("device flow: device-code retries are bounded", async () => {
+void test("device flow: device-code retries are bounded", async () => {
 	const reset = new Error("read ECONNRESET");
 	const { fetchFn, bodies } = fakeFetch({
 		[DEVICE_CODE_URL]: [
@@ -219,7 +219,7 @@ test("device flow: device-code retries are bounded", async () => {
 	assert.equal(manager.isBusy("copilot"), false);
 });
 
-test("device flow: a transport failure while polling does not end the login", async () => {
+void test("device flow: a transport failure while polling does not end the login", async () => {
 	const { fetchFn } = fakeFetch({
 		[DEVICE_CODE_URL]: [DEVICE_CODE],
 		[TOKEN_URL]: [

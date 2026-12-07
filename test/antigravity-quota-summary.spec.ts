@@ -11,7 +11,7 @@ import { en, zh } from "../src/client/locales.js";
 import { parseAntigravityQuotaSummary } from "../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "./fixtures/antigravity-quota-summary.js";
 
-test("quota bars use the same horizontal track and follow used/remaining display mode and warning colors", () => {
+void test("quota bars use the same horizontal track and follow used/remaining display mode and warning colors", () => {
 	const windows = [
 		{ kind: "weekly" as const, scope: "Gemini Models", usedPercent: 27 },
 		{ kind: "session" as const, scope: "Gemini Models", usedPercent: 7 },
@@ -61,7 +61,7 @@ test("quota bars use the same horizontal track and follow used/remaining display
 	);
 });
 
-test("mixed summary keeps explicit model quotas visible without inventing a weekly window in both modes", () => {
+void test("mixed summary keeps explicit model quotas visible without inventing a weekly window in both modes", () => {
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) =>
@@ -102,7 +102,7 @@ test("mixed summary keeps explicit model quotas visible without inventing a week
 	}
 });
 
-test("summary renders the three provider groups with accessible indicators for both used and remaining modes", () => {
+void test("summary renders the three provider groups with accessible indicators for both used and remaining modes", () => {
 	const windows = parseAntigravityQuotaSummary(antigravityQuotaSummary());
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>

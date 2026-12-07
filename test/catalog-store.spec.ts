@@ -44,7 +44,7 @@ async function readCatalogFile(
 	};
 }
 
-test("catalog store round-trips per-provider snapshots in one file", async () => {
+void test("catalog store round-trips per-provider snapshots in one file", async () => {
 	const path = await tempStorePath();
 	const grok = catalogStore("grok", path);
 	const codex = catalogStore("codex", path);
@@ -93,7 +93,7 @@ test("catalog store round-trips per-provider snapshots in one file", async () =>
 	JSON.parse(await readFile(path, "utf8"));
 });
 
-test("catalog store round-trips output token limits", async () => {
+void test("catalog store round-trips output token limits", async () => {
 	const path = await tempStorePath();
 	const snapshot = {
 		at: 123,
@@ -108,7 +108,7 @@ test("catalog store round-trips output token limits", async () => {
 	assert.deepEqual(await catalogStore("grok", path).load(), snapshot);
 });
 
-test("catalog store accepts old caches without output token limits", async () => {
+void test("catalog store accepts old caches without output token limits", async () => {
 	const path = await tempStorePath();
 	const snapshot = {
 		at: 123,
@@ -123,7 +123,7 @@ test("catalog store accepts old caches without output token limits", async () =>
 	assert.equal(Object.hasOwn(loadedModel, "maxOutputTokens"), false);
 });
 
-test("sanitizeSnapshot rejects invalid output token limits", () => {
+void test("sanitizeSnapshot rejects invalid output token limits", () => {
 	for (const maxOutputTokens of [
 		0,
 		-1,
@@ -152,7 +152,7 @@ test("sanitizeSnapshot rejects invalid output token limits", () => {
 	}
 });
 
-test("catalog store tolerates missing and corrupt files", async () => {
+void test("catalog store tolerates missing and corrupt files", async () => {
 	const path = await tempStorePath();
 	const store = catalogStore("grok", path);
 	// Missing file reads as absent; clear on a missing file is a no-op.
@@ -166,7 +166,7 @@ test("catalog store tolerates missing and corrupt files", async () => {
 	assert.equal((await store.load())?.at, 2);
 });
 
-test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
+void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 	const model = { id: "g", name: "G" };
 	const efforts = [{ id: "high", name: "High" }];
 	// A valid snapshot passes through.
@@ -268,7 +268,7 @@ test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 	}
 });
 
-test("account catalog store keeps per-account snapshots apart from the provider entry", async () => {
+void test("account catalog store keeps per-account snapshots apart from the provider entry", async () => {
 	const path = await tempStorePath();
 	const provider = catalogStore("codex", path);
 	const key = '["379d","user","user-m09"]';
@@ -314,7 +314,7 @@ test("account catalog store keeps per-account snapshots apart from the provider 
 	);
 });
 
-test("concurrent provider and account saves on one file never lose a sibling snapshot (issue #129)", async () => {
+void test("concurrent provider and account saves on one file never lose a sibling snapshot (issue #129)", async () => {
 	// A cold boot discovers every account's catalog in parallel; with whole-file
 	// read-modify-write the saves used to race (last writer wins, dropping the
 	// `accounts` section). Writes are serialized per path, so every entry lands.
@@ -345,7 +345,7 @@ test("concurrent provider and account saves on one file never lose a sibling sna
 	}
 });
 
-test("account catalog store treats a malformed accounts section as absent", async () => {
+void test("account catalog store treats a malformed accounts section as absent", async () => {
 	const path = await tempStorePath();
 	await writeFile(
 		path,
@@ -367,7 +367,7 @@ test("account catalog store treats a malformed accounts section as absent", asyn
 	);
 });
 
-test("Antigravity roster metadata survives disk and rejects malformed variant profiles", async () => {
+void test("Antigravity roster metadata survives disk and rejects malformed variant profiles", async () => {
 	const path = await tempStorePath();
 	const store = catalogStore("antigravity", path);
 	const model = {
@@ -396,7 +396,7 @@ test("Antigravity roster metadata survives disk and rejects malformed variant pr
 	}
 });
 
-test("Grok contextWindowOptions survive disk and reject malformed tier lists", async () => {
+void test("Grok contextWindowOptions survive disk and reject malformed tier lists", async () => {
 	const path = await tempStorePath();
 	const store = catalogStore("grok", path);
 	const model = {

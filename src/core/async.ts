@@ -1,7 +1,3 @@
-/**
- * Timeout, abort and idle-watchdog helpers shared by every outbound request.
- */
-
 /** Fetch signature adapters accept for discovery calls (injectable for tests). */
 export type FetchFn = typeof fetch;
 

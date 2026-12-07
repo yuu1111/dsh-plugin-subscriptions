@@ -8,7 +8,7 @@ for (const stop of [
 	"provider-finish",
 	"malformed",
 ] as const) {
-	test(`SSE ${stop} cancels the unread response body`, async () => {
+	void test(`SSE ${stop} cancels the unread response body`, async () => {
 		let cancelled = 0;
 		const frame =
 			stop === "provider-finish"
@@ -44,7 +44,7 @@ for (const stop of [
 	});
 }
 
-test("SSE cleanup never masks the original decode failure", async () => {
+void test("SSE cleanup never masks the original decode failure", async () => {
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) {
 			controller.enqueue(new TextEncoder().encode("data: bad-json\n\n"));

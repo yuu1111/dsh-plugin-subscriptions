@@ -41,7 +41,7 @@ const schema = (name: string, extra: Partial<ToolSchema> = {}): ToolSchema => ({
 
 const search = { type: TOOL_SEARCH_TOOL_TYPE, name: TOOL_SEARCH_TOOL_NAME };
 
-test("matchesDeferPattern: literal names and one trailing star, nothing else is a wildcard", () => {
+void test("matchesDeferPattern: literal names and one trailing star, nothing else is a wildcard", () => {
 	assert.equal(matchesDeferPattern("mcp__navegador__click", "mcp__*"), true);
 	assert.equal(
 		matchesDeferPattern("mcp__navegador__click", "mcp__navegador__click"),
@@ -60,7 +60,7 @@ test("matchesDeferPattern: literal names and one trailing star, nothing else is 
 	);
 });
 
-test("with no patterns and no marked tool the tools array equals toAnthropicTools byte for byte", () => {
+void test("with no patterns and no marked tool the tools array equals toAnthropicTools byte for byte", () => {
 	const tools = [schema("write"), schema("bash"), schema("mcp__x__one")];
 	assert.deepEqual(
 		toAnthropicToolsDeferred(tools, { deferPatterns: [] }),
@@ -72,7 +72,7 @@ test("with no patterns and no marked tool the tools array equals toAnthropicTool
 	);
 });
 
-test("a pattern defers the matching tools and adds the search tool first; loaded tools are untouched", () => {
+void test("a pattern defers the matching tools and adds the search tool first; loaded tools are untouched", () => {
 	const out = toAnthropicToolsDeferred(
 		[
 			schema("write"),
@@ -94,7 +94,7 @@ test("a pattern defers the matching tools and adds the search tool first; loaded
 	assert.equal("defer_loading" in write, false);
 });
 
-test("a tool DSH marked with deferLoading is deferred without any pattern", () => {
+void test("a tool DSH marked with deferLoading is deferred without any pattern", () => {
 	const out = toAnthropicToolsDeferred(
 		[schema("bash"), schema("later", { deferLoading: true })],
 		{ deferPatterns: [] },
@@ -108,7 +108,7 @@ test("a tool DSH marked with deferLoading is deferred without any pattern", () =
 	assert.equal(later.defer_loading, true);
 });
 
-test("deferring every ordinary tool is valid: the search tool is the loaded one", () => {
+void test("deferring every ordinary tool is valid: the search tool is the loaded one", () => {
 	const out = toAnthropicToolsDeferred(
 		[schema("mcp__a__one"), schema("mcp__b__two")],
 		{ deferPatterns: ["mcp__*"] },
@@ -120,7 +120,7 @@ test("deferring every ordinary tool is valid: the search tool is the loaded one"
 	);
 });
 
-test("the wire order does not depend on the input order, and no deferred tool carries cache_control", () => {
+void test("the wire order does not depend on the input order, and no deferred tool carries cache_control", () => {
 	const tools = [schema("mcp__b__two"), schema("bash"), schema("mcp__a__one")];
 	const forward = toAnthropicToolsDeferred(tools, {
 		deferPatterns: ["mcp__*"],
@@ -163,13 +163,13 @@ const body = (
 	);
 };
 
-test("claudeRequestBody: default patterns leave the whole body identical to the pre-existing shape", () => {
+void test("claudeRequestBody: default patterns leave the whole body identical to the pre-existing shape", () => {
 	const tools = [schema("mcp__a__one"), schema("bash")];
 	assert.equal(JSON.stringify(body(tools)), JSON.stringify(body(tools, [])));
 	assert.deepEqual(body(tools).tools, toAnthropicTools(tools));
 });
 
-test("claudeRequestBody: the cache marks stay on system and messages, never on tools", () => {
+void test("claudeRequestBody: the cache marks stay on system and messages, never on tools", () => {
 	const sent = body([schema("mcp__a__one"), schema("bash")], ["mcp__*"]);
 	for (const entry of sent.tools as Record<string, unknown>[]) {
 		assert.equal("cache_control" in entry, false);
@@ -262,7 +262,7 @@ async function sentTools(
 	}
 }
 
-test("the adapter sends deferred tools only when the pattern option is set, and reads it per request", async () => {
+void test("the adapter sends deferred tools only when the pattern option is set, and reads it per request", async () => {
 	assert.deepEqual(
 		(await sentTools()).map((entry) => entry.name),
 		["bash", "mcp__a__one", "mcp__a__two"],
@@ -302,7 +302,7 @@ const feed = (
 	return { chunks, translator };
 };
 
-test("the stream the endpoint sends when the search tool runs: server blocks are ignored, the client tool call survives", () => {
+void test("the stream the endpoint sends when the search tool runs: server blocks are ignored, the client tool call survives", () => {
 	const { chunks, translator } = feed(claudeToolSearchStream);
 	const ended = chunks.flatMap((chunk) =>
 		chunk.type === "block-end" ? [chunk.block] : [],
@@ -325,7 +325,7 @@ test("the stream the endpoint sends when the search tool runs: server blocks are
 	assert.equal(translator.terminated, true);
 });
 
-test("usage with a search inside the turn is the cumulative total from message_delta, not the first iteration from message_start", () => {
+void test("usage with a search inside the turn is the cumulative total from message_delta, not the first iteration from message_start", () => {
 	const { chunks } = feed(claudeToolSearchStream);
 	const usage = chunks.find((chunk) => chunk.type === "usage");
 	assert.deepEqual(usage, {
@@ -339,7 +339,7 @@ test("usage with a search inside the turn is the cumulative total from message_d
 	});
 });
 
-test("usage of an ordinary reply is unchanged: message_delta repeats the message_start figures", () => {
+void test("usage of an ordinary reply is unchanged: message_delta repeats the message_start figures", () => {
 	const events = [
 		{
 			type: "message_start",
@@ -405,7 +405,7 @@ test("usage of an ordinary reply is unchanged: message_delta repeats the message
 	);
 });
 
-test("claudeRequestBody: a tool DSH marked with deferLoading is deferred when core passes it through", () => {
+void test("claudeRequestBody: a tool DSH marked with deferLoading is deferred when core passes it through", () => {
 	const sent = body([schema("bash"), schema("later", { deferLoading: true })]);
 	assert.deepEqual(
 		(sent.tools as Record<string, unknown>[]).map((entry) => entry.name),
@@ -416,7 +416,7 @@ test("claudeRequestBody: a tool DSH marked with deferLoading is deferred when co
 	assert.equal(later.defer_loading, true);
 });
 
-test("the plugin Config defaults claudeDeferTools to an empty list and rejects non-arrays and non-strings", () => {
+void test("the plugin Config defaults claudeDeferTools to an empty list and rejects non-arrays and non-strings", () => {
 	const parse = plugin.Config;
 	assert.deepEqual(parse({}).claudeDeferTools, []);
 	assert.deepEqual(
@@ -432,7 +432,7 @@ test("the plugin Config defaults claudeDeferTools to an empty list and rejects n
 	}
 });
 
-test("apply rejects empty patterns and patterns with surrounding whitespace, which would match nothing", () => {
+void test("apply rejects empty patterns and patterns with surrounding whitespace, which would match nothing", () => {
 	const message =
 		/claudeDeferTools must be an array of non-empty strings without surrounding whitespace/;
 	for (const invalid of [

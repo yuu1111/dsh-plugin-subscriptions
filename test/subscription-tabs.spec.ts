@@ -23,7 +23,7 @@ const disconnected = (displayName?: string): ProviderStatus => ({
 const ids = (statuses: Parameters<typeof sortedSubscriptionProviders>[0]) =>
 	sortedSubscriptionProviders(statuses).map((provider) => provider.id);
 
-test("tabs are alphabetic when no account is connected", () => {
+void test("tabs are alphabetic when no account is connected", () => {
 	assert.deepEqual(ids({}), [
 		"claude",
 		"codex",
@@ -33,7 +33,7 @@ test("tabs are alphabetic when no account is connected", () => {
 	]);
 });
 
-test("connected tabs precede disconnected tabs and sort by displayed name", () => {
+void test("connected tabs precede disconnected tabs and sort by displayed name", () => {
 	assert.deepEqual(
 		ids({
 			grok: connected(),
@@ -45,7 +45,7 @@ test("connected tabs precede disconnected tabs and sort by displayed name", () =
 	);
 });
 
-test("busy without an account remains disconnected; an empty alias uses the brand name", () => {
+void test("busy without an account remains disconnected; an empty alias uses the brand name", () => {
 	assert.deepEqual(
 		ids({
 			grok: { ...disconnected(""), busy: true },
@@ -55,12 +55,12 @@ test("busy without an account remains disconnected; an empty alias uses the bran
 	);
 });
 
-test("tab list has localized accessible labels", () => {
+void test("tab list has localized accessible labels", () => {
 	assert.ok(en.providerTabs);
 	assert.ok(zh.providerTabs);
 });
 
-test("disabled Antigravity sorts after enabled providers even with saved accounts, and renders bilingual risk notice", () => {
+void test("disabled Antigravity sorts after enabled providers even with saved accounts, and renders bilingual risk notice", () => {
 	assert.deepEqual(
 		ids({
 			antigravity: { ...connected(), enabled: false },

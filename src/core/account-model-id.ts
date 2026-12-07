@@ -1,7 +1,3 @@
-/**
- * Ids of independent single-account model entries: the account is encoded into the id.
- */
-
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 /** Reserved namespace, recognized even when malformed or no longer enabled. */

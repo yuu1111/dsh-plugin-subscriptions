@@ -65,7 +65,7 @@ function drain(
 	return events.flatMap((event) => translator.push(event));
 }
 
-test("toChatMessages: text, tool call, and tool result round trip", () => {
+void test("toChatMessages: text, tool call, and tool result round trip", () => {
 	const messages = toChatMessages(
 		[
 			message("user", [{ type: "text", text: "list files" }]),
@@ -99,7 +99,7 @@ test("toChatMessages: text, tool call, and tool result round trip", () => {
 	]);
 });
 
-test("toChatMessages: system-role messages become a system message unless options.system wins", () => {
+void test("toChatMessages: system-role messages become a system message unless options.system wins", () => {
 	const systemMessage = message("system", [
 		{ type: "text", text: "from history" },
 	]);
@@ -109,7 +109,7 @@ test("toChatMessages: system-role messages become a system message unless option
 	assert.deepEqual(fromOptions, [{ role: "system", content: "explicit" }]);
 });
 
-test("toChatMessages: resolved images become image_url parts, text first", () => {
+void test("toChatMessages: resolved images become image_url parts, text first", () => {
 	// The adapter resolves attachment refs to inline base64 BEFORE translation,
 	// so the translator sees ResolvedImageParts (not harness ImageBlocks).
 	const resolved: TranslatableMessage[] = [
@@ -136,7 +136,7 @@ test("toChatMessages: resolved images become image_url parts, text first", () =>
 	]);
 });
 
-test("toChatMessages: an assistant message with only tool calls keeps empty content", () => {
+void test("toChatMessages: an assistant message with only tool calls keeps empty content", () => {
 	const messages = toChatMessages([
 		message("assistant", [toolCall("call-9", "bash", "{}")]),
 	]);
@@ -155,7 +155,7 @@ test("toChatMessages: an assistant message with only tool calls keeps empty cont
 	]);
 });
 
-test("toChatTools maps schemas to function tools", () => {
+void test("toChatTools maps schemas to function tools", () => {
 	const tools = toChatTools([
 		{
 			name: "bash",
@@ -175,7 +175,7 @@ test("toChatTools maps schemas to function tools", () => {
 	]);
 });
 
-test("toChatTools strips top-level $schema/$id and defaults missing root type without mutating input", () => {
+void test("toChatTools strips top-level $schema/$id and defaults missing root type without mutating input", () => {
 	const withMeta = {
 		$schema: "https://json-schema.org/draft/2020-12/schema",
 		$id: "tool://search",
@@ -212,7 +212,7 @@ test("toChatTools strips top-level $schema/$id and defaults missing root type wi
 	);
 });
 
-test("mapChatCompletionsUsage subtracts cached input and reports reasoning output", () => {
+void test("mapChatCompletionsUsage subtracts cached input and reports reasoning output", () => {
 	assert.deepEqual(
 		mapChatCompletionsUsage({
 			prompt_tokens: 100,
@@ -229,7 +229,7 @@ test("mapChatCompletionsUsage subtracts cached input and reports reasoning outpu
 	);
 });
 
-test("translator: text deltas, finish armed, usage chunk emits usage then finish", () => {
+void test("translator: text deltas, finish armed, usage chunk emits usage then finish", () => {
 	const translator = new ChatCompletionsStreamTranslator();
 	const chunks = drain(translator, [
 		{ choices: [{ delta: { content: "Hel" } }] },
@@ -255,7 +255,7 @@ test("translator: text deltas, finish armed, usage chunk emits usage then finish
 	assert.equal(translator.terminated, true);
 });
 
-test("translator: tool call fragments assemble into one tool-call block", () => {
+void test("translator: tool call fragments assemble into one tool-call block", () => {
 	const translator = new ChatCompletionsStreamTranslator();
 	const chunks = drain(translator, [
 		{
@@ -331,7 +331,7 @@ test("translator: tool call fragments assemble into one tool-call block", () => 
 	]);
 });
 
-test("translator: reasoning_content becomes a reasoning block", () => {
+void test("translator: reasoning_content becomes a reasoning block", () => {
 	const translator = new ChatCompletionsStreamTranslator();
 	const chunks = drain(translator, [
 		{ choices: [{ delta: { reasoning_content: "thinking…" } }] },
@@ -348,7 +348,7 @@ test("translator: reasoning_content becomes a reasoning block", () => {
 	]);
 });
 
-test("translator: Copilot Gemini streams (usage on every chunk) keep their deltas", () => {
+void test("translator: Copilot Gemini streams (usage on every chunk) keep their deltas", () => {
 	// Regression: Copilot's Gemini models attach a zero `usage` object to every
 	// chunk and stream thinking as `reasoning_text`; the real usage rides the
 	// finish chunk itself. The old early-return on usage-bearing chunks
@@ -427,7 +427,7 @@ test("translator: Copilot Gemini streams (usage on every chunk) keep their delta
 	assert.equal(translator.terminated, true);
 });
 
-test("translator: a finish chunk without usage still arms until flush", () => {
+void test("translator: a finish chunk without usage still arms until flush", () => {
 	const translator = new ChatCompletionsStreamTranslator();
 	drain(translator, [
 		{ choices: [{ delta: { content: "hi" } }] },
@@ -439,7 +439,7 @@ test("translator: a finish chunk without usage still arms until flush", () => {
 	]);
 });
 
-test("translator: finish reasons map to harness kinds", () => {
+void test("translator: finish reasons map to harness kinds", () => {
 	const length = new ChatCompletionsStreamTranslator();
 	drain(length, [
 		{ choices: [{ delta: { content: "x" } }] },
@@ -468,7 +468,7 @@ test("translator: finish reasons map to harness kinds", () => {
 	]);
 });
 
-test("translator: an empty completion finishes with an error", () => {
+void test("translator: an empty completion finishes with an error", () => {
 	const translator = new ChatCompletionsStreamTranslator();
 	drain(translator, [{ choices: [{ delta: {}, finish_reason: "stop" }] }]);
 	const [finish] = translator.flush();
@@ -494,7 +494,7 @@ function frame(payload: unknown): string {
 	return `data: ${JSON.stringify(payload)}\n\n`;
 }
 
-test("streamChatCompletions consumes an SSE stream through [DONE]", async () => {
+void test("streamChatCompletions consumes an SSE stream through [DONE]", async () => {
 	const stream = byteStream([
 		frame({ choices: [{ delta: { content: "hi" } }] }),
 		frame({ choices: [{ delta: {}, finish_reason: "stop" }] }),
@@ -511,7 +511,7 @@ test("streamChatCompletions consumes an SSE stream through [DONE]", async () => 
 	);
 });
 
-test("streamChatCompletions: a Copilot Gemini SSE stream yields text and terminates", async () => {
+void test("streamChatCompletions: a Copilot Gemini SSE stream yields text and terminates", async () => {
 	// Raw shape captured from api.githubcopilot.com with gemini-3.5-flash:
 	// every data frame carries a (zero) usage object; the terminal frame folds
 	// the real usage into the finish chunk; [DONE] follows.
@@ -574,7 +574,7 @@ test("streamChatCompletions: a Copilot Gemini SSE stream yields text and termina
 	);
 });
 
-test("streamChatCompletions: a stream without a finish chunk throws STREAM_CLOSED", async () => {
+void test("streamChatCompletions: a stream without a finish chunk throws STREAM_CLOSED", async () => {
 	const stream = byteStream([
 		frame({ choices: [{ delta: { content: "hi" } }] }),
 	]);
@@ -589,7 +589,7 @@ test("streamChatCompletions: a stream without a finish chunk throws STREAM_CLOSE
 	);
 });
 
-test("streamChatCompletions: malformed payload throws MALFORMED_RESPONSE", async () => {
+void test("streamChatCompletions: malformed payload throws MALFORMED_RESPONSE", async () => {
 	const stream = byteStream(["data: {not json\n\n"]);
 	await assert.rejects(
 		async () => {

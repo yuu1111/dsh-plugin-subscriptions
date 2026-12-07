@@ -13,7 +13,7 @@ const peers = Object.entries(manifest.peerDependencies).filter(
 		name === "@deepseek-ai/dsh" || name.startsWith("@deepseek-ai/dsh-"),
 );
 
-test("all DSH peers share one minimum-only range without an engines override", () => {
+void test("all DSH peers share one minimum-only range without an engines override", () => {
 	assert.deepEqual(peers.map(([name]) => name).sort(), [
 		"@deepseek-ai/dsh-attachment",
 		"@deepseek-ai/dsh-home-paths",
@@ -31,7 +31,7 @@ test("all DSH peers share one minimum-only range without an engines override", (
 	}
 });
 
-test("Cordis and Schemastery peers admit their prereleases", () => {
+void test("Cordis and Schemastery peers admit their prereleases", () => {
 	assert.ok(
 		semver.satisfies(
 			"4.1.0",
@@ -65,7 +65,7 @@ for (const includePrerelease of [false, true]) {
 	const mode = includePrerelease ? "DSH" : "npm";
 	const options = { includePrerelease };
 
-	test(`${mode}: admits 0.2.2 prereleases and every later stable release`, () => {
+	void test(`${mode}: admits 0.2.2 prereleases and every later stable release`, () => {
 		for (const version of [
 			"0.2.2-0",
 			"0.2.2-rc.3",
@@ -84,7 +84,7 @@ for (const includePrerelease of [false, true]) {
 		}
 	});
 
-	test(`${mode}: later prereleases are admitted only by the DSH evaluator`, () => {
+	void test(`${mode}: later prereleases are admitted only by the DSH evaluator`, () => {
 		for (const [name, range] of peers) {
 			assert.equal(
 				semver.satisfies("0.2.3-alpha.4", range, options),
@@ -94,7 +94,7 @@ for (const includePrerelease of [false, true]) {
 		}
 	});
 
-	test(`${mode}: rejects versions below 0.2.2`, () => {
+	void test(`${mode}: rejects versions below 0.2.2`, () => {
 		for (const version of ["0.1.7", "0.2.0", "0.2.1", "0.2.1-rc.5"]) {
 			for (const [name, range] of peers) {
 				assert.equal(

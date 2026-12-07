@@ -353,7 +353,7 @@ function sampleResponse(
 	};
 }
 
-test("formatCompactTokens, formatPercent, computeNiceTicks, and heatmap helpers", () => {
+void test("formatCompactTokens, formatPercent, computeNiceTicks, and heatmap helpers", () => {
 	assert.equal(formatCompactTokens(0), "0");
 	assert.equal(formatCompactTokens(842), "842");
 	assert.equal(formatCompactTokens(12_400), "12.4K");
@@ -382,7 +382,7 @@ test("formatCompactTokens, formatPercent, computeNiceTicks, and heatmap helpers"
 	assert.equal(grid.weeks[0]?.length, 7);
 });
 
-test("usageDashboardReducer transitions filters, date selection, and clear state cleanly", () => {
+void test("usageDashboardReducer transitions filters, date selection, and clear state cleanly", () => {
 	const s0 = initialUsageDashboardState();
 	assert.equal(s0.phase, "loading");
 	assert.deepEqual(s0.request, {
@@ -428,7 +428,7 @@ test("usageDashboardReducer transitions filters, date selection, and clear state
 	assert.deepEqual(c2, { phase: "failed", error: "disk busy" });
 });
 
-test("UsageNavIcon renders a bare <svg> element matching sidebar.panellist slot contract", () => {
+void test("UsageNavIcon renders a bare <svg> element matching sidebar.panellist slot contract", () => {
 	const html = renderToStaticMarkup(
 		createElement(UsageNavIcon, { size: 18, active: true }),
 	);
@@ -436,7 +436,7 @@ test("UsageNavIcon renders a bare <svg> element matching sidebar.panellist slot 
 	assert.doesNotMatch(html, /^<span/);
 });
 
-test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakdown, active windows, and zh locale", () => {
+void test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakdown, active windows, and zh locale", () => {
 	const loaded = reduce(
 		reduce(initialUsageDashboardState(), {
 			type: "loaded",
@@ -481,7 +481,7 @@ test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakdown, 
 	assert.match(htmlZh, /已退出登录/);
 });
 
-test("UsageDashboardView renders empty, cleared, and RPC error states cleanly", () => {
+void test("UsageDashboardView renders empty, cleared, and RPC error states cleanly", () => {
 	const emptyRes = sampleResponse({
 		providers: [
 			{ provider: "codex", totalTokens: 0, accounts: [] },
@@ -540,7 +540,7 @@ test("UsageDashboardView renders empty, cleared, and RPC error states cleanly", 
 	assert.match(errHtml, /Retry/);
 });
 
-test("SubscriptionsPage renders unified top tabs (default usage, switchable to settings without redundant hint)", () => {
+void test("SubscriptionsPage renders unified top tabs (default usage, switchable to settings without redundant hint)", () => {
 	const fakeRpc = {
 		call: async () => ({ ok: false as const, error: { message: "stub" } }),
 	} as never;
@@ -597,7 +597,7 @@ test("SubscriptionsPage renders unified top tabs (default usage, switchable to s
 	assert.match(openableHtml, /打开用量看板/);
 });
 
-test("ClearUsageHistoryDialog renders scope selector and Cancel button cleanly", () => {
+void test("ClearUsageHistoryDialog renders scope selector and Cancel button cleanly", () => {
 	const res = sampleResponse();
 	const html = renderToStaticMarkup(
 		createElement(ClearUsageHistoryDialog, {
@@ -616,7 +616,7 @@ test("ClearUsageHistoryDialog renders scope selector and Cancel button cleanly",
 	assert.match(html, />Clear history<\/button>/);
 });
 
-test("Quota cycle combo chart renders dual axes, handles missing quota % without plotting 0%, and pins cycle inspector", () => {
+void test("Quota cycle combo chart renders dual axes, handles missing quota % without plotting 0%, and pins cycle inspector", () => {
 	const startSameDay = Date.UTC(2026, 10, 22, 14, 0);
 	const endSameDay = Date.UTC(2026, 10, 22, 19, 0);
 	assert.equal(

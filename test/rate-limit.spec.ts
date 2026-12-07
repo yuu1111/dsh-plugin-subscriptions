@@ -110,7 +110,7 @@ const copilotSession: CopilotSession = {
 	expiresAt: NOW,
 };
 
-test("a bare number is read as epoch ms, epoch seconds, or a delay by magnitude", () => {
+void test("a bare number is read as epoch ms, epoch seconds, or a delay by magnitude", () => {
 	assert.equal(resetInstantFromNumber(NOW + 5_000, NOW), NOW + 5_000);
 	assert.equal(resetInstantFromNumber(1_800_000_300, NOW), 1_800_000_300_000);
 	assert.equal(resetInstantFromNumber(300, NOW), NOW + 300_000);
@@ -121,7 +121,7 @@ test("a bare number is read as epoch ms, epoch seconds, or a delay by magnitude"
 	assert.equal(resetInstantFromNumber(Number.NaN, NOW), undefined);
 });
 
-test("durations parse in the Go form the OpenAI-compatible headers use", () => {
+void test("durations parse in the Go form the OpenAI-compatible headers use", () => {
 	assert.equal(durationMs("6m0s"), 360_000);
 	assert.equal(durationMs("1h2m3s"), 3_723_000);
 	assert.equal(durationMs("1.5s"), 1_500);
@@ -139,7 +139,7 @@ test("durations parse in the Go form the OpenAI-compatible headers use", () => {
 	assert.equal(durationMs("1m1h"), undefined);
 });
 
-test("a single value is read in every shape a provider might encode it in", () => {
+void test("a single value is read in every shape a provider might encode it in", () => {
 	assert.equal(resetInstantFromValue(300, NOW), NOW + 300_000);
 	assert.equal(resetInstantFromValue("300", NOW), NOW + 300_000);
 	assert.equal(resetInstantFromValue("6m0s", NOW), NOW + 360_000);
@@ -155,7 +155,7 @@ test("a single value is read in every shape a provider might encode it in", () =
 	assert.equal(resetInstantFromValue("0", NOW), undefined);
 });
 
-test("retry-after reads a delay in seconds or an HTTP-date, never an epoch stamp", () => {
+void test("retry-after reads a delay in seconds or an HTTP-date, never an epoch stamp", () => {
 	assert.equal(
 		retryAfterInstant(failure(429, { "retry-after": "120" }), NOW),
 		NOW + 120_000,
@@ -177,7 +177,7 @@ test("retry-after reads a delay in seconds or an HTTP-date, never an epoch stamp
 	);
 });
 
-test("a reset instant becomes a wait with clock-skew grace and a floor", () => {
+void test("a reset instant becomes a wait with clock-skew grace and a floor", () => {
 	assert.equal(waitFromReset(NOW + 300_000, NOW), 302_000);
 	// Already past: still scheduled, at the floor.
 	assert.equal(waitFromReset(NOW - 60_000, NOW), 1_000);
@@ -188,7 +188,7 @@ test("a reset instant becomes a wait with clock-skew grace and a floor", () => {
 	);
 });
 
-test("a body field is found wherever the provider nests it", () => {
+void test("a body field is found wherever the provider nests it", () => {
 	const body = jsonBody(
 		'{"detail":{"type":"usage_limit_reached","resets_in_seconds":9000}}',
 	);
@@ -216,12 +216,12 @@ test("a body field is found wherever the provider nests it", () => {
 	assert.equal(jsonBody("<html>502</html>"), undefined);
 });
 
-test("earliestReset ignores absent candidates", () => {
+void test("earliestReset ignores absent candidates", () => {
 	assert.equal(earliestReset(undefined, NOW + 10, undefined, NOW + 5), NOW + 5);
 	assert.equal(earliestReset(undefined, undefined), undefined);
 });
 
-test("claude: the unified subscription window wins over the per-bucket headers", () => {
+void test("claude: the unified subscription window wins over the per-bucket headers", () => {
 	const response = failure(429, {
 		"anthropic-ratelimit-unified-reset": "1800009000",
 		"anthropic-ratelimit-requests-reset": "2027-01-15T10:30:00Z",
@@ -229,7 +229,7 @@ test("claude: the unified subscription window wins over the per-bucket headers",
 	assert.equal(claudeRateLimitReset(response, "", NOW), 1_800_009_000_000);
 });
 
-test("claude: the per-bucket snapshot headers never park a turn", () => {
+void test("claude: the per-bucket snapshot headers never park a turn", () => {
 	// Rollover stamps present on every response: the earliest is the bucket that
 	// still had room, so waiting for it lands straight back in the closed window.
 	const response = failure(429, {
@@ -239,7 +239,7 @@ test("claude: the per-bucket snapshot headers never park a turn", () => {
 	assert.equal(claudeRateLimitReset(response, "", NOW), undefined);
 });
 
-test("claude: a header-less rejection falls back to a reset named in the body", () => {
+void test("claude: a header-less rejection falls back to a reset named in the body", () => {
 	const body =
 		'{"type":"error","error":{"type":"rate_limit_error","resets_at":1800003600}}';
 	assert.equal(
@@ -252,7 +252,7 @@ test("claude: a header-less rejection falls back to a reset named in the body", 
 	);
 });
 
-test("codex: the exhausted window in the body wins over the snapshot headers", () => {
+void test("codex: the exhausted window in the body wins over the snapshot headers", () => {
 	const response = failure(429, {
 		"x-codex-primary-reset-after-seconds": "30",
 	});
@@ -261,7 +261,7 @@ test("codex: the exhausted window in the body wins over the snapshot headers", (
 	assert.equal(codexRateLimitReset(response, body, NOW), NOW + 9_000_000);
 });
 
-test("codex: the snapshot headers never park a turn", () => {
+void test("codex: the snapshot headers never park a turn", () => {
 	// A burst 429 clearing in seconds still carries the primary window rollover
 	// hours out; reading it would hold the turn for those hours.
 	const response = failure(429, {
@@ -274,7 +274,7 @@ test("codex: the snapshot headers never park a turn", () => {
 	);
 });
 
-test("grok: the body wins over the OpenAI-compatible snapshot headers", () => {
+void test("grok: the body wins over the OpenAI-compatible snapshot headers", () => {
 	// `x-ratelimit-reset-requests: 0s` is a bucket with room while the token
 	// bucket is the one exhausted; reading it burns the retry budget in seconds.
 	const response = failure(429, {
@@ -288,7 +288,7 @@ test("grok: the body wins over the OpenAI-compatible snapshot headers", () => {
 	assert.equal(grokRateLimitReset(response, "", NOW), undefined);
 });
 
-test("grok: a body-named retry delay serves when no header carries one", () => {
+void test("grok: a body-named retry delay serves when no header carries one", () => {
 	assert.equal(
 		grokRateLimitReset(failure(429, {}), '{"error":{"retry_after":45}}', NOW),
 		NOW + 45_000,
@@ -299,7 +299,7 @@ test("grok: a body-named retry delay serves when no header carries one", () => {
 	);
 });
 
-test("a 429 classifies as RATE_LIMIT even when the wording reads as terminal quota", async () => {
+void test("a 429 classifies as RATE_LIMIT even when the wording reads as terminal quota", async () => {
 	const body =
 		'{"detail":{"type":"usage_limit_reached","resets_in_seconds":9000,"plan_type":"plus"}}';
 	const error = await httpLlmError(failure(429, {}, body), "codex API", {
@@ -310,7 +310,7 @@ test("a 429 classifies as RATE_LIMIT even when the wording reads as terminal quo
 	assert.ok(error.failure.providerRetryAfterMs > 8_990_000);
 });
 
-test("quota wording still classifies as QUOTA on any other status", async () => {
+void test("quota wording still classifies as QUOTA on any other status", async () => {
 	const error = await httpLlmError(
 		failure(402, {}, "Weekly usage limit exceeded"),
 		"codex API",
@@ -318,7 +318,7 @@ test("quota wording still classifies as QUOTA on any other status", async () => 
 	assert.equal(error.code, "QUOTA");
 });
 
-test("a rate-limit reset survives a body longer than the truncated message", async () => {
+void test("a rate-limit reset survives a body longer than the truncated message", async () => {
 	const padding = "x".repeat(2_000);
 	const body = JSON.stringify({
 		note: padding,
@@ -334,7 +334,7 @@ test("a rate-limit reset survives a body longer than the truncated message", asy
 	assert.ok(error.message.length < 600);
 });
 
-test("the provider's own field beats a short retry-after on the same response", async () => {
+void test("the provider's own field beats a short retry-after on the same response", async () => {
 	const response = failure(
 		429,
 		{
@@ -355,7 +355,7 @@ test("the provider's own field beats a short retry-after on the same response", 
 	);
 });
 
-test("retry-after still serves a provider that disclosed nothing else", async () => {
+void test("retry-after still serves a provider that disclosed nothing else", async () => {
 	const error = await httpLlmError(
 		failure(429, { "retry-after": "30" }, ""),
 		"grok API",
@@ -367,7 +367,7 @@ test("retry-after still serves a provider that disclosed nothing else", async ()
 	assert.ok(error.failure.providerRetryAfterMs >= 30_000);
 });
 
-test("a 429 that disclosed no reset warns with the headers that would have carried one", async () => {
+void test("a 429 that disclosed no reset warns with the headers that would have carried one", async () => {
 	const warnings: string[] = [];
 	const response = failure(
 		429,
@@ -392,7 +392,7 @@ test("a 429 that disclosed no reset warns with the headers that would have carri
 	assert.doesNotMatch(grokWarning, /content-type/);
 });
 
-test("a non-429 failure never emits the rate-limit diagnostic", async () => {
+void test("a non-429 failure never emits the rate-limit diagnostic", async () => {
 	const warnings: string[] = [];
 	await httpLlmError(failure(500, {}, "boom"), "grok API", {
 		onWarn: (message) => warnings.push(message),
@@ -400,7 +400,7 @@ test("a non-429 failure never emits the rate-limit diagnostic", async () => {
 	assert.deepEqual(warnings, []);
 });
 
-test("a non-429 failure never inherits the current window as its retry delay", async () => {
+void test("a non-429 failure never inherits the current window as its retry delay", async () => {
 	// The rate-limit headers ride every response, so a transient overload would
 	// otherwise report the window rollover — hours out — as its backoff, and the
 	// retry plugin honours providerRetryAfterMs for every retryable code.
@@ -420,7 +420,7 @@ test("a non-429 failure never inherits the current window as its retry delay", a
 	assert.equal(error.failure.providerRetryAfterMs, undefined);
 });
 
-test("retry-after still serves a non-429 that asked for a backoff", async () => {
+void test("retry-after still serves a non-429 that asked for a backoff", async () => {
 	// Unlike a window snapshot, retry-after on a 503 is a delay the provider
 	// actually asked for, so it stays readable on any status.
 	const error = await httpLlmError(
@@ -435,7 +435,7 @@ test("retry-after still serves a non-429 that asked for a backoff", async () => 
 	assert.ok(error.failure.providerRetryAfterMs >= 30_000);
 });
 
-test("a 429 whose only signal is a snapshot header warns instead of waiting", async () => {
+void test("a 429 whose only signal is a snapshot header warns instead of waiting", async () => {
 	const warnings: string[] = [];
 	const response = failure(
 		429,
@@ -456,7 +456,7 @@ test("a 429 whose only signal is a snapshot header warns instead of waiting", as
 	assert.match(codexWarning, /x-codex-primary-reset-after-seconds: 17000/);
 });
 
-test("an Antigravity quota body discloses its reset without a provider reader", async () => {
+void test("an Antigravity quota body discloses its reset without a provider reader", async () => {
 	const warnings: string[] = [];
 	// The #112 body: the delay and the timestamp name the same 35-hour reset.
 	const body = JSON.stringify({
@@ -490,7 +490,7 @@ test("an Antigravity quota body discloses its reset without a provider reader", 
 	assert.ok(wait < 36 * 3_600_000);
 });
 
-test("an Antigravity quota delay beats a timestamp a skewed clock would misread", async () => {
+void test("an Antigravity quota delay beats a timestamp a skewed clock would misread", async () => {
 	// A local clock 35 hours slow would read the timestamp as 35 hours longer.
 	const body = JSON.stringify({
 		error: {
@@ -513,7 +513,7 @@ test("an Antigravity quota delay beats a timestamp a skewed clock would misread"
 	assert.ok(wait < 95_000);
 });
 
-test("an Antigravity quota timestamp serves when the delay is absent or unreadable", async () => {
+void test("an Antigravity quota timestamp serves when the delay is absent or unreadable", async () => {
 	for (const metadata of [{}, { quotaResetDelay: "soon" }]) {
 		const body = JSON.stringify({
 			error: {
@@ -538,7 +538,7 @@ test("an Antigravity quota timestamp serves when the delay is absent or unreadab
 	}
 });
 
-test("an Antigravity quota body beats a generic retry-after", async () => {
+void test("an Antigravity quota body beats a generic retry-after", async () => {
 	// A 5-second retry-after cannot reopen a quota window 35 hours away.
 	const body = JSON.stringify({
 		error: { details: [{ metadata: { quotaResetDelay: "35h" } }] },
@@ -553,7 +553,7 @@ test("an Antigravity quota body beats a generic retry-after", async () => {
 	assert.ok(wait >= 35 * 3_600_000);
 });
 
-test("a provider reset reader still beats Google quota fields", async () => {
+void test("a provider reset reader still beats Google quota fields", async () => {
 	const body = JSON.stringify({
 		error: {
 			details: [
@@ -576,7 +576,7 @@ test("a provider reset reader still beats Google quota fields", async () => {
 	assert.ok(wait < 50_000);
 });
 
-test("copilot uses generic retry-after and diagnoses unrecognized reset signals", async () => {
+void test("copilot uses generic retry-after and diagnoses unrecognized reset signals", async () => {
 	const warnings: string[] = [];
 	const error = await httpLlmError(
 		failure(
@@ -618,7 +618,7 @@ test("copilot uses generic retry-after and diagnoses unrecognized reset signals"
 	assert.match(copilotWarning, /x-ratelimit-reset: 2027-01-15T10:30:00Z/);
 });
 
-test("waiting widens the delay ceiling to the configured maximum", () => {
+void test("waiting widens the delay ceiling to the configured maximum", () => {
 	const policy = subscriptionRetryPolicy(
 		DEFAULT_RETRY,
 		{ wait: true, maxWaitMs: 6 * 3_600_000 },
@@ -636,7 +636,7 @@ test("waiting widens the delay ceiling to the configured maximum", () => {
 	);
 });
 
-test("opting out of waiting restores the route defaults exactly", () => {
+void test("opting out of waiting restores the route defaults exactly", () => {
 	const policy = subscriptionRetryPolicy(
 		DEFAULT_RETRY,
 		{ wait: false, maxWaitMs: 6 * 3_600_000 },
@@ -645,7 +645,7 @@ test("opting out of waiting restores the route defaults exactly", () => {
 	assert.equal(policy.maxDelayMs, DEFAULT_RETRY.maxDelayMs);
 });
 
-test("a wait ceiling below the local backoff ceiling never shortens local backoff", () => {
+void test("a wait ceiling below the local backoff ceiling never shortens local backoff", () => {
 	const policy = subscriptionRetryPolicy(
 		DEFAULT_RETRY,
 		{ wait: true, maxWaitMs: 5_000 },
@@ -654,7 +654,7 @@ test("a wait ceiling below the local backoff ceiling never shortens local backof
 	assert.equal(policy.maxDelayMs, DEFAULT_RETRY.maxDelayMs);
 });
 
-test("the shared retry shape is Claude Code's, not the dsh-llm default", () => {
+void test("the shared retry shape is Claude Code's, not the dsh-llm default", () => {
 	assert.deepEqual(DEFAULT_RETRY, {
 		maxRetries: 10,
 		initialDelayMs: 1_000,
@@ -663,7 +663,7 @@ test("the shared retry shape is Claude Code's, not the dsh-llm default", () => {
 	});
 });
 
-test("rate-limit waiting defaults to on with a six-hour ceiling", () => {
+void test("rate-limit waiting defaults to on with a six-hour ceiling", () => {
 	assert.deepEqual(resolveRateLimitWait(undefined, "config: rateLimit"), {
 		wait: true,
 		maxWaitMs: DEFAULT_RATE_LIMIT_MAX_WAIT_MS,
@@ -686,7 +686,7 @@ test("rate-limit waiting defaults to on with a six-hour ceiling", () => {
 	);
 });
 
-test("every route reports a policy able to hold the configured wait", () => {
+void test("every route reports a policy able to hold the configured wait", () => {
 	const rateLimit = { wait: true, maxWaitMs: 4 * 3_600_000 };
 	const claude = new ClaudeAdapter({
 		models: [{ id: "claude-opus-5" }],

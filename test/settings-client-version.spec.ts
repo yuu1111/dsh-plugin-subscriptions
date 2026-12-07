@@ -16,7 +16,7 @@ const translator =
 			String(params?.[name] ?? ""),
 		);
 
-test("Settings shows the presented CLI version and its source beside the provider", () => {
+void test("Settings shows the presented CLI version and its source beside the provider", () => {
 	const render = (
 		dictionary: typeof en,
 		clientVersion?: {

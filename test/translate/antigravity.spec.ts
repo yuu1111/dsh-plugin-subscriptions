@@ -53,12 +53,12 @@ function assertStructCompatible(value: unknown): void {
 	assert.equal(Array.isArray(value), false);
 }
 
-test("a JSON object tool result is preserved verbatim", () => {
+void test("a JSON object tool result is preserved verbatim", () => {
 	assert.deepEqual(responseFor('{"a":1}'), { a: 1 });
 	assert.deepEqual(responseFor('{"a":{"b":[1,2]}}'), { a: { b: [1, 2] } });
 });
 
-test("an array tool result is wrapped in an object", () => {
+void test("an array tool result is wrapped in an object", () => {
 	assertStructCompatible(responseFor('[{"a":1},{"b":2}]'));
 	assert.deepEqual(responseFor('[{"a":1},{"b":2}]'), {
 		output: [{ a: 1 }, { b: 2 }],
@@ -66,19 +66,19 @@ test("an array tool result is wrapped in an object", () => {
 	assert.deepEqual(responseFor('["a","b"]'), { output: ["a", "b"] });
 });
 
-test("empty and nested arrays are wrapped", () => {
+void test("empty and nested arrays are wrapped", () => {
 	assert.deepEqual(responseFor("[]"), { output: [] });
 	assert.deepEqual(responseFor("[[1,2]]"), { output: [[1, 2]] });
 });
 
-test("scalar JSON tool results are wrapped", () => {
+void test("scalar JSON tool results are wrapped", () => {
 	assert.deepEqual(responseFor('"hello"'), { output: "hello" });
 	assert.deepEqual(responseFor("42"), { output: 42 });
 	assert.deepEqual(responseFor("true"), { output: true });
 	assert.deepEqual(responseFor("null"), { output: null });
 });
 
-test("non-JSON tool results keep their existing envelope", () => {
+void test("non-JSON tool results keep their existing envelope", () => {
 	assert.deepEqual(responseFor("plain output"), { output: "plain output" });
 	assert.deepEqual(responseFor("boom", true), {
 		output: "boom",
@@ -86,7 +86,7 @@ test("non-JSON tool results keep their existing envelope", () => {
 	});
 });
 
-test("multiple tool results in one turn stay Struct compatible", () => {
+void test("multiple tool results in one turn stay Struct compatible", () => {
 	const messages = [
 		{
 			role: "assistant",
@@ -134,7 +134,7 @@ test("multiple tool results in one turn stay Struct compatible", () => {
 	assert.deepEqual(responses[1], { output: [1, 2, 3] });
 });
 
-test("every JSON payload shape yields a Struct compatible response", () => {
+void test("every JSON payload shape yields a Struct compatible response", () => {
 	const payloads = [
 		'{"a":1}',
 		"[1]",

@@ -14,7 +14,6 @@ export function visibleUsageWindows(
 	visibleModels: readonly string[] | undefined,
 ): UsageWindow[] {
 	const all = windows ?? [];
-	// Other providers may scope quotas by family rather than exact model ID.
 	if (provider !== "antigravity" || visibleModels === undefined) {
 		return all;
 	}

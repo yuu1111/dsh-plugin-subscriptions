@@ -10,7 +10,7 @@ import {
 	restoreConnectAttemptTimeout,
 } from "../src/core/http.js";
 
-test("ensureConnectAttemptTimeout raises a short Happy Eyeballs budget and never lowers a longer one", () => {
+void test("ensureConnectAttemptTimeout raises a short Happy Eyeballs budget and never lowers a longer one", () => {
 	const original = getDefaultAutoSelectFamilyAttemptTimeout();
 	try {
 		setDefaultAutoSelectFamilyAttemptTimeout(250);

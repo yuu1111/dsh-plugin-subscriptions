@@ -81,7 +81,7 @@ function fakeFetch(
 	return { fetchFn, requests };
 }
 
-test("fetchCodexUsage maps purchased credits separately from reset cards", async () => {
+void test("fetchCodexUsage maps purchased credits separately from reset cards", async () => {
 	const { fetchFn } = fakeFetch({
 		plan_type: "pro",
 		rate_limit: {
@@ -107,7 +107,7 @@ test("fetchCodexUsage maps purchased credits separately from reset cards", async
 	assert.equal(usage.windows?.[0]?.usedPercent, 100);
 });
 
-test("fetchCodexUsage keeps a missing or unusable credits object undisclosed", async () => {
+void test("fetchCodexUsage keeps a missing or unusable credits object undisclosed", async () => {
 	const { fetchFn } = fakeFetch({
 		plan_type: "plus",
 		credits: { balance: "not-a-number" },
@@ -128,7 +128,7 @@ test("fetchCodexUsage keeps a missing or unusable credits object undisclosed", a
 	});
 });
 
-test("fetchCodexUsage maps windows, plan, and reset timestamps", async () => {
+void test("fetchCodexUsage maps windows, plan, and reset timestamps", async () => {
 	const { fetchFn, requests } = fakeFetch({
 		plan_type: "plus",
 		rate_limit: {
@@ -171,7 +171,7 @@ test("fetchCodexUsage maps windows, plan, and reset timestamps", async () => {
 	assert.equal(usageRequest.headers.authorization, "Bearer at");
 });
 
-test("fetchCodexResetCredits maps only available Codex reset credits", async () => {
+void test("fetchCodexResetCredits maps only available Codex reset credits", async () => {
 	const { fetchFn, requests } = fakeFetch({
 		credits: [
 			{
@@ -208,7 +208,7 @@ test("fetchCodexResetCredits maps only available Codex reset credits", async () 
 	assert.equal(creditsRequest.headers["chatgpt-account-id"], "acct-1");
 });
 
-test("fetchCodexResetCredits reports malformed payloads and endpoint errors", async () => {
+void test("fetchCodexResetCredits reports malformed payloads and endpoint errors", async () => {
 	const { fetchFn } = fakeFetch({ available_count: 0 });
 	await assert.rejects(
 		fetchCodexResetCredits(codexSession, fetchFn),
@@ -223,7 +223,7 @@ test("fetchCodexResetCredits reports malformed payloads and endpoint errors", as
 	);
 });
 
-test("fetchCodexUsage classifies a weekly primary window by duration", async () => {
+void test("fetchCodexUsage classifies a weekly primary window by duration", async () => {
 	const { fetchFn } = fakeFetch({
 		plan_type: "plus",
 		rate_limit: {
@@ -245,7 +245,7 @@ test("fetchCodexUsage classifies a weekly primary window by duration", async () 
 	]);
 });
 
-test("fetchCodexUsage maps unrecognized durations to other, not a fixed label", async () => {
+void test("fetchCodexUsage maps unrecognized durations to other, not a fixed label", async () => {
 	const { fetchFn } = fakeFetch({
 		rate_limit: {
 			primary_window: { used_percent: 10, limit_window_seconds: 18000 },
@@ -259,7 +259,7 @@ test("fetchCodexUsage maps unrecognized durations to other, not a fixed label", 
 	]);
 });
 
-test("fetchCodexUsage falls back to slot-based kind when duration is absent", async () => {
+void test("fetchCodexUsage falls back to slot-based kind when duration is absent", async () => {
 	const { fetchFn } = fakeFetch({
 		rate_limit: {
 			primary_window: { used_percent: 10 },
@@ -273,7 +273,7 @@ test("fetchCodexUsage falls back to slot-based kind when duration is absent", as
 	]);
 });
 
-test("fetchCodexUsage falls back to reset_after_seconds and tolerates missing windows", async () => {
+void test("fetchCodexUsage falls back to reset_after_seconds and tolerates missing windows", async () => {
 	const before = Date.now();
 	const { fetchFn } = fakeFetch({
 		rate_limit: {
@@ -293,12 +293,12 @@ test("fetchCodexUsage falls back to reset_after_seconds and tolerates missing wi
 	);
 });
 
-test("fetchCodexUsage: non-2xx response throws", async () => {
+void test("fetchCodexUsage: non-2xx response throws", async () => {
 	const { fetchFn } = fakeFetch({ error: "nope" }, 500);
 	await assert.rejects(fetchCodexUsage(codexSession, fetchFn), /codex usage/);
 });
 
-test("fetchClaudeUsage maps legacy buckets and skips null ones", async () => {
+void test("fetchClaudeUsage maps legacy buckets and skips null ones", async () => {
 	const { fetchFn, requests } = fakeFetch({
 		five_hour: { utilization: 6, resets_at: "2026-04-08T18:59:59Z" },
 		seven_day: { utilization: 35, resets_at: "2026-04-14T16:59:59Z" },
@@ -335,7 +335,7 @@ test("fetchClaudeUsage maps legacy buckets and skips null ones", async () => {
 	assert.equal(claudeRequest.headers.authorization, "Bearer at");
 });
 
-test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)", async () => {
+void test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)", async () => {
 	const fetchFn: FetchFn = ((
 		_url: string | URL | Request,
 		_init?: RequestInit,
@@ -357,7 +357,7 @@ test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (is
 	);
 });
 
-test("fetchClaudeUsage prefers the modern limits array when present", async () => {
+void test("fetchClaudeUsage prefers the modern limits array when present", async () => {
 	const { fetchFn } = fakeFetch({
 		five_hour: null,
 		seven_day: null,
@@ -396,7 +396,7 @@ test("fetchClaudeUsage prefers the modern limits array when present", async () =
 	]);
 });
 
-test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)", async () => {
+void test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)", async () => {
 	const { fetchFn, requests } = fakeFetch({
 		config: {
 			creditUsagePercent: 2,
@@ -431,7 +431,7 @@ test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)", as
 	assert.equal(grokRequest.headers.authorization, "Bearer at");
 });
 
-test("fetchGrokUsage derives the percent from the legacy cent-valued shape", async () => {
+void test("fetchGrokUsage derives the percent from the legacy cent-valued shape", async () => {
 	const { fetchFn } = fakeFetch({
 		config: {
 			monthlyLimit: { val: 2000 },
@@ -456,7 +456,7 @@ function unsignedJwt(payload: Record<string, unknown>): string {
 	return `${encode({ alg: "none" })}.${encode(payload)}.sig`;
 }
 
-test("grokTierName maps the JWT tier claim to display names", () => {
+void test("grokTierName maps the JWT tier claim to display names", () => {
 	assert.equal(grokTierName(unsignedJwt({ tier: 0 })), "Free");
 	assert.equal(grokTierName(unsignedJwt({ tier: 1 })), "SuperGrok");
 	assert.equal(grokTierName(unsignedJwt({ tier: 3 })), "X Premium");
@@ -469,7 +469,7 @@ test("grokTierName maps the JWT tier claim to display names", () => {
 	assert.equal(grokTierName("opaque-token"), undefined);
 });
 
-test("fetchGrokUsage falls back to the access-token tier when billing omits subscriptionTier", async () => {
+void test("fetchGrokUsage falls back to the access-token tier when billing omits subscriptionTier", async () => {
 	const session: GrokSession = {
 		...grokSession,
 		accessToken: unsignedJwt({ tier: 5 }),
@@ -487,7 +487,7 @@ test("fetchGrokUsage falls back to the access-token tier when billing omits subs
 	assert.equal(usage.plan, "SuperGrok Heavy");
 });
 
-test("fetchGrokUsage tolerates a null config and non-2xx responses", async () => {
+void test("fetchGrokUsage tolerates a null config and non-2xx responses", async () => {
 	const { fetchFn } = fakeFetch({ config: null });
 	const usage = await fetchGrokUsage(grokSession, fetchFn);
 	assert.deepEqual(usage, { supported: true, windows: [] });
@@ -495,7 +495,7 @@ test("fetchGrokUsage tolerates a null config and non-2xx responses", async () =>
 	await assert.rejects(fetchGrokUsage(grokSession, failing), /grok billing/);
 });
 
-test("fetchGrokUsage extracts reset window when creditUsagePercent is absent but currentPeriod is present", async () => {
+void test("fetchGrokUsage extracts reset window when creditUsagePercent is absent but currentPeriod is present", async () => {
 	const { fetchFn } = fakeFetch({
 		config: {
 			currentPeriod: {
@@ -526,7 +526,7 @@ async function mount(): Promise<ConnectionRpcHandler> {
 	return fake.handler;
 }
 
-test("usage endpoint: provider without a usage fetcher answers supported:false", async () => {
+void test("usage endpoint: provider without a usage fetcher answers supported:false", async () => {
 	const handler = await mount();
 	// Only codex is registered, so grok never got a usage fetcher.
 	const result = await handler(
@@ -537,7 +537,7 @@ test("usage endpoint: provider without a usage fetcher answers supported:false",
 	assert.deepEqual(result, { ok: true, value: { supported: false } });
 });
 
-test("usage endpoint: logged-out provider answers an error result", async () => {
+void test("usage endpoint: logged-out provider answers an error result", async () => {
 	const handler = await mount();
 	const result = await handler(
 		"usage",
@@ -551,7 +551,7 @@ test("usage endpoint: logged-out provider answers an error result", async () => 
 	}
 });
 
-test("usage endpoint: payload validation rejects unknown providers", async () => {
+void test("usage endpoint: payload validation rejects unknown providers", async () => {
 	const handler = await mount();
 	const result = await handler(
 		"usage",
@@ -564,7 +564,7 @@ test("usage endpoint: payload validation rejects unknown providers", async () =>
 	}
 });
 
-test("usage endpoint: payload validation rejects a non-boolean force flag", async () => {
+void test("usage endpoint: payload validation rejects a non-boolean force flag", async () => {
 	const handler = await mount();
 	const result = await handler(
 		"usage",
@@ -594,7 +594,7 @@ function unreachableFetcher(): Promise<ProviderUsage> {
 	);
 }
 
-test("usage(): delegates to the pool usage cache, which withholds retries through a 429 cooldown", async () => {
+void test("usage(): delegates to the pool usage cache, which withholds retries through a 429 cooldown", async () => {
 	let calls = 0;
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",
@@ -635,7 +635,7 @@ test("usage(): delegates to the pool usage cache, which withholds retries throug
 	);
 });
 
-test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, not a live cooldown", async () => {
+void test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, not a live cooldown", async () => {
 	let calls = 0;
 	const usage: ProviderUsage = { supported: true, windows: [] };
 	const poolUsage = new PoolUsageTracker((provider, account) =>
@@ -662,7 +662,7 @@ test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, not a
 	assert.equal(calls, 2, "a forced call re-checks despite the fresh cache");
 });
 
-test('usage(): a manual (forced) refresh is the "retry now" that clears the account\'s pool cooldowns (issue #139)', async () => {
+void test('usage(): a manual (forced) refresh is the "retry now" that clears the account\'s pool cooldowns (issue #139)', async () => {
 	const recovered: string[] = [];
 	const poolUsage = new PoolUsageTracker(
 		() => () => Promise.resolve({ supported: true, windows: [] }),
@@ -692,7 +692,7 @@ test('usage(): a manual (forced) refresh is the "retry now" that clears the acco
 	assert.deepEqual(recovered, ["codex/a1"]);
 });
 
-test("usage(): pool cache and RPC preserve reset credits and optional errors", async () => {
+void test("usage(): pool cache and RPC preserve reset credits and optional errors", async () => {
 	let snapshot: ProviderUsage = {
 		supported: true,
 		windows: [],
@@ -728,7 +728,7 @@ test("usage(): pool cache and RPC preserve reset credits and optional errors", a
 	assert.deepEqual(refreshed.credits, snapshot.credits);
 });
 
-test("usage(): with no pool tracker (pool disabled), every call hits the raw fetcher directly", async () => {
+void test("usage(): with no pool tracker (pool disabled), every call hits the raw fetcher directly", async () => {
 	let calls = 0;
 	const controller = new SubscriptionsAuthController(
 		new OAuthFlowManager(),

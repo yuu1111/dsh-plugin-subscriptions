@@ -19,16 +19,16 @@ import {
 // detectClaudeVersion
 // ---------------------------------------------------------------------------
 
-test("detectClaudeVersion returns a semver-shaped string", () => {
+void test("detectClaudeVersion returns a semver-shaped string", () => {
 	const version = detectClaudeVersion();
 	assert.match(version, /^\d+\.\d+\.\d+$/, `expected semver, got "${version}"`);
 });
 
-test("detectClaudeVersion fallback is a valid semver", () => {
+void test("detectClaudeVersion fallback is a valid semver", () => {
 	assert.match(CLAUDE_CLI_FALLBACK_VERSION, /^\d+\.\d+\.\d+$/);
 });
 
-test("detectClaudeVersion returns the fallback when claude is not in PATH", () => {
+void test("detectClaudeVersion returns the fallback when claude is not in PATH", () => {
 	// Temporarily break PATH so `claude` cannot be found.
 	const original = process.env.PATH;
 	try {
@@ -40,7 +40,7 @@ test("detectClaudeVersion returns the fallback when claude is not in PATH", () =
 	}
 });
 
-test("detectClaudeVersion falls back silently without logging when claude is absent", () => {
+void test("detectClaudeVersion falls back silently without logging when claude is absent", () => {
 	const originalPath = process.env.PATH;
 	const originalDebug = console.debug;
 	const originalWarn = console.warn;
@@ -68,7 +68,7 @@ test("detectClaudeVersion falls back silently without logging when claude is abs
 });
 
 /** A working CLI must win over the hard-coded fallback version. */
-test("detectClaudeVersion reads a resolvable CLI rather than the fallback", () => {
+void test("detectClaudeVersion reads a resolvable CLI rather than the fallback", () => {
 	const bin = join(
 		mkdtempSync(join(tmpdir(), "claude-probe-")),
 		process.platform === "win32" ? "claude.cmd" : "claude",
@@ -92,7 +92,7 @@ test("detectClaudeVersion reads a resolvable CLI rather than the fallback", () =
 });
 
 /** The fallback must remain above the currently documented model floor. */
-test("detectClaudeVersion fallback is new enough for currently gated models", () => {
+void test("detectClaudeVersion fallback is new enough for currently gated models", () => {
 	const [major, minor, patch] =
 		CLAUDE_CLI_FALLBACK_VERSION.split(".").map(Number);
 	assert.ok(
@@ -118,7 +118,7 @@ const EXPECTED_FLAGS = [
 	"files-api-2025-04-14",
 ];
 
-test("CLAUDE_BETA_FALLBACK is a well-formed comma-separated flag list", () => {
+void test("CLAUDE_BETA_FALLBACK is a well-formed comma-separated flag list", () => {
 	assert.ok(CLAUDE_BETA_FALLBACK.length > 0, "must not be empty");
 	assert.ok(
 		!CLAUDE_BETA_FALLBACK.startsWith(",") &&
@@ -135,7 +135,7 @@ test("CLAUDE_BETA_FALLBACK is a well-formed comma-separated flag list", () => {
 	}
 });
 
-test("CLAUDE_BETA_FALLBACK contains exactly the live-verified flag set", () => {
+void test("CLAUDE_BETA_FALLBACK contains exactly the live-verified flag set", () => {
 	const flags = CLAUDE_BETA_FALLBACK.split(",");
 	for (const expected of EXPECTED_FLAGS) {
 		assert.ok(flags.includes(expected), `missing expected flag: ${expected}`);

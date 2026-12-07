@@ -14,7 +14,7 @@ import {
 const SUSPENDED_BODY =
 	'{"error":{"code":403,"message":"This service has been disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"TOS_VIOLATION","domain":"cloudcode-pa.googleapis.com","metadata":{"uiMessage":"true","appeal_url":"https://forms.gle/hGzM9MEUv2azZsrb9","appeal_url_link_text":"Submit Appeal"}}]}}';
 
-test("external failures preserve their code, provider facts and cause on current and legacy hosts", () => {
+void test("external failures preserve their code, provider facts and cause on current and legacy hosts", () => {
 	const failure = {
 		code: "EXTERNAL_PROVIDER_FAILURE",
 		message: "upstream failed",
@@ -47,7 +47,7 @@ test("external failures preserve their code, provider facts and cause on current
 	}
 });
 
-test("unclassified HTTP responses retain their HTTP code and status", async () => {
+void test("unclassified HTTP responses retain their HTTP code and status", async () => {
 	const error = await httpLlmError(
 		new Response("no tea", { status: 418 }),
 		"fixture",
@@ -56,7 +56,7 @@ test("unclassified HTTP responses retain their HTTP code and status", async () =
 	assert.equal(error.failure.status, 418);
 });
 
-test("a 403 for a terms-of-service violation surfaces as a suspended account", async () => {
+void test("a 403 for a terms-of-service violation surfaces as a suspended account", async () => {
 	const error = await httpLlmError(
 		new Response(SUSPENDED_BODY, { status: 403 }),
 		"antigravity",
@@ -72,7 +72,7 @@ test("a 403 for a terms-of-service violation surfaces as a suspended account", a
 	);
 });
 
-test("a suspension past the displayed prefix is still classified", async () => {
+void test("a suspension past the displayed prefix is still classified", async () => {
 	// The message is truncated for display, so classification must read the whole
 	// body: here the reason sits beyond the first 500 characters.
 	const padded = `{"error":{"message":"${"x".repeat(600)}","details":[{"reason":"TOS_VIOLATION"}]}}`;
@@ -87,7 +87,7 @@ test("a suspension past the displayed prefix is still classified", async () => {
 	);
 });
 
-test("a 403 without the ToS reason stays an auth failure", async () => {
+void test("a 403 without the ToS reason stays an auth failure", async () => {
 	const error = await httpLlmError(
 		new Response('{"error":{"status":"PERMISSION_DENIED"}}', { status: 403 }),
 		"antigravity",
@@ -96,7 +96,7 @@ test("a 403 without the ToS reason stays an auth failure", async () => {
 	assert.equal(error.failure.status, 403);
 });
 
-test("a 401 stays an auth failure whatever its body says", async () => {
+void test("a 401 stays an auth failure whatever its body says", async () => {
 	// A disabled account answers 403; an unauthorized credential answers 401 and
 	// keeps the auth classification even when its body echoes the ToS wording.
 	const error = await httpLlmError(

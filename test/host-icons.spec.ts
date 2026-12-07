@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { hostIcon } from "../src/client/host-icons.js";
 
-test("host icons resolve the DSH 0.1.7 name, the older 16px name, or render nothing", () => {
+void test("host icons resolve the DSH 0.1.7 name, the older 16px name, or render nothing", () => {
 	const modern = () => createElement("svg", { "data-version": "modern" });
 	const legacy = () => createElement("svg", { "data-version": "legacy" });
 	assert.equal(

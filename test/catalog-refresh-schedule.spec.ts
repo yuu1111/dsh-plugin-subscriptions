@@ -43,7 +43,7 @@ function saved(ageMs: number) {
 	});
 }
 
-test("opening and resolving stale cached models does not trigger automatic discovery", async () => {
+void test("opening and resolving stale cached models does not trigger automatic discovery", async () => {
 	const models = [{ id: "cached", name: "Cached" }];
 	const cache = new ModelCatalogCache({
 		load: async () => ({ at: 1, models }),
@@ -66,7 +66,7 @@ test("opening and resolving stale cached models does not trigger automatic disco
 	);
 });
 
-test("startup skips a catalog younger than five minutes, then refreshes after one hour", async (t) => {
+void test("startup skips a catalog younger than five minutes, then refreshes after one hour", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const cache = saved(60_000);
 	let requests = 0;
@@ -92,7 +92,7 @@ test("startup skips a catalog younger than five minutes, then refreshes after on
 	}
 });
 
-test("stale startup refreshes immediately and disposal stops future network work", async (t) => {
+void test("stale startup refreshes immediately and disposal stops future network work", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const cache = saved(6 * 60_000);
 	let requests = 0;
@@ -113,7 +113,7 @@ test("stale startup refreshes immediately and disposal stops future network work
 	assert.equal(requests, 1);
 });
 
-test("failed background refresh preserves cached selection and waits an hour before retrying", async (t) => {
+void test("failed background refresh preserves cached selection and waits an hour before retrying", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const cache = saved(6 * 60_000);
 	let requests = 0;
@@ -155,7 +155,7 @@ test("failed background refresh preserves cached selection and waits an hour bef
 	}
 });
 
-test("slow refresh runs never overlap and the next interval starts after completion", async (t) => {
+void test("slow refresh runs never overlap and the next interval starts after completion", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	let release!: () => void;
 	const gate = new Promise<void>((resolve) => {
@@ -184,7 +184,7 @@ test("slow refresh runs never overlap and the next interval starts after complet
 	}
 });
 
-test("registered plugin refreshes at startup and hourly, while menus and disposal add no requests", async (t) => {
+void test("registered plugin refreshes at startup and hourly, while menus and disposal add no requests", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const home = await mkdtemp(join(tmpdir(), "hourly-catalog-"));
 	const previous = process.env.DSH_HOME;
@@ -268,7 +268,7 @@ test("registered plugin refreshes at startup and hourly, while menus and disposa
 	}
 });
 
-test("background discovery notifies on the first catalog and subsequent changes, but not identical snapshots", async () => {
+void test("background discovery notifies on the first catalog and subsequent changes, but not identical snapshots", async () => {
 	let notifications = 0;
 	const cache = new ModelCatalogCache(undefined, 0, () => {
 		notifications++;

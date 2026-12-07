@@ -1,12 +1,3 @@
-/**
- * The `subscriptions-auth` host RPC endpoints the web Settings page drives.
- * They are mounted as exact POST Fetch routes on the shared `/api` channel
- * (`/api/subscriptions-auth.<endpoint>`) and registered only when a host
- * `connection` service exists (the web profile); headless compositions load
- * the plugin without it. All business outcomes are returned as RpcResult
- * values; handlers never throw.
- */
-
 import type { Context } from "@deepseek-ai/cordis";
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
@@ -423,7 +414,6 @@ function ok(value: unknown): RpcResult<unknown> {
 function failure(error: unknown): RpcResult<unknown> {
 	const message = error instanceof Error ? error.message : String(error);
 	if (error instanceof BadRequest || error instanceof UsageQueryRejected) {
-		// The issues array is zod-shaped upstream; this channel validates by hand.
 		return {
 			ok: false,
 			error: { code: "bad-request", message, details: { issues: [] } },
@@ -432,7 +422,6 @@ function failure(error: unknown): RpcResult<unknown> {
 	if (error instanceof Unsupported) {
 		return { ok: false, error: { code: "unsupported", message, details: {} } };
 	}
-	// Usage tracking off in this process, or no reader: a state, not a server fault.
 	if (error instanceof UsageUnavailable) {
 		return { ok: false, error: { code: "unavailable", message, details: {} } };
 	}
@@ -854,9 +843,6 @@ async function dispatch(
 			return ok({ ok: true });
 		}
 		case "status": {
-			// One provider's failure (a corrupt store entry, a broken flow) must not
-			// blind the whole page: it degrades to an error detail on that provider
-			// while the others still report their real status.
 			const entries = await Promise.all(
 				PROVIDER_IDS.map(
 					async (provider) =>
@@ -1022,18 +1008,6 @@ export function registerAuthRpc(
 	providerSettings: ProviderSettingsController | undefined = undefined,
 	usageHistory: UsageHistoryController | undefined = undefined,
 ): void {
-	// `connection` is not in this plugin's inject list (headless compositions
-	// lack it), so its startup order is unconstrained: defer registration until
-	// the service exists instead of probing once at apply time.
-	//
-	// Exact Fetch routes under `/api` rather than a dedicated `rpc.handle`
-	// channel: since dsh 0.1.5 the connection plugin no longer injects
-	// `webServer` itself, and `rpc.handle` resolves `webServer` through the
-	// connection plugin's own fiber, so every dedicated channel registration
-	// throws `cannot get property "webServer" without inject`. The `/api`
-	// route is mounted by the connection plugin (with its own webServer scope)
-	// and applies the same trust fence and browser authentication, so exact
-	// routes below it work on both dsh lines.
 	ctx.inject(["connection"], (ctx) => {
 		const connection = ctx.get("connection") as HostConnectionHandle;
 		const handler: SubscriptionsRpcHandler = async (

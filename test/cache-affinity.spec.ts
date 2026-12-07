@@ -12,7 +12,7 @@ import { GROK_API_URL, GrokAdapter } from "../src/providers/grok/adapter.js";
 const UUID_RE =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-test("session header identity is deterministic and preserves existing UUIDs", () => {
+void test("session header identity is deterministic and preserves existing UUIDs", () => {
 	const first = deterministicSessionId("session-a");
 	assert.equal(first, deterministicSessionId("session-a"));
 	assert.notEqual(first, deterministicSessionId("session-b"));
@@ -26,7 +26,7 @@ test("session header identity is deterministic and preserves existing UUIDs", ()
 	}
 });
 
-test("missing and empty session IDs receive independent random UUIDs", () => {
+void test("missing and empty session IDs receive independent random UUIDs", () => {
 	const ids = [undefined, undefined, "", ""].map(deterministicSessionId);
 	assert.equal(new Set(ids).size, ids.length);
 	for (const id of ids) {
@@ -36,7 +36,7 @@ test("missing and empty session IDs receive independent random UUIDs", () => {
 });
 
 for (const provider of ["codex", "grok"] as const) {
-	test(`${provider}: dispatch preserves the intended session and cache-key behavior`, async (t) => {
+	void test(`${provider}: dispatch preserves the intended session and cache-key behavior`, async (t) => {
 		const session = {
 			accessToken: "synthetic-access",
 			refreshToken: "synthetic-refresh",

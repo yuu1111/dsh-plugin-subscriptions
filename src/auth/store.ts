@@ -1,18 +1,3 @@
-/**
- * On-disk OAuth session store at `~/.dsh/plugins/subscriptions/auth.json`.
- *
- * The file is a JSON object keyed by provider id, each entry holding that
- * provider's ACCOUNTS: a map of account key → session plus the default
- * account's key. Writes are atomic (tmp file + rename) with mode 0600
- * because they carry bearer tokens. Session shapes live here (not in the
- * provider modules) because this file owns the durable format.
- *
- * Backward compatibility: entries written by single-account versions hold
- * the session fields directly (no `accounts` wrapper); reads migrate them
- * in memory, and the next write persists the new shape — existing logins
- * survive the upgrade untouched.
- */
-
 import { createHash } from "node:crypto";
 import {
 	chmod,
@@ -180,7 +165,6 @@ export function accountKeyOf(
 			if (user === undefined && email === undefined) {
 				return codex.accountId;
 			}
-			// JSON tuple encoding avoids separator collisions and distinguishes IDs from emails.
 			return JSON.stringify([
 				codex.accountId,
 				user === undefined ? "email" : "user",
@@ -330,7 +314,6 @@ function reconcileCodexIdentity(
 	if (previous === undefined || codexEmail(previous) !== email) {
 		return undefined;
 	}
-	// Never merge workspace-wide: the exact normalized workspace/email pair must match.
 	if (!Object.hasOwn(entry.accounts, userKey)) {
 		entry.accounts[userKey] = previous;
 	}
@@ -433,7 +416,6 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
 		if (!isNotFound(error)) {
 			throw error;
 		}
-		// Migrate the pre-rename store once, preserving existing logins.
 		if (path !== authFilePath()) {
 			return {};
 		}
@@ -491,7 +473,6 @@ function parseStore(text: string, path: string): SessionMap {
 		}
 		const record = entry;
 		if (typeof record.accessToken === "string") {
-			// Single-account format: wrap the bare session, preserving every field.
 			if (!isValidSessionShape(record)) {
 				console.warn(
 					`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`,
@@ -569,8 +550,6 @@ async function writeStore(store: SessionMap, path: string): Promise<void> {
 	const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
 	try {
 		await writeFile(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
-		// An existing destination keeps its old mode through rename on some
-		// filesystems; enforce 0600 on the source before the swap.
 		await chmod(tmp, 0o600);
 		await rename(tmp, path);
 	} catch (error) {
@@ -603,7 +582,6 @@ async function serialize<T>(
 	action: () => Promise<T>,
 ): Promise<T> {
 	const previous = writeChains.get(path) ?? Promise.resolve();
-	// Both handlers: a failed write must not strand everything queued behind it.
 	const next = previous.then(action, action);
 	const tail = next.then(
 		() => undefined,

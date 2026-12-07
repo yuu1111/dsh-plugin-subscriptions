@@ -102,7 +102,7 @@ async function fixture(t: TestContext) {
 }
 
 for (const bCloses of [false, true]) {
-	test(`closed window wins over a stale open copy when second process ${bCloses ? "closes it" : "still considers it open"}`, async (t) => {
+	void test(`closed window wins over a stale open copy when second process ${bCloses ? "closes it" : "still considers it open"}`, async (t) => {
 		const f = await fixture(t);
 		const reset = t0 + 5 * hour;
 		const seed = await f.open();
@@ -163,7 +163,7 @@ for (const bCloses of [false, true]) {
 }
 
 for (const bSavesBeforePromotion of [true, false]) {
-	test(`concurrent held deltas survive staggered promotion (B ${bSavesBeforePromotion ? "already saved" : "still dirty"})`, async (t) => {
+	void test(`concurrent held deltas survive staggered promotion (B ${bSavesBeforePromotion ? "already saved" : "still dirty"})`, async (t) => {
 		const f = await fixture(t);
 		const reset = t0 + 5 * hour;
 		const gap = reset + 5 * hour;
@@ -235,7 +235,7 @@ for (const bSavesBeforePromotion of [true, false]) {
 	});
 }
 
-test("pending counts are allocated by actual UTC request day when sorted into a reported window", async (t) => {
+void test("pending counts are allocated by actual UTC request day when sorted into a reported window", async (t) => {
 	const f = await fixture(t);
 	const store = await f.open();
 	// Deliberately arrive out of order; the monotonic tracker clock advances
@@ -256,7 +256,7 @@ test("pending counts are allocated by actual UTC request day when sorted into a 
 	}
 });
 
-test("unflushed peer merges late delta into closed file for independently derived deterministic window id (Major #1)", async (t) => {
+void test("unflushed peer merges late delta into closed file for independently derived deterministic window id (Major #1)", async (t) => {
 	const f = await fixture(t);
 	const reset = t0 + 5 * hour;
 	// Both processes start cold before any open.json exists, so neither has a
@@ -296,7 +296,7 @@ test("unflushed peer merges late delta into closed file for independently derive
 	);
 });
 
-test("held promotion closing before flush does not corrupt successor window with negative counts (Major #2)", async (t) => {
+void test("held promotion closing before flush does not corrupt successor window with negative counts (Major #2)", async (t) => {
 	const f = await fixture(t);
 	const reset = t0 + 5 * hour;
 	const gap = reset + 5 * hour;
@@ -347,7 +347,7 @@ test("held promotion closing before flush does not corrupt successor window with
 	assert.equal(e1Total, 65);
 });
 
-test("consecutive clearProvider calls within the same millisecond remain monotonic (Minor #3)", async (t) => {
+void test("consecutive clearProvider calls within the same millisecond remain monotonic (Minor #3)", async (t) => {
 	const f = await fixture(t);
 	const store = await f.open();
 	observe(store, t0, t0 + 5 * hour);
@@ -364,7 +364,7 @@ test("consecutive clearProvider calls within the same millisecond remain monoton
 	assert.ok(secondClear !== undefined && secondClear > firstClear!);
 });
 
-test("quotaUsedPercent and quotaPeakPercent persist across open/closed files and reconcile across peers", async (t) => {
+void test("quotaUsedPercent and quotaPeakPercent persist across open/closed files and reconcile across peers", async (t) => {
 	const f = await fixture(t);
 	const reset = t0 + 5 * hour;
 	const a = await f.open();
@@ -500,7 +500,7 @@ test("quotaUsedPercent and quotaPeakPercent persist across open/closed files and
 	assert.equal(nextOpen.entries[0]?.quotaPeakPercent, 5);
 });
 
-test("sanitizeEntry remains backwards-compatible without quota % and rejects out-of-range percentages", async () => {
+void test("sanitizeEntry remains backwards-compatible without quota % and rejects out-of-range percentages", async () => {
 	const { sanitizeEntry } = await import("../src/usage/usage-schema.js");
 	const base = {
 		v: 1,

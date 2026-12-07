@@ -12,7 +12,7 @@ const models = [
 	{ id: "a", name: "Alpha" },
 	{ id: "b", name: "Beta" },
 ];
-test("account pool defaults include newly discovered models; [] includes none", () => {
+void test("account pool defaults include newly discovered models; [] includes none", () => {
 	assert.deepEqual([...accountPoolSelection({}, models)], ["a", "b"]);
 	assert.deepEqual([...accountPoolSelection({ poolModels: [] }, models)], []);
 	assert.deepEqual(
@@ -20,7 +20,7 @@ test("account pool defaults include newly discovered models; [] includes none", 
 		["a"],
 	);
 });
-test("saved unavailable model IDs remain editable without inventing discovered models", () => {
+void test("saved unavailable model IDs remain editable without inventing discovered models", () => {
 	assert.deepEqual(
 		accountModelRows(
 			{ key: "personal", label: "Personal", models: [] },
@@ -29,7 +29,7 @@ test("saved unavailable model IDs remain editable without inventing discovered m
 		[{ id: "gone", name: "gone", unavailable: true }],
 	);
 });
-test("Antigravity account editor maps legacy choices only to discovered family rows", () => {
+void test("Antigravity account editor maps legacy choices only to discovered family rows", () => {
 	const family = "claude-sonnet-5-5";
 	const catalog = [
 		{ id: family, name: "Sonnet" },
@@ -90,7 +90,7 @@ test("Antigravity account editor maps legacy choices only to discovered family r
 	assert.deepEqual(preferences, original);
 });
 
-test("Antigravity account editor preserves concrete manual catalogs and explicit exclusions", () => {
+void test("Antigravity account editor preserves concrete manual catalogs and explicit exclusions", () => {
 	const family = "claude-sonnet-5-5";
 	const concrete = { id: `${family}-low`, name: "Sonnet Low" };
 	const account = {
@@ -123,7 +123,7 @@ test("Antigravity account editor preserves concrete manual catalogs and explicit
 	);
 });
 
-test("model editor saves latest accounts, not its old draft, including removal", () => {
+void test("model editor saves latest accounts, not its old draft, including removal", () => {
 	const draft = {
 		visibleModels: ["a"],
 		accounts: { personal: { alias: "Old" } },
@@ -140,7 +140,7 @@ test("model editor saves latest accounts, not its old draft, including removal",
 	assert.deepEqual(mergeLatestAccounts(draft, {}), { visibleModels: ["a"] });
 	assert.equal(draft.accounts.personal.alias, "Old");
 });
-test("account manager preserves latest other settings and untouched accounts", () => {
+void test("account manager preserves latest other settings and untouched accounts", () => {
 	const latest = {
 		visibleModels: [],
 		tools: { image_generate: false },
@@ -165,7 +165,7 @@ test("account manager preserves latest other settings and untouched accounts", (
 	);
 	assert.equal(latest.accounts.personal.alias, "Old");
 });
-test("account manager has bilingual copy and explicitly limits isolation claims", () => {
+void test("account manager has bilingual copy and explicitly limits isolation claims", () => {
 	for (const key of Object.keys(en).filter((key) =>
 		key.startsWith("accounts"),
 	) as (keyof typeof en)[]) {

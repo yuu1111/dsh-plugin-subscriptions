@@ -98,7 +98,7 @@ async function call(
 	return handler("image", payload, new AbortController().signal);
 }
 
-test("image endpoint: base64 round trip through the attachment store", async (t) => {
+void test("image endpoint: base64 round trip through the attachment store", async (t) => {
 	const seen: unknown[] = [];
 	const handler = await mount(t, {
 		readImage: (ref) => {
@@ -118,7 +118,7 @@ test("image endpoint: base64 round trip through the attachment store", async (t)
 	);
 });
 
-test("image endpoint: no attachment service → internal error result", async (t) => {
+void test("image endpoint: no attachment service → internal error result", async (t) => {
 	const handler = await mount(t);
 	const result = await call(handler, REF);
 	assert.equal(result.ok, false);
@@ -128,7 +128,7 @@ test("image endpoint: no attachment service → internal error result", async (t
 	}
 });
 
-test("image endpoint: read failure → internal error result with the message", async (t) => {
+void test("image endpoint: read failure → internal error result with the message", async (t) => {
 	const handler = await mount(t, {
 		readImage: () => Promise.reject(new Error("digest mismatch")),
 	});
@@ -140,7 +140,7 @@ test("image endpoint: read failure → internal error result with the message", 
 	}
 });
 
-test("image endpoint: payload validation", async (t) => {
+void test("image endpoint: payload validation", async (t) => {
 	const handler = await mount(t, {
 		readImage: () => Promise.reject(new Error("unused")),
 	});
@@ -163,7 +163,7 @@ test("image endpoint: payload validation", async (t) => {
 	}
 });
 
-test("video endpoint: base64 round trip from the videos directory", async (t) => {
+void test("video endpoint: base64 round trip from the videos directory", async (t) => {
 	const videosDir = join(
 		process.env.DSH_HOME as string,
 		"plugins",
@@ -184,7 +184,7 @@ test("video endpoint: base64 round trip from the videos directory", async (t) =>
 	});
 });
 
-test("video endpoint: name validation and missing file", async (t) => {
+void test("video endpoint: name validation and missing file", async (t) => {
 	const handler = await mount(t);
 	const bad = [
 		{},
@@ -216,7 +216,7 @@ test("video endpoint: name validation and missing file", async (t) => {
 	}
 });
 
-test("speed endpoints: per-session tier round trip and payload validation", async (t) => {
+void test("speed endpoints: per-session tier round trip and payload validation", async (t) => {
 	const handler = await mount(t);
 	const signal = new AbortController().signal;
 	// Logged out and undiscovered: standard tier, no fast-capable models.
@@ -262,7 +262,7 @@ test("speed endpoints: per-session tier round trip and payload validation", asyn
 	}
 });
 
-test("status endpoint: one corrupt provider entry degrades alone, others still report", async (t) => {
+void test("status endpoint: one corrupt provider entry degrades alone, others still report", async (t) => {
 	// The exact corruption seen in the wild: empty tokens under a claude key.
 	// Before the fix this rejected the WHOLE status call and the UI sat on
 	// "Checking…" forever with every provider blind.

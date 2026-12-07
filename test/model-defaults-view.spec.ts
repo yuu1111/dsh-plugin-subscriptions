@@ -49,7 +49,7 @@ function catalog(count: number, withoutEfforts = 0): ModelDefaultView[] {
 	];
 }
 
-test("a loading catalog derives an empty section rather than throwing", () => {
+void test("a loading catalog derives an empty section rather than throwing", () => {
 	const view = deriveModelDefaultsView(undefined, "");
 	assert.deepEqual(view, {
 		shown: [],
@@ -60,7 +60,7 @@ test("a loading catalog derives an empty section rather than throwing", () => {
 	});
 });
 
-test("only models with reasoning levels become rows; the rest ride as one count", () => {
+void test("only models with reasoning levels become rows; the rest ride as one count", () => {
 	const view = deriveModelDefaultsView(catalog(2, 3), "");
 	assert.deepEqual(
 		view.shown.map((entry) => entry.id),
@@ -74,7 +74,7 @@ test("only models with reasoning levels become rows; the rest ride as one count"
 	);
 });
 
-test("the header counts the configured overrides, not the effective defaults", () => {
+void test("the header counts the configured overrides, not the effective defaults", () => {
 	const models = [
 		model("a", "A", ["low", "high"], "high"),
 		model("b", "B", ["low", "high"]),
@@ -89,7 +89,7 @@ test("the header counts the configured overrides, not the effective defaults", (
 	assert.equal(view.withoutEfforts, 1);
 });
 
-test("the filter box appears only past the threshold, counting reasoning models", () => {
+void test("the filter box appears only past the threshold, counting reasoning models", () => {
 	assert.equal(
 		deriveModelDefaultsView(catalog(8), "").showFilter,
 		false,
@@ -100,7 +100,7 @@ test("the filter box appears only past the threshold, counting reasoning models"
 	assert.equal(deriveModelDefaultsView(catalog(3, 40), "").showFilter, false);
 });
 
-test("the filter matches display name or model id, case- and space-insensitively", () => {
+void test("the filter matches display name or model id, case- and space-insensitively", () => {
 	const models = [
 		model("gpt-5.6-sol", "GPT-5.6 Sol", ["low"]),
 		model("claude-sonnet-5", "Claude Sonnet 5", ["low"]),
@@ -122,7 +122,7 @@ test("the filter matches display name or model id, case- and space-insensitively
 	);
 });
 
-test("a filter that matches nothing empties the rows but keeps the header counts", () => {
+void test("a filter that matches nothing empties the rows but keeps the header counts", () => {
 	const view = deriveModelDefaultsView(catalog(9, 2), "no-such-model");
 	assert.deepEqual(
 		view.shown,
@@ -138,7 +138,7 @@ test("a filter that matches nothing empties the rows but keeps the header counts
 	);
 });
 
-test("a blank filter is not a query: every reasoning model stays shown", () => {
+void test("a blank filter is not a query: every reasoning model stays shown", () => {
 	const models = catalog(3);
 	assert.equal(deriveModelDefaultsView(models, "   ").shown.length, 3);
 });
@@ -165,7 +165,7 @@ function fetchInput(
 	};
 }
 
-test("shouldFetchModelDefaults: an open disclosure fetches once, then stays put", () => {
+void test("shouldFetchModelDefaults: an open disclosure fetches once, then stays put", () => {
 	assert.equal(
 		shouldFetchModelDefaults(fetchInput()),
 		true,
@@ -178,7 +178,7 @@ test("shouldFetchModelDefaults: an open disclosure fetches once, then stays put"
 	);
 });
 
-test("shouldFetchModelDefaults: an empty answer still counts as loaded", () => {
+void test("shouldFetchModelDefaults: an empty answer still counts as loaded", () => {
 	// Regression: deriving "loaded" from a non-empty payload re-ran the fetch on
 	// every render whenever the node half legitimately answered nothing (a
 	// narrowed config.providers, or a catalog that was briefly unavailable).
@@ -189,7 +189,7 @@ test("shouldFetchModelDefaults: an empty answer still counts as loaded", () => {
 	);
 });
 
-test("shouldFetchModelDefaults: a collapsed page never pays for the catalog", () => {
+void test("shouldFetchModelDefaults: a collapsed page never pays for the catalog", () => {
 	assert.equal(shouldFetchModelDefaults(fetchInput({ open: [] })), false);
 	// Open, but for a provider that has no account: nothing to ask about.
 	assert.equal(
@@ -198,7 +198,7 @@ test("shouldFetchModelDefaults: a collapsed page never pays for the catalog", ()
 	);
 });
 
-test("shouldFetchModelDefaults: a new account refetches so an open card is never stale", () => {
+void test("shouldFetchModelDefaults: a new account refetches so an open card is never stale", () => {
 	// Regression: connecting a second provider after the first load left that
 	// card showing the previous answer (no models, and no way to recover).
 	assert.equal(
@@ -215,7 +215,7 @@ test("shouldFetchModelDefaults: a new account refetches so an open card is never
 	);
 });
 
-test("shouldFetchModelDefaults: a failure latches until the retry clears it", () => {
+void test("shouldFetchModelDefaults: a failure latches until the retry clears it", () => {
 	assert.equal(
 		shouldFetchModelDefaults(fetchInput({ failed: true })),
 		false,
@@ -228,14 +228,14 @@ test("shouldFetchModelDefaults: a failure latches until the retry clears it", ()
 	);
 });
 
-test("shouldFetchModelDefaults: a logged-out page asks for nothing", () => {
+void test("shouldFetchModelDefaults: a logged-out page asks for nothing", () => {
 	assert.equal(
 		shouldFetchModelDefaults(fetchInput({ loggedIn: [], open: ["codex"] })),
 		false,
 	);
 });
 
-test("modelDefaultsSignature: tracks accounts, not order or provider identity alone", () => {
+void test("modelDefaultsSignature: tracks accounts, not order or provider identity alone", () => {
 	const one = modelDefaultsSignature({ codex: status("a") });
 	assert.equal(
 		modelDefaultsSignature({ codex: status("a") }),

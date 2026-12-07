@@ -65,7 +65,7 @@ const CLAUDE: ClaudeSession = {
 	emailAddress: "alice@example.com",
 };
 
-test("accountKeyOf keys on the stable identity", () => {
+void test("accountKeyOf keys on the stable identity", () => {
 	assert.equal(accountKeyOf("codex", CODEX), "acct-1");
 	assert.equal(accountKeyOf("claude", CLAUDE), "alice@example.com");
 	// Sessions without an identity field fall back to a refresh-token hash.
@@ -83,7 +83,7 @@ function codexUser(user: string, field = "chatgpt_user_id"): CodexSession {
 	};
 }
 
-test("Codex keys distinguish workspace users, remain stable and tolerate legacy claims", () => {
+void test("Codex keys distinguish workspace users, remain stable and tolerate legacy claims", () => {
 	const alice = codexUser("alice");
 	assert.notEqual(
 		accountKeyOf("codex", alice),
@@ -115,7 +115,7 @@ test("Codex keys distinguish workspace users, remain stable and tolerate legacy 
 	);
 });
 
-test("Codex legacy migration preserves default, references, refresh and workspace siblings", async () => {
+void test("Codex legacy migration preserves default, references, refresh and workspace siblings", async () => {
 	const path = storePath();
 	const alice = codexUser("alice");
 	const bob = codexUser("bob");
@@ -161,7 +161,7 @@ test("Codex legacy migration preserves default, references, refresh and workspac
 	assert.equal((await listAccounts("codex", path))[0]?.key, b);
 });
 
-test("Codex email fallback upgrades to user identity on re-login and refresh", async () => {
+void test("Codex email fallback upgrades to user identity on re-login and refresh", async () => {
 	for (const via of ["login", "refresh"] as const) {
 		const path = storePath();
 		const emailSession = {
@@ -225,7 +225,7 @@ test("Codex email fallback upgrades to user identity on re-login and refresh", a
 	);
 });
 
-test("rekeyed Codex manager survives last-account logout and canonical re-login", async () => {
+void test("rekeyed Codex manager survives last-account logout and canonical re-login", async () => {
 	const path = storePath();
 	const emailSession = {
 		...CODEX,
@@ -330,7 +330,7 @@ test("rekeyed Codex manager survives last-account logout and canonical re-login"
 	assert.deepEqual(await listAccounts("codex", path), []);
 });
 
-test("Codex migration does not overwrite a colliding canonical entry", async () => {
+void test("Codex migration does not overwrite a colliding canonical entry", async () => {
 	const path = storePath();
 	const alice = codexUser("alice");
 	const key = accountKeyOf("codex", alice);
@@ -352,7 +352,7 @@ test("Codex migration does not overwrite a colliding canonical entry", async () 
 	assert.equal(entry.accounts[key]?.refreshToken, "other");
 });
 
-test("two providers refreshing at once both keep their session", async () => {
+void test("two providers refreshing at once both keep their session", async () => {
 	// The shape of a real double refresh: each adapter saves its own provider,
 	// neither knows about the other. Unserialized, both read the same store and
 	// the second write drops the first provider's entry.
@@ -374,7 +374,7 @@ test("two providers refreshing at once both keep their session", async () => {
 	);
 });
 
-test("a logout concurrent with another provider’s save loses neither", async () => {
+void test("a logout concurrent with another provider’s save loses neither", async () => {
 	const path = storePath();
 	await saveAccountSession("codex", "acct-1", CODEX, path);
 	await Promise.all([
@@ -390,7 +390,7 @@ test("a logout concurrent with another provider’s save loses neither", async (
 	);
 });
 
-test("two accounts of one provider refreshing at once both survive", async () => {
+void test("two accounts of one provider refreshing at once both survive", async () => {
 	const path = storePath();
 	await saveAccountSession("claude", "alice@example.com", CLAUDE, path);
 	await Promise.all([
@@ -415,7 +415,7 @@ test("two accounts of one provider refreshing at once both survive", async () =>
 	assert.equal(accounts[0]?.session.accessToken, "alice-new");
 });
 
-test("writes to one path settle in call order", async () => {
+void test("writes to one path settle in call order", async () => {
 	const path = storePath();
 	const writes = [
 		saveAccountSession(
@@ -446,7 +446,7 @@ test("writes to one path settle in call order", async () => {
 	);
 });
 
-test("the first account is the default; deleting it shifts the badge", async () => {
+void test("the first account is the default; deleting it shifts the badge", async () => {
 	const path = storePath();
 	await saveAccountSession("claude", "alice@example.com", CLAUDE, path);
 	await saveAccountSession(
@@ -479,7 +479,7 @@ test("the first account is the default; deleting it shifts the badge", async () 
 	);
 });
 
-test("a single-account store migrates on read, preserving every field", async () => {
+void test("a single-account store migrates on read, preserving every field", async () => {
 	const path = storePath();
 	// The pre-multi-account durable shape: the bare session keyed by provider.
 	writeFileSync(
@@ -526,7 +526,7 @@ test("a single-account store migrates on read, preserving every field", async ()
 	);
 });
 
-test("saveAccountSession rejects an empty-token session before it can poison the store", async () => {
+void test("saveAccountSession rejects an empty-token session before it can poison the store", async () => {
 	const path = storePath();
 	await saveAccountSession("codex", "acct-1", CODEX, path);
 	const corrupt = {
@@ -550,7 +550,7 @@ test("saveAccountSession rejects an empty-token session before it can poison the
 	);
 });
 
-test("one corrupt provider entry does not blind the other providers", async () => {
+void test("one corrupt provider entry does not blind the other providers", async () => {
 	const path = storePath();
 	// The exact corruption seen in the wild: empty tokens under a claude key.
 	writeFileSync(
@@ -579,7 +579,7 @@ test("one corrupt provider entry does not blind the other providers", async () =
 	);
 });
 
-test("a valid account survives alongside a corrupt sibling of the same provider", async () => {
+void test("a valid account survives alongside a corrupt sibling of the same provider", async () => {
 	const path = storePath();
 	writeFileSync(
 		path,
@@ -602,7 +602,7 @@ test("a valid account survives alongside a corrupt sibling of the same provider"
 	);
 });
 
-test("Codex config references resolve by unique email or workspace ID, never ambiguously", async () => {
+void test("Codex config references resolve by unique email or workspace ID, never ambiguously", async () => {
 	const path = storePath();
 	const alice = {
 		...codexUser("alice-user"),

@@ -18,7 +18,7 @@ function usage(percent = 90): ProviderUsage {
 }
 const signal = new AbortController().signal;
 
-test("manual reset blocks low/missing usage and selects earliest expiry", async () => {
+void test("manual reset blocks low/missing usage and selects earliest expiry", async () => {
 	let snapshot = usage(79);
 	const calls: string[] = [];
 	const service = new ResetRedemption(
@@ -41,7 +41,7 @@ test("manual reset blocks low/missing usage and selects earliest expiry", async 
 	await assert.rejects(service.prepare("a", signal), /80%/);
 });
 
-test("manual reset rechecks usage, binds account and parks uncertain submissions", async () => {
+void test("manual reset rechecks usage, binds account and parks uncertain submissions", async () => {
 	let snapshot = usage();
 	let calls = 0;
 	const service = new ResetRedemption(
@@ -71,7 +71,7 @@ test("manual reset rechecks usage, binds account and parks uncertain submissions
 	assert.equal(calls, 1);
 });
 
-test("expired confirmation and removed credit never submit a reset", async (t) => {
+void test("expired confirmation and removed credit never submit a reset", async (t) => {
 	let snapshot = usage();
 	let calls = 0;
 	const service = new ResetRedemption(
@@ -96,7 +96,7 @@ test("expired confirmation and removed credit never submit a reset", async (t) =
 	assert.equal(calls, 0);
 });
 
-test("in-flight redemption blocks another confirmation and invalidates usage once", async () => {
+void test("in-flight redemption blocks another confirmation and invalidates usage once", async () => {
 	let release!: () => void;
 	const pending = new Promise<void>((resolve) => {
 		release = resolve;
@@ -126,7 +126,7 @@ test("in-flight redemption blocks another confirmation and invalidates usage onc
 	assert.equal(invalidations, 1);
 });
 
-test("unexpected consume responses are not silently accepted or retried", async () => {
+void test("unexpected consume responses are not silently accepted or retried", async () => {
 	let calls = 0;
 	await assert.rejects(
 		consumeCodexResetCredit(
@@ -151,7 +151,7 @@ test("unexpected consume responses are not silently accepted or retried", async 
 	assert.equal(calls, 1);
 });
 
-test("consume request is single POST with explicit credit and request IDs", async () => {
+void test("consume request is single POST with explicit credit and request IDs", async () => {
 	let calls = 0;
 	await consumeCodexResetCredit(
 		{ accessToken: "fake", refreshToken: "fake", accountId: "a", expiresAt: 0 },

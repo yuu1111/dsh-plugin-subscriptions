@@ -46,7 +46,7 @@ function tokens(): AccountTokenManager<ClaudeSession> {
 	});
 }
 
-test("Claude Code version floor is the newer of the local CLI and the bundled fallback", () => {
+void test("Claude Code version floor is the newer of the local CLI and the bundled fallback", () => {
 	// An outdated local install must not pin requests below what new models need.
 	assert.deepEqual(
 		claudeCliVersionFloor(() => OLD_LOCAL),
@@ -58,7 +58,7 @@ test("Claude Code version floor is the newer of the local CLI and the bundled fa
 	);
 });
 
-test("Claude Code version lookup reads npm latest without credentials and never goes below the floor", async () => {
+void test("Claude Code version lookup reads npm latest without credentials and never goes below the floor", async () => {
 	let probes = 0;
 	const detect = () => {
 		probes++;
@@ -112,7 +112,7 @@ test("Claude Code version lookup reads npm latest without credentials and never 
 	});
 });
 
-test("Claude catalog and usage requests present the resolved Claude Code version", async () => {
+void test("Claude catalog and usage requests present the resolved Claude Code version", async () => {
 	const agents: string[] = [];
 	const fetchFn =
 		(payload: unknown): FetchFn =>
@@ -134,7 +134,7 @@ test("Claude catalog and usage requests present the resolved Claude Code version
 	]);
 });
 
-test("Claude turns present the resolved Claude Code version", async () => {
+void test("Claude turns present the resolved Claude Code version", async () => {
 	const original = globalThis.fetch;
 	const agents: string[] = [];
 	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -179,7 +179,7 @@ test("Claude turns present the resolved Claude Code version", async () => {
 	}
 });
 
-test("Settings waits out the first version lookup, but not a stalled refresh", async () => {
+void test("Settings waits out the first version lookup, but not a stalled refresh", async () => {
 	// Cold: the first lookup is awaited past the refresh budget, so a slow
 	// registry is not misreported as a fallback.
 	let calls = 0;

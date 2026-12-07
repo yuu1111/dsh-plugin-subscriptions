@@ -65,13 +65,13 @@ function plainSnapshot(): unknown {
 	return JSON.parse(JSON.stringify(modelDefaultsSnapshot()));
 }
 
-test("an absent file reads as empty: no model has a configured default", async () => {
+void test("an absent file reads as empty: no model has a configured default", async () => {
 	await fresh();
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), undefined);
 	assert.deepEqual(plainSnapshot(), {});
 });
 
-test("setDefaultEffort persists the override and serves it from memory", async () => {
+void test("setDefaultEffort persists the override and serves it from memory", async () => {
 	await fresh();
 	await setDefaultEffort("claude", "claude-sonnet-5", "high");
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), "high");
@@ -94,7 +94,7 @@ test("setDefaultEffort persists the override and serves it from memory", async (
 	}
 });
 
-test("clearing the last override drops the provider section", async () => {
+void test("clearing the last override drops the provider section", async () => {
 	await fresh();
 	await setDefaultEffort("grok", "grok-4", "medium");
 	await setDefaultEffort("grok", "grok-4", undefined);
@@ -106,7 +106,7 @@ test("clearing the last override drops the provider section", async () => {
 	);
 });
 
-test("a malformed file reads as empty and is rewritten by the next save", async () => {
+void test("a malformed file reads as empty and is rewritten by the next save", async () => {
 	await fresh();
 	writeFileSync(modelDefaultsFilePath(), "{ not json", "utf8");
 	await resetModelDefaultsForTests();
@@ -116,7 +116,7 @@ test("a malformed file reads as empty and is rewritten by the next save", async 
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), "max");
 });
 
-test("a malformed entry is skipped, the rest of its section survives", async () => {
+void test("a malformed entry is skipped, the rest of its section survives", async () => {
 	await fresh();
 	writeFileSync(
 		modelDefaultsFilePath(),
@@ -137,12 +137,12 @@ test("a malformed entry is skipped, the rest of its section survives", async () 
 	assert.match(String(modelDefaultsLoadError()), /broken/);
 });
 
-test("effortDisplayName spells xhigh out", () => {
+void test("effortDisplayName spells xhigh out", () => {
 	assert.equal(effortDisplayName("xhigh"), "Extra High");
 	assert.equal(effortDisplayName("low"), "Low");
 });
 
-test("mergeReasoning: a configured default wins over the advertised one", () => {
+void test("mergeReasoning: a configured default wins over the advertised one", () => {
 	const base = {
 		efforts: [
 			{ id: ReasoningEffortId("low"), name: "Low" },
@@ -158,7 +158,7 @@ test("mergeReasoning: a configured default wins over the advertised one", () => 
 	);
 });
 
-test("mergeReasoning: a configured default outside a discovered set is dropped", () => {
+void test("mergeReasoning: a configured default outside a discovered set is dropped", () => {
 	// The base is the provider's live catalog, i.e. what the model actually
 	// accepts. Honouring a level it no longer lists would put an unsupported
 	// effort on every request instead of letting the harness reject it before
@@ -182,7 +182,7 @@ test("mergeReasoning: a configured default outside a discovered set is dropped",
 	);
 });
 
-test("mergeReasoning: an extendable base accepts a configured level it omits", () => {
+void test("mergeReasoning: an extendable base accepts a configured level it omits", () => {
 	// `extendable` marks a built-in fallback list that is known to trail the
 	// backend (codex without a discovered catalog), where a newly shipped tier
 	// has to remain selectable.
@@ -201,7 +201,7 @@ test("mergeReasoning: an extendable base accepts a configured level it omits", (
 	assert.equal(merged?.efforts[2]?.name, "Max");
 });
 
-test("mergeReasoning: a configured default that the set already lists becomes the default", () => {
+void test("mergeReasoning: a configured default that the set already lists becomes the default", () => {
 	const base = {
 		efforts: [
 			{ id: ReasoningEffortId("low"), name: "Low" },
@@ -212,7 +212,7 @@ test("mergeReasoning: a configured default that the set already lists becomes th
 	assert.equal(mergeReasoning("high", base)?.defaultEffort, "high");
 });
 
-test("mergeReasoning: no configured default returns the advertised block (fresh copy)", () => {
+void test("mergeReasoning: no configured default returns the advertised block (fresh copy)", () => {
 	const base = {
 		efforts: [{ id: ReasoningEffortId("low"), name: "Low" }],
 		defaultEffort: ReasoningEffortId("low"),
@@ -226,7 +226,7 @@ test("mergeReasoning: no configured default returns the advertised block (fresh 
 	);
 });
 
-test("mergeReasoning: without a base, a configured default claims no capability", () => {
+void test("mergeReasoning: without a base, a configured default claims no capability", () => {
 	// No capability information at all (catalog unavailable, or a model it does
 	// not cover): inventing a reasoning block would advertise something no
 	// provider ever confirmed.
@@ -240,11 +240,11 @@ test("mergeReasoning: without a base, a configured default claims no capability"
 	);
 });
 
-test("mergeReasoning: nothing configured, nothing discovered, nothing returned", () => {
+void test("mergeReasoning: nothing configured, nothing discovered, nothing returned", () => {
 	assert.equal(mergeReasoning(undefined, undefined), undefined);
 });
 
-test("a model named after an Object.prototype member has no configured default", async () => {
+void test("a model named after an Object.prototype member has no configured default", async () => {
 	await fresh();
 	// Model ids are provider-supplied catalog data used as object keys, so a
 	// plain index would inherit from Object.prototype and hand a *function* to
@@ -275,7 +275,7 @@ test("a model named after an Object.prototype member has no configured default",
 	);
 });
 
-test("mergeReasoning keeps defaultEffort ∈ efforts through the pool intersection", () => {
+void test("mergeReasoning keeps defaultEffort ∈ efforts through the pool intersection", () => {
 	// The DSH runtime rejects an unknown default with INVALID_MODEL_REASONING,
 	// and a pooled model's block is the *intersection* across members — so a
 	// configured level that only one member advertises must not survive as the
@@ -335,7 +335,7 @@ test("mergeReasoning keeps defaultEffort ∈ efforts through the pool intersecti
 	}
 });
 
-test("a hostile file cannot pollute Object.prototype or smuggle in a provider", async () => {
+void test("a hostile file cannot pollute Object.prototype or smuggle in a provider", async () => {
 	await fresh();
 	writeFileSync(
 		modelDefaultsFilePath(),
@@ -356,7 +356,7 @@ test("a hostile file cannot pollute Object.prototype or smuggle in a provider", 
 	);
 });
 
-test("overlapping saves do not lose either update", async () => {
+void test("overlapping saves do not lose either update", async () => {
 	await fresh();
 	// The UI disables only the row being saved, so two fast saves can overlap.
 	// The write chain must serialise them: neither update may be computed from
@@ -377,7 +377,7 @@ test("overlapping saves do not lose either update", async () => {
 	});
 });
 
-test("a failed save propagates and does not wedge later saves", async () => {
+void test("a failed save propagates and does not wedge later saves", async () => {
 	await fresh();
 	const { overridePersistForTests } = await import(
 		"../src/settings/model-defaults.js"

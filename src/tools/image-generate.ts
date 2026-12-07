@@ -1,18 +1,3 @@
-/**
- * `image_generate` tool: generate images through a subscription image
- * endpoint, save them under the harness home, and — when the deployment
- * mounts an attachment store and the calling route declares image input —
- * also commit the bytes as durable attachments so the images render inline
- * and enter model context (the same path `read_image` uses).
- *
- * Provider selection: the `provider` argument names the preferred provider
- * (default `gpt`, i.e. the ChatGPT/Codex subscription serving gpt-image-2 —
- * mirrors codex-rs `codex-api/src/images.rs`); when the preferred one is
- * logged out the other serves as fallback (`grok` is grok-imagine-image-2.0
- * via `api.x.ai/v1/images/generations` with `response_format: 'b64_json'`).
- * Both answer the OpenAI images shape (`data[].b64_json`).
- */
-
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type {
@@ -47,24 +32,16 @@ export const GROK_IMAGE_GENERATE_MODEL = "grok-imagine-image-2.0";
 
 /** Dependencies of the `image_generate` tool. */
 export interface ImageGenerateToolOptions {
-	/** Shared generation/edit account scheduling; standalone tools get a private pool. */
 	imagePool?: ImageAccountPool;
-	/** Creation-time provider policy; existing sessions retain their original tools. */
 	providerEnabled?: (
 		provider: "codex" | "grok",
 		createdAt: number | undefined,
 	) => boolean;
-	/** Codex session source; the default preferred provider (`provider: 'gpt'`). */
 	codexTokens?: AccountTokenManager<CodexSession>;
-	/** Grok session source; preferred when the call passes `provider: 'grok'`. */
 	grokTokens?: AccountTokenManager<GrokSession>;
-	/** Fetch implementation (injectable for tests). */
 	fetchFn?: FetchFn;
-	/** Directory override for saved images (defaults under the harness home). */
 	imagesDir?: string;
-	/** Lazy attachment-store lookup; absent or unmounted store keeps the text-only result. */
 	resolveAttachments?: () => AttachmentStore | undefined;
-	/** Lazy llm-service lookup for the image-capability route check. */
 	resolveLlm?: () => LlmRuntime | undefined;
 }
 
@@ -81,9 +58,7 @@ export interface ImageGenerateArgs {
 	prompt: string;
 	size?: "1024x1024" | "1024x1536" | "1536x1024" | "auto";
 	quality?: "low" | "medium" | "high" | "auto";
-	/** Preferred provider; the other one serves when the preferred is logged out. */
 	provider?: "gpt" | "grok";
-	/** Ordered durable references; omission generates, presence edits. */
 	referenceImages?: ImageGenerateImageValue[];
 }
 
@@ -343,7 +318,6 @@ async function routeDeclaresImageInput(
 		const active = await llm.resolveModelInfo(provider, model, exec.signal);
 		return active.inputModalities?.includes("image") === true;
 	} catch {
-		// An unresolvable route cannot be proven image-capable: degrade to text.
 		return false;
 	}
 }

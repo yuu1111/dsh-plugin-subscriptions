@@ -197,7 +197,7 @@ function adapter(
 }
 for (const transport of ["SSE", "JSON"]) {
 	for (const text of [false, true]) {
-		test(`${transport}: ${text ? "text + image + text" : "image only"} survives adapter and host assembly`, async () => {
+		void test(`${transport}: ${text ? "text + image + text" : "image only"} survives adapter and host assembly`, async () => {
 			const store = new Store();
 			const parts = text
 				? [
@@ -257,7 +257,7 @@ for (const transport of ["SSE", "JSON"]) {
 
 for (const transport of ["SSE", "JSON"]) {
 	for (const final of [false, true]) {
-		test(`${transport}: intermediate sketches never count as final output (final=${final})`, async () => {
+		void test(`${transport}: intermediate sketches never count as final output (final=${final})`, async () => {
 			const store = new Store({ maxImagesPerMessage: 1 });
 			const thought: AntigravityPart = {
 				thought: true,
@@ -310,7 +310,7 @@ for (const transport of ["SSE", "JSON"]) {
 	}
 }
 
-test("multiple images and interleaved text across SSE frames preserve order, signatures and latest usage", async () => {
+void test("multiple images and interleaved text across SSE frames preserve order, signatures and latest usage", async () => {
 	const store = new Store();
 	const frames = [
 		frame([{ text: "a" }, IMAGE]),
@@ -349,7 +349,7 @@ for (const [reason, expected] of [
 	["RECITATION", "error"],
 	["BLOCKLIST", "error"],
 ]) {
-	test(`image output preserves ${reason} finish`, async () => {
+	void test(`image output preserves ${reason} finish`, async () => {
 		const chunks = await adapter(
 			[frame([IMAGE], reason)],
 			new Store(),
@@ -357,7 +357,7 @@ for (const [reason, expected] of [
 		assert.equal(assemble(chunks).finish.kind, expected);
 	});
 }
-test("image followed by a tool call retains tool-calls completion and signed replay", async () => {
+void test("image followed by a tool call retains tool-calls completion and signed replay", async () => {
 	const parts = [
 		IMAGE,
 		{
@@ -395,7 +395,7 @@ const malformed: [string, unknown][] = [
 ];
 for (const [name, inlineData] of malformed) {
 	for (const transport of ["SSE", "JSON"]) {
-		test(`${transport}: rejects ${name} without image emission or success`, async () => {
+		void test(`${transport}: rejects ${name} without image emission or success`, async () => {
 			const store = new Store();
 			const raw = adapter(
 				[frame([{ inlineData } as AntigravityPart], "STOP")],
@@ -424,7 +424,7 @@ for (const transport of ["SSE", "JSON"]) {
 			},
 		],
 	] as const) {
-		test(`${transport}: delegates ${name} rejection to attachment store`, async () => {
+		void test(`${transport}: delegates ${name} rejection to attachment store`, async () => {
 			const store = new Store();
 			const raw = adapter([frame([part], "STOP")], store);
 			await assert.rejects(
@@ -443,7 +443,7 @@ for (const limit of [
 	{ maxImagesPerMessage: 0 },
 	{ maxMessageImageBytes: 1 },
 ]) {
-	test(`enforces admission budget ${JSON.stringify(limit)}`, async () => {
+	void test(`enforces admission budget ${JSON.stringify(limit)}`, async () => {
 		const store = new Store(limit);
 		await assert.rejects(
 			adapter([frame([IMAGE], "STOP")], store).generate(OPTIONS),
@@ -452,7 +452,7 @@ for (const limit of [
 		assert.equal(store.saved.length, 0);
 	});
 }
-test("accepts exact byte limits", async () => {
+void test("accepts exact byte limits", async () => {
 	const size = Buffer.from(PNG, "base64").length;
 	const result = await adapter(
 		[frame([IMAGE], "STOP")],
@@ -468,7 +468,7 @@ for (const limits of [
 	{ maxImagesPerMessage: 1 },
 	{ maxMessageImageBytes: Buffer.from(PNG, "base64").length * 2 - 1 },
 ]) {
-	test(`limits accumulate across frames: ${JSON.stringify(limits)}`, async () => {
+	void test(`limits accumulate across frames: ${JSON.stringify(limits)}`, async () => {
 		const store = new Store(limits);
 		const seen: StreamChunk[] = [];
 		await assert.rejects(
@@ -489,7 +489,7 @@ for (const limits of [
 		);
 	});
 }
-test("disabled host MIME, missing store, write error and cancellation fail explicitly", async () => {
+void test("disabled host MIME, missing store, write error and cancellation fail explicitly", async () => {
 	await assert.rejects(
 		adapter(
 			[frame([IMAGE], "STOP")],
@@ -517,7 +517,7 @@ test("disabled host MIME, missing store, write error and cancellation fail expli
 	);
 });
 for (const suffix of ["", "data: [DONE]\n\n", 'data: {"response":']) {
-	test(`SSE truncated before finish is never a successful pure image (${suffix})`, async () => {
+	void test(`SSE truncated before finish is never a successful pure image (${suffix})`, async () => {
 		const seen: StreamChunk[] = [];
 		await assert.rejects(
 			async () => {
@@ -537,7 +537,7 @@ for (const suffix of ["", "data: [DONE]\n\n", 'data: {"response":']) {
 		);
 	});
 }
-test("unterminated image frame and malformed JSON cannot emit an image", async () => {
+void test("unterminated image frame and malformed JSON cannot emit an image", async () => {
 	const store = new Store();
 	await assert.rejects(
 		collect(
@@ -558,7 +558,7 @@ test("unterminated image frame and malformed JSON cannot emit an image", async (
 		code: "STREAM_CLOSED",
 	});
 });
-test("terminated translator ignores subsequent frames", async () => {
+void test("terminated translator ignores subsequent frames", async () => {
 	const store = new Store();
 	const translator = new AntigravityStreamTranslator(store);
 	await translator.push(frame([IMAGE], "STOP"));
@@ -573,7 +573,7 @@ for (const mode of [
 	"invalid",
 	"storage",
 ] as const) {
-	test(`real PoolAdapter isolates ${mode} image outcome`, async () => {
+	void test(`real PoolAdapter isolates ${mode} image outcome`, async () => {
 		const calls: string[] = [];
 		const store = mode === "missing-store" ? undefined : new Store();
 		if (mode === "storage" && store) {

@@ -231,7 +231,7 @@ function claudeAnswer(
 	};
 }
 
-test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as a valid tool_use id, still paired', () => {
+void test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as a valid tool_use id, still paired', () => {
 	const id = codexCallId(1);
 	const history = [
 		user("list files"),
@@ -270,7 +270,7 @@ test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as a va
 	assert.deepEqual(claude(history).body, claude(history).body);
 });
 
-test("every tool-result history format answers its normalized tool_use", () => {
+void test("every tool-result history format answers its normalized tool_use", () => {
 	const ids = [
 		codexCallId(1),
 		codexCallId(2),
@@ -344,7 +344,7 @@ test("every tool-result history format answers its normalized tool_use", () => {
 	);
 });
 
-test("tool-call ids the API accepts are sent verbatim next to normalized ones", () => {
+void test("tool-call ids the API accepts are sent verbatim next to normalized ones", () => {
 	const plain = "call_abc-123_DEF";
 	const foreign = codexCallId(7);
 	const claudeId = "toolu_01A09q90qw90lq917835lq9";
@@ -371,7 +371,7 @@ test("tool-call ids the API accepts are sent verbatim next to normalized ones", 
 	assertPaired(messages);
 });
 
-test("a normalized id never takes an id another call of the request already has", () => {
+void test("a normalized id never takes an id another call of the request already has", () => {
 	const foreign = "call_x|fc_y";
 	// What the foreign id becomes on its own …
 	const [alone] = toolIds(
@@ -405,7 +405,7 @@ test("a normalized id never takes an id another call of the request already has"
 	assertPaired(messages);
 });
 
-test("ids that differ only in refused characters or past the length cut stay distinct", () => {
+void test("ids that differ only in refused characters or past the length cut stay distinct", () => {
 	const ids = [
 		"a|b",
 		"a.b",
@@ -432,7 +432,7 @@ test("ids that differ only in refused characters or past the length cut stay dis
 	assertPaired(messages);
 });
 
-test("normalized ids repeat on every request, so the cached prefix and Claude thinking replay survive the switch", () => {
+void test("normalized ids repeat on every request, so the cached prefix and Claude thinking replay survive the switch", () => {
 	const id = codexCallId(9);
 	const history = [
 		user("list files"),

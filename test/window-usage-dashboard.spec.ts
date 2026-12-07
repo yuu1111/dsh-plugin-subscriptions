@@ -51,7 +51,7 @@ function makeEntry(
 	};
 }
 
-test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped windows without double-counting", () => {
+void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped windows without double-counting", () => {
 	// Codex acct-1 made 2 requests on 2026-11-22 across two consecutive 5h windows
 	// AND inside one overlapping weekly window.
 	const day = "2026-11-22";
@@ -300,7 +300,7 @@ test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped window
 	);
 });
 
-test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/account filtering work cleanly", () => {
+void test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/account filtering work cleanly", () => {
 	const entries: WindowUsageEntry[] = [
 		makeEntry({
 			id: "old-120d",
@@ -406,7 +406,7 @@ test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/account fi
 	assert.equal(staleAcct.summary.totalTokens, 1700);
 });
 
-test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard & clearUsageHistory(all)", async (t: TestContext) => {
+void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard & clearUsageHistory(all)", async (t: TestContext) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-dashboard-rpc-"));
 	let clock = NOW - DAY_MS;
 	const store = new WindowStore({
@@ -635,7 +635,7 @@ test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard & cl
 	assert.equal(clearAgain.ok, true);
 });
 
-test("summarizeStored handles very large entry arrays without call stack overflow (Minor #6)", () => {
+void test("summarizeStored handles very large entry arrays without call stack overflow (Minor #6)", () => {
 	const many: WindowUsageEntry[] = [];
 	for (let i = 0; i < 150_000; i++) {
 		many.push(
@@ -655,7 +655,7 @@ test("summarizeStored handles very large entry arrays without call stack overflo
 	assert.equal(summary.to, START + 150_000 * 1000);
 });
 
-test("quotaCycles exposes current open cycles first, recent historical cycles newest-first (capped at 40), with quota % and model shares", () => {
+void test("quotaCycles exposes current open cycles first, recent historical cycles newest-first (capped at 40), with quota % and model shares", () => {
 	const entries: WindowUsageEntry[] = [];
 	// Create 45 historical closed 5h cycles + 1 open current 5h cycle with 2 models.
 	for (let i = 0; i < 45; i++) {
@@ -750,7 +750,7 @@ test("quotaCycles exposes current open cycles first, recent historical cycles ne
 	assert.equal(hist[0]?.quotaPeakPercent, Math.min(100, ((44 * 2) % 100) + 5));
 });
 
-test("pre-tracking daily history joins the all-accounts dashboard, not a single account", () => {
+void test("pre-tracking daily history joins the all-accounts dashboard, not a single account", () => {
 	// Tracking started on 2026-11-20, after these sessions.
 	const laterStart = Date.UTC(2026, 10, 20, 0, 0, 0);
 	const preTracking = {
@@ -861,7 +861,7 @@ test("pre-tracking daily history joins the all-accounts dashboard, not a single 
 	);
 });
 
-test("pre-tracking usage on the tracking-start day adds to that day instead of replacing the ledger", () => {
+void test("pre-tracking usage on the tracking-start day adds to that day instead of replacing the ledger", () => {
 	const start = Date.UTC(2026, 10, 20, 0, 0, 0);
 	const preTracking = {
 		state: "stored" as const,
@@ -907,7 +907,7 @@ test("pre-tracking usage on the tracking-start day adds to that day instead of r
 	);
 });
 
-test("pre-tracking days are ignored when the provider is cleared", () => {
+void test("pre-tracking days are ignored when the provider is cleared", () => {
 	const start = Date.UTC(2026, 10, 20, 0, 0, 0);
 	const clearedAt = Date.UTC(2026, 10, 21, 0, 0, 0);
 	const res = buildUsageDashboard(

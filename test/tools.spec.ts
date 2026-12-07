@@ -102,7 +102,7 @@ const grokSession: GrokSession = {
 	tokenEndpoint: "https://auth.x.ai/token",
 };
 
-test("codexProfileClaims: top-level email and plan type", () => {
+void test("codexProfileClaims: top-level email and plan type", () => {
 	const token = unsignedJwt({
 		email: "user@example.com",
 		"https://api.openai.com/auth": {
@@ -116,7 +116,7 @@ test("codexProfileClaims: top-level email and plan type", () => {
 	});
 });
 
-test("codexProfileClaims: profile-namespaced email fallback and precedence", () => {
+void test("codexProfileClaims: profile-namespaced email fallback and precedence", () => {
 	const namespaced = unsignedJwt({
 		"https://api.openai.com/profile": { email: "profile@example.com" },
 	});
@@ -130,13 +130,13 @@ test("codexProfileClaims: profile-namespaced email fallback and precedence", () 
 	assert.equal(codexProfileClaims(both).emailAddress, "top@example.com");
 });
 
-test("codexProfileClaims: missing or malformed tokens yield no claims", () => {
+void test("codexProfileClaims: missing or malformed tokens yield no claims", () => {
 	assert.deepEqual(codexProfileClaims(undefined), {});
 	assert.deepEqual(codexProfileClaims("not-a-jwt"), {});
 	assert.deepEqual(codexProfileClaims(unsignedJwt({ sub: "x" })), {});
 });
 
-test("buildXSearchRequest: validation and normalization", () => {
+void test("buildXSearchRequest: validation and normalization", () => {
 	assert.throws(() => buildXSearchRequest({ query: "  " }), /non-empty/);
 	assert.throws(
 		() =>
@@ -170,7 +170,7 @@ test("buildXSearchRequest: validation and normalization", () => {
 	});
 });
 
-test("parseXSearchResponse: answer, citations, inline annotations deduped", () => {
+void test("parseXSearchResponse: answer, citations, inline annotations deduped", () => {
 	const parsed = parseXSearchResponse({
 		output: [
 			{
@@ -197,7 +197,7 @@ test("parseXSearchResponse: answer, citations, inline annotations deduped", () =
 	]);
 });
 
-test("x_search execute: success, error status, and logged-out", async () => {
+void test("x_search execute: success, error status, and logged-out", async () => {
 	const { fetchFn, lastBody } = jsonFetch({
 		output_text: "hello from X",
 		citations: ["https://x.com/a/1"],
@@ -244,7 +244,7 @@ test("x_search execute: success, error status, and logged-out", async () => {
 	);
 });
 
-test("x_search presentCall/presentResult shapes", async () => {
+void test("x_search presentCall/presentResult shapes", async () => {
 	const tool = createXSearchTool({
 		tokens: memoryTokens(grokSession),
 		fetchFn: jsonFetch({}).fetchFn,
@@ -271,7 +271,7 @@ test("x_search presentCall/presentResult shapes", async () => {
 	});
 });
 
-test("buildImageGenerateBody: validation and pass-through", () => {
+void test("buildImageGenerateBody: validation and pass-through", () => {
 	assert.throws(() => buildImageGenerateBody({ prompt: " " }), /non-empty/);
 	assert.deepEqual(
 		buildImageGenerateBody({
@@ -292,7 +292,7 @@ test("buildImageGenerateBody: validation and pass-through", () => {
 	});
 });
 
-test("buildGrokImageGenerateBody: size→aspect_ratio and quality folding", () => {
+void test("buildGrokImageGenerateBody: size→aspect_ratio and quality folding", () => {
 	assert.throws(() => buildGrokImageGenerateBody({ prompt: " " }), /non-empty/);
 	assert.deepEqual(
 		buildGrokImageGenerateBody({
@@ -318,7 +318,7 @@ test("buildGrokImageGenerateBody: size→aspect_ratio and quality folding", () =
 	);
 });
 
-test("sniffImageMediaType: png, jpeg, webp, and the png default", () => {
+void test("sniffImageMediaType: png, jpeg, webp, and the png default", () => {
 	assert.equal(
 		sniffImageMediaType(
 			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -342,7 +342,7 @@ test("sniffImageMediaType: png, jpeg, webp, and the png default", () => {
 	assert.equal(sniffImageMediaType(Buffer.from([1, 2, 3])), "image/png");
 });
 
-test("image_generate: grok fallback when codex is logged out", async () => {
+void test("image_generate: grok fallback when codex is logged out", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
 	const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
 	const requests: { url: string; body: unknown }[] = [];
@@ -427,7 +427,7 @@ test("image_generate: grok fallback when codex is logged out", async () => {
 	);
 });
 
-test("parseImageGenerateResponse: b64 decode, revised prompt, empty data", () => {
+void test("parseImageGenerateResponse: b64 decode, revised prompt, empty data", () => {
 	const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 	const parsed = parseImageGenerateResponse({
 		data: [
@@ -444,7 +444,7 @@ test("parseImageGenerateResponse: b64 decode, revised prompt, empty data", () =>
 	assert.throws(() => parseImageGenerateResponse({}), /no image data/);
 });
 
-test("image_generate excludes disabled providers from preferred and fallback routing", async () => {
+void test("image_generate excludes disabled providers from preferred and fallback routing", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "image-policy-"));
 	const urls: string[] = [];
 	const fetchFn = (async (url: string | URL | Request) => {
@@ -486,7 +486,7 @@ test("image_generate excludes disabled providers from preferred and fallback rou
 	}
 });
 
-test("image_generate execute: writes files, error status, and logged-out", async () => {
+void test("image_generate execute: writes files, error status, and logged-out", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "subscriptions-images-"));
 	const png = Buffer.from([1, 2, 3]);
 	const { fetchFn, lastBody } = jsonFetch({
@@ -537,7 +537,7 @@ test("image_generate execute: writes files, error status, and logged-out", async
 	);
 });
 
-test("image_generate presentCall", () => {
+void test("image_generate presentCall", () => {
 	const tool = createImageGenerateTool({
 		codexTokens: memoryTokens(codexSession),
 		fetchFn: jsonFetch({}).fetchFn,
@@ -602,7 +602,7 @@ function fakeLlm(inputModalities: string[] | undefined) {
 
 const PNG_BYTES = Buffer.from([1, 2, 3]);
 
-test("image_generate: image-capable route commits attachments and returns image refs", async () => {
+void test("image_generate: image-capable route commits attachments and returns image refs", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
 	const { store, saved } = fakeAttachments();
 	const { fetchFn } = jsonFetch({
@@ -629,7 +629,7 @@ test("image_generate: image-capable route commits attachments and returns image 
 	assert.equal(value.images?.[0]?.mediaType, "image/png");
 });
 
-test("image_generate: text-only route degrades to text without saving attachments", async () => {
+void test("image_generate: text-only route degrades to text without saving attachments", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
 	const { store, saved } = fakeAttachments();
 	const { fetchFn } = jsonFetch({
@@ -666,7 +666,7 @@ test("image_generate: text-only route degrades to text without saving attachment
 	assert.equal(degraded.images, undefined);
 });
 
-test("image_generate render: image blocks when value.images present, text-only otherwise", () => {
+void test("image_generate render: image blocks when value.images present, text-only otherwise", () => {
 	const tool = createImageGenerateTool({
 		codexTokens: memoryTokens(codexSession),
 		fetchFn: jsonFetch({}).fetchFn,
@@ -728,7 +728,7 @@ function sequenceFetch(responses: Response[]): {
 	return { fetchFn, requests };
 }
 
-test("buildVideoGenerateBody: validation and pass-through", () => {
+void test("buildVideoGenerateBody: validation and pass-through", () => {
 	assert.throws(() => buildVideoGenerateBody({ prompt: " " }), /non-empty/);
 	assert.throws(
 		() => buildVideoGenerateBody({ prompt: "p", duration: 0 }),
@@ -765,7 +765,7 @@ test("buildVideoGenerateBody: validation and pass-through", () => {
 	});
 });
 
-test("parseVideoStartResponse / parseVideoStatusResponse", () => {
+void test("parseVideoStartResponse / parseVideoStatusResponse", () => {
 	assert.equal(parseVideoStartResponse({ request_id: "req-1" }), "req-1");
 	assert.throws(() => parseVideoStartResponse({}), /no request_id/);
 
@@ -799,7 +799,7 @@ test("parseVideoStartResponse / parseVideoStatusResponse", () => {
 	);
 });
 
-test("video_generate execute: submit, poll to done, download and save", async () => {
+void test("video_generate execute: submit, poll to done, download and save", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "subscriptions-videos-"));
 	const mp4 = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]);
 	const { fetchFn, requests } = sequenceFetch([
@@ -844,7 +844,7 @@ test("video_generate execute: submit, poll to done, download and save", async ()
 	assert.equal(requests[3]?.url, "https://vidgen.x.ai/v.mp4");
 });
 
-test("video_generate execute: failed status, poll timeout, error status, logged-out", async () => {
+void test("video_generate execute: failed status, poll timeout, error status, logged-out", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "subscriptions-videos-"));
 	const failed = createVideoGenerateTool({
 		tokens: memoryTokens(grokSession),
@@ -901,7 +901,7 @@ test("video_generate execute: failed status, poll timeout, error status, logged-
 	);
 });
 
-test("video_generate presentCall and render", () => {
+void test("video_generate presentCall and render", () => {
 	const tool = createVideoGenerateTool({
 		tokens: memoryTokens(grokSession),
 		fetchFn: jsonFetch({}).fetchFn,
@@ -929,7 +929,7 @@ test("video_generate presentCall and render", () => {
 	assert.deepEqual(meta, { fileName: "v.mp4", duration: 8 });
 });
 
-test("image_generate: nested dispatch defers no context (code mode injects image results itself)", async () => {
+void test("image_generate: nested dispatch defers no context (code mode injects image results itself)", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
 	const { store } = fakeAttachments();
 	const { fetchFn } = jsonFetch({
@@ -992,7 +992,7 @@ function editFixture() {
 
 for (const provider of ["gpt", "grok"] as const) {
 	for (const count of [1, 5]) {
-		test(`image editing: ${provider}, ${count} ordered references and reusable output`, async () => {
+		void test(`image editing: ${provider}, ${count} ordered references and reusable output`, async () => {
 			const dir = mkdtempSync(join(tmpdir(), "subscriptions-edit-"));
 			try {
 				const { ref, reads, store } = editFixture();
@@ -1085,7 +1085,7 @@ for (const provider of ["gpt", "grok"] as const) {
 	}
 }
 
-test("image editing: invalid references, missing store, limits, cancellation never generate", async () => {
+void test("image editing: invalid references, missing store, limits, cancellation never generate", async () => {
 	const { ref, store } = editFixture();
 	let requests = 0;
 	const fetchFn = (async () => {
@@ -1130,7 +1130,7 @@ test("image editing: invalid references, missing store, limits, cancellation nev
 	assert.equal(requests, 0);
 });
 
-test("image editing: provider policy fallback remains editing; upstream errors do not retry", async () => {
+void test("image editing: provider policy fallback remains editing; upstream errors do not retry", async () => {
 	const { ref, store } = editFixture();
 	const wire = sequenceFetch([new Response("bad edit", { status: 400 })]);
 	const tool = createImageGenerateTool({

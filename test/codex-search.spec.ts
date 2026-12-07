@@ -40,7 +40,7 @@ function provider(fetchFn: typeof fetch, sessionFn = async () => session) {
 	});
 }
 
-test("Codex Web Search sends the standalone contract and normalizes citations", async () => {
+void test("Codex Web Search sends the standalone contract and normalizes citations", async () => {
 	let captured: RequestInit | undefined;
 	const search = provider(async (url, init) => {
 		assert.equal(String(url), CODEX_SEARCH_URL);
@@ -92,7 +92,7 @@ test("Codex Web Search sends the standalone contract and normalizes citations", 
 	});
 });
 
-test("DSH WebRuntime caps Codex sources for the native web_search tool", async () => {
+void test("DSH WebRuntime caps Codex sources for the native web_search tool", async () => {
 	const ctx = new Context();
 	const web = new WebRuntime(ctx, autoSelectConfig());
 	web.registerSearchProvider(
@@ -117,7 +117,7 @@ test("DSH WebRuntime caps Codex sources for the native web_search tool", async (
 	await ctx.fiber.dispose();
 });
 
-test("Codex Web Search retries transient failures but not rate limits", async () => {
+void test("Codex Web Search retries transient failures but not rate limits", async () => {
 	let attempts = 0;
 	const transient = provider(async () => {
 		attempts++;
@@ -144,7 +144,7 @@ test("Codex Web Search retries transient failures but not rate limits", async ()
 	assert.equal(attempts, 1);
 });
 
-test("Codex Web Search fails before dispatch without authentication", async () => {
+void test("Codex Web Search fails before dispatch without authentication", async () => {
 	let fetched = false;
 	const search = provider(
 		async () => {
@@ -163,7 +163,7 @@ test("Codex Web Search fails before dispatch without authentication", async () =
 	assert.equal(fetched, false);
 });
 
-test("Codex response normalization rejects invalid envelopes and unsafe sources", () => {
+void test("Codex response normalization rejects invalid envelopes and unsafe sources", () => {
 	assert.throws(
 		() => normalizeCodexSearchResponse({ results: [] }),
 		(error: unknown) =>
@@ -185,7 +185,7 @@ test("Codex response normalization rejects invalid envelopes and unsafe sources"
 	);
 });
 
-test("the Codex web_search switch drives provider availability, not the host tool", async () => {
+void test("the Codex web_search switch drives provider availability, not the host tool", async () => {
 	const fetchFn = async () =>
 		new Response(JSON.stringify({ output: "ok", results: [] }));
 	assert.equal(
@@ -206,7 +206,7 @@ test("the Codex web_search switch drives provider availability, not the host too
 	assert.equal(gated.available(), false);
 });
 
-test("a disabled Codex provider releases the seam instead of holding it", async () => {
+void test("a disabled Codex provider releases the seam instead of holding it", async () => {
 	const ctx = new Context();
 	const web = new WebRuntime(ctx, autoSelectConfig());
 	let enabled = false;

@@ -5,7 +5,7 @@ import {
 	selectAntigravityVariant,
 } from "../src/providers/antigravity/models.js";
 
-test("explicit Gemini and Claude variants expose one model and only advertised efforts", () => {
+void test("explicit Gemini and Claude variants expose one model and only advertised efforts", () => {
 	const input = [
 		{
 			id: "claude-opus-5-5-low",
@@ -60,7 +60,7 @@ test("explicit Gemini and Claude variants expose one model and only advertised e
 	);
 });
 
-test("unrelated models with identical names and unknown effort-like ids stay separate", () => {
+void test("unrelated models with identical names and unknown effort-like ids stay separate", () => {
 	const groups = groupAntigravityModels([
 		{ id: "unknown-low", name: "Same" },
 		{ id: "unknown-high", name: "Same" },
@@ -71,7 +71,7 @@ test("unrelated models with identical names and unknown effort-like ids stay sep
 	assert.ok(groups.every((group) => group.variants === undefined));
 });
 
-test("cached internal and known retired ids are hidden without generating new variants", () => {
+void test("cached internal and known retired ids are hidden without generating new variants", () => {
 	const groups = groupAntigravityModels([
 		...[
 			"tab_jump_flash_lite_preview",
@@ -98,7 +98,7 @@ test("cached internal and known retired ids are hidden without generating new va
 	);
 });
 
-test("groups retain only the variants available in their account", () => {
+void test("groups retain only the variants available in their account", () => {
 	const [alice] = groupAntigravityModels([
 		{ id: "gemini-4-argon-low", name: "Argon Low" },
 		{ id: "gemini-4-argon-high", name: "Argon High" },
@@ -112,7 +112,7 @@ test("groups retain only the variants available in their account", () => {
 	assert.throws(() => selectAntigravityVariant(bob, "low"), /does not support/);
 });
 
-test("non-selectable category routes do not become synthetic model ids", () => {
+void test("non-selectable category routes do not become synthetic model ids", () => {
 	const groups = groupAntigravityModels([
 		{
 			id: "gemini-3.8-flash-high",
@@ -136,7 +136,7 @@ test("non-selectable category routes do not become synthetic model ids", () => {
 	);
 });
 
-test("reported cache shows the five native model families without duplicate Flash or Pro aliases", async () => {
+void test("reported cache shows the five native model families without duplicate Flash or Pro aliases", async () => {
 	const { antigravityCatalogCache } = await import(
 		"./fixtures/antigravity-catalog-cache.js"
 	);
@@ -153,7 +153,7 @@ test("reported cache shows the five native model families without duplicate Flas
 	);
 });
 
-test("Hydrogen xhigh joins its family as a fourth effort", () => {
+void test("Hydrogen xhigh joins its family as a fourth effort", () => {
 	// Upstream reports thinkingLevel 100 for -xhigh, which is outside the LOW/MEDIUM/HIGH enum.
 	const groups = groupAntigravityModels([
 		{

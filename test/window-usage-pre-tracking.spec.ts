@@ -49,7 +49,7 @@ function log(
 	return { session: { id: "s1" }, inheritedEventCount, events };
 }
 
-test("pre-tracking fold keeps UTC daily sums and their model totals in step", () => {
+void test("pre-tracking fold keeps UTC daily sums and their model totals in step", () => {
 	const apr28 = Date.UTC(2026, 3, 28, 10, 0, 0);
 	const apr29 = Date.UTC(2026, 3, 29, 9, 0, 0);
 	const events = [
@@ -90,7 +90,7 @@ test("pre-tracking fold keeps UTC daily sums and their model totals in step", ()
 	assert.deepEqual(sum, fold.totals.codex["gpt-5.4"]);
 });
 
-test("pre-tracking fold counts only own events and reports samples with no provider", () => {
+void test("pre-tracking fold counts only own events and reports samples with no provider", () => {
 	const own = message(Date.UTC(2026, 3, 30, 12), 1, 1, counts(10));
 	const inherited = message(Date.UTC(2026, 3, 29, 12), 0, 0, counts(999));
 	const fold = new PreTrackingFolder(START);
@@ -113,7 +113,7 @@ test("pre-tracking fold counts only own events and reports samples with no provi
 	assert.equal(fold.result().unattributed, 1);
 });
 
-test("pre-tracking fold ignores events whose time cannot name a day", () => {
+void test("pre-tracking fold ignores events whose time cannot name a day", () => {
 	const at = Date.UTC(2026, 3, 30, 12);
 	const malformed = (turn: number, time: unknown) => ({
 		...message(at, turn, 1, counts(999)),
@@ -137,7 +137,7 @@ test("pre-tracking fold ignores events whose time cannot name a day", () => {
 	assert.deepEqual(result.totals.codex, { "gpt-5.4": counts(10) });
 });
 
-test("pre-tracking files keep version 1 totals readable and reject malformed days", () => {
+void test("pre-tracking files keep version 1 totals readable and reject malformed days", () => {
 	const total = parsePreTracking({
 		v: 2,
 		trackingStartedAt: START,
@@ -176,7 +176,7 @@ test("pre-tracking files keep version 1 totals readable and reject malformed day
 	);
 });
 
-test("the one-time scan rewrites an old total with daily buckets and keeps its sums", async (t) => {
+void test("the one-time scan rewrites an old total with daily buckets and keeps its sums", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-pre-tracking-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	await writeFile(

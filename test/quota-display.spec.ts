@@ -12,7 +12,7 @@ import {
 import { callSubscriptionsAuth } from "../src/client/subscriptions-rpc.js";
 import { readUsageCache, subscribeUsage } from "../src/client/usage-cache.js";
 
-test("used/remaining handles bounds and unknown telemetry without inventing allowance", () => {
+void test("used/remaining handles bounds and unknown telemetry without inventing allowance", () => {
 	for (const [used, remaining] of [
 		[0, 100],
 		[100, 0],
@@ -39,7 +39,7 @@ test("used/remaining handles bounds and unknown telemetry without inventing allo
 	}
 });
 
-test("credit balance formatting stays separate from reset cards and both locales", () => {
+void test("credit balance formatting stays separate from reset cards and both locales", () => {
 	assert.equal(formatCreditBalance("13677.112136"), "13,677.11");
 	assert.equal(formatCreditBalance("12.00"), "12");
 	assert.equal(formatCreditBalance("not-a-number"), "not-a-number");
@@ -140,13 +140,13 @@ test("credit balance formatting stays separate from reset cards and both locales
 	}
 });
 
-test("freshness expires independently of rerendering or display mode", () => {
+void test("freshness expires independently of rerendering or display mode", () => {
 	assert.equal(quotaIsStale({ supported: true, staleAt: 20 }, 19), false);
 	assert.equal(quotaIsStale({ supported: true, staleAt: 20 }, 20), true);
 	assert.equal(quotaIsStale({ supported: true, refreshFailed: true }, 0), true);
 });
 
-test("shared usage reads and notifications do not issue RPCs; failures retain metadata, recovery replaces it, logout prunes", async () => {
+void test("shared usage reads and notifications do not issue RPCs; failures retain metadata, recovery replaces it, logout prunes", async () => {
 	let calls = 0;
 	let failed = false;
 	const rpc: ConnectionHandle["rpc"] = {
@@ -196,7 +196,7 @@ test("shared usage reads and notifications do not issue RPCs; failures retain me
 	unsubscribe();
 });
 
-test("freshness messages distinguish unsupported, empty, failed and legacy data in both locales", async () => {
+void test("freshness messages distinguish unsupported, empty, failed and legacy data in both locales", async () => {
 	const { usageFreshnessText } = await import("../src/client/quota-display.js");
 	const windows = [{ kind: "weekly" as const, usedPercent: 28 }];
 	for (const dictionary of [en, zh]) {
@@ -251,7 +251,7 @@ test("freshness messages distinguish unsupported, empty, failed and legacy data 
 	}
 });
 
-test("receipt times cannot masquerade as quota fetch times; cache remains account and connection scoped", async () => {
+void test("receipt times cannot masquerade as quota fetch times; cache remains account and connection scoped", async () => {
 	const raw = {
 		supported: true,
 		windows: [{ kind: "weekly", usedPercent: 28 }],

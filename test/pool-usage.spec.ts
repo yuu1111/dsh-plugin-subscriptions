@@ -54,7 +54,7 @@ function trackerOf(
 	return { tracker, calls };
 }
 
-test("quotaFor: a 429 with retry-after is cached — the second call within the window skips the network", async () => {
+void test("quotaFor: a 429 with retry-after is cached — the second call within the window skips the network", async () => {
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",
 		429,
@@ -69,7 +69,7 @@ test("quotaFor: a 429 with retry-after is cached — the second call within the 
 	assert.equal(calls.count, 1, "the cooling-down failure must not be retried");
 });
 
-test("quotaFor: a failure with no retry-after falls back to the default TTL", async () => {
+void test("quotaFor: a failure with no retry-after falls back to the default TTL", async () => {
 	const { tracker, calls } = trackerOf(
 		() => Promise.reject(new Error("network blip")),
 		50,
@@ -82,7 +82,7 @@ test("quotaFor: a failure with no retry-after falls back to the default TTL", as
 	assert.equal(calls.count, 2, "the TTL expired, so this call retries");
 });
 
-test("quotaFor: a missing/invalid credential is never negative-cached, so recovery is immediate", async () => {
+void test("quotaFor: a missing/invalid credential is never negative-cached, so recovery is immediate", async () => {
 	let broken = true;
 	const { tracker, calls } = trackerOf(() =>
 		broken
@@ -101,7 +101,7 @@ test("quotaFor: a missing/invalid credential is never negative-cached, so recove
 	);
 });
 
-test("quotaFor: a stale success still serves cached data while a background refresh runs", async () => {
+void test("quotaFor: a stale success still serves cached data while a background refresh runs", async () => {
 	const { tracker, calls } = trackerOf(() => Promise.resolve(OK_USAGE), 10);
 	await tracker.quotaFor(MEMBER);
 	await new Promise((resolve) => setTimeout(resolve, 20));
@@ -115,7 +115,7 @@ test("quotaFor: a stale success still serves cached data while a background refr
 	);
 });
 
-test("snapshotFor: a live failure cooldown is never bypassed, even by a forced (manual refresh) call", async () => {
+void test("snapshotFor: a live failure cooldown is never bypassed, even by a forced (manual refresh) call", async () => {
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",
 		429,
@@ -132,7 +132,7 @@ test("snapshotFor: a live failure cooldown is never bypassed, even by a forced (
 	);
 });
 
-test("snapshotFor: force bypasses a fresh SUCCESS cache for an honest re-check", async () => {
+void test("snapshotFor: force bypasses a fresh SUCCESS cache for an honest re-check", async () => {
 	const { tracker, calls } = trackerOf(() => Promise.resolve(OK_USAGE));
 	await tracker.snapshotFor("claude", "a1");
 	await tracker.snapshotFor("claude", "a1");
@@ -145,13 +145,13 @@ test("snapshotFor: force bypasses a fresh SUCCESS cache for an honest re-check",
 	);
 });
 
-test("snapshotFor: a provider without a usage fetcher answers supported:false", async () => {
+void test("snapshotFor: a provider without a usage fetcher answers supported:false", async () => {
 	const tracker = new PoolUsageTracker(() => undefined);
 	const usage = await tracker.snapshotFor("grok", "a1");
 	assert.deepEqual(usage, { supported: false });
 });
 
-test("snapshotFor: a rate limit after a prior success serves the stale snapshot instead of throwing", async () => {
+void test("snapshotFor: a rate limit after a prior success serves the stale snapshot instead of throwing", async () => {
 	let rateLimited = false;
 	const { tracker, calls } = trackerOf(() => {
 		if (rateLimited) {
@@ -195,7 +195,7 @@ test("snapshotFor: a rate limit after a prior success serves the stale snapshot 
 	);
 });
 
-test("snapshotFor: the stale snapshot is carried across consecutive failure cooldowns", async () => {
+void test("snapshotFor: the stale snapshot is carried across consecutive failure cooldowns", async () => {
 	const FRESH_USAGE: ProviderUsage = {
 		supported: true,
 		windows: [{ kind: "session", usedPercent: 42 }],
@@ -248,7 +248,7 @@ test("snapshotFor: the stale snapshot is carried across consecutive failure cool
 	assert.equal(calls.count, 4);
 });
 
-test("quotaFor: remaining Codex credits keep an exhausted window selectable", async () => {
+void test("quotaFor: remaining Codex credits keep an exhausted window selectable", async () => {
 	const funded = { hasCredits: true, unlimited: false, balance: "13677.11" };
 	const { tracker } = trackerOf(async () => ({
 		supported: true,
@@ -267,7 +267,7 @@ test("quotaFor: remaining Codex credits keep an exhausted window selectable", as
 	);
 });
 
-test("quotaFor: a positive balance funds an exhausted window even if hasCredits is false", async () => {
+void test("quotaFor: a positive balance funds an exhausted window even if hasCredits is false", async () => {
 	const { tracker } = trackerOf(async () => ({
 		supported: true,
 		windows: [{ kind: "weekly", usedPercent: 100 }],
@@ -276,7 +276,7 @@ test("quotaFor: a positive balance funds an exhausted window even if hasCredits 
 	assert.equal((await tracker.quotaFor(CODEX_MEMBER)).creditFunded, true);
 });
 
-test("quotaFor: a zero balance, overage block, or missing balance flag does not fund an exhausted window", async () => {
+void test("quotaFor: a zero balance, overage block, or missing balance flag does not fund an exhausted window", async () => {
 	for (const credits of [
 		{ hasCredits: true, unlimited: false, balance: "0" },
 		{ hasCredits: true, unlimited: false, overageLimitReached: true },
@@ -295,7 +295,7 @@ test("quotaFor: a zero balance, overage block, or missing balance flag does not 
 	}
 });
 
-test("quotaFor: a confirmed credit balance survives a usage-endpoint failure", async () => {
+void test("quotaFor: a confirmed credit balance survives a usage-endpoint failure", async () => {
 	let fail = false;
 	const { tracker } = trackerOf(async () => {
 		if (fail) {
@@ -316,7 +316,7 @@ test("quotaFor: a confirmed credit balance survives a usage-endpoint failure", a
 });
 
 for (const used of [94.99, 95, 99.99, 100, 105]) {
-	test(`quotaFor: raw ${used}% distinguishes near-full from exhausted`, async () => {
+	void test(`quotaFor: raw ${used}% distinguishes near-full from exhausted`, async () => {
 		const { tracker } = trackerOf(async () => ({
 			supported: true,
 			windows: [{ kind: "weekly", usedPercent: used }],
@@ -327,7 +327,7 @@ for (const used of [94.99, 95, 99.99, 100, 105]) {
 	});
 }
 
-test("quotaFor: exhaustion applies only to the requested model, even after a fetch failure", async () => {
+void test("quotaFor: exhaustion applies only to the requested model, even after a fetch failure", async () => {
 	let fail = false;
 	const { tracker } = trackerOf(async () => {
 		if (fail) {
@@ -364,7 +364,7 @@ test("quotaFor: exhaustion applies only to the requested model, even after a fet
 	);
 });
 
-test("quotaFor: exhausted snapshot awaits expired refresh and restores routing on the same call", async () => {
+void test("quotaFor: exhausted snapshot awaits expired refresh and restores routing on the same call", async () => {
 	let finish: ((usage: ProviderUsage) => void) | undefined;
 	let reads = 0;
 	const { tracker, calls } = trackerOf(async () => {
@@ -388,7 +388,7 @@ test("quotaFor: exhausted snapshot awaits expired refresh and restores routing o
 	assert.equal((await duplicate).exhausted, undefined);
 });
 
-test("quotaFor: exhausted status survives consecutive usage failures and their cooldowns", async () => {
+void test("quotaFor: exhausted status survives consecutive usage failures and their cooldowns", async () => {
 	let fail = false;
 	const { tracker, calls } = trackerOf(async () => {
 		if (fail) {
@@ -405,7 +405,7 @@ test("quotaFor: exhausted status survives consecutive usage failures and their c
 	assert.equal(calls.count, 2, "live cooldown is respected");
 });
 
-test("quotaFor: inference invalidation preserves exhausted model lanes through failed refresh", async () => {
+void test("quotaFor: inference invalidation preserves exhausted model lanes through failed refresh", async () => {
 	let fail = false;
 	const { tracker, calls } = trackerOf(async () => {
 		if (fail) {
@@ -433,7 +433,7 @@ test("quotaFor: inference invalidation preserves exhausted model lanes through f
 	);
 });
 
-test("quotaFor: repeated failed recovery attempts retain exhaustion until a successful lookup", async () => {
+void test("quotaFor: repeated failed recovery attempts retain exhaustion until a successful lookup", async () => {
 	let used = 100;
 	let fail = false;
 	const { tracker } = trackerOf(async () => {
@@ -455,7 +455,7 @@ test("quotaFor: repeated failed recovery attempts retain exhaustion until a succ
 	assert.equal((await tracker.quotaFor(MEMBER)).exhausted, undefined);
 });
 
-test("snapshotFor: a rate limit with no prior success still throws (nothing to fall back to)", async () => {
+void test("snapshotFor: a rate limit with no prior success still throws (nothing to fall back to)", async () => {
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",
 		429,
@@ -466,7 +466,7 @@ test("snapshotFor: a rate limit with no prior success still throws (nothing to f
 	await assert.rejects(tracker.snapshotFor("claude", "a1"), error);
 });
 
-test("normalized urgency uses total duration, never guesses from time to reset", () => {
+void test("normalized urgency uses total duration, never guesses from time to reset", () => {
 	const hour = 3600000;
 	const now = 1_800_000_000_000;
 	const score = (duration: number | undefined, left: number, used = 0) =>
@@ -506,7 +506,7 @@ test("normalized urgency uses total duration, never guesses from time to reset",
 	assert.equal(score(hour, -1, 100), 0);
 });
 
-test("Antigravity grouped pools respect exhausted concrete variant quotas", async () => {
+void test("Antigravity grouped pools respect exhausted concrete variant quotas", async () => {
 	const usage: ProviderUsage = {
 		supported: true,
 		windows: [
@@ -527,7 +527,7 @@ test("Antigravity grouped pools respect exhausted concrete variant quotas", asyn
 	);
 });
 
-test("shared Antigravity Gemini quotas also constrain Argon and retain explicit extra limits", async () => {
+void test("shared Antigravity Gemini quotas also constrain Argon and retain explicit extra limits", async () => {
 	const tracker = new PoolUsageTracker(() => async () => ({
 		supported: true,
 		windows: [
@@ -556,7 +556,7 @@ test("shared Antigravity Gemini quotas also constrain Argon and retain explicit 
 	);
 });
 
-test("display snapshots preserve timestamps across failure/expiry and leave routing snapshots untouched", async () => {
+void test("display snapshots preserve timestamps across failure/expiry and leave routing snapshots untouched", async () => {
 	let failed = false;
 	const raw: ProviderUsage = {
 		supported: true,

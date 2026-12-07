@@ -51,7 +51,7 @@ function options(tools?: GenerateOptions["tools"]): GenerateOptions {
 
 const resolved = toResponsesInput([], "judge");
 
-test("Responses providers preserve optional escalation fields and apply strict opt-out only where intended", () => {
+void test("Responses providers preserve optional escalation fields and apply strict opt-out only where intended", () => {
 	const parameters = {
 		type: "object",
 		properties: {
@@ -100,42 +100,42 @@ test("Responses providers preserve optional escalation fields and apply strict o
 	);
 });
 
-test("grok: tool-less request carries no tool_choice / parallel_tool_calls", () => {
+void test("grok: tool-less request carries no tool_choice / parallel_tool_calls", () => {
 	const body = grokRequestBody(options(), resolved);
 	assert.equal(body.tool_choice, undefined);
 	assert.equal(body.parallel_tool_calls, undefined);
 	assert.equal(body.tools, undefined);
 });
 
-test("grok: request with tools keeps the whole trio", () => {
+void test("grok: request with tools keeps the whole trio", () => {
 	const body = grokRequestBody(options([TOOL]), resolved);
 	assert.equal(body.tool_choice, "auto");
 	assert.equal(body.parallel_tool_calls, true);
 	assert.equal((body.tools as unknown[]).length, 1);
 });
 
-test("grok: empty tools array counts as tool-less", () => {
+void test("grok: empty tools array counts as tool-less", () => {
 	const body = grokRequestBody(options([]), resolved);
 	assert.equal(body.tool_choice, undefined);
 	assert.equal(body.parallel_tool_calls, undefined);
 	assert.equal(body.tools, undefined);
 });
 
-test("codex: tool-less request carries no tool_choice / parallel_tool_calls", () => {
+void test("codex: tool-less request carries no tool_choice / parallel_tool_calls", () => {
 	const body = codexRequestBody(options(), resolved, false);
 	assert.equal(body.tool_choice, undefined);
 	assert.equal(body.parallel_tool_calls, undefined);
 	assert.equal(body.tools, undefined);
 });
 
-test("codex: request with tools keeps the whole trio", () => {
+void test("codex: request with tools keeps the whole trio", () => {
 	const body = codexRequestBody(options([TOOL]), resolved, false);
 	assert.equal(body.tool_choice, "auto");
 	assert.equal(body.parallel_tool_calls, true);
 	assert.equal((body.tools as unknown[]).length, 1);
 });
 
-test("codex: tool controls and orphan-call repair coexist for every tools shape", () => {
+void test("codex: tool controls and orphan-call repair coexist for every tools shape", () => {
 	for (const tools of [undefined, [], [TOOL]]) {
 		const input = [
 			{
@@ -160,7 +160,7 @@ test("codex: tool controls and orphan-call repair coexist for every tools shape"
 });
 
 for (const provider of ["codex", "grok"] as const) {
-	test(`${provider}: stream dispatches all three tool shapes and preserves non-tool fields`, async (t) => {
+	void test(`${provider}: stream dispatches all three tool shapes and preserves non-tool fields`, async (t) => {
 		const session = {
 			accessToken: "synthetic-access",
 			refreshToken: "synthetic-refresh",

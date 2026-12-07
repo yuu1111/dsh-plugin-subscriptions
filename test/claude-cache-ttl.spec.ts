@@ -134,7 +134,7 @@ const markers = (body: Awaited<ReturnType<typeof sentBody>>): unknown[] =>
 		.filter((block) => block.cache_control !== undefined)
 		.map((block) => block.cache_control);
 
-test("a Claude turn sends five-minute cache marks unless the adapter is told otherwise", async () => {
+void test("a Claude turn sends five-minute cache marks unless the adapter is told otherwise", async () => {
 	for (const ttl of [undefined, "5m"] as const) {
 		const body = await sentBody(ttl);
 		assert.deepEqual(
@@ -145,7 +145,7 @@ test("a Claude turn sends five-minute cache marks unless the adapter is told oth
 	}
 });
 
-test("a Claude turn sends one-hour cache marks when the adapter is configured for them", async () => {
+void test("a Claude turn sends one-hour cache marks when the adapter is configured for them", async () => {
 	const body = await sentBody("1h");
 	assert.deepEqual(
 		markers(body),
@@ -157,7 +157,7 @@ test("a Claude turn sends one-hour cache marks when the adapter is configured fo
 	);
 });
 
-test("the Settings-page override is read per turn and beats the config value; undefined falls back", async () => {
+void test("the Settings-page override is read per turn and beats the config value; undefined falls back", async () => {
 	const oneHour = [
 		{ type: "ephemeral", ttl: "1h" },
 		{ type: "ephemeral", ttl: "1h" },

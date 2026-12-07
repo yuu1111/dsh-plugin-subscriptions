@@ -11,7 +11,7 @@ import {
 	resetProxyForTests,
 } from "../src/core/http.js";
 
-test("disabled and bypassed plugin proxy preserve the host global dispatcher, including probes", async () => {
+void test("disabled and bypassed plugin proxy preserve the host global dispatcher, including probes", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "subscriptions-proxy-host-"));
 	const previousHome = process.env.DSH_HOME;
 	const previousDispatcher = getGlobalDispatcher();

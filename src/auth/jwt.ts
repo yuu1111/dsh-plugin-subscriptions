@@ -22,7 +22,6 @@ export function decodeJwtPayload(
 			Buffer.from(encodedPayload, "base64url").toString("utf8"),
 		);
 	} catch {
-		// Malformed base64url or non-JSON payload: the token is unusable for claims.
 		return undefined;
 	}
 	return isRecord(parsed) ? parsed : undefined;

@@ -55,7 +55,7 @@ const quota = () =>
 		{ status: 429 },
 	);
 
-test("image pool: 429 switches accounts; generate/edit share affinity and cooldown; auth clears health", async () => {
+void test("image pool: 429 switches accounts; generate/edit share affinity and cooldown; auth clears health", async () => {
 	const { tokens } = fixture();
 	const warnings: string[] = [];
 	const pool = new ImageAccountPool({
@@ -91,7 +91,7 @@ test("image pool: 429 switches accounts; generate/edit share affinity and cooldo
 	assert.deepEqual(attempts.slice(-2), ["first", "second"]);
 });
 
-test("image pool: all accounts exhausted is bounded and later calls respect provider reset", async () => {
+void test("image pool: all accounts exhausted is bounded and later calls respect provider reset", async () => {
 	const { tokens } = fixture();
 	const pool = new ImageAccountPool();
 	let attempts = 0;
@@ -117,7 +117,7 @@ test("image pool: all accounts exhausted is bounded and later calls respect prov
 	assert.equal(attempts, 2);
 });
 
-test("image pool: a 401 refreshes once, then switches if the account remains unauthorized", async () => {
+void test("image pool: a 401 refreshes once, then switches if the account remains unauthorized", async () => {
 	const { tokens, refreshes } = fixture();
 	const attempts: string[] = [];
 	const pool = new ImageAccountPool();
@@ -137,7 +137,7 @@ test("image pool: a 401 refreshes once, then switches if the account remains una
 	assert.equal(refreshes(), 1);
 });
 
-test("image pool: recovered 401 uses refreshed credentials without another account", async () => {
+void test("image pool: recovered 401 uses refreshed credentials without another account", async () => {
 	const { tokens, refreshes } = fixture();
 	const attempts: string[] = [];
 	await new ImageAccountPool().request({
@@ -157,7 +157,7 @@ test("image pool: recovered 401 uses refreshed credentials without another accou
 });
 
 for (const status of [400, 408, 500, 504]) {
-	test(`image pool: HTTP ${status} does not risk duplicate image generation`, async () => {
+	void test(`image pool: HTTP ${status} does not risk duplicate image generation`, async () => {
 		const { tokens } = fixture();
 		let attempts = 0;
 		await assert.rejects(() =>
@@ -176,7 +176,7 @@ for (const status of [400, 408, 500, 504]) {
 	});
 }
 
-test("image pool: transport failures and cancellation do not switch accounts", async () => {
+void test("image pool: transport failures and cancellation do not switch accounts", async () => {
 	const { tokens } = fixture();
 	let attempts = 0;
 	const options = {
@@ -199,7 +199,7 @@ test("image pool: transport failures and cancellation do not switch accounts", a
 	assert.equal(attempts, 1);
 });
 
-test("image pool: disabled pooling uses only default; removed sticky accounts are not reused", async () => {
+void test("image pool: disabled pooling uses only default; removed sticky accounts are not reused", async () => {
 	const { tokens, entries } = fixture();
 	let attempts = 0;
 	await assert.rejects(() =>
@@ -235,7 +235,7 @@ test("image pool: disabled pooling uses only default; removed sticky accounts ar
 	assert.deepEqual(tried, ["first", "second"]);
 });
 
-test("image pool: independent provider cooldowns; empty account list has login hint", async () => {
+void test("image pool: independent provider cooldowns; empty account list has login hint", async () => {
 	const { tokens, entries } = fixture();
 	const pool = new ImageAccountPool();
 	await assert.rejects(() =>

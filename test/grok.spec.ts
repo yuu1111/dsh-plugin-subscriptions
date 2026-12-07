@@ -141,7 +141,7 @@ async function drain(
 	}
 }
 
-test("the request carries prompt_cache_key = sessionId when the harness supplies one", async () => {
+void test("the request carries prompt_cache_key = sessionId when the harness supplies one", async () => {
 	const { calls, restore } = recordingSseFetch();
 	try {
 		await drain(grokAdapter(), {
@@ -156,7 +156,7 @@ test("the request carries prompt_cache_key = sessionId when the harness supplies
 	}
 });
 
-test("the request omits prompt_cache_key entirely when no sessionId is set", async () => {
+void test("the request omits prompt_cache_key entirely when no sessionId is set", async () => {
 	const { calls, restore } = recordingSseFetch();
 	try {
 		await drain(grokAdapter(), STREAM_OPTIONS);

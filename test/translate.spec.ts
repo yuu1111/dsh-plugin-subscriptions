@@ -89,7 +89,7 @@ function drain<T>(
 	return events.flatMap((event) => translator.push(event));
 }
 
-test("toResponsesInput: text, tool call, and tool result round trip", () => {
+void test("toResponsesInput: text, tool call, and tool result round trip", () => {
 	const { instructions, input } = toResponsesInput(
 		[
 			message("user", [{ type: "text", text: "list files" }]),
@@ -131,7 +131,7 @@ test("toResponsesInput: text, tool call, and tool result round trip", () => {
 	]);
 });
 
-test("toResponsesInput: first-class tool-role messages become function outputs", () => {
+void test("toResponsesInput: first-class tool-role messages become function outputs", () => {
 	const result: TranslatableMessage = {
 		role: "tool",
 		toolCallId: "call-current",
@@ -172,7 +172,7 @@ test("toResponsesInput: first-class tool-role messages become function outputs",
 	});
 });
 
-test("first-class parallel tool results preserve Claude error flags and call order", () => {
+void test("first-class parallel tool results preserve Claude error flags and call order", () => {
 	const messages: TranslatableMessage[] = [
 		message("assistant", [
 			toolCall("first", "bash", "{}"),
@@ -209,7 +209,7 @@ test("first-class parallel tool results preserve Claude error flags and call ord
 	]);
 });
 
-test("developer messages from DSH 0.1.7 are not attributed to the assistant", () => {
+void test("developer messages from DSH 0.1.7 are not attributed to the assistant", () => {
 	const messages: TranslatableMessage[] = [
 		{
 			role: "developer",
@@ -228,7 +228,7 @@ test("developer messages from DSH 0.1.7 are not attributed to the assistant", ()
 	]);
 });
 
-test("toResponsesInput: first-class tool images follow the function output", () => {
+void test("toResponsesInput: first-class tool images follow the function output", () => {
 	const input = toResponsesInput([
 		{
 			role: "tool",
@@ -255,7 +255,7 @@ test("toResponsesInput: first-class tool images follow the function output", () 
 	);
 });
 
-test("resolveImages preserves first-class tool call ids", async () => {
+void test("resolveImages preserves first-class tool call ids", async () => {
 	const ref: ImageAttachmentRef = {
 		attachmentId: AttachmentId("image-1"),
 		mediaType: "image/png",
@@ -275,7 +275,7 @@ test("resolveImages preserves first-class tool call ids", async () => {
 	assert.equal(toResponsesInput(resolved).input[0]?.call_id, "call-image");
 });
 
-test("toResponsesInput: system-role messages become instructions unless options.system wins", () => {
+void test("toResponsesInput: system-role messages become instructions unless options.system wins", () => {
 	const systemMessage = message("system", [
 		{ type: "text", text: "from history" },
 	]);
@@ -286,7 +286,7 @@ test("toResponsesInput: system-role messages become instructions unless options.
 	assert.equal(explicit.instructions, "explicit system");
 });
 
-test("toResponsesInput: reasoningFor replays completed reasoning items ahead of the tool call", () => {
+void test("toResponsesInput: reasoningFor replays completed reasoning items ahead of the tool call", () => {
 	const messages = () => [
 		message("user", [{ type: "text", text: "go" }]),
 		message("assistant", [
@@ -423,7 +423,7 @@ test("toResponsesInput: reasoningFor replays completed reasoning items ahead of 
 	);
 });
 
-test("toResponsesTools maps to Responses function tools", () => {
+void test("toResponsesTools maps to Responses function tools", () => {
 	assert.deepEqual(
 		toResponsesTools(
 			[{ name: "bash", description: "run", parameters: { type: "object" } }],
@@ -441,7 +441,7 @@ test("toResponsesTools maps to Responses function tools", () => {
 	);
 });
 
-test("toResponsesInput: resolved image parts become input_image data URLs", () => {
+void test("toResponsesInput: resolved image parts become input_image data URLs", () => {
 	const { input } = toResponsesInput([
 		{
 			role: "user",
@@ -471,7 +471,7 @@ test("toResponsesInput: resolved image parts become input_image data URLs", () =
 	assert.deepEqual(unresolved.input, []);
 });
 
-test("resolveImages: passthrough, loud failure without attachments, and resolution", async () => {
+void test("resolveImages: passthrough, loud failure without attachments, and resolution", async () => {
 	const plain = [message("user", [{ type: "text", text: "hi" }])];
 	assert.equal(
 		await resolveImages(plain, undefined),
@@ -521,7 +521,7 @@ test("resolveImages: passthrough, loud failure without attachments, and resoluti
 	);
 });
 
-test("tool-result images: resolve attachments and retain parallel results before image follow-up", async () => {
+void test("tool-result images: resolve attachments and retain parallel results before image follow-up", async () => {
 	const ref = {
 		attachmentId: "tool-image",
 		mediaType: "image/png",
@@ -627,7 +627,7 @@ test("tool-result images: resolve attachments and retain parallel results before
 	);
 });
 
-test("tool-result images: image-only errors, multiple images and separate turns retain their content", () => {
+void test("tool-result images: image-only errors, multiple images and separate turns retain their content", () => {
 	const image = {
 		type: "image" as const,
 		mediaType: "image/jpeg",
@@ -710,7 +710,7 @@ test("tool-result images: image-only errors, multiple images and separate turns 
 	});
 });
 
-test("Responses translator: text + tool call stream yields usage before finish", () => {
+void test("Responses translator: text + tool call stream yields usage before finish", () => {
 	const events: ResponsesStreamEvent[] = [
 		{
 			type: "response.output_item.added",
@@ -824,7 +824,7 @@ test("Responses translator: text + tool call stream yields usage before finish",
 	]);
 });
 
-test("Responses translator: plain text completion finishes with stop", () => {
+void test("Responses translator: plain text completion finishes with stop", () => {
 	const chunks = drain(new ResponsesStreamTranslator(), [
 		{
 			type: "response.output_text.delta",
@@ -844,7 +844,7 @@ test("Responses translator: plain text completion finishes with stop", () => {
 	assert.deepEqual(chunks.at(-1), { type: "finish", reason: { kind: "stop" } });
 });
 
-test("Responses translator: empty completion is an EMPTY_RESPONSE error finish", () => {
+void test("Responses translator: empty completion is an EMPTY_RESPONSE error finish", () => {
 	const chunks = drain(new ResponsesStreamTranslator(), [
 		{
 			type: "response.completed",
@@ -868,7 +868,7 @@ test("Responses translator: empty completion is an EMPTY_RESPONSE error finish",
 	);
 });
 
-test("Responses translator: response.failed maps context overflow and quota", () => {
+void test("Responses translator: response.failed maps context overflow and quota", () => {
 	const overflow = new ResponsesStreamTranslator();
 	assert.throws(
 		() =>
@@ -900,7 +900,7 @@ test("Responses translator: response.failed maps context overflow and quota", ()
 	);
 });
 
-test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () => {
+void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () => {
 	const messages = toAnthropicMessages([
 		message("system", [{ type: "text", text: "system text" }]),
 		message("user", [{ type: "text", text: "first" }]),
@@ -950,7 +950,7 @@ test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () => {
 	});
 });
 
-test("toAnthropicMessages: a replayed tool call in a user message rides as text", () => {
+void test("toAnthropicMessages: a replayed tool call in a user message rides as text", () => {
 	// A settled background subagent's closing message is spliced into the parent
 	// conversation as a user-role notice, carrying the subagent's own blocks —
 	// including tool calls that never got a result. Anthropic rejects `tool_use`
@@ -983,7 +983,7 @@ test("toAnthropicMessages: a replayed tool call in a user message rides as text"
 	assert.ok(!JSON.stringify(messages).includes("tool_use"));
 });
 
-test("toAnthropicMessages: merged user message keeps tool_result blocks in one leading run", () => {
+void test("toAnthropicMessages: merged user message keeps tool_result blocks in one leading run", () => {
 	// A parallel tool batch arrives as one result message per call, so context
 	// spliced mid-batch merges in between them. Anthropic answers each tool_use
 	// against the blocks leading the next message, so the results must regroup
@@ -1025,7 +1025,7 @@ test("toAnthropicMessages: merged user message keeps tool_result blocks in one l
 	]);
 });
 
-test("toAnthropicMessages: resolved image parts become base64 image blocks", () => {
+void test("toAnthropicMessages: resolved image parts become base64 image blocks", () => {
 	const messages = toAnthropicMessages([
 		{
 			role: "user",
@@ -1049,7 +1049,7 @@ test("toAnthropicMessages: resolved image parts become base64 image blocks", () 
 	]);
 });
 
-test("toAnthropicSystem: Claude Code identity first, then explicit and history system text", () => {
+void test("toAnthropicSystem: Claude Code identity first, then explicit and history system text", () => {
 	const blocks = toAnthropicSystem("explicit", [
 		message("system", [{ type: "text", text: "from history" }]),
 	]);
@@ -1069,7 +1069,7 @@ test("toAnthropicSystem: Claude Code identity first, then explicit and history s
 	);
 });
 
-test("toAnthropicSystem hoists only the system messages that precede the conversation", () => {
+void test("toAnthropicSystem hoists only the system messages that precede the conversation", () => {
 	const history = [
 		message("system", [{ type: "text", text: "opening" }]),
 		message("user", [{ type: "text", text: "hi" }]),
@@ -1086,7 +1086,7 @@ test("toAnthropicSystem hoists only the system messages that precede the convers
 	);
 });
 
-test("toAnthropicMessages: a mid-conversation system message rides in place as a reminder", () => {
+void test("toAnthropicMessages: a mid-conversation system message rides in place as a reminder", () => {
 	const messages = toAnthropicMessages([
 		message("system", [{ type: "text", text: "opening" }]),
 		message("user", [{ type: "text", text: "hi" }]),
@@ -1105,7 +1105,7 @@ test("toAnthropicMessages: a mid-conversation system message rides in place as a
 	]);
 });
 
-test("toAnthropicSystem marks its last block as the tools+system breakpoint", () => {
+void test("toAnthropicSystem marks its last block as the tools+system breakpoint", () => {
 	const blocks = toAnthropicSystem("explicit");
 	assert.deepEqual(blocks, [
 		{ type: "text", text: CLAUDE_CODE_IDENTITY },
@@ -1113,7 +1113,7 @@ test("toAnthropicSystem marks its last block as the tools+system breakpoint", ()
 	]);
 });
 
-test("markMessageCache marks the tail and one block every stride backwards", () => {
+void test("markMessageCache marks the tail and one block every stride backwards", () => {
 	const content: Record<string, unknown>[] = Array.from(
 		{ length: 40 },
 		(_, index) => ({ type: "text", text: `b${index}` }),
@@ -1130,7 +1130,7 @@ test("markMessageCache marks the tail and one block every stride backwards", () 
 	);
 });
 
-test("markMessageCache marks across messages and stops at the start of a short one", () => {
+void test("markMessageCache marks across messages and stops at the start of a short one", () => {
 	const first: Record<string, unknown>[] = [{ type: "text", text: "hi" }];
 	const second: Record<string, unknown>[] = [{ type: "text", text: "hello" }];
 	const messages: AnthropicMessage[] = [
@@ -1148,13 +1148,13 @@ test("markMessageCache marks across messages and stops at the start of a short o
 	]);
 });
 
-test("markMessageCache leaves an empty conversation alone", () => {
+void test("markMessageCache leaves an empty conversation alone", () => {
 	assert.doesNotThrow(() => {
 		markMessageCache([]);
 	});
 });
 
-test("toAnthropicMessages: a system reminder merged with tool results stays behind the leading run", () => {
+void test("toAnthropicMessages: a system reminder merged with tool results stays behind the leading run", () => {
 	const messages = toAnthropicMessages([
 		message("user", [{ type: "text", text: "go" }]),
 		message("assistant", [toolCall("c1", "bash", "{}")]),
@@ -1171,7 +1171,7 @@ test("toAnthropicMessages: a system reminder merged with tool results stays behi
 	);
 });
 
-test("an all-system history hoists everything and leaves no messages", () => {
+void test("an all-system history hoists everything and leaves no messages", () => {
 	const history = [
 		message("system", [{ type: "text", text: "first" }]),
 		message("system", [{ type: "text", text: "second" }]),
@@ -1184,7 +1184,7 @@ test("an all-system history hoists everything and leaves no messages", () => {
 	assert.deepEqual(toAnthropicMessages(history), []);
 });
 
-test("toAnthropicSystem marks the identity block when it is the only one", () => {
+void test("toAnthropicSystem marks the identity block when it is the only one", () => {
 	assert.deepEqual(toAnthropicSystem(), [
 		{
 			type: "text",
@@ -1194,7 +1194,7 @@ test("toAnthropicSystem marks the identity block when it is the only one", () =>
 	]);
 });
 
-test("markMessageCache marks a tool_result block when the turn ends on one", () => {
+void test("markMessageCache marks a tool_result block when the turn ends on one", () => {
 	const content: Record<string, unknown>[] = [
 		{ type: "tool_result", tool_use_id: "c1", content: "ok" },
 		{ type: "tool_result", tool_use_id: "c2", content: "ok" },
@@ -1206,7 +1206,7 @@ test("markMessageCache marks a tool_result block when the turn ends on one", () 
 	assert.deepEqual(marked.cache_control, { type: "ephemeral" });
 });
 
-test("cacheControl spells five minutes by omitting ttl, and one hour explicitly", () => {
+void test("cacheControl spells five minutes by omitting ttl, and one hour explicitly", () => {
 	assert.deepEqual(cacheControl(), { type: "ephemeral" });
 	assert.deepEqual(cacheControl("5m"), { type: "ephemeral" });
 	assert.deepEqual(cacheControl("1h"), { type: "ephemeral", ttl: "1h" });
@@ -1217,7 +1217,7 @@ test("cacheControl spells five minutes by omitting ttl, and one hour explicitly"
 	);
 });
 
-test("markMessageCache and toAnthropicSystem apply one TTL to every mark they place", () => {
+void test("markMessageCache and toAnthropicSystem apply one TTL to every mark they place", () => {
 	const content: Record<string, unknown>[] = Array.from(
 		{ length: 40 },
 		(_, index) => ({ type: "text", text: `b${index}` }),
@@ -1239,7 +1239,7 @@ test("markMessageCache and toAnthropicSystem apply one TTL to every mark they pl
 	]);
 });
 
-test("toAnthropicTools maps to input_schema tools", () => {
+void test("toAnthropicTools maps to input_schema tools", () => {
 	assert.deepEqual(
 		toAnthropicTools([
 			{ name: "bash", description: "run", parameters: { type: "object" } },
@@ -1248,7 +1248,7 @@ test("toAnthropicTools maps to input_schema tools", () => {
 	);
 });
 
-test("toAnthropicTools sorts by name so the tools prefix survives registration order", () => {
+void test("toAnthropicTools sorts by name so the tools prefix survives registration order", () => {
 	const schemas = [
 		{
 			name: "write",
@@ -1272,7 +1272,7 @@ test("toAnthropicTools sorts by name so the tools prefix survives registration o
 	);
 });
 
-test("Anthropic translator: text + tool_use stream with usage before finish", () => {
+void test("Anthropic translator: text + tool_use stream with usage before finish", () => {
 	const events: AnthropicStreamEvent[] = [
 		{
 			type: "message_start",
@@ -1359,7 +1359,7 @@ test("Anthropic translator: text + tool_use stream with usage before finish", ()
 	]);
 });
 
-test("Anthropic translator: stop reasons and empty completion", () => {
+void test("Anthropic translator: stop reasons and empty completion", () => {
 	const maxed = drain(new AnthropicStreamTranslator(), [
 		{ type: "message_start", message: { usage: { input_tokens: 5 } } },
 		{ type: "content_block_start", index: 0, content_block: { type: "text" } },
@@ -1407,7 +1407,7 @@ test("Anthropic translator: stop reasons and empty completion", () => {
 	);
 });
 
-test("Anthropic translator: error event mapping", () => {
+void test("Anthropic translator: error event mapping", () => {
 	const tooLong = new AnthropicStreamTranslator();
 	assert.throws(
 		() =>

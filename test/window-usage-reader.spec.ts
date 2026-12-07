@@ -47,7 +47,7 @@ const makeView = (entries: WindowUsageEntry[]) => ({
 	preTracking: { state: "not-computed" as const },
 });
 
-test("retry transparently leaves pending after first quota snapshot, without accepting arbitrary kinds or scopes", async () => {
+void test("retry transparently leaves pending after first quota snapshot, without accepting arbitrary kinds or scopes", async () => {
 	let entries = [
 		row("pending", { kind: "pending", window0: "tracking-start" }),
 	];
@@ -93,7 +93,7 @@ test("retry transparently leaves pending after first quota snapshot, without acc
 	);
 });
 
-test("another process clear marker invalidates previously shown provider totals and local memory rows before purge", async (t) => {
+void test("another process clear marker invalidates previously shown provider totals and local memory rows before purge", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-reader-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const store: UsageStoreView = {
@@ -155,7 +155,7 @@ test("another process clear marker invalidates previously shown provider totals 
 	});
 });
 
-test("selected window merges day buckets by model, excluding repeated IDs and overlapping kinds", () => {
+void test("selected window merges day buckets by model, excluding repeated IDs and overlapping kinds", () => {
 	const a = row("first", {
 		days: { "2026-11-20": { "fixture-model": tokens(5) } },
 	});
@@ -191,7 +191,7 @@ test("selected window merges day buckets by model, excluding repeated IDs and ov
 	);
 });
 
-test("accountUsage uses single snapshot load and falls back to default account when a removed account disappears", async (t) => {
+void test("accountUsage uses single snapshot load and falls back to default account when a removed account disappears", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-reader-snap-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	let readdirCalls = 0;
@@ -240,7 +240,7 @@ test("accountUsage uses single snapshot load and falls back to default account w
 	assert.equal(res.view.account, "logged-in");
 });
 
-test("a version 1 before-tracking total is re-read, so an upgraded total shows without a restart", async (t) => {
+void test("a version 1 before-tracking total is re-read, so an upgraded total shows without a restart", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-reader-legacy-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const store: UsageStoreView = {

@@ -58,7 +58,7 @@ function withBrowser(run: (browser: Browser) => void): void {
 	}
 }
 
-test("display preference defaults safely without a browser and renders bilingual settings", () => {
+void test("display preference defaults safely without a browser and renders bilingual settings", () => {
 	assert.equal(readUsageBadgeMode(), "recent");
 	assert.equal(readSidebarEntry(), "shown");
 	for (const dictionary of [en, zh]) {
@@ -89,7 +89,7 @@ test("display preference defaults safely without a browser and renders bilingual
 	}
 });
 
-test("saving persists only the display mode and notifies same-tab subscribers", () =>
+void test("saving persists only the display mode and notifies same-tab subscribers", () =>
 	withBrowser((browser) => {
 		let updates = 0;
 		const unsubscribe = subscribeUsageBadgeMode(() => {
@@ -108,7 +108,7 @@ test("saving persists only the display mode and notifies same-tab subscribers", 
 		assert.equal(updates, 2);
 	}));
 
-test("cross-tab changes and clear notify; unrelated storage writes do not", () =>
+void test("cross-tab changes and clear notify; unrelated storage writes do not", () =>
 	withBrowser((browser) => {
 		let updates = 0;
 		const unsubscribe = subscribeUsageBadgeMode(() => {
@@ -134,7 +134,7 @@ test("cross-tab changes and clear notify; unrelated storage writes do not", () =
 		assert.equal(updates, 2);
 	}));
 
-test("unknown stored modes default to recent; invalid writes are rejected", () =>
+void test("unknown stored modes default to recent; invalid writes are rejected", () =>
 	withBrowser((browser) => {
 		browser.values.set(key, "all");
 		assert.equal(readUsageBadgeMode(), "recent");
@@ -142,7 +142,7 @@ test("unknown stored modes default to recent; invalid writes are rejected", () =
 		assert.equal(browser.values.get(key), "all");
 	}));
 
-test("blocked storage reads fall back; failed writes do not announce false success", () =>
+void test("blocked storage reads fall back; failed writes do not announce false success", () =>
 	withBrowser((browser) => {
 		browser.localStorage.getItem = () => {
 			throw new DOMException("denied", "SecurityError");
@@ -167,7 +167,7 @@ test("blocked storage reads fall back; failed writes do not announce false succe
 	}));
 
 const quotaKey = "dsh.subscriptions.quotaDisplayMode";
-test("quota mode defaults to used and remains independent from legacy hiding", () =>
+void test("quota mode defaults to used and remains independent from legacy hiding", () =>
 	withBrowser((browser) => {
 		assert.equal(readQuotaDisplayMode(), "used");
 		setUsageBadgeMode("hidden");
@@ -199,7 +199,7 @@ test("quota mode defaults to used and remains independent from legacy hiding", (
 	}));
 
 const sidebarKey = "dsh.subscriptions.sidebarEntry";
-test("sidebar launcher defaults to shown and toggles independently of the badge", () =>
+void test("sidebar launcher defaults to shown and toggles independently of the badge", () =>
 	withBrowser((browser) => {
 		assert.equal(readSidebarEntry(), "shown");
 		let updates = 0;
@@ -224,7 +224,7 @@ test("sidebar launcher defaults to shown and toggles independently of the badge"
 		unsubscribe();
 	}));
 
-test("sidebar launcher reads fall back to shown when storage is blocked", () =>
+void test("sidebar launcher reads fall back to shown when storage is blocked", () =>
 	withBrowser((browser) => {
 		browser.localStorage.getItem = () => {
 			throw new DOMException("denied", "SecurityError");

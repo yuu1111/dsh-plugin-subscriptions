@@ -54,7 +54,7 @@ const STATIC_CODEX = [{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" }];
 const STATIC_CLAUDE = [{ id: "claude-opus-4-5", name: "Claude Opus 4.5" }];
 const STATIC_GROK = [{ id: "grok-4", name: "Grok 4" }];
 
-await test("Codex projects current harness tool messages into correlated Responses outputs", () => {
+void test("Codex projects current harness tool messages into correlated Responses outputs", () => {
 	const messages = projectCodexMessages([
 		{
 			id: MessageId("tool-message"),
@@ -70,7 +70,7 @@ await test("Codex projects current harness tool messages into correlated Respons
 	]);
 });
 
-await test("Codex context overrides clamp per account, restore defaults, and distrust missing maxima", async () => {
+void test("Codex context overrides clamp per account, restore defaults, and distrust missing maxima", async () => {
 	let requested: number | undefined = 512_000;
 	const sessions = {
 		pro: {
@@ -135,7 +135,7 @@ await test("Codex context overrides clamp per account, restore defaults, and dis
 	);
 });
 
-await test("Codex provider budgets preserve saved context and static output overrides without disabling discovery", async () => {
+void test("Codex provider budgets preserve saved context and static output overrides without disabling discovery", async () => {
 	let globalWindow: number | undefined = 350000;
 	let globalOutput: number | undefined = 32768;
 	let perModel: number | undefined;
@@ -215,7 +215,7 @@ await test("Codex provider budgets preserve saved context and static output over
 	);
 });
 
-await test("Codex pool budgets intersect per-account limits and mixed-provider members", async () => {
+void test("Codex pool budgets intersect per-account limits and mixed-provider members", async () => {
 	const session = {
 		accessToken: "token",
 		refreshToken: "r",
@@ -462,7 +462,7 @@ const CODEX_MODELS_PAYLOAD = {
 	],
 };
 
-await test("listModels returns [] when logged out (codex, claude, grok)", async () => {
+void test("listModels returns [] when logged out (codex, claude, grok)", async () => {
 	const codex = codexAdapter({});
 	assert.deepEqual(await codex.listModels("codex"), []);
 	const claude = new ClaudeAdapter({
@@ -482,7 +482,7 @@ await test("listModels returns [] when logged out (codex, claude, grok)", async 
 	assert.deepEqual(await grok.listModels("grok"), []);
 });
 
-await test("codex catalog version gates GPT-6 and supports an explicit compatibility override", async () => {
+void test("codex catalog version gates GPT-6 and supports an explicit compatibility override", async () => {
 	const seen: string[] = [];
 	const fetchFn: FetchFn = async (input) => {
 		const version =
@@ -522,7 +522,7 @@ await test("codex catalog version gates GPT-6 and supports an explicit compatibi
 	assert.equal(seen.length, 2, "invalid versions must not reach the network");
 });
 
-await test("codex catalog refresh invalidates all accounts and preserves configured version", async () => {
+void test("codex catalog refresh invalidates all accounts and preserves configured version", async () => {
 	let fresh = false;
 	const calls: string[] = [];
 	const adapter = new CodexAdapter({
@@ -572,7 +572,7 @@ await test("codex catalog refresh invalidates all accounts and preserves configu
 	);
 });
 
-await test("codex adapter uses the automatic compatibility version for catalog requests", async () => {
+void test("codex adapter uses the automatic compatibility version for catalog requests", async () => {
 	let lookups = 0;
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
@@ -599,7 +599,7 @@ await test("codex adapter uses the automatic compatibility version for catalog r
 	assert.equal(lookups, 1, "a cached model list needs no version lookup");
 });
 
-await test("codex discovery maps, filters hidden entries, and sorts by priority", async () => {
+void test("codex discovery maps, filters hidden entries, and sorts by priority", async () => {
 	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({ session: codexSession, fetchFn });
 	const models = await adapter.listModels("codex");
@@ -614,7 +614,7 @@ await test("codex discovery maps, filters hidden entries, and sorts by priority"
 	assert.equal(calls(), 1);
 });
 
-await test("resolveModel prefers discovered context window and reasoning efforts", async () => {
+void test("resolveModel prefers discovered context window and reasoning efforts", async () => {
 	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({ session: codexSession, fetchFn });
 	await adapter.listModels("codex");
@@ -632,7 +632,7 @@ await test("resolveModel prefers discovered context window and reasoning efforts
 	assert.equal(fallback.reasoning?.efforts.length, 5);
 });
 
-await test("a configured default effort wins over the discovered one (codex)", async () => {
+void test("a configured default effort wins over the discovered one (codex)", async () => {
 	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
@@ -651,7 +651,7 @@ await test("a configured default effort wins over the discovered one (codex)", a
 	assert.equal(other.reasoning?.defaultEffort, "high");
 });
 
-await test("a configured default the discovered catalog dropped does not reach the wire (codex)", async () => {
+void test("a configured default the discovered catalog dropped does not reach the wire (codex)", async () => {
 	// The discovered catalog is the truth about what the model accepts, so a
 	// stale override (a level the backend stopped advertising) must fall back to
 	// the provider's own default instead of riding on every request.
@@ -675,7 +675,7 @@ await test("a configured default the discovered catalog dropped does not reach t
 	);
 });
 
-await test("a configured default extends only the built-in fallback list (codex)", async () => {
+void test("a configured default extends only the built-in fallback list (codex)", async () => {
 	// With no discovered catalog the static list is a known-stale fallback, so a
 	// configured level it omits still has to be selectable — otherwise a newly
 	// shipped tier could never be chosen.
@@ -697,7 +697,7 @@ await test("a configured default extends only the built-in fallback list (codex)
 	assert.ok(ids.includes("high"), "the fallback levels survive alongside it");
 });
 
-await test("a configured default cannot invent a reasoning block for claude", async () => {
+void test("a configured default cannot invent a reasoning block for claude", async () => {
 	// Claude advertises efforts only through its live catalog; a model it does
 	// not cover exposes none, so the harness rejects an explicit effort before
 	// provider I/O rather than letting the API 400. A configured default must
@@ -726,7 +726,7 @@ await test("a configured default cannot invent a reasoning block for claude", as
 	);
 });
 
-await test("codex discovery failure falls back to the static catalog with a warning", async () => {
+void test("codex discovery failure falls back to the static catalog with a warning", async () => {
 	const warnings: string[] = [];
 	const { fetchFn } = fakeFetch({ error: "boom" }, 500);
 	const adapter = codexAdapter({ session: codexSession, fetchFn, warnings });
@@ -741,7 +741,7 @@ await test("codex discovery failure falls back to the static catalog with a warn
 	assert.match(warning, /codex model discovery failed/);
 });
 
-await test("codex config override wins over discovery entirely", async () => {
+void test("codex config override wins over discovery entirely", async () => {
 	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
@@ -756,7 +756,7 @@ await test("codex config override wins over discovery entirely", async () => {
 	assert.equal(calls(), 0);
 });
 
-await test("grok discovery maps the data array", async () => {
+void test("grok discovery maps the data array", async () => {
 	const { fetchFn } = fakeFetch({
 		data: [{ id: "grok-4-1" }, { id: "grok-code-2" }, { nope: true }],
 	});
@@ -774,7 +774,7 @@ await test("grok discovery maps the data array", async () => {
 	);
 });
 
-await test("grok discovery exposes catalog context tiers and clamps the requested window", async () => {
+void test("grok discovery exposes catalog context tiers and clamps the requested window", async () => {
 	// Both the api.x.ai list and the CLI catalog read the same injected payload:
 	// the ids come from the former, the window metadata from the latter.
 	const payload = {
@@ -852,7 +852,7 @@ await test("grok discovery exposes catalog context tiers and clamps the requeste
 	);
 });
 
-await test("grok contextLimits and resolveOwnModel scope lookups to the named account", async () => {
+void test("grok contextLimits and resolveOwnModel scope lookups to the named account", async () => {
 	const tokens = memoryAccounts<GrokSession>({
 		alice: {
 			...grokSession,
@@ -909,7 +909,7 @@ await test("grok contextLimits and resolveOwnModel scope lookups to the named ac
 	);
 });
 
-await test("claude logged in returns the static catalog", async () => {
+void test("claude logged in returns the static catalog", async () => {
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
@@ -951,7 +951,7 @@ const CLAUDE_MODELS_PAYLOAD = {
 	],
 };
 
-await test("fetchClaudeModels carries the advertised context window and output cap", async () => {
+void test("fetchClaudeModels carries the advertised context window and output cap", async () => {
 	const models = await fetchClaudeModels(
 		claudeSession,
 		fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
@@ -975,7 +975,7 @@ await test("fetchClaudeModels carries the advertised context window and output c
 	]);
 });
 
-await test("claude resolveModel serves discovered limits for models newer than the bundled catalog", async () => {
+void test("claude resolveModel serves discovered limits for models newer than the bundled catalog", async () => {
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
@@ -997,7 +997,7 @@ await test("claude resolveModel serves discovered limits for models newer than t
 	assert.equal(unknown.defaultMaxTokens, 32_000);
 });
 
-await test("claude configured output cap may lower but never exceed the discovered ceiling", async () => {
+void test("claude configured output cap may lower but never exceed the discovered ceiling", async () => {
 	const configured = [
 		{ id: "claude-opus-4-5", name: "Claude Opus 4.5", maxTokens: 16_000 },
 		{
@@ -1027,7 +1027,7 @@ await test("claude configured output cap may lower but never exceed the discover
 	);
 });
 
-await test("fetchCodexModels tolerates entries without visibility or priority", async () => {
+void test("fetchCodexModels tolerates entries without visibility or priority", async () => {
 	const models = await fetchCodexModels(
 		codexSession,
 		fakeFetch({
@@ -1037,7 +1037,7 @@ await test("fetchCodexModels tolerates entries without visibility or priority", 
 	assert.deepEqual(models, [{ id: "bare", name: "Bare" }]);
 });
 
-await test("codex discovery flags models whose catalog advertises a fast service tier", async () => {
+void test("codex discovery flags models whose catalog advertises a fast service tier", async () => {
 	const models = await fetchCodexModels(
 		codexSession,
 		fakeFetch({
@@ -1101,7 +1101,7 @@ await test("codex discovery flags models whose catalog advertises a fast service
 	assert.deepEqual(await loggedOut.fastCapableModels(), []);
 });
 
-await test("codexRequestBody sends service_tier priority only on the fast tier", () => {
+void test("codexRequestBody sends service_tier priority only on the fast tier", () => {
 	const base = codexRequestBody(
 		{ provider: "codex", model: "gpt-5.1-codex", messages: [] },
 		{ input: [] },
@@ -1140,7 +1140,7 @@ await test("codexRequestBody sends service_tier priority only on the fast tier",
 	assert.deepEqual(fast.reasoning, { effort: "high", summary: "auto" });
 });
 
-await test('codexRequestBody lowers the client-only "ultra" effort to "max" on the wire', () => {
+void test('codexRequestBody lowers the client-only "ultra" effort to "max" on the wire', () => {
 	// A preference saved before discovery stopped listing "ultra" must not
 	// reach the Responses API verbatim (HTTP 400); Codex itself sends "max".
 	const ultra = codexRequestBody(
@@ -1171,7 +1171,7 @@ await test('codexRequestBody lowers the client-only "ultra" effort to "max" on t
 	}
 });
 
-await test("codexRequestBody reconciles orphaned tool calls before dispatch", () => {
+void test("codexRequestBody reconciles orphaned tool calls before dispatch", () => {
 	const missing = codexRequestBody(
 		{ provider: "codex", model: "gpt-5.6-sol", messages: [] },
 		{
@@ -1227,7 +1227,7 @@ await test("codexRequestBody reconciles orphaned tool calls before dispatch", ()
 	assert.equal((balanced.input as Record<string, unknown>[]).length, 2);
 });
 
-await test("codexRequestBody bounds tool-call ids without losing their pairings", () => {
+void test("codexRequestBody bounds tool-call ids without losing their pairings", () => {
 	const short = "call-short";
 	const sharedPrefix = `call_${"x".repeat(60)}`;
 	const longA = `${sharedPrefix}-a`;
@@ -1331,7 +1331,7 @@ function claudeMessage(
 	return { id: MessageId(id), role, content, source: { kind: "user" } };
 }
 
-await test("claudeRequestBody ships the cache breakpoints and never exceeds four", () => {
+void test("claudeRequestBody ships the cache breakpoints and never exceeds four", () => {
 	const history: Message[] = [claudeMessage("s0", "system", "opening")];
 	for (let turn = 0; turn < 16; turn++) {
 		history.push(claudeMessage(`u${turn}`, "user", `q${turn}`));
@@ -1402,7 +1402,7 @@ function cacheMarkers(body: Record<string, unknown>): unknown[] {
 		.map((block) => block.cache_control);
 }
 
-await test("claudeRequestBody without a TTL is byte-identical to the five-minute request", () => {
+void test("claudeRequestBody without a TTL is byte-identical to the five-minute request", () => {
 	const history = claudeHistory(16);
 	const options = {
 		provider: "claude",
@@ -1435,7 +1435,7 @@ await test("claudeRequestBody without a TTL is byte-identical to the five-minute
 	);
 });
 
-await test("claudeRequestBody marks every breakpoint one-hour when asked, and only the marker changes", () => {
+void test("claudeRequestBody marks every breakpoint one-hour when asked, and only the marker changes", () => {
 	const history = claudeHistory(16);
 	const options = {
 		provider: "claude",
@@ -1464,7 +1464,7 @@ await test("claudeRequestBody marks every breakpoint one-hour when asked, and on
 	);
 });
 
-await test("claudeRequestBody never puts a one-hour mark after a five-minute one", () => {
+void test("claudeRequestBody never puts a one-hour mark after a five-minute one", () => {
 	// Anthropic answers 400 to that ordering, so one TTL per request is the invariant.
 	for (const ttl of ["5m", "1h"] as const) {
 		const history = claudeHistory(16);
@@ -1490,7 +1490,7 @@ await test("claudeRequestBody never puts a one-hour mark after a five-minute one
 	}
 });
 
-await test("claudeRequestBody keeps auxiliary calls (compaction, session titles) on five minutes even when 1h is set", () => {
+void test("claudeRequestBody keeps auxiliary calls (compaction, session titles) on five minutes even when 1h is set", () => {
 	// Preserve the existing auxiliary-request TTL rather than applying the 1h option.
 	for (const purpose of ["compaction", "session-title"] as const) {
 		const history = claudeHistory(16);
@@ -1535,7 +1535,7 @@ await test("claudeRequestBody keeps auxiliary calls (compaction, session titles)
 	);
 });
 
-await test("the plugin Config accepts 5m and 1h for claudePromptCacheTtl, defaults to 5m, and rejects the rest", () => {
+void test("the plugin Config accepts 5m and 1h for claudePromptCacheTtl, defaults to 5m, and rejects the rest", () => {
 	const parse = (value: unknown): { claudePromptCacheTtl?: string } => {
 		const result = Config["~standard"].validate(value);
 		if (result instanceof Promise) {
@@ -1576,7 +1576,7 @@ await test("the plugin Config accepts 5m and 1h for claudePromptCacheTtl, defaul
 	}
 });
 
-await test("claudeRequestBody omits tools, thinking and effort when the request carries none", () => {
+void test("claudeRequestBody omits tools, thinking and effort when the request carries none", () => {
 	const history: Message[] = [claudeMessage("u0", "user", "hi")];
 	const body = claudeRequestBody(
 		{ provider: "claude", model: "claude-opus-5", messages: history },
@@ -1590,7 +1590,7 @@ await test("claudeRequestBody omits tools, thinking and effort when the request 
 	assert.equal(body.max_tokens, 32_000);
 });
 
-await test("modalities: codex and claude declare image input; grok gates text-only models", async () => {
+void test("modalities: codex and claude declare image input; grok gates text-only models", async () => {
 	const codex = codexAdapter({ session: codexSession, discovery: false });
 	const codexModels = await codex.listModels("codex");
 	assert.deepEqual(codexModels[0]?.inputModalities, ["text", "image"]);
@@ -1632,7 +1632,7 @@ await test("modalities: codex and claude declare image input; grok gates text-on
 	);
 });
 
-await test("modalities: config entry inputModalities win over the provider default", async () => {
+void test("modalities: config entry inputModalities win over the provider default", async () => {
 	const adapter = new CodexAdapter({
 		models: [{ id: "gpt-5.1-codex", inputModalities: ["text"] }],
 		streamIdleTimeoutMs: 1000,
@@ -1648,7 +1648,7 @@ await test("modalities: config entry inputModalities win over the provider defau
 	);
 });
 
-await test("grok discovery drops generation and embedding models", async () => {
+void test("grok discovery drops generation and embedding models", async () => {
 	const { fetchFn } = fakeFetch({
 		data: [
 			{ id: "grok-4.6" },
@@ -1734,7 +1734,7 @@ function grokDualFetch(
 	}) as FetchFn;
 }
 
-await test("grok discovery merges CLI-catalog reasoning metadata by model id", async () => {
+void test("grok discovery merges CLI-catalog reasoning metadata by model id", async () => {
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
@@ -1773,7 +1773,7 @@ await test("grok discovery merges CLI-catalog reasoning metadata by model id", a
 	assert.equal(build.context?.contextWindow, 256_000);
 });
 
-await test("grok discovery orders CLI efforts weakest-first and keeps unknown ids last", async () => {
+void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids last", async () => {
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
@@ -1819,7 +1819,7 @@ await test("grok discovery orders CLI efforts weakest-first and keeps unknown id
 	assert.equal(g46.reasoning?.defaultEffort, "high");
 });
 
-await test("grok discovery survives a CLI catalog failure with a warning", async () => {
+void test("grok discovery survives a CLI catalog failure with a warning", async () => {
 	const warnings: string[] = [];
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
@@ -1844,7 +1844,7 @@ await test("grok discovery survives a CLI catalog failure with a warning", async
 	);
 });
 
-await test("grok discovery keeps last-known reasoning when the CLI catalog fails", async () => {
+void test("grok discovery keeps last-known reasoning when the CLI catalog fails", async () => {
 	const warnings: string[] = [];
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
@@ -1891,7 +1891,7 @@ await test("grok discovery keeps last-known reasoning when the CLI catalog fails
 	);
 });
 
-await test("grok discovery keeps last-known reasoning when the CLI catalog omits a model", async () => {
+void test("grok discovery keeps last-known reasoning when the CLI catalog omits a model", async () => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -1931,7 +1931,7 @@ await test("grok discovery keeps last-known reasoning when the CLI catalog omits
 	);
 });
 
-await test("grok entries without reasoning support expose no efforts", async () => {
+void test("grok entries without reasoning support expose no efforts", async () => {
 	const cliPayload = {
 		data: [
 			{ id: "grok-4.6", supports_reasoning_effort: false },
@@ -1960,7 +1960,7 @@ await test("grok entries without reasoning support expose no efforts", async () 
 	);
 });
 
-await test("empty discovery payload falls back to the static catalog with a warning", async () => {
+void test("empty discovery payload falls back to the static catalog with a warning", async () => {
 	const warnings: string[] = [];
 	const { fetchFn } = fakeFetch({ models: [] });
 	const adapter = codexAdapter({ session: codexSession, fetchFn, warnings });
@@ -1999,7 +1999,7 @@ function settle(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }
 
-await test("ModelCatalogCache keeps last-known metadata until a scheduled or explicit refresh", async () => {
+void test("ModelCatalogCache keeps last-known metadata until a scheduled or explicit refresh", async () => {
 	const cache = new ModelCatalogCache(undefined, 0);
 	const first = await cache.resolve(() =>
 		Promise.resolve([{ id: "a", name: "A" }]),
@@ -2031,7 +2031,7 @@ await test("ModelCatalogCache keeps last-known metadata until a scheduled or exp
 	);
 });
 
-await test("ModelCatalogCache resolve on a cold cache without persistence awaits one fetch", async () => {
+void test("ModelCatalogCache resolve on a cold cache without persistence awaits one fetch", async () => {
 	const cache = new ModelCatalogCache();
 	assert.equal(
 		await cache.resolve(() => Promise.reject(new Error("offline"))),
@@ -2046,7 +2046,7 @@ await test("ModelCatalogCache resolve on a cold cache without persistence awaits
 	);
 });
 
-await test("ModelCatalogCache lastKnown ignores TTL", async () => {
+void test("ModelCatalogCache lastKnown ignores TTL", async () => {
 	const cache = new ModelCatalogCache(undefined, 0);
 	assert.equal(cache.lastKnown(), undefined);
 	await cache.get(() => Promise.resolve([{ id: "a", name: "A" }]));
@@ -2057,7 +2057,7 @@ await test("ModelCatalogCache lastKnown ignores TTL", async () => {
 	assert.equal(cache.cached(), undefined);
 });
 
-await test("ModelCatalogCache invalidate drops in-flight work so it cannot write back", async () => {
+void test("ModelCatalogCache invalidate drops in-flight work so it cannot write back", async () => {
 	const cache = new ModelCatalogCache();
 	let finishFirst!: (models: { id: string; name: string }[]) => void;
 	const first = cache.get(
@@ -2086,7 +2086,7 @@ await test("ModelCatalogCache invalidate drops in-flight work so it cannot write
 	);
 });
 
-await test("grok resolveModel on a cold cache fetches the catalog itself", async () => {
+void test("grok resolveModel on a cold cache fetches the catalog itself", async () => {
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
@@ -2104,7 +2104,7 @@ await test("grok resolveModel on a cold cache fetches the catalog itself", async
 	assert.equal(resolved.reasoning?.defaultEffort, "high");
 });
 
-await test("grok resolveModel falls back to the persisted catalog when discovery fails", async () => {
+void test("grok resolveModel falls back to the persisted catalog when discovery fails", async () => {
 	const store = memoryCatalogStore({
 		// One hour old: well past the TTL, so only the fallback path can serve it.
 		at: Date.now() - 3_600_000,
@@ -2140,7 +2140,7 @@ await test("grok resolveModel falls back to the persisted catalog when discovery
 	assert.equal(resolved.context?.contextWindow, 500_000);
 });
 
-await test("grok resolveModel survives discovery failure with no persisted catalog", async () => {
+void test("grok resolveModel survives discovery failure with no persisted catalog", async () => {
 	const failing: FetchFn = () => Promise.reject(new Error("offline"));
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
@@ -2154,7 +2154,7 @@ await test("grok resolveModel survives discovery failure with no persisted catal
 	assert.equal(resolved.context?.contextWindow, 256_000);
 });
 
-await test("grok discovery writes the fetched catalog through to the store", async () => {
+void test("grok discovery writes the fetched catalog through to the store", async () => {
 	const store = memoryCatalogStore();
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
@@ -2172,7 +2172,7 @@ await test("grok discovery writes the fetched catalog through to the store", asy
 	assert.equal(g46?.reasoning?.defaultEffort, "high");
 });
 
-await test("grok scheduled discovery retries a 401 after a forced refresh before invalidating", async () => {
+void test("grok scheduled discovery retries a 401 after a forced refresh before invalidating", async () => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -2224,7 +2224,7 @@ await test("grok scheduled discovery retries a 401 after a forced refresh before
 	);
 });
 
-await test("grok scheduled discovery invalidates the catalog after a 401 that survives forced refresh", async () => {
+void test("grok scheduled discovery invalidates the catalog after a 401 that survives forced refresh", async () => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -2263,7 +2263,7 @@ await test("grok scheduled discovery invalidates the catalog after a 401 that su
 	assert.equal(store.saved(), undefined);
 });
 
-await test("codex resolveModel on a cold cache fetches the catalog itself", async () => {
+void test("codex resolveModel on a cold cache fetches the catalog itself", async () => {
 	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({ session: codexSession, fetchFn });
 	const resolved = await adapter.resolveModel("codex", "gpt-5.2-codex");
@@ -2364,12 +2364,12 @@ const COPILOT_MODELS_PAYLOAD = {
 	],
 };
 
-await test("copilot listModels returns [] when logged out", async () => {
+void test("copilot listModels returns [] when logged out", async () => {
 	const adapter = copilotAdapter({});
 	assert.deepEqual(await adapter.listModels("copilot"), []);
 });
 
-await test("copilot listModels maps the discovered catalog and filters unusable entries", async () => {
+void test("copilot listModels maps the discovered catalog and filters unusable entries", async () => {
 	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
 	const adapter = copilotAdapter({ session: copilotSession, fetchFn });
 	const models = await adapter.listModels("copilot");
@@ -2384,7 +2384,7 @@ await test("copilot listModels maps the discovered catalog and filters unusable 
 	assert.equal(models[0]?.name, "GPT-4.1");
 });
 
-await test("copilot discovery records the wire protocol per model", async () => {
+void test("copilot discovery records the wire protocol per model", async () => {
 	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
 	const discovered = await fetchCopilotModels(copilotSession, fetchFn);
 	assert.deepEqual(
@@ -2407,7 +2407,7 @@ await test("copilot discovery records the wire protocol per model", async () => 
 	assert.equal(discovered[2]?.contextWindow, 1_050_000);
 });
 
-await test("copilot discovery maps the supports.reasoning_effort array into efforts", async () => {
+void test("copilot discovery maps the supports.reasoning_effort array into efforts", async () => {
 	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
 	const discovered = await fetchCopilotModels(copilotSession, fetchFn);
 	// A model without the array (or with null/empty) exposes no efforts.
@@ -2426,7 +2426,7 @@ await test("copilot discovery maps the supports.reasoning_effort array into effo
 	assert.equal(sol?.efforts[3]?.name, "Extra High");
 });
 
-await test("copilot discovery tolerates duplicate, empty, and null effort entries", async () => {
+void test("copilot discovery tolerates duplicate, empty, and null effort entries", async () => {
 	const models = await fetchCopilotModels(
 		copilotSession,
 		fakeFetch({
@@ -2464,7 +2464,7 @@ await test("copilot discovery tolerates duplicate, empty, and null effort entrie
 	assert.equal(models[1]?.reasoning, undefined);
 });
 
-await test("copilot resolveModel serves discovered reasoning efforts", async () => {
+void test("copilot resolveModel serves discovered reasoning efforts", async () => {
 	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
 	const adapter = copilotAdapter({ session: copilotSession, fetchFn });
 	await adapter.listModels("copilot");
@@ -2491,7 +2491,7 @@ await test("copilot resolveModel serves discovered reasoning efforts", async () 
 	);
 });
 
-await test("copilot resolveModel serves discovered context windows and modalities", async () => {
+void test("copilot resolveModel serves discovered context windows and modalities", async () => {
 	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
 	const adapter = copilotAdapter({ session: copilotSession, fetchFn });
 	const resolved = await adapter.resolveModel("copilot", "gpt-4.1");
@@ -2505,7 +2505,7 @@ await test("copilot resolveModel serves discovered context windows and modalitie
 	assert.equal(missing.defaultMaxTokens, 16_000);
 });
 
-await test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens", async () => {
+void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens", async () => {
 	const payload = {
 		data: [
 			{
@@ -2585,7 +2585,7 @@ await test("copilot discovery reads max_output_tokens and clamps defaultMaxToken
 	);
 });
 
-await test("copilot listModels falls back to the static catalog on discovery failure", async () => {
+void test("copilot listModels falls back to the static catalog on discovery failure", async () => {
 	const { fetchFn } = fakeFetch({ message: "boom" }, 500);
 	const warnings: string[] = [];
 	const adapter = copilotAdapter({
@@ -2602,7 +2602,7 @@ await test("copilot listModels falls back to the static catalog on discovery fai
 	assert.equal(warnings.length, 1);
 });
 
-await test("copilot listModels treats an empty discovered catalog as a failure", async () => {
+void test("copilot listModels treats an empty discovered catalog as a failure", async () => {
 	const { fetchFn } = fakeFetch({ data: [] });
 	const warnings: string[] = [];
 	const adapter = copilotAdapter({
@@ -2621,7 +2621,7 @@ await test("copilot listModels treats an empty discovered catalog as a failure",
 	assert.match(warning, /empty catalog/);
 });
 
-await test("copilot listModels without discovery serves the static catalog", async () => {
+void test("copilot listModels without discovery serves the static catalog", async () => {
 	const adapter = copilotAdapter({ session: copilotSession, discovery: false });
 	const models = await adapter.listModels("copilot");
 	assert.deepEqual(
@@ -2630,7 +2630,7 @@ await test("copilot listModels without discovery serves the static catalog", asy
 	);
 });
 
-await test("a member adapter keeps catalog rows and delegates pooled / extra ids", async () => {
+void test("a member adapter keeps catalog rows and delegates pooled / extra ids", async () => {
 	// Account pools reuse the catalog wire id; configured tiers append extra
 	// picker rows. resolve/stream for an owned id go to the pool.
 	const delegated: string[] = [];
@@ -2709,7 +2709,7 @@ function abortableHang(): { fetchFn: FetchFn; signals: AbortSignal[] } {
 	return { fetchFn, signals };
 }
 
-await test("listModels keeps a healthy account catalog when the default account is expired", async () => {
+void test("listModels keeps a healthy account catalog when the default account is expired", async () => {
 	const expired = {
 		...codexSession,
 		accountId: "expired",
@@ -2750,7 +2750,7 @@ await test("listModels keeps a healthy account catalog when the default account 
 	);
 });
 
-await test("listModels orders the account union by catalog priority", async () => {
+void test("listModels orders the account union by catalog priority", async () => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const pro = { ...codexSession, accountId: "pro" };
 	const plusPayload = {
@@ -2831,7 +2831,7 @@ await test("listModels orders the account union by catalog priority", async () =
 	);
 });
 
-await test("resolveModel and Speed use a non-default account catalog for a model only that account lists", async () => {
+void test("resolveModel and Speed use a non-default account catalog for a model only that account lists", async () => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const pro = { ...codexSession, accountId: "pro" };
 	const plusPayload = {
@@ -2890,7 +2890,7 @@ await test("resolveModel and Speed use a non-default account catalog for a model
 	assert.deepEqual(await adapter.fastCapableModels(), ["gpt-5.6-sol"]);
 });
 
-await test("listModels sits out a hanging non-default account instead of blocking the picker", async () => {
+void test("listModels sits out a hanging non-default account instead of blocking the picker", async () => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const max = { ...codexSession, accountId: "max" };
 	const fetchFn = ((_url: string, init?: RequestInit) => {
@@ -2935,7 +2935,7 @@ await test("listModels sits out a hanging non-default account instead of blockin
 	assert.ok(Date.now() - started < 500);
 });
 
-await test("clearAccountCatalog drops a non-default account cache so the next list refetches", async () => {
+void test("clearAccountCatalog drops a non-default account cache so the next list refetches", async () => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const max = { ...codexSession, accountId: "max" };
 	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
@@ -2958,7 +2958,7 @@ await test("clearAccountCatalog drops a non-default account cache so the next li
 	assert.equal(calls(), 2);
 });
 
-await test("clearAccountCatalog invalidates the default persisted catalog", async () => {
+void test("clearAccountCatalog invalidates the default persisted catalog", async () => {
 	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({ session: codexSession, fetchFn });
 	await adapter.listOwnModels("codex", "acct");
@@ -2969,7 +2969,7 @@ await test("clearAccountCatalog invalidates the default persisted catalog", asyn
 	assert.equal(calls(), 2);
 });
 
-await test("fetchCodexModels forwards the abort signal and rejects when it fires", async () => {
+void test("fetchCodexModels forwards the abort signal and rejects when it fires", async () => {
 	const { fetchFn, signals } = abortableHang();
 	const controller = new AbortController();
 	const pending = fetchCodexModels(codexSession, fetchFn, controller.signal);
@@ -2979,7 +2979,7 @@ await test("fetchCodexModels forwards the abort signal and rejects when it fires
 	assert.equal(signals[0]?.aborted, true);
 });
 
-await test("listOwnModels rethrows abort instead of falling back to the static catalog", async () => {
+void test("listOwnModels rethrows abort instead of falling back to the static catalog", async () => {
 	const warnings: string[] = [];
 	const { fetchFn } = abortableHang();
 	const adapter = codexAdapter({ session: codexSession, fetchFn, warnings });
@@ -2990,7 +2990,7 @@ await test("listOwnModels rethrows abort instead of falling back to the static c
 	assert.deepEqual(warnings, []);
 });
 
-await test("withTimeout returns undefined and aborts a hanging catalog fetch", async () => {
+void test("withTimeout returns undefined and aborts a hanging catalog fetch", async () => {
 	const { fetchFn, signals } = abortableHang();
 	const adapter = codexAdapter({ session: codexSession, fetchFn });
 	const models = await withTimeout(
@@ -3002,7 +3002,7 @@ await test("withTimeout returns undefined and aborts a hanging catalog fetch", a
 	assert.equal(signals[0]?.aborted, true);
 });
 
-await test("withTimeout still settles when work ignores the abort signal", async () => {
+void test("withTimeout still settles when work ignores the abort signal", async () => {
 	const models = await withTimeout(
 		() => new Promise<string>(() => undefined),
 		20,
@@ -3010,7 +3010,7 @@ await test("withTimeout still settles when work ignores the abort signal", async
 	assert.equal(models, undefined);
 });
 
-await test("withTimeout returns the value when work finishes in time", async () => {
+void test("withTimeout returns the value when work finishes in time", async () => {
 	const models = await withTimeout(async () => ["ok"], 50);
 	assert.deepEqual(models, ["ok"]);
 });
@@ -3023,7 +3023,7 @@ const STALE_CODEX_SNAPSHOT: CatalogSnapshot = {
 	],
 };
 
-await test("codex discovery failure serves the last discovered catalog instead of the built-in one", async () => {
+void test("codex discovery failure serves the last discovered catalog instead of the built-in one", async () => {
 	// The default account's persisted snapshot is stale (TTL lapsed), so the
 	// list refetches; the network is down. The account listed gpt-6-astra
 	// last time, and the built-in catalog does not know that model at all:
@@ -3058,7 +3058,7 @@ await test("codex discovery failure serves the last discovered catalog instead o
 	);
 });
 
-await test("codex hides an account whose token is rejected again after a forced refresh", async () => {
+void test("codex hides an account whose token is rejected again after a forced refresh", async () => {
 	// A revoked login: the refresh grant still answers, but /models rejects
 	// the new token too. Listing the built-in catalog would route requests to
 	// the dead account and show phantom rows in the picker.
@@ -3093,7 +3093,7 @@ await test("codex hides an account whose token is rejected again after a forced 
 	assert.equal(await adapter.lastKnownOwnModels("codex", "acct"), undefined);
 });
 
-await test("codex persists a non-default account catalog and reads it back when discovery fails", async () => {
+void test("codex persists a non-default account catalog and reads it back when discovery fails", async () => {
 	const stores = new Map<string, ReturnType<typeof memoryCatalogStore>>();
 	const storeFor = (account: string): ReturnType<typeof memoryCatalogStore> => {
 		const existing = stores.get(account);
@@ -3163,7 +3163,7 @@ await test("codex persists a non-default account catalog and reads it back when 
 	assert.equal(stores.get("other")?.saved(), undefined);
 });
 
-await test("codex lastKnownOwnModels is empty before any discovery and after logout", async () => {
+void test("codex lastKnownOwnModels is empty before any discovery and after logout", async () => {
 	const adapter = codexAdapter({
 		session: codexSession,
 		fetchFn: fakeFetch(CODEX_MODELS_PAYLOAD).fetchFn,
@@ -3179,7 +3179,7 @@ await test("codex lastKnownOwnModels is empty before any discovery and after log
 	assert.equal(await loggedOut.lastKnownOwnModels("codex", "acct"), undefined);
 });
 
-await test("oauthEndpointError reads the code from both the RFC 6749 and the OpenAI envelope shapes", async () => {
+void test("oauthEndpointError reads the code from both the RFC 6749 and the OpenAI envelope shapes", async () => {
 	const rfc = await oauthEndpointError(
 		new Response(
 			JSON.stringify({ error: "invalid_grant", error_description: "gone" }),

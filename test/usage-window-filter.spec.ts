@@ -11,7 +11,7 @@ const windows: UsageWindow[] = [
 	{ kind: "other", scope: "tab_jump_flash_lite_preview", usedPercent: 0 },
 ];
 
-test("Google usage follows exact saved model IDs, retaining ordinary and weekly windows", () => {
+void test("Google usage follows exact saved model IDs, retaining ordinary and weekly windows", () => {
 	const before = structuredClone(windows);
 	assert.deepEqual(
 		visibleUsageWindows("antigravity", windows, ["gemini-3-flash"]),
@@ -32,7 +32,7 @@ test("Google usage follows exact saved model IDs, retaining ordinary and weekly 
 	);
 });
 
-test("automatic visibility shows all models; empty and unavailable selections show none", () => {
+void test("automatic visibility shows all models; empty and unavailable selections show none", () => {
 	assert.strictEqual(
 		visibleUsageWindows("antigravity", windows, undefined),
 		windows,
@@ -49,7 +49,7 @@ test("automatic visibility shows all models; empty and unavailable selections sh
 	assert.deepEqual(visibleUsageWindows("antigravity", [], undefined), []);
 });
 
-test("visibility never removes account-wide windows or other providers family quotas", () => {
+void test("visibility never removes account-wide windows or other providers family quotas", () => {
 	const unscoped: UsageWindow[] = [
 		{ kind: "session", usedPercent: 10 },
 		{ kind: "weekly", scope: "", usedPercent: 30 },
@@ -63,14 +63,14 @@ test("visibility never removes account-wide windows or other providers family qu
 	}
 });
 
-test("filtered-empty usage has distinct bilingual copy from missing upstream quotas", () => {
+void test("filtered-empty usage has distinct bilingual copy from missing upstream quotas", () => {
 	for (const locale of [en, zh]) {
 		assert.ok(locale.usageNoVisibleModels);
 		assert.notEqual(locale.usageNoVisibleModels, locale.usageEmpty);
 	}
 });
 
-test("Antigravity grouped selections retain concrete effort quota windows without cross-model matches", () => {
+void test("Antigravity grouped selections retain concrete effort quota windows without cross-model matches", () => {
 	const variants: UsageWindow[] = [
 		{ kind: "other", scope: "gemini-4-argon-low", usedPercent: 10 },
 		{ kind: "weekly", scope: "gemini-4-argon-high", usedPercent: 20 },

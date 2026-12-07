@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ModelSpeeds } from "../src/settings/model-speeds.js";
 
-test("composer model speeds persist independently and concurrent writes retain all choices", async () => {
+void test("composer model speeds persist independently and concurrent writes retain all choices", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "model-speeds-"));
 	try {
 		const path = join(dir, "speeds.json");
