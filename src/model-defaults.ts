@@ -71,11 +71,11 @@ function sanitizeProvider(value: unknown, dropped: string[]): ModelDefaultMap | 
 /** Validate the raw document: only known providers, malformed sections dropped. */
 function sanitizeDefaults(value: unknown): { defaults: ModelDefaults; dropped: string[] } {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { defaults: EMPTY, dropped: [] }
-  const record = value as Record<string, unknown>
+  const record = new Map(Object.entries(value))
   const result: Partial<Record<ProviderId, ModelDefaultMap>> = {}
   const dropped: string[] = []
   for (const provider of PROVIDER_IDS) {
-    const section = sanitizeProvider(record[provider], dropped)
+    const section = sanitizeProvider(record.get(provider), dropped)
     if (section !== undefined) result[provider] = section
   }
   return { defaults: Object.freeze(result), dropped }
@@ -87,7 +87,7 @@ async function loadFile(path: string): Promise<ModelDefaults> {
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return EMPTY
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return EMPTY
     throw error
   }
   try {
@@ -206,7 +206,7 @@ export function setDefaultEffort(
   // shared chain.
   const run = writeChain.then(async () => {
     await ensureReady()
-    const section = { ...sectionOf(current, provider) ?? {} }
+    const section = { ...sectionOf(current, provider) }
     if (effort === undefined) {
       delete section[model]
     } else {

@@ -78,7 +78,8 @@ function store(options: { projection?: 'unsupported'; hostPath?: string } = {}) 
       return { attachment: ref, data: new Uint8Array([115]), mediaType: 'image/jpeg' }
     },
   }
-  return { attachments: attachments as never, calls, targets }
+  const { imageHostPath: _omitted, ...legacy } = attachments
+  return { attachments: attachments as never, legacy: legacy as never, calls, targets }
 }
 
 test('image request targets fit the long edge and carry both host projection shapes', () => {
@@ -133,8 +134,7 @@ test('offloaded images name a read-only copy when the filesystem maps the host p
   assert.match(JSON.stringify(failing), /No local normalized image path/, 'a failing lookup keeps the no-path text')
   const throwingMapper = await resolveImages(messages, attachments, undefined, undefined, () => { throw new Error('mapper failed') })
   assert.match(JSON.stringify(throwingMapper), /No local normalized image path/, 'a failing mapper keeps the no-path text')
-  const { imageHostPath: _omitted, ...legacy } = attachments as Record<string, unknown>
-  const noHostPath = await resolveImages(messages, legacy as never, undefined, undefined, hostPath => hostPath)
+  const noHostPath = await resolveImages(messages, store().legacy, undefined, undefined, hostPath => hostPath)
   assert.match(JSON.stringify(noHostPath), /No local normalized image path/, 'a store without imageHostPath keeps the no-path text')
 })
 

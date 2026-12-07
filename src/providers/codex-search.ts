@@ -134,10 +134,16 @@ export function normalizeCodexSearchResponse(value: unknown): WebSearchResult {
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) <= 0x1f) return true
+  }
+  return false
+}
 function safeString(value: unknown, max: number): string | undefined {
   if (typeof value !== 'string') return undefined
   const text = value.trim()
-  if (!text || text.length > max || /[\u0000-\u001f]/.test(text)) return undefined
+  if (!text || text.length > max || hasControlCharacter(text)) return undefined
   return text
 }
 function httpUrl(value: string): string | undefined {

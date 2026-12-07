@@ -19,10 +19,10 @@ import {
   TOOL_SEARCH_TOOL_NAME,
   TOOL_SEARCH_TOOL_TYPE,
   matchesDeferPattern,
+  parseStreamEvent,
   toAnthropicTools,
   toAnthropicToolsDeferred,
 } from '../src/translate/anthropic.js'
-import type { AnthropicStreamEvent } from '../src/translate/anthropic.js'
 
 const schema = (name: string, extra: Partial<ToolSchema> = {}): ToolSchema =>
   ({ name, description: `${name} tool`, parameters: { type: 'object' }, ...extra })
@@ -151,7 +151,9 @@ async function sentTools(deferToolPatterns?: () => readonly string[]): Promise<R
       maxTokens: 1_000,
     }
     await assert.rejects(async () => { for await (const _chunk of adapter.stream(options)) { /* drain */ } })
-    return (JSON.parse(sent) as { tools: Record<string, unknown>[] }).tools
+    const parsed: unknown = JSON.parse(sent)
+    assert.ok(typeof parsed === 'object' && parsed !== null && 'tools' in parsed && Array.isArray(parsed.tools), 'the request carries a tools array')
+    return parsed.tools
   } finally {
     globalThis.fetch = original
   }
@@ -172,7 +174,11 @@ test('the adapter sends deferred tools only when the pattern option is set, and 
 const feed = (events: readonly Record<string, unknown>[]): { chunks: StreamChunk[], translator: AnthropicStreamTranslator } => {
   const translator = new AnthropicStreamTranslator()
   const chunks: StreamChunk[] = []
-  for (const event of events) chunks.push(...translator.push(event as unknown as AnthropicStreamEvent))
+  for (const event of events) {
+    const parsed = parseStreamEvent(event)
+    assert.ok(parsed, 'every fixture event is an object')
+    chunks.push(...translator.push(parsed))
+  }
   return { chunks, translator }
 }
 
@@ -219,11 +225,11 @@ test('claudeRequestBody: a tool DSH marked with deferLoading is deferred when co
 })
 
 test('the plugin Config defaults claudeDeferTools to an empty list and rejects non-arrays and non-strings', () => {
-  const parse = plugin.Config as unknown as (value: unknown) => { claudeDeferTools?: unknown }
+  const parse = plugin.Config
   assert.deepEqual(parse({}).claudeDeferTools, [])
   assert.deepEqual(parse({ claudeDeferTools: ['mcp__*', 'bash'] }).claudeDeferTools, ['mcp__*', 'bash'])
   for (const invalid of ['mcp__*', [1], {}, true]) {
-    assert.throws(() => parse({ claudeDeferTools: invalid }), /claudeDeferTools/, `rejects ${JSON.stringify(invalid)}`)
+    assert.throws(() => parse(Object.fromEntries([['claudeDeferTools', invalid]])), /claudeDeferTools/, `rejects ${JSON.stringify(invalid)}`)
   }
 })
 

@@ -227,7 +227,7 @@ export class PoolUsageTracker {
       this.entries.delete(`${provider}/${account}`)
       return
     }
-    for (const key of [...this.entries.keys()]) {
+    for (const key of this.entries.keys()) {
       if (key.startsWith(`${provider}/`)) this.entries.delete(key)
     }
   }

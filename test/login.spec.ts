@@ -426,7 +426,7 @@ function holdTokenEndpoint(
   const gate = new Promise<void>(resolve => { release = resolve })
   let requested!: () => void
   const seen = new Promise<void>(resolve => { requested = resolve })
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = input instanceof Request ? input.url : String(input)
     if (url !== CLAUDE_TOKEN_URL) return new Response('not found', { status: 404 })
     requested()

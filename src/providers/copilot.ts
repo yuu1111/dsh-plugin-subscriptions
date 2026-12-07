@@ -68,6 +68,7 @@ import {
   subscriptionRetryPolicy,
 } from './rate-limit.js'
 import type { RateLimitWait } from './rate-limit.js'
+import { isRecord } from '../is-record.js'
 
 /**
  * Client id of the VS Code Copilot Chat GitHub App (pi-mono and
@@ -201,8 +202,14 @@ export async function exchangeCopilotToken(
     },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'copilot')
-  const wire = await response.json() as CopilotTokenWire
-  if (typeof wire.token !== 'string' || wire.token.length === 0) {
+  const body: unknown = await response.json()
+  const wire: CopilotTokenWire = isRecord(body)
+    ? {
+        ...typeof body.token === 'string' ? { token: body.token } : {},
+        ...typeof body.expires_at === 'number' ? { expires_at: body.expires_at } : {},
+      }
+    : {}
+  if (wire.token === undefined || wire.token.length === 0) {
     throw new Error('copilot token endpoint returned no token')
   }
   return {
@@ -238,8 +245,8 @@ export async function completeCopilotLogin(
       },
     })
     if (response.ok) {
-      const profile = await response.json() as { login?: string }
-      if (typeof profile.login === 'string' && profile.login.length > 0) account = profile.login
+      const profile: unknown = await response.json()
+      if (isRecord(profile) && typeof profile.login === 'string' && profile.login.length > 0) account = profile.login
     }
   } catch {
     // A profile lookup failure must not fail the login; the session works without a display name.
@@ -280,22 +287,55 @@ export function isCopilotPermanentRefreshError(error: unknown): boolean {
 
 /** The /models catalog entry subset this plugin reads. */
 interface CopilotWireModel {
-  id?: string
-  name?: string
-  model_picker_enabled?: boolean
-  policy?: { state?: string }
-  supported_endpoints?: string[]
+  id?: string | undefined
+  name?: string | undefined
+  model_picker_enabled?: boolean | undefined
+  policy?: { state?: string | undefined }
+  supported_endpoints?: unknown[] | undefined
   capabilities?: {
     supports?: {
-      vision?: boolean
-      tool_calls?: boolean
+      vision?: boolean | undefined
       /** Supported reasoning efforts, present only on models that reason. */
-      reasoning_effort?: string[] | null
+      reasoning_effort?: unknown[] | null | undefined
     }
     limits?: {
-      max_context_window_tokens?: number
-      max_output_tokens?: number
+      max_context_window_tokens?: number | undefined
+      max_output_tokens?: number | undefined
     }
+  }
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
+function numberField(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined
+}
+
+function parseWireModel(value: unknown): CopilotWireModel | undefined {
+  if (!isRecord(value)) return undefined
+  const policy = isRecord(value.policy) ? value.policy : undefined
+  const capabilities = isRecord(value.capabilities) ? value.capabilities : undefined
+  const supports = isRecord(capabilities?.supports) ? capabilities.supports : undefined
+  const limits = isRecord(capabilities?.limits) ? capabilities.limits : undefined
+  const reasoningEffort = supports?.reasoning_effort
+  return {
+    id: stringField(value.id),
+    name: stringField(value.name),
+    model_picker_enabled: typeof value.model_picker_enabled === 'boolean' ? value.model_picker_enabled : undefined,
+    policy: { state: stringField(policy?.state) },
+    supported_endpoints: Array.isArray(value.supported_endpoints) ? value.supported_endpoints : undefined,
+    capabilities: {
+      supports: {
+        vision: typeof supports?.vision === 'boolean' ? supports.vision : undefined,
+        reasoning_effort: Array.isArray(reasoningEffort) ? reasoningEffort : undefined,
+      },
+      limits: {
+        max_context_window_tokens: numberField(limits?.max_context_window_tokens),
+        max_output_tokens: numberField(limits?.max_output_tokens),
+      },
+    },
   }
 }
 
@@ -354,11 +394,13 @@ export async function fetchCopilotModels(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'copilot models')
-  const payload = await response.json() as { data?: CopilotWireModel[] }
-  if (!Array.isArray(payload.data)) throw new Error('copilot models endpoint returned no data array')
+  const payload: unknown = await response.json()
+  if (!isRecord(payload) || !Array.isArray(payload.data)) throw new Error('copilot models endpoint returned no data array')
   const seen = new Set<string>()
   const discovered: DiscoveredModel[] = []
-  for (const entry of payload.data) {
+  for (const raw of payload.data) {
+    const entry = parseWireModel(raw)
+    if (entry === undefined) continue
     if (typeof entry.id !== 'string' || entry.id.length === 0 || seen.has(entry.id)) continue
     if (entry.model_picker_enabled !== true || entry.policy?.state === 'disabled') continue
     let wire: 'chat-completions' | 'responses' | undefined
@@ -533,10 +575,9 @@ function normalizeChatToolArguments(raw: unknown): string {
 /** Drop empty/whitespace-only text parts from a content-part array without mutating it. */
 function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
   return parts.filter((part) => {
-    if (typeof part !== 'object' || part === null) return false
-    const record = part as Record<string, unknown>
-    if (record.type === 'text') {
-      return typeof record.text === 'string' && record.text.trim().length > 0
+    if (!isRecord(part)) return false
+    if (part.type === 'text') {
+      return typeof part.text === 'string' && part.text.trim().length > 0
     }
     return true
   })
@@ -620,9 +661,7 @@ export function sanitizeCopilotChatMessages(
       const normalizedCalls = rawCalls.map((call) => {
         const rawId = typeof call.id === 'string' ? call.id : ''
         const nextId = normalizeId(rawId)
-        const fn = typeof call.function === 'object' && call.function !== null
-          ? (call.function as Record<string, unknown>)
-          : undefined
+        const fn = isRecord(call.function) ? call.function : undefined
         const nextArgs = fn === undefined ? undefined : normalizeChatToolArguments(fn.arguments)
         const idChanged = nextId !== call.id
         const argsChanged = fn !== undefined && nextArgs !== fn.arguments

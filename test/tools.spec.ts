@@ -43,7 +43,7 @@ function unsignedJwt(payload: Record<string, unknown>): string {
 
 /** Minimal execution context: the tools read only `signal`. */
 function fakeExec(): ToolRunContext {
-  return { signal: new AbortController().signal } as unknown as ToolRunContext
+  return { signal: new AbortController().signal } as ToolRunContext
 }
 
 function memoryTokens<S extends { accessToken: string; refreshToken: string; expiresAt: number }>(
@@ -360,8 +360,7 @@ test('image_generate execute: writes files, error status, and logged-out', async
   assert.ok(savedPath.startsWith(dir))
   assert.deepEqual(readFileSync(savedPath), png)
   assert.equal(readdirSync(dir).length, 1)
-  const body = lastBody() as Record<string, unknown>
-  assert.deepEqual(body, { prompt: 'a tiny red square', model: 'gpt-image-2', size: '1024x1024', quality: 'low' })
+  assert.deepEqual(lastBody(), { prompt: 'a tiny red square', model: 'gpt-image-2', size: '1024x1024', quality: 'low' })
 
   const failing = createImageGenerateTool({
     codexTokens: memoryTokens(codexSession),
@@ -397,7 +396,7 @@ function fakeAttachments() {
   const saved: { name?: string }[] = []
   const store = {
     saveImage: (input: { data: Uint8Array; mediaType: string; name?: string }) => {
-      saved.push({ ...input.name === undefined ? {} : { name: input.name } })
+      saved.push(input.name === undefined ? {} : { name: input.name })
       return Promise.resolve({
         attachmentId: 'att-1',
         mediaType: 'image/png',
@@ -420,7 +419,7 @@ function routedExec(provider: string, model: string, extra: Record<string, unkno
       options: { provider, model },
     },
     ...extra,
-  } as unknown as ToolRunContext
+  } as ToolRunContext
 }
 
 /** Fake llm service whose resolveModelInfo reports the given modalities. */
@@ -732,12 +731,14 @@ for (const provider of ['gpt', 'grok'] as const) {
           resolveLlm: () => fakeLlm(['text', 'image']) as never })
         const value = await tool.execute({ prompt: 'change background', provider, referenceImages: references }, routedExec('codex', 'm')) as { paths: string[]; images: typeof ref[] }
         assert.equal(wire.requests[0]?.url, provider === 'gpt' ? IMAGE_EDIT_URL : GROK_IMAGE_EDIT_URL)
-        const body = wire.requests[0]?.body as Record<string, unknown>
+        const body = wire.requests[0]?.body
+        assert.ok(typeof body === 'object' && body !== null, 'the request body is a JSON object')
+        const field = (name: string): unknown => (name in body ? Reflect.get(body, name) : undefined)
         const urls = references.map((_, i) => `data:image/png;base64,${Buffer.from(i === 1 ? 'two' : 'one').toString('base64')}`)
-        if (provider === 'gpt') assert.deepEqual(body.images, urls.map(image_url => ({ image_url })))
-        else if (count === 1) assert.deepEqual(body.image, { type: 'image_url', url: urls[0] })
-        else assert.deepEqual(body.images, urls.map(url => ({ type: 'image_url', url })))
-        assert.equal(body.referenceImages, undefined)
+        if (provider === 'gpt') assert.deepEqual(field('images'), urls.map(image_url => ({ image_url })))
+        else if (count === 1) assert.deepEqual(field('image'), { type: 'image_url', url: urls[0] })
+        else assert.deepEqual(field('images'), urls.map(url => ({ type: 'image_url', url })))
+        assert.equal(field('referenceImages'), undefined)
         assert.deepEqual(reads, references.map(r => r.attachmentId))
         const [editedPath] = value.paths
         assert.ok(editedPath, 'an edited image file must be written')

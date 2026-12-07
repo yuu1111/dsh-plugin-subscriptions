@@ -5,6 +5,7 @@ import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { PROVIDER_IDS, type ProviderId } from './auth/store.js'
 import { parseJsonText } from './json-text.js'
 import { antigravityModelId } from './antigravity-model-id.js'
+import { isRecord } from './is-record.js'
 
 export const PROVIDER_TOOLS = {
   codex: ['image_generate', 'web_search'],
@@ -56,12 +57,20 @@ interface Document {
   toolHistory: ToolRevision[]
 }
 
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
 export function validatePreferences(provider: ProviderId, input: unknown): ProviderPreferences {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('settings must be an object')
-  const raw = input as Record<string, unknown>
+  if (!isRecord(input)) throw new Error('settings must be an object')
+  const raw = input
   const result: ProviderPreferences = {}
   const nameOf = (value: unknown): string => {
-    if (typeof value !== 'string' || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value)) {
+    if (typeof value !== 'string' || value.trim().length > 80 || hasControlCharacter(value)) {
       throw new Error('display name must be a single line of at most 80 characters')
     }
     return value.trim()
@@ -86,8 +95,8 @@ export function validatePreferences(provider: ProviderId, input: unknown): Provi
     if (!raw.accounts || typeof raw.accounts !== 'object' || Array.isArray(raw.accounts)) throw new Error('accounts must be an account-to-preferences map')
     result.accounts = Object.create(null) as Record<string, AccountPreferences>
     for (const [key, value] of Object.entries(raw.accounts)) {
-      if (!key.trim() || !value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid account preferences')
-      const account = value as Record<string, unknown>
+      if (!key.trim() || !isRecord(value)) throw new Error('invalid account preferences')
+      const account = value
       const parsed: AccountPreferences = {}
       if (account.alias !== undefined) {
         if (typeof account.alias !== 'string') throw new Error('account alias must be a string')
@@ -192,7 +201,7 @@ export class ProviderSettingsStore {
         return { at: revision.at, provider: revision.provider, tools }
       }).sort((a, b) => a.at - b.at)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Cannot read provider settings at ${path}`, { cause: error })
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error(`Cannot read provider settings at ${path}`, { cause: error })
     }
   }
 
@@ -262,7 +271,7 @@ export class ProviderSettingsStore {
     if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean')
     const run = this.writes.then(async () => {
       const next = structuredClone(this.current)
-      const current = { ...(next.providers[provider] ?? {}) }
+      const current = { ...next.providers[provider] }
       if (enabled) current.enabled = true
       else delete current.enabled
       next.providers[provider] = current

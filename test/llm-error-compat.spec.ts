@@ -26,7 +26,7 @@ test('external failures preserve their code, provider facts and cause on current
     Object.defineProperty(LlmError, 'fromFailure', { value: undefined, configurable: true })
     check()
   } finally {
-    if (descriptor === undefined) delete (LlmError as unknown as { fromFailure?: unknown }).fromFailure
+    if (descriptor === undefined) Reflect.deleteProperty(LlmError, 'fromFailure')
     else Object.defineProperty(LlmError, 'fromFailure', descriptor)
   }
 })

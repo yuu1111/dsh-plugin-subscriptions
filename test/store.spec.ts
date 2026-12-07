@@ -28,6 +28,13 @@ import {
 import type { ClaudeSession, CodexSession } from '../src/auth/store.js'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { AccountTokenManager } from '../src/providers/accounts.js'
+import { isRecord } from '../src/is-record.js'
+
+function readStoreFile(path: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  assert.ok(isRecord(parsed), 'the store file must hold a JSON object')
+  return parsed
+}
 
 const TEMP_DIRS: string[] = []
 
@@ -293,8 +300,9 @@ test('a single-account store migrates on read, preserving every field', async ()
   assert.equal((await getAccountSession('codex', undefined, path))?.accessToken, CODEX.accessToken)
   // …and the next write persists the new shape on disk.
   await saveAccountSession('codex', 'acct-1', CODEX, path)
-  const onDisk = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { accounts?: unknown }>
-  assert.ok(onDisk.codex?.accounts !== undefined, 'the file now uses the accounts shape')
+  const onDisk = readStoreFile(path)
+  const codexOnDisk = onDisk.codex
+  assert.ok(isRecord(codexOnDisk) && codexOnDisk.accounts !== undefined, 'the file now uses the accounts shape')
 })
 
 test('saveAccountSession rejects an empty-token session before it can poison the store', async () => {
@@ -321,7 +329,7 @@ test('one corrupt provider entry does not blind the other providers', async () =
   assert.equal((await listAccounts('claude', path)).length, 0)
   // …and the next write persists the store without the corrupt entry.
   await saveAccountSession('codex', 'acct-1', CODEX, path)
-  const onDisk = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+  const onDisk = readStoreFile(path)
   assert.equal(onDisk.claude, undefined, 'the corrupt entry is dropped on the next write')
 })
 

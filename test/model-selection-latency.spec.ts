@@ -133,11 +133,13 @@ test('the installed plugin route resolves pooled models without waiting for anot
   const llm = new LlmRuntime(ctx)
   const connection = createFakeConnection()
   ctx.provide('connection', connection.connection)
-  const prototypes = [CodexAdapter.prototype, AntigravityAdapter.prototype] as unknown as { fetchCatalog: (...args: unknown[]) => Promise<unknown[]> }[]
-  const originals = prototypes.map(prototype => ({ prototype, fetchCatalog: prototype.fetchCatalog }))
+  const prototypes = [CodexAdapter.prototype, AntigravityAdapter.prototype]
+  const originals = prototypes.map(prototype => ({ prototype, descriptor: Object.getOwnPropertyDescriptor(prototype, 'fetchCatalog') }))
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
-  for (const prototype of prototypes) prototype.fetchCatalog = async () => { await gate; return [] }
+  for (const prototype of prototypes) {
+    Object.defineProperty(prototype, 'fetchCatalog', { value: async () => { await gate; return [] }, configurable: true, writable: true })
+  }
   const runtime = ctx.plugin(plugin, { providers: ['codex', 'antigravity'] })
   let selection: Promise<unknown> | undefined
   try {
@@ -163,7 +165,9 @@ test('the installed plugin route resolves pooled models without waiting for anot
     await selection?.catch(() => undefined)
     await pause(20)
     await runtime.dispose()
-    originals.forEach(({ prototype, fetchCatalog }) => { prototype.fetchCatalog = fetchCatalog })
+    for (const { prototype, descriptor } of originals) {
+      if (descriptor !== undefined) Object.defineProperty(prototype, 'fetchCatalog', descriptor)
+    }
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
     await rm(home, { recursive: true, force: true })
   }

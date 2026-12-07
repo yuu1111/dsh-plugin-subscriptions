@@ -52,6 +52,7 @@ import {
   subscriptionRetryPolicy,
 } from './rate-limit.js'
 import type { RateLimitResetReader, RateLimitWait } from './rate-limit.js'
+import { isRecord } from '../is-record.js'
 
 export const GROK_CLIENT_ID = 'b1a00492-073a-47ea-816f-4c329264a828'
 export const GROK_DISCOVERY_URL = 'https://auth.x.ai/.well-known/openid-configuration'
@@ -110,11 +111,8 @@ export async function grokDiscovery(): Promise<GrokDiscovery> {
   if (discoveryCache !== undefined) return discoveryCache
   const response = await proxiedFetch(GROK_DISCOVERY_URL)
   if (!response.ok) throw await oauthEndpointError(response, 'grok OIDC discovery')
-  const document = await response.json() as {
-    authorization_endpoint?: string
-    token_endpoint?: string
-  }
-  if (typeof document.authorization_endpoint !== 'string' || typeof document.token_endpoint !== 'string') {
+  const document: unknown = await response.json()
+  if (!isRecord(document) || typeof document.authorization_endpoint !== 'string' || typeof document.token_endpoint !== 'string') {
     throw new Error('grok OIDC discovery document is missing endpoints')
   }
   discoveryCache = {
@@ -159,6 +157,18 @@ interface GrokTokenResponse {
   expires_in?: number
   id_token?: string
   scope?: string
+}
+
+/** Keep only the token fields that arrived with their expected type. */
+function parseTokenResponse(value: unknown): GrokTokenResponse {
+  if (!isRecord(value)) return {}
+  return {
+    ...typeof value.access_token === 'string' ? { access_token: value.access_token } : {},
+    ...typeof value.refresh_token === 'string' ? { refresh_token: value.refresh_token } : {},
+    ...typeof value.expires_in === 'number' ? { expires_in: value.expires_in } : {},
+    ...typeof value.id_token === 'string' ? { id_token: value.id_token } : {},
+    ...typeof value.scope === 'string' ? { scope: value.scope } : {},
+  }
 }
 
 /**
@@ -260,7 +270,7 @@ export async function exchangeGrokCode(
     )
   }
   if (!response.ok) throw await oauthEndpointError(response, 'grok')
-  return grokSession(await response.json() as GrokTokenResponse, discovery.tokenEndpoint)
+  return grokSession(parseTokenResponse(await response.json()), discovery.tokenEndpoint)
 }
 
 /**
@@ -279,7 +289,7 @@ export async function refreshGrok(session: GrokSession): Promise<GrokSession> {
     }).toString(),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'grok')
-  const next = grokSession(await response.json() as GrokTokenResponse, session.tokenEndpoint, session.refreshToken)
+  const next = grokSession(parseTokenResponse(await response.json()), session.tokenEndpoint, session.refreshToken)
   return {
     ...next,
     ...session.account === undefined ? {} : { account: session.account },
@@ -324,6 +334,33 @@ interface GrokBillingConfig {
   billingPeriodEnd?: string
 }
 
+function stringField(record: Record<string, unknown>, key: string): { [k: string]: string } {
+  const value = record[key]
+  return typeof value === 'string' ? { [key]: value } : {}
+}
+
+function valField(value: unknown): { val?: number } | undefined {
+  if (!isRecord(value)) return undefined
+  return typeof value.val === 'number' ? { val: value.val } : {}
+}
+
+/** Keep only the billing fields that arrived with their expected type. */
+function parseBillingConfig(value: unknown): GrokBillingConfig {
+  if (!isRecord(value)) return {}
+  const period = isRecord(value.currentPeriod)
+    ? { ...stringField(value.currentPeriod, 'type'), ...stringField(value.currentPeriod, 'start'), ...stringField(value.currentPeriod, 'end') }
+    : undefined
+  const monthlyLimit = valField(value.monthlyLimit)
+  const used = valField(value.used)
+  return {
+    ...typeof value.creditUsagePercent === 'number' ? { creditUsagePercent: value.creditUsagePercent } : {},
+    ...period === undefined ? {} : { currentPeriod: period },
+    ...monthlyLimit === undefined ? {} : { monthlyLimit },
+    ...used === undefined ? {} : { used },
+    ...typeof value.billingPeriodEnd === 'string' ? { billingPeriodEnd: value.billingPeriodEnd } : {},
+  }
+}
+
 /**
  * Fetch the grok subscription usage from the Grok Build CLI chat proxy. The
  * newer credits config carries a ready-made percentage plus the current
@@ -350,8 +387,9 @@ export async function fetchGrokUsage(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'grok billing')
-  const payload = await response.json() as { config?: GrokBillingConfig | null; subscriptionTier?: string }
-  const config = typeof payload.config === 'object' && payload.config !== null ? payload.config : {}
+  const payload: unknown = await response.json()
+  if (!isRecord(payload)) throw new Error('grok billing: unexpected response (not a JSON object)')
+  const config = parseBillingConfig(payload.config)
   const windows: UsageWindow[] = []
   if (config.currentPeriod || (typeof config.creditUsagePercent === 'number' && Number.isFinite(config.creditUsagePercent))) {
     const kind: UsageWindow['kind'] = config.currentPeriod?.type === 'USAGE_PERIOD_TYPE_WEEKLY'
@@ -416,6 +454,26 @@ interface GrokCliWireModel {
   supports_reasoning_effort?: boolean
   reasoning_effort?: string
   reasoning_efforts?: { value?: string; label?: string; description?: string }[]
+}
+
+/** Keep only the CLI catalog fields that arrived with their expected type; a non-object entry yields undefined. */
+function parseCliWireModel(value: unknown): GrokCliWireModel | undefined {
+  if (!isRecord(value)) return undefined
+  const efforts = Array.isArray(value.reasoning_efforts)
+    ? value.reasoning_efforts.filter(isRecord).map(level => ({
+      ...stringField(level, 'value'), ...stringField(level, 'label'), ...stringField(level, 'description'),
+    }))
+    : undefined
+  return {
+    ...stringField(value, 'id'), ...stringField(value, 'name'), ...stringField(value, 'description'),
+    ...typeof value.context_window === 'number' ? { context_window: value.context_window } : {},
+    ...Array.isArray(value.context_windows)
+      ? { context_windows: value.context_windows.filter((option): option is number => typeof option === 'number') }
+      : {},
+    ...typeof value.supports_reasoning_effort === 'boolean' ? { supports_reasoning_effort: value.supports_reasoning_effort } : {},
+    ...stringField(value, 'reasoning_effort'),
+    ...efforts === undefined ? {} : { reasoning_efforts: efforts },
+  }
 }
 
 /** Per-model metadata the CLI catalog contributes to a discovered model. */
@@ -505,10 +563,12 @@ export async function fetchGrokCliCatalog(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'grok CLI catalog')
-  const payload = await response.json() as { data?: GrokCliWireModel[] }
-  if (!Array.isArray(payload.data)) throw new Error('grok CLI catalog returned no data array')
+  const payload: unknown = await response.json()
+  if (!isRecord(payload) || !Array.isArray(payload.data)) throw new Error('grok CLI catalog returned no data array')
   const catalog = new Map<string, GrokCliModelMeta>()
-  for (const entry of payload.data) {
+  for (const raw of payload.data) {
+    const entry = parseCliWireModel(raw)
+    if (entry === undefined) continue
     if (typeof entry.id !== 'string' || entry.id.length === 0) continue
     const reasoning = grokCliReasoning(entry)
     const windowOptions = grokCliContextWindows(entry)
@@ -597,11 +657,12 @@ export async function fetchGrokModels(
     }),
   ])
   if (!response.ok) throw await oauthEndpointError(response, 'grok models')
-  const payload = await response.json() as { data?: { id?: string }[] }
-  if (!Array.isArray(payload.data)) throw new Error('grok models endpoint returned no data array')
+  const payload: unknown = await response.json()
+  if (!isRecord(payload) || !Array.isArray(payload.data)) throw new Error('grok models endpoint returned no data array')
   const seen = new Set<string>()
   const discovered: DiscoveredModel[] = []
   for (const entry of payload.data) {
+    if (!isRecord(entry)) continue
     if (typeof entry.id !== 'string' || entry.id.length === 0 || seen.has(entry.id)) continue
     if (!isChatModel(entry.id)) continue
     seen.add(entry.id)

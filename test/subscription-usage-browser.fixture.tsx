@@ -49,7 +49,7 @@ const rpc = { call: async (_channel: string, method: string, payload: { provider
       : payload.provider === 'codex' ? codexValues.map((usedPercent, i) => ({ kind: i === 0 ? 'session' : 'weekly', usedPercent, ...(codexStale ? { resetsAt: Date.now() - 1000 } : {}) })) : [{ kind: 'weekly', usedPercent: 25 }],
   } }
   throw new Error(`Unexpected RPC: ${method}`)
-} } as unknown as SubscriptionUsageBadgeInjected['rpc']
+} } as SubscriptionUsageBadgeInjected['rpc']
 
 function App() {
   const [showSettings, setShowSettings] = useState(false)

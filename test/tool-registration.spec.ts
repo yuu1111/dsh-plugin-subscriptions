@@ -4,7 +4,7 @@ import { registerWithAlias, TOOL_ALIASES } from '../src/tools/registration.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 function definition(name: string): ToolDefinition {
-  return { name, description: name, parameters: {}, output: { schema: { type: 'string' }, render: () => [] }, execute: async () => 'ok' } as unknown as ToolDefinition
+  return { name, description: name, parameters: {}, output: { schema: { type: 'string' }, render: () => [] }, execute: async () => 'ok' }
 }
 
 function registry(occupied: string[]) {

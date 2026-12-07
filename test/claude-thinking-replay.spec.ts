@@ -32,6 +32,7 @@ import { PoolAdapter } from '../src/providers/pool.js'
 import { PoolHealthRegistry } from '../src/providers/pool-health.js'
 import { PoolUsageTracker } from '../src/providers/pool-usage.js'
 import { poolKey } from '../src/providers/pool-family.js'
+import { isRecord } from '../src/is-record.js'
 
 const MODEL = 'claude-opus-5-5'
 const ADAPTIVE = { type: 'adaptive', display: 'summarized' }
@@ -120,8 +121,9 @@ function toolResult(callId: string, text: string): Message {
     id: MessageId(`t-${Math.random()}`),
     role: 'tool',
     content: [{ type: 'text', text }],
+    toolCallId: ToolCallId(callId),
     source: { kind: 'tool', callId: ToolCallId(callId) },
-  } as unknown as Message
+  }
 }
 
 function wireOf(body: Record<string, unknown>): AnthropicMessage[] {
@@ -172,7 +174,8 @@ test('translator: a signed thinking block keeps its signature and the request bi
   assert.equal(finish?.type, 'finish')
   const envelope = finish?.type === 'finish' ? finish.replayState : undefined
   assert.deepEqual(envelope?.blocks, [{ signature: signatures[0] }, {}, {}])
-  const response = envelope?.response as Record<string, unknown>
+  const response = envelope?.response
+  assert.ok(isRecord(response))
   assert.equal(response.kind, 'anthropic')
   assert.equal(response.version, 2)
   assert.equal(response.prefix, 'p')
@@ -462,7 +465,7 @@ for (const mode of ['independent', 'pool'] as const) test(`${mode} route: signed
     listOwnModels = async (provider: string) => [{ provider, id: MODEL, name: MODEL }]
     resolveOwnModel = async (provider: string, id: string) => ({ provider, id, name: id })
     clearAccountCatalog() {}
-    async *stream(): AsyncIterable<StreamChunk> { throw new Error('use account seam') }
+    stream(): AsyncIterable<StreamChunk> { throw new Error('use account seam') }
     async *streamAccount(request: GenerateOptions, account: string): AsyncIterable<StreamChunk> {
       const built = claudeRequest(request, request.messages as TranslatableMessage[], 32_000, ADAPTIVE)
       wire = built.body.messages as AnthropicMessage[]

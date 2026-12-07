@@ -97,7 +97,7 @@ interface BoundServers {
 
 /** True when the address family does not exist on this machine (safe to skip), unlike a taken port. */
 function familyUnavailable(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
   return code === 'EADDRNOTAVAIL' || code === 'EPROTONOSUPPORT'
 }
 

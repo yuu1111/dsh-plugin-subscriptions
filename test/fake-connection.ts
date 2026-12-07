@@ -9,6 +9,7 @@
 
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from '../src/auth/rpc.js'
 import type { RpcResult } from '../src/compat.js'
+import { isRecord } from '../src/is-record.js'
 
 interface FakeRoute {
   path: string
@@ -23,6 +24,17 @@ export interface FakeConnection {
   registered: () => boolean
   /** Call one endpoint through its registered route and unwrap the RPC result. */
   handler: ConnectionRpcHandler
+}
+
+function parseRpcResult(value: unknown): RpcResult<unknown> {
+  if (!isRecord(value)) throw new Error('invalid rpc result')
+  if (value.ok === true) return { ok: true, value: value.value }
+  const { error } = value
+  if (value.ok !== false || !isRecord(error) || typeof error.code !== 'string' || typeof error.message !== 'string'
+    || typeof error.details !== 'object' || error.details === null) {
+    throw new Error('invalid rpc result')
+  }
+  return { ok: false, error: { code: error.code, message: error.message, details: error.details } }
 }
 
 /** Build a fresh fake connection; one per mounted plugin. */
@@ -51,9 +63,9 @@ export function createFakeConnection(): FakeConnection {
     })
     const response = await route.fetch(request)
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`)
-    const body = await response.json() as { type: string; rpcId: string; result: RpcResult<unknown> }
-    if (body.type !== 'server-response' || body.rpcId !== 'rpc-1') throw new Error('invalid server-response envelope')
-    return body.result
+    const body: unknown = await response.json()
+    if (!isRecord(body) || body.type !== 'server-response' || body.rpcId !== 'rpc-1') throw new Error('invalid server-response envelope')
+    return parseRpcResult(body.result)
   }
   return {
     connection,

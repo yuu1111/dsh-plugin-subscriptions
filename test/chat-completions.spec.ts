@@ -144,7 +144,11 @@ test('toChatTools strips top-level $schema/$id and defaults missing root type wi
     { name: 'ping', description: 'ping', parameters: bareEmpty },
     { name: 'read', description: 'read', parameters: missingType },
   ])
-  assert.deepEqual(tools.map(t => (t.function as Record<string, unknown>).parameters), [
+  assert.deepEqual(tools.map(t => {
+    const fn = t.function
+    assert.ok(typeof fn === 'object' && fn !== null && 'parameters' in fn, 'tool must carry function parameters')
+    return fn.parameters
+  }), [
     { type: 'object', properties: { q: { type: 'string' } } },
     { type: 'object' },
     { type: 'object', properties: { path: { type: 'string' } } },

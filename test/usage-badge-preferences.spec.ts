@@ -8,6 +8,12 @@ import { en, zh } from '../src/client/locales.js'
 
 const key = 'dsh.subscriptions.usageBadgeMode'
 
+/** Reflect.apply and a cast both hide the call target from the checker; a bivariant method type keeps the setters themselves checked. */
+interface UncheckedSetter { call(mode: string): void }
+const uncheckedUsageBadge: UncheckedSetter['call'] = setUsageBadgeMode
+const uncheckedQuota: UncheckedSetter['call'] = setQuotaDisplayMode
+const uncheckedSidebar: UncheckedSetter['call'] = setSidebarEntry
+
 class Browser extends EventTarget {
   values = new Map<string, string>()
   localStorage = {
@@ -95,7 +101,7 @@ test('cross-tab changes and clear notify; unrelated storage writes do not', () =
 test('unknown stored modes default to recent; invalid writes are rejected', () => withBrowser(browser => {
   browser.values.set(key, 'all')
   assert.equal(readUsageBadgeMode(), 'recent')
-  assert.throws(() => Reflect.apply(setUsageBadgeMode, undefined, ['all']), TypeError)
+  assert.throws(() => uncheckedUsageBadge('all'), TypeError)
   assert.equal(browser.values.get(key), 'all')
 }))
 
@@ -126,7 +132,7 @@ test('quota mode defaults to used and remains independent from legacy hiding', (
   assert.equal(readQuotaDisplayMode(), 'remaining')
   browser.values.set(quotaKey, 'invalid')
   assert.equal(readQuotaDisplayMode(), 'used')
-  assert.throws(() => Reflect.apply(setQuotaDisplayMode, undefined, ['invalid']), TypeError)
+  assert.throws(() => uncheckedQuota('invalid'), TypeError)
   const storage = new Event('storage')
   Object.defineProperty(storage, 'key', { value: quotaKey })
   browser.dispatchEvent(storage)
@@ -152,7 +158,7 @@ test('sidebar launcher defaults to shown and toggles independently of the badge'
   assert.equal(updates, 1)
   browser.values.set(sidebarKey, 'collapsed')
   assert.equal(readSidebarEntry(), 'shown')
-  assert.throws(() => Reflect.apply(setSidebarEntry, undefined, ['collapsed']), TypeError)
+  assert.throws(() => uncheckedSidebar('collapsed'), TypeError)
   const storage = new Event('storage')
   Object.defineProperty(storage, 'key', { value: sidebarKey })
   browser.dispatchEvent(storage)

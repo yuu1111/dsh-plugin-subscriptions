@@ -155,7 +155,7 @@ test('an explicit override equal to the advertised default is not persisted', ()
   // Nothing to drop when every saved window differs from its default.
   assert.deepEqual({ ...pruneDefaultContextOverrides({}, models) }, {})
   // Prototype keys stay own properties rather than mutating Object.prototype.
-  const protoInput = JSON.parse('{"__proto__":500000,"toString":256000}') as Record<string, number>
+  const protoInput: Record<string, number> = JSON.parse('{"__proto__":500000,"toString":256000}')
   const protoKept = pruneDefaultContextOverrides(protoInput, models)
   assert.equal(Object.hasOwn(protoKept, '__proto__'), true)
   assert.equal(protoKept['__proto__'], 500_000)

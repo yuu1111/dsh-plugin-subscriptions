@@ -106,8 +106,6 @@ export interface DashboardActiveWindowModel extends TokenTotals {
   share: number
 }
 
-export type DashboardCycleModel = DashboardActiveWindowModel
-
 export interface DashboardActiveWindow extends TokenTotals {
   /** Stable unique key for React lists (`${provider}:${account}:${kind}:${scope ?? ''}:${countedFrom}`). */
   id: string
@@ -132,8 +130,6 @@ export interface DashboardActiveWindow extends TokenTotals {
   markers: ViewMarker[]
   models: DashboardActiveWindowModel[]
 }
-
-export type DashboardQuotaCycle = DashboardActiveWindow
 
 export interface DashboardClearInfo extends StoredSummary {
   provider: TrackedProvider

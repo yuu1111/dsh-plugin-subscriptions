@@ -43,8 +43,12 @@ export type ToolCallId = Extract<ContentBlock, { type: 'tool-call' }>['id']
 
 /** Brand a string as a tool-call id: alpha's `ToolCallId`, rc.2's `CallId`. */
 export const ToolCallId: (id: string) => ToolCallId = (() => {
-  const exports = llm as Record<string, unknown>
-  return (exports['ToolCallId'] ?? exports['CallId']) as (id: string) => ToolCallId
+  if ('ToolCallId' in llm && typeof llm.ToolCallId === 'function') return llm.ToolCallId
+  if ('CallId' in llm && typeof llm.CallId === 'function') {
+    const legacy = llm.CallId
+    return (id: string): ToolCallId => legacy(id)
+  }
+  return () => { throw new Error('@deepseek-ai/dsh-llm exports neither ToolCallId nor CallId') }
 })()
 
 /**

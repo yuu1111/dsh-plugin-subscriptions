@@ -4,7 +4,7 @@
  * endpoint.
  */
 
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { CODEX_CONTEXT_WINDOW, CODEX_DEFAULT_MAX_TOKENS } from '../codex-budget-defaults.js'
 import { attributionHeaders, EMPTY_RESPONSE_CODE, errorChain, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
@@ -60,6 +60,7 @@ import {
   subscriptionRetryPolicy,
 } from './rate-limit.js'
 import type { RateLimitResetReader, RateLimitWait } from './rate-limit.js'
+import { isRecord } from '../is-record.js'
 
 export const CODEX_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'
 export const CODEX_AUTHORIZE_URL = 'https://auth.openai.com/oauth/authorize'
@@ -123,7 +124,6 @@ export const CODEX_FAST_SERVICE_TIER = 'priority'
 const CODEX_FAST_SPEED_TIER = 'fast'
 
 /** One session's speed choice: standard routing or the fast (priority) tier. */
-export type CodexSpeedTier = 'standard' | 'fast'
 
 /** Static codex flow facts for the OAuth flow engine. */
 export const codexFlow: FlowSpec = {
@@ -154,13 +154,22 @@ interface CodexTokenResponse {
   id_token?: string
 }
 
+/** Keep only the token fields that arrived with their expected type. */
+function parseTokenResponse(value: unknown): CodexTokenResponse {
+  if (!isRecord(value)) return {}
+  return {
+    ...typeof value.access_token === 'string' ? { access_token: value.access_token } : {},
+    ...typeof value.refresh_token === 'string' ? { refresh_token: value.refresh_token } : {},
+    ...typeof value.expires_in === 'number' ? { expires_in: value.expires_in } : {},
+    ...typeof value.id_token === 'string' ? { id_token: value.id_token } : {},
+  }
+}
+
 /** Pull `chatgpt_account_id` out of an id token payload. */
 function accountIdOf(idToken: string | undefined): string {
   const payload = idToken === undefined ? undefined : decodeJwtPayload(idToken)
   const auth = payload?.['https://api.openai.com/auth']
-  const accountId = typeof auth === 'object' && auth !== null
-    ? (auth as Record<string, unknown>).chatgpt_account_id
-    : undefined
+  const accountId = isRecord(auth) ? auth.chatgpt_account_id : undefined
   if (typeof accountId !== 'string' || accountId.length === 0) {
     throw new Error('codex login did not return a chatgpt account id; cannot use the subscription')
   }
@@ -186,14 +195,10 @@ export function codexProfileClaims(idToken: string | undefined): CodexProfileCla
   const payload = idToken === undefined ? undefined : decodeJwtPayload(idToken)
   if (payload === undefined) return {}
   const profile = payload['https://api.openai.com/profile']
-  const profileEmail = typeof profile === 'object' && profile !== null
-    ? (profile as Record<string, unknown>).email
-    : undefined
+  const profileEmail = isRecord(profile) ? profile.email : undefined
   const email = payload.email ?? profileEmail
   const auth = payload['https://api.openai.com/auth']
-  const plan = typeof auth === 'object' && auth !== null
-    ? (auth as Record<string, unknown>).chatgpt_plan_type
-    : undefined
+  const plan = isRecord(auth) ? auth.chatgpt_plan_type : undefined
   return {
     ...typeof email === 'string' && email.length > 0 ? { emailAddress: email } : {},
     ...typeof plan === 'string' && plan.length > 0 ? { planType: plan } : {},
@@ -255,7 +260,7 @@ export async function exchangeCodexCode(code: string, verifier: string, redirect
     }).toString(),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'codex')
-  return codexSession(await response.json() as CodexTokenResponse)
+  return codexSession(parseTokenResponse(await response.json()))
 }
 
 /**
@@ -274,7 +279,7 @@ export async function refreshCodex(session: CodexSession): Promise<CodexSession>
     }),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'codex')
-  return codexSession(await response.json() as CodexTokenResponse, session)
+  return codexSession(parseTokenResponse(await response.json()), session)
 }
 
 /**
@@ -290,15 +295,6 @@ export function isCodexPermanentRefreshError(error: unknown): boolean {
 
 export const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 export const CODEX_RESET_CREDITS_URL = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits'
-
-/** One banked reset credit returned by the private ChatGPT backend (subset). */
-interface CodexResetCredit {
-  id?: unknown
-  reset_type?: unknown
-  status?: unknown
-  granted_at?: unknown
-  expires_at?: unknown
-}
 
 function parseResetDate(value: unknown): number | undefined {
   if (typeof value !== 'string') return undefined
@@ -324,11 +320,10 @@ export async function fetchCodexResetCredits(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'codex reset credits')
-  const payload = await response.json() as { credits?: unknown }
-  if (!Array.isArray(payload?.credits)) throw new Error('codex reset credits: unexpected response (missing credits array)')
-  return payload.credits.flatMap((value): NonNullable<ProviderUsage['resetCredits']> => {
-    if (typeof value !== 'object' || value === null) return []
-    const credit = value as CodexResetCredit
+  const payload: unknown = await response.json()
+  if (!isRecord(payload) || !Array.isArray(payload.credits)) throw new Error('codex reset credits: unexpected response (missing credits array)')
+  return payload.credits.flatMap((credit: unknown): NonNullable<ProviderUsage['resetCredits']> => {
+    if (!isRecord(credit)) return []
     if (credit.status !== 'available' || credit.reset_type !== 'codex_rate_limits') return []
     const grantedAt = parseResetDate(credit.granted_at)
     const expiresAt = parseResetDate(credit.expires_at)
@@ -354,8 +349,8 @@ export async function consumeCodexResetCredit(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'codex consume reset')
-  const payload = await response.json() as { code?: unknown }
-  if (payload?.code !== 'reset') throw new Error('Reset was not confirmed. Verify the account in Codex before retrying.')
+  const payload: unknown = await response.json()
+  if (!isRecord(payload) || payload.code !== 'reset') throw new Error('Reset was not confirmed. Verify the account in Codex before retrying.')
 }
 
 /** One `rate_limit.*_window` object of the wham/usage payload (subset). */
@@ -490,14 +485,13 @@ export async function fetchCodexUsage(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'codex usage')
-  const payload = await response.json() as {
-    plan_type?: string
-    rate_limit?: { primary_window?: unknown; secondary_window?: unknown }
-    credits?: unknown
-  }
+  const body: unknown = await response.json()
+  if (!isRecord(body)) throw new Error('codex usage: unexpected response (not a JSON object)')
+  const payload = body
+  const rateLimit = isRecord(payload.rate_limit) ? payload.rate_limit : {}
   const windows: UsageWindow[] = []
-  const primary = codexUsageWindow(payload.rate_limit?.primary_window, 'session')
-  const secondary = codexUsageWindow(payload.rate_limit?.secondary_window, 'weekly')
+  const primary = codexUsageWindow(rateLimit.primary_window, 'session')
+  const secondary = codexUsageWindow(rateLimit.secondary_window, 'weekly')
   if (primary !== undefined) windows.push(primary)
   if (secondary !== undefined) windows.push(secondary)
   const credits = codexCreditBalance(payload.credits)
@@ -544,6 +538,57 @@ interface CodexWireModel {
   priority?: number
 }
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined
+}
+
+/** Keep only the catalog fields that arrived with their expected type; a non-object entry yields undefined. */
+function parseWireModel(value: unknown): CodexWireModel | undefined {
+  if (!isRecord(value)) return undefined
+  const slug = optionalString(value.slug)
+  const displayName = optionalString(value.display_name)
+  const visibility = optionalString(value.visibility)
+  const priority = optionalNumber(value.priority)
+  const levels = Array.isArray(value.supported_reasoning_levels)
+    ? value.supported_reasoning_levels.filter(isRecord).map(level => {
+      const effort = optionalString(level.effort)
+      const description = optionalString(level.description)
+      return {
+        ...effort === undefined ? {} : { effort },
+        ...description === undefined ? {} : { description },
+      }
+    })
+    : undefined
+  const tiers = Array.isArray(value.service_tiers)
+    ? value.service_tiers.filter(isRecord).map(tier => {
+      const id = optionalString(tier.id)
+      return id === undefined ? {} : { id }
+    })
+    : undefined
+  const speedTiers = Array.isArray(value.additional_speed_tiers)
+    ? value.additional_speed_tiers.filter((tier): tier is string => typeof tier === 'string')
+    : undefined
+  return {
+    ...slug === undefined ? {} : { slug },
+    ...displayName === undefined ? {} : { display_name: displayName },
+    ...typeof value.description === 'string' || value.description === null ? { description: value.description } : {},
+    ...typeof value.context_window === 'number' || value.context_window === null ? { context_window: value.context_window } : {},
+    ...typeof value.max_context_window === 'number' || value.max_context_window === null ? { max_context_window: value.max_context_window } : {},
+    ...levels === undefined ? {} : { supported_reasoning_levels: levels },
+    ...typeof value.default_reasoning_level === 'string' || value.default_reasoning_level === null
+      ? { default_reasoning_level: value.default_reasoning_level }
+      : {},
+    ...tiers === undefined ? {} : { service_tiers: tiers },
+    ...speedTiers === undefined ? {} : { additional_speed_tiers: speedTiers },
+    ...visibility === undefined ? {} : { visibility },
+    ...priority === undefined ? {} : { priority },
+  }
+}
+
 /**
  * Whether a catalog entry advertises the fast tier. Mirrors codex-rs
  * `ModelPreset::supports_fast_mode`: a `service_tiers` id matching the fast
@@ -581,10 +626,12 @@ export async function fetchCodexModels(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'codex models')
-  const payload = await response.json() as { models?: CodexWireModel[] }
-  if (!Array.isArray(payload.models)) throw new Error('codex models endpoint returned no models array')
+  const payload: unknown = await response.json()
+  if (!isRecord(payload) || !Array.isArray(payload.models)) throw new Error('codex models endpoint returned no models array')
   const discovered: DiscoveredModel[] = []
-  for (const entry of payload.models) {
+  for (const raw of payload.models) {
+    const entry = parseWireModel(raw)
+    if (entry === undefined) continue
     if (typeof entry.slug !== 'string' || entry.slug.length === 0) continue
     // codex-rs ModelVisibility: only "list" is picker-visible; hide/none are
     // dropped, and an absent or unknown value is included (in doubt, include).
@@ -614,8 +661,8 @@ export async function fetchCodexModels(
       ...typeof entry.context_window === 'number' && entry.context_window > 0
         ? { contextWindow: entry.context_window }
         : {},
-      ...Number.isSafeInteger(entry.max_context_window) && entry.max_context_window! > 0
-        ? { maxContextWindow: entry.max_context_window! }
+      ...typeof entry.max_context_window === 'number' && Number.isSafeInteger(entry.max_context_window) && entry.max_context_window > 0
+        ? { maxContextWindow: entry.max_context_window }
         : {},
       ...typeof entry.priority === 'number' ? { priority: entry.priority } : {},
       ...efforts.length > 0

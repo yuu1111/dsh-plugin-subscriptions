@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import './keep-alive.js'
 import { MessageId, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { Message } from '@deepseek-ai/dsh-llm'
+import { ToolCallId } from '../src/compat.js'
 import {
   CodexAdapter,
   codexRequestBody,
@@ -40,11 +41,11 @@ test('Codex projects current harness tool messages into correlated Responses out
   const messages = projectCodexMessages([{
     id: MessageId('tool-message'),
     role: 'tool',
-    toolCallId: 'call-current',
-    source: { kind: 'tool', callId: 'call-current' },
+    toolCallId: ToolCallId('call-current'),
+    source: { kind: 'tool', callId: ToolCallId('call-current') },
     content: [{ type: 'text', text: 'done' }],
     isError: false,
-  } as unknown as Message])
+  }])
   assert.deepEqual(toResponsesInput(messages).input, [
     { type: 'function_call_output', call_id: 'call-current', output: 'done' },
   ])
@@ -528,16 +529,10 @@ test('grok discovery exposes catalog context tiers and clamps the requested wind
 })
 
 test('grok contextLimits and resolveOwnModel scope lookups to the named account', async () => {
-  const accounts = new Map<string, GrokSession>([
-    ['alice', { ...grokSession, accessToken: 'tok-alice', account: 'alice@example.com' }],
-    ['bob', { ...grokSession, accessToken: 'tok-bob', account: 'bob@example.com' }],
-  ])
-  const tokens = {
-    async list() { return [...accounts.entries()].map(([key, session]) => ({ key, session })) },
-    async defaultAccount() { return 'alice' },
-    async hasSession(account?: string) { return accounts.has(account ?? 'alice') },
-    async session(account?: string) { return accounts.get(account ?? 'alice')! },
-  } as unknown as AccountTokenManager<GrokSession>
+  const tokens = memoryAccounts<GrokSession>({
+    alice: { ...grokSession, accessToken: 'tok-alice', account: 'alice@example.com' },
+    bob: { ...grokSession, accessToken: 'tok-bob', account: 'bob@example.com' },
+  })
   const fetchFn: FetchFn = async (_url, init) => {
     const auth = (init?.headers as Record<string, string> | undefined)?.authorization
     const data = auth === 'Bearer tok-alice'
@@ -926,7 +921,15 @@ test('claudeRequestBody keeps auxiliary calls (compaction, session titles) on fi
 })
 
 test('the plugin Config accepts 5m and 1h for claudePromptCacheTtl, defaults to 5m, and rejects the rest', () => {
-  const parse = Config as unknown as (value: unknown) => { claudePromptCacheTtl?: string }
+  const parse = (value: unknown): { claudePromptCacheTtl?: string } => {
+    const result = Config['~standard'].validate(value)
+    if (result instanceof Promise) throw new Error('Config validation must be synchronous')
+    if (result.issues !== undefined) throw new Error(result.issues.map(issue => `${issue.path?.join('.') ?? ''} ${issue.message}`).join('; '))
+    const parsed = result.value
+    if (typeof parsed !== 'object' || parsed === null) throw new Error('Config validation returned a non-object')
+    const ttl = 'claudePromptCacheTtl' in parsed ? parsed.claudePromptCacheTtl : undefined
+    return typeof ttl === 'string' ? { claudePromptCacheTtl: ttl } : {}
+  }
   assert.equal(parse({}).claudePromptCacheTtl, '5m')
   assert.equal(parse({ claudePromptCacheTtl: '5m' }).claudePromptCacheTtl, '5m')
   assert.equal(parse({ claudePromptCacheTtl: '1h' }).claudePromptCacheTtl, '1h')

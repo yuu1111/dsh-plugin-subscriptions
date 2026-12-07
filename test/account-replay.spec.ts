@@ -22,7 +22,9 @@ for (const mode of ['independent', 'pool'] as const) test(`${mode} routes retain
     listOwnModels = async (provider: string) => [{ provider, id: model, name: model }]
     resolveOwnModel = async (provider: string, id: string) => ({ provider, id, name: id })
     clearAccountCatalog() {}
-    async *stream(): AsyncIterable<StreamChunk> { throw new Error('use account seam') }
+    stream(): AsyncIterable<StreamChunk> {
+      return { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error('use account seam')) }) }
+    }
     async *streamAccount(options: GenerateOptions, account: string): AsyncIterable<StreamChunk> {
       wire = toAntigravityContents(options.messages, options.model)
       const translator = new AntigravityStreamTranslator()

@@ -112,9 +112,9 @@ export const IMAGE_OFFLOAD_REQUIRED = 'IMAGE_OFFLOAD_REQUIRED'
  * later request instead of shrinking it.
  */
 export function hostSupportsImageOffload(): boolean {
-  const exports = llm as Record<string, unknown>
-  return exports['IMAGE_OFFLOAD_REQUIRED_CODE'] === IMAGE_OFFLOAD_REQUIRED
-    && typeof exports['offloadedImageText'] === 'function'
+  const exports: object = llm
+  return 'IMAGE_OFFLOAD_REQUIRED_CODE' in exports && exports.IMAGE_OFFLOAD_REQUIRED_CODE === IMAGE_OFFLOAD_REQUIRED
+    && 'offloadedImageText' in exports && typeof exports.offloadedImageText === 'function'
 }
 
 /**

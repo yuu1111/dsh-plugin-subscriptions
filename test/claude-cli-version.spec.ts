@@ -69,7 +69,7 @@ test('Claude Code version lookup reads npm latest without credentials and never 
 test('Claude catalog and usage requests present the resolved Claude Code version', async () => {
   const agents: string[] = []
   const fetchFn = (payload: unknown): FetchFn => async (_url, init) => {
-    agents.push(String((init?.headers as Record<string, string>)['user-agent']))
+    agents.push(String(new Headers(init?.headers).get('user-agent')))
     return Response.json(payload)
   }
   const version = async () => '2.1.999'
@@ -82,7 +82,7 @@ test('Claude turns present the resolved Claude Code version', async () => {
   const original = globalThis.fetch
   const agents: string[] = []
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    agents.push(String((init?.headers as Record<string, string>)['user-agent']))
+    agents.push(String(new Headers(init?.headers).get('user-agent')))
     return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'stop here' } }), { status: 400 })
   }) as typeof globalThis.fetch
   try {

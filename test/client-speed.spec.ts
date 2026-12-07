@@ -5,10 +5,10 @@ const { createSpeedLoader, createSpeedSetter } = await import('../src/client/Spe
 
 test('Speed selector resolves a child default for the current model and rechecks model switches', async () => {
   const requests: unknown[] = []
-  const connection = { rpc: { call: async (_channel: string, _endpoint: string, payload: { model?: string }) => {
+  const connection: Pick<ConnectionHandle, 'rpc'> = { rpc: { call: async (_channel: string, _endpoint: string, payload: { model?: string }) => {
     requests.push(payload)
     return { ok: true, value: { tier: payload.model === 'fast-model' ? 'fast' : 'standard', fastModels: ['fast-model'] } }
-  } } } as unknown as ConnectionHandle
+  } } }
   let current = { provider: 'codex', model: 'fast-model' }
   const load = createSpeedLoader(connection, () => ({ directoryFor: id => {
     assert.equal(id, 'child')
@@ -29,10 +29,10 @@ test('Speed selector resolves a child default for the current model and rechecks
 
 test('Speed setter captures the selected Codex model for durable per-model choices', async () => {
   const requests: unknown[] = []
-  const connection = { rpc: { call: async (_channel: string, _endpoint: string, payload: unknown) => {
+  const connection: Pick<ConnectionHandle, 'rpc'> = { rpc: { call: async (_channel: string, _endpoint: string, payload: unknown) => {
     requests.push(payload)
     return { ok: true, value: { ok: true } }
-  } } } as unknown as ConnectionHandle
+  } } }
   let current = { provider: 'codex', model: 'first' }
   const set = createSpeedSetter(connection, 'session', () => ({ directoryFor: () => ({ load: async () => ({ current }) }) }))
   assert.equal(await set('fast'), true)
@@ -53,11 +53,11 @@ test('Speed loader rejects a stale model result rather than publishing it after 
   const started = new Promise<void>(done => { release = done })
   let respond!: () => void
   const response = new Promise<void>(done => { respond = done })
-  const connection = { rpc: { call: async () => {
+  const connection: Pick<ConnectionHandle, 'rpc'> = { rpc: { call: async () => {
     release()
     await response
     return { ok: true, value: { tier: 'fast', fastModels: ['a', 'b'] } }
-  } } } as unknown as ConnectionHandle
+  } } }
   const load = createSpeedLoader(connection, () => ({ directoryFor: () => ({ load: async () => ({ current }) }) }), 'session')
   const pending = load()
   await started

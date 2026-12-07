@@ -21,11 +21,12 @@ import { ANTIGRAVITY_QUOTA_SCOPES, antigravityQuotaApplies } from '../antigravit
 import { groupAntigravityModels, selectAntigravityVariant, isAntigravityChatModel } from './antigravity-models.js'
 import { antigravityReasoning } from '../translate/antigravity-thinking.js'
 import {
+  parseAntigravityEvent,
   parseAntigravityResponse,
   streamAntigravity,
   toAntigravityRequest,
 } from '../translate/antigravity.js'
-import type { AntigravityRequest, AntigravityResponseEvent } from '../translate/antigravity.js'
+import type { AntigravityRequest } from '../translate/antigravity.js'
 import {
   ACCOUNT_SUSPENDED_CODE,
   httpLlmError,
@@ -54,6 +55,7 @@ import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from 
 import type { PoolAdapter } from './pool.js'
 import { DEFAULT_RATE_LIMIT_WAIT, DEFAULT_RETRY, subscriptionRetryPolicy } from './rate-limit.js'
 import type { RateLimitWait } from './rate-limit.js'
+import { isRecord } from '../is-record.js'
 
 export const ANTIGRAVITY_AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 export const ANTIGRAVITY_TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -180,6 +182,17 @@ interface GoogleTokenResponse {
   scope?: string
 }
 
+/** Fields of the wrong type are dropped, so each caller's existing "missing field" error still fires. */
+function parseTokenResponse(value: unknown): GoogleTokenResponse {
+  if (!isRecord(value)) return {}
+  return {
+    ...typeof value.access_token === 'string' ? { access_token: value.access_token } : {},
+    ...typeof value.refresh_token === 'string' ? { refresh_token: value.refresh_token } : {},
+    ...typeof value.expires_in === 'number' ? { expires_in: value.expires_in } : {},
+    ...typeof value.scope === 'string' ? { scope: value.scope } : {},
+  }
+}
+
 interface AntigravityAccountInfo {
   projectId: string
   account?: string
@@ -196,14 +209,14 @@ export function antigravityHeaders(accessToken: string, userAgent = ANTIGRAVITY_
 }
 
 /** POST a v1internal JSON method and classify non-2xx responses. */
-async function callInternal<T>(
+async function callInternal(
   method: string,
   body: unknown,
   accessToken: string,
   runtime: AntigravityRuntimeConfig,
   fetchFn: FetchFn,
   signal?: AbortSignal,
-): Promise<T> {
+): Promise<unknown> {
   const response = await fetchAntigravity(method, {
     method: 'POST',
     headers: antigravityHeaders(accessToken, runtime.userAgent),
@@ -211,24 +224,59 @@ async function callInternal<T>(
     ...signal === undefined ? {} : { signal },
   }, runtime, fetchFn)
   if (!response.ok) throw await httpLlmError(response, `Antigravity ${method}`)
-  return response.json() as Promise<T>
+  return response.json()
 }
 
 function projectIdOf(value: unknown): string | undefined {
   if (typeof value === 'string' && value.length > 0) return value
-  if (typeof value === 'object' && value !== null) {
-    const id = (value as Record<string, unknown>).id
+  if (isRecord(value)) {
+    const id = value.id
     if (typeof id === 'string' && id.length > 0) return id
   }
   return undefined
 }
 
+interface Tier {
+  id?: string
+  name?: string
+}
+
 interface LoadCodeAssistResponse {
   cloudaicompanionProject?: unknown
-  currentTier?: { id?: string; name?: string }
-  paidTier?: { id?: string; name?: string; availableCredits?: { creditAmount?: number | string }[] }
-  allowedTiers?: { id?: string; isDefault?: boolean }[]
-  manageSubscriptionUri?: string
+  currentTier?: Tier
+  paidTier?: Tier & { availableCredits?: { creditAmount?: number | string }[] }
+  allowedTiers?: (Tier & { isDefault?: boolean })[]
+}
+
+function parseTier(value: unknown): Tier | undefined {
+  if (!isRecord(value)) return undefined
+  return {
+    ...typeof value.id === 'string' ? { id: value.id } : {},
+    ...typeof value.name === 'string' ? { name: value.name } : {},
+  }
+}
+
+function parseLoadCodeAssist(value: unknown): LoadCodeAssistResponse {
+  if (!isRecord(value)) return {}
+  const currentTier = parseTier(value.currentTier)
+  const paid = parseTier(value.paidTier)
+  const credits = isRecord(value.paidTier) && Array.isArray(value.paidTier.availableCredits)
+    ? value.paidTier.availableCredits.flatMap((credit: unknown) =>
+      isRecord(credit) && (typeof credit.creditAmount === 'number' || typeof credit.creditAmount === 'string')
+        ? [{ creditAmount: credit.creditAmount }] : [])
+    : undefined
+  return {
+    cloudaicompanionProject: value.cloudaicompanionProject,
+    ...currentTier === undefined ? {} : { currentTier },
+    ...paid === undefined ? {} : { paidTier: { ...paid, ...credits === undefined ? {} : { availableCredits: credits } } },
+    ...Array.isArray(value.allowedTiers)
+      ? {
+        allowedTiers: value.allowedTiers.flatMap((tier: unknown) => {
+          const parsed = parseTier(tier)
+          return parsed === undefined || !isRecord(tier) ? [] : [{ ...parsed, ...typeof tier.isDefault === 'boolean' ? { isDefault: tier.isDefault } : {} }]
+        }),
+      } : {},
+  }
 }
 
 /** Read (and, when enabled, initialize) the Antigravity project/account. */
@@ -238,18 +286,15 @@ export async function discoverAntigravityAccount(
   fetchFn: FetchFn = proxiedFetch,
 ): Promise<AntigravityAccountInfo> {
   const metadata = { ideType: 'ANTIGRAVITY', platform: 'PLATFORM_UNSPECIFIED', pluginType: 'GEMINI' }
-  const load = await callInternal<LoadCodeAssistResponse>('loadCodeAssist', { metadata }, accessToken, runtime, fetchFn)
+  const load = parseLoadCodeAssist(await callInternal('loadCodeAssist', { metadata }, accessToken, runtime, fetchFn))
   let projectId = projectIdOf(load.cloudaicompanionProject)
   if (projectId === undefined && runtime.onboard !== false) {
     const tierId = load.allowedTiers?.find(tier => tier.isDefault)?.id ?? 'LEGACY'
     const onboardBody = { tierId, metadata }
     for (let attempt = 0; attempt < 10; attempt++) {
-      const result = await callInternal<{
-        done?: boolean
-        response?: { cloudaicompanionProject?: unknown }
-      }>('onboardUser', onboardBody, accessToken, runtime, fetchFn)
-      if (result.done === true) {
-        projectId = projectIdOf(result.response?.cloudaicompanionProject)
+      const result = await callInternal('onboardUser', onboardBody, accessToken, runtime, fetchFn)
+      if (isRecord(result) && result.done === true) {
+        projectId = projectIdOf(isRecord(result.response) ? result.response.cloudaicompanionProject : undefined)
         break
       }
       await new Promise(resolve => setTimeout(resolve, 1_000))
@@ -265,8 +310,8 @@ export async function discoverAntigravityAccount(
       headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
     })
     if (profileResponse.ok) {
-      const profile = await profileResponse.json() as { email?: string }
-      if (typeof profile.email === 'string' && profile.email.length > 0) account = profile.email
+      const profile: unknown = await profileResponse.json()
+      if (isRecord(profile) && typeof profile.email === 'string' && profile.email.length > 0) account = profile.email
     }
   } catch {
     // Identity is display-only; project discovery is the login boundary.
@@ -324,7 +369,7 @@ export async function exchangeAntigravityCode(
     body: body.toString(),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'Antigravity')
-  const tokens = await response.json() as GoogleTokenResponse
+  const tokens = parseTokenResponse(await response.json())
   if (typeof tokens.access_token !== 'string') throw new Error('Antigravity token endpoint returned no access token')
   const account = await discoverAntigravityAccount(tokens.access_token, runtime, fetchFn)
   return sessionFromTokens(tokens, account)
@@ -348,7 +393,7 @@ export async function refreshAntigravity(
     body: body.toString(),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'Antigravity')
-  return sessionFromTokens(await response.json() as GoogleTokenResponse, {
+  return sessionFromTokens(parseTokenResponse(await response.json()), {
     projectId: session.projectId,
     ...session.account === undefined ? {} : { account: session.account },
     ...session.plan === undefined ? {} : { plan: session.plan },
@@ -382,9 +427,69 @@ interface AntigravityWireModel {
 interface AntigravityModelsResponse {
   models?: Record<string, AntigravityWireModel>
   agentModelSorts?: { groups?: { modelIds?: string[] }[] }[]
-  tieredModelIds?: Record<string, string[]>
   tabModelIds?: string[]
   imageGenerationModelIds?: string[]
+}
+
+function stringsOf(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : undefined
+}
+
+function parseQuota(value: unknown): { remainingFraction?: number; resetTime?: string } | undefined {
+  if (!isRecord(value)) return undefined
+  return {
+    ...typeof value.remainingFraction === 'number' ? { remainingFraction: value.remainingFraction } : {},
+    ...typeof value.resetTime === 'string' ? { resetTime: value.resetTime } : {},
+  }
+}
+
+function parseWireModel(value: unknown): AntigravityWireModel {
+  if (!isRecord(value)) return {}
+  const quotaInfo = parseQuota(value.quotaInfo)
+  const weeklyQuotaInfo = parseQuota(value.weeklyQuotaInfo)
+  const weeklyQuota = parseQuota(value.weeklyQuota)
+  return {
+    ...typeof value.model === 'string' ? { model: value.model } : {},
+    ...typeof value.displayName === 'string' ? { displayName: value.displayName } : {},
+    ...typeof value.isInternal === 'boolean' ? { isInternal: value.isInternal } : {},
+    ...typeof value.disabled === 'boolean' ? { disabled: value.disabled } : {},
+    ...typeof value.selectable === 'boolean' ? { selectable: value.selectable } : {},
+    ...typeof value.thinkingLevel === 'number' ? { thinkingLevel: value.thinkingLevel } : {},
+    ...typeof value.thinkingBudget === 'number' ? { thinkingBudget: value.thinkingBudget } : {},
+    ...typeof value.description === 'string' ? { description: value.description } : {},
+    ...typeof value.inputTokenLimit === 'number' ? { inputTokenLimit: value.inputTokenLimit } : {},
+    ...typeof value.maxInputTokens === 'number' ? { maxInputTokens: value.maxInputTokens } : {},
+    ...typeof value.maxOutputTokens === 'number' ? { maxOutputTokens: value.maxOutputTokens } : {},
+    ...quotaInfo === undefined ? {} : { quotaInfo },
+    ...weeklyQuotaInfo === undefined ? {} : { weeklyQuotaInfo },
+    ...weeklyQuota === undefined ? {} : { weeklyQuota },
+  }
+}
+
+/** A payload with no usable `models` object keeps that member absent, which the catalog fetch reports as an error. */
+function parseModelsResponse(value: unknown): AntigravityModelsResponse {
+  if (!isRecord(value)) return {}
+  const tabModelIds = stringsOf(value.tabModelIds)
+  const imageGenerationModelIds = stringsOf(value.imageGenerationModelIds)
+  return {
+    ...isRecord(value.models)
+      ? { models: Object.fromEntries(Object.entries(value.models).map(([id, model]) => [id, parseWireModel(model)])) }
+      : {},
+    ...Array.isArray(value.agentModelSorts)
+      ? {
+        agentModelSorts: value.agentModelSorts.map((sort: unknown) =>
+          isRecord(sort) && Array.isArray(sort.groups)
+            ? {
+              groups: sort.groups.map((group: unknown) => {
+                const modelIds = isRecord(group) ? stringsOf(group.modelIds) : undefined
+                return modelIds === undefined ? {} : { modelIds }
+              }),
+            }
+            : {}),
+      } : {},
+    ...tabModelIds === undefined ? {} : { tabModelIds },
+    ...imageGenerationModelIds === undefined ? {} : { imageGenerationModelIds },
+  }
 }
 
 /** Correct a stale Gemini version label only when the wire enum and the actual catalog ID agree. */
@@ -410,14 +515,14 @@ export async function fetchAntigravityModels(
   fetchFn: FetchFn = proxiedFetch,
   signal?: AbortSignal,
 ): Promise<DiscoveredModel[]> {
-  const payload = await callInternal<AntigravityModelsResponse>(
+  const payload = parseModelsResponse(await callInternal(
     'fetchAvailableModels',
     { project: session.projectId },
     session.accessToken,
     runtime,
     fetchFn,
     signal,
-  )
+  ))
   if (typeof payload.models !== 'object' || payload.models === null) {
     throw new Error('Antigravity models endpoint returned no models object')
   }
@@ -484,7 +589,7 @@ export async function fetchAntigravityUsage(
   const readWindows = async (): Promise<UsageWindow[]> => {
     let shared: UsageWindow[] = []
     try {
-      const summary = await callInternal<unknown>(
+      const summary = await callInternal(
         'retrieveUserQuotaSummary', { project: session.projectId }, session.accessToken, runtime, fetchFn, signal,
       )
       shared = parseAntigravityQuotaSummary(summary)
@@ -498,9 +603,9 @@ export async function fetchAntigravityUsage(
     }
     let models: AntigravityModelsResponse
     try {
-      models = await callInternal<AntigravityModelsResponse>(
+      models = parseModelsResponse(await callInternal(
         'fetchAvailableModels', { project: session.projectId }, session.accessToken, runtime, fetchFn, signal,
-      )
+      ))
     } catch (error) {
       if (isDiscoveryAborted(error, signal) || shared.length === 0) throw error
       // A missing supplemental lane must not discard valid shared quotas.
@@ -523,7 +628,7 @@ export async function fetchAntigravityUsage(
   }
   const [windows, account] = await Promise.all([
     readWindows(),
-    callInternal<LoadCodeAssistResponse>('loadCodeAssist', { metadata }, session.accessToken, runtime, fetchFn, signal),
+    callInternal('loadCodeAssist', { metadata }, session.accessToken, runtime, fetchFn, signal).then(parseLoadCodeAssist),
   ])
   const plan = account.paidTier?.name ?? account.paidTier?.id
     ?? account.currentTier?.name ?? account.currentTier?.id ?? session.plan
@@ -844,7 +949,7 @@ export class AntigravityAdapter extends LlmAdapter {
       options.signal,
     )
     if (!response.ok) throw await httpLlmError(response, 'Antigravity API')
-    return (await parseAntigravityResponse(await response.json() as AntigravityResponseEvent, this.options.resolveAttachments?.(), options.signal))
+    return (await parseAntigravityResponse(parseAntigravityEvent(await response.json()), this.options.resolveAttachments?.(), options.signal))
       .map(chunk => withWireModel(chunk, selected.wireModel))
   }
 }

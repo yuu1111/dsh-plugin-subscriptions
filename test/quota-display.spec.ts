@@ -51,12 +51,12 @@ test('freshness expires independently of rerendering or display mode', () => {
 test('shared usage reads and notifications do not issue RPCs; failures retain metadata, recovery replaces it, logout prunes', async () => {
   let calls = 0
   let failed = false
-  const rpc = { call: async (_channel: string, endpoint: string) => {
+  const rpc: ConnectionHandle['rpc'] = { call: async (_channel: string, endpoint: string) => {
     calls++
     if (failed) throw new Error('offline')
     return { ok: true, value: endpoint.endsWith('.status') ? { providers: { codex: { accounts: [] } } }
       : { supported: true, windows: [{ kind: 'weekly', usedPercent: 28 }], fetchedAt: 10, staleAt: 20 } }
-  } } as unknown as ConnectionHandle['rpc']
+  } }
   let updates = 0
   const unsubscribe = subscribeUsage(rpc, () => { updates++ })
   const request = { provider: 'codex', account: 'synthetic' }
@@ -103,10 +103,10 @@ test('freshness messages distinguish unsupported, empty, failed and legacy data 
 test('receipt times cannot masquerade as quota fetch times; cache remains account and connection scoped', async () => {
   const raw = { supported: true, windows: [{ kind: 'weekly', usedPercent: 28 }] }
   let reject = false
-  const rpc = { call: async () => {
+  const rpc: ConnectionHandle['rpc'] = { call: async () => {
     if (reject) throw new Error('offline')
     return { ok: true, value: raw }
-  } } as unknown as ConnectionHandle['rpc']
+  } }
   const request = { provider: 'codex', account: 'a' }
   const response = await callSubscriptionsAuth<import('../src/client/SubscriptionsSection.js').ProviderUsage>(rpc, 'usage', { ...request, force: true })
   assert.ok(response.receivedAt! > 0)

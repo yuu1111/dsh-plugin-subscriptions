@@ -183,17 +183,19 @@ export interface GeneratedImage {
  * payload carries no usable `b64_json` entries.
  */
 export function parseImageGenerateResponse(payload: unknown): GeneratedImage[] {
-  const body = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {}
-  const entries = Array.isArray(body.data) ? body.data : []
+  const entries: unknown[] = typeof payload === 'object' && payload !== null && 'data' in payload && Array.isArray(payload.data)
+    ? payload.data
+    : []
   const images: GeneratedImage[] = []
   for (const entry of entries) {
-    if (typeof entry !== 'object' || entry === null) continue
-    const record = entry as Record<string, unknown>
-    if (typeof record.b64_json !== 'string' || record.b64_json.length === 0) continue
+    if (typeof entry !== 'object' || entry === null || !('b64_json' in entry)) continue
+    const b64 = entry.b64_json
+    if (typeof b64 !== 'string' || b64.length === 0) continue
+    const revised = 'revised_prompt' in entry ? entry.revised_prompt : undefined
     images.push({
-      data: Buffer.from(record.b64_json, 'base64'),
-      ...typeof record.revised_prompt === 'string' && record.revised_prompt.length > 0
-        ? { revisedPrompt: record.revised_prompt }
+      data: Buffer.from(b64, 'base64'),
+      ...typeof revised === 'string' && revised.length > 0
+        ? { revisedPrompt: revised }
         : {},
     })
   }

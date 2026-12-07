@@ -95,22 +95,6 @@ export function kindLabel(t: Translate, option: KindOption): string {
   return option.scope === undefined ? base : `${base} · ${option.scope}`
 }
 
-/** A stable `<select>` value for a kind option. */
-export function kindValue(option: KindOption): string {
-  return option.scope === undefined ? option.kind : `${option.kind}\u0000${option.scope}`
-}
-
-export function parseKindValue(value: string): KindOption {
-  const [kind, scope] = value.split('\u0000') as [KindOption['kind'], string | undefined]
-  return scope === undefined ? { kind } : { kind, scope }
-}
-
-/** The window's start and end, or "from" when its end is not known yet. */
-export function windowRangeText(t: Translate, window: { countedFrom: number, end?: number }): string {
-  const start = formatInstant(window.countedFrom)
-  return window.end === undefined ? t('usageRangeOpen', { start }) : t('usageRange', { start, end: formatInstant(window.end) })
-}
-
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n)
 }

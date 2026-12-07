@@ -19,6 +19,7 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { parseJsonText } from '../json-text.js'
+import { isRecord } from '../is-record.js'
 
 /** Provider routes this plugin can serve. */
 export type ProviderId = 'codex' | 'claude' | 'grok' | 'copilot' | 'antigravity'
@@ -178,8 +179,15 @@ function nonEmpty(value: unknown): string | undefined {
 }
 
 function claimObject(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown> : undefined
+  return isRecord(value) ? value : undefined
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+function isCodexSession(session: StoredSession): session is CodexSession {
+  return 'accountId' in session
 }
 
 /** Resolve only recorded aliases, not an ambiguous workspace-wide match. */
@@ -302,7 +310,7 @@ function assertSessionShape(provider: ProviderId, account: string, value: unknow
   if (typeof value !== 'object' || value === null) {
     throw new Error(`subscriptions auth store: entry "${provider}/${account}" is not an object; fix or delete the store file`)
   }
-  const entry = value as Record<string, unknown>
+  const entry: Record<string, unknown> = isRecord(value) ? value : {}
   if (typeof entry.accessToken !== 'string' || entry.accessToken.length === 0
     || typeof entry.refreshToken !== 'string' || entry.refreshToken.length === 0
     || typeof entry.expiresAt !== 'number' || !Number.isFinite(entry.expiresAt)) {
@@ -331,13 +339,13 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    if (!isNotFound(error)) throw error
     // Migrate the pre-rename store once, preserving existing logins.
     if (path !== authFilePath()) return {}
     try {
       text = await readFile(legacyAuthFilePath(), 'utf8')
     } catch (legacyError) {
-      if ((legacyError as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      if (isNotFound(legacyError)) return {}
       throw legacyError
     }
     const migrated = parseStore(text, legacyAuthFilePath())
@@ -364,32 +372,31 @@ function parseStore(text: string, path: string): SessionMap {
   } catch {
     throw new Error(`subscriptions auth store at ${path} is not valid JSON; fix or delete the file`)
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`subscriptions auth store at ${path} must be a JSON object keyed by provider; fix or delete the file`)
   }
-  const raw = parsed as Record<string, unknown>
+  const raw = parsed
   const store: SessionMap = {}
   for (const provider of PROVIDER_IDS) {
     const entry = raw[provider]
     if (entry === undefined) continue
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    if (!isRecord(entry)) {
       console.warn(`subscriptions auth store: entry "${provider}" is not an object; skipped`)
       continue
     }
-    const record = entry as Record<string, unknown>
+    const record = entry
     if (typeof record.accessToken === 'string') {
       // Single-account format: wrap the bare session, preserving every field.
       if (!isValidSessionShape(record)) {
         console.warn(`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`)
         continue
       }
-      const session = record as unknown as StoredSession
-      const key = provider === 'codex' ? (session as CodexSession).accountId : accountKeyOf(provider, session)
-      ;(store as Record<string, unknown>)[provider] = { default: key, accounts: { [key]: session } }
+      const key = provider === 'codex' ? (record as CodexSession).accountId : accountKeyOf(provider, record)
+      Object.assign(store, { [provider]: { default: key, accounts: { [key]: record } } })
       continue
     }
     const accounts = record.accounts
-    if (typeof accounts !== 'object' || accounts === null || Array.isArray(accounts)) {
+    if (!isRecord(accounts)) {
       console.warn(`subscriptions auth store: entry "${provider}" has no accounts map; skipped`)
       continue
     }
@@ -400,7 +407,7 @@ function parseStore(text: string, path: string): SessionMap {
     const kept: Record<string, StoredSession> = {}
     for (const [account, session] of Object.entries(accounts)) {
       if (isValidSessionShape(session)) {
-        kept[account] = session as StoredSession
+        kept[account] = session
       } else {
         console.warn(
           `subscriptions auth store: entry "${provider}/${account}" has no usable accessToken/refreshToken/expiresAt; skipped`,
@@ -411,16 +418,16 @@ function parseStore(text: string, path: string): SessionMap {
     const validDefault = record.default === undefined || record.default in kept
       ? record.default as string | undefined
       : Object.keys(kept)[0]
-    ;(store as Record<string, unknown>)[provider] = { ...record, default: validDefault, accounts: kept }
+    Object.assign(store, { [provider]: { ...record, default: validDefault, accounts: kept } })
   }
   if (store.codex !== undefined) migrateCodex(store.codex)
   return store
 }
 
 /** Whether a value carries the fields every stored session needs (non-empty tokens). */
-function isValidSessionShape(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null) return false
-  const entry = value as Record<string, unknown>
+function isValidSessionShape(value: unknown): value is StoredSession {
+  if (!isRecord(value)) return false
+  const entry = value
   return typeof entry.accessToken === 'string' && entry.accessToken.length > 0
     && typeof entry.refreshToken === 'string' && entry.refreshToken.length > 0
     && typeof entry.expiresAt === 'number' && Number.isFinite(entry.expiresAt)
@@ -535,18 +542,17 @@ export async function saveAccountSession<K extends ProviderId>(
     const entry = store[provider] as ProviderAccounts<SessionOf<K>> | undefined
     if (entry !== undefined) {
       account = resolveAccount(entry, account)
-      if (provider === 'codex') {
-        account = reconcileCodexIdentity(
-          entry as unknown as ProviderAccounts<CodexSession>,
-          session as unknown as CodexSession,
-        ) ?? accountKeyOf('codex', session as unknown as CodexSession)
+      if (provider === 'codex' && store.codex !== undefined && isCodexSession(session)) {
+        account = reconcileCodexIdentity(store.codex, session) ?? accountKeyOf('codex', session)
       }
     }
-    ;(store as Record<string, unknown>)[provider] = {
-      ...entry,
-      default: entry?.default ?? account,
-      accounts: { ...entry?.accounts, [account]: session },
-    } satisfies ProviderAccounts<SessionOf<K>>
+    Object.assign(store, {
+      [provider]: {
+        ...entry,
+        default: entry?.default ?? account,
+        accounts: { ...entry?.accounts, [account]: session },
+      } satisfies ProviderAccounts<SessionOf<K>>,
+    })
     await writeStore(store, path)
   })
 }
@@ -574,11 +580,13 @@ export async function deleteAccountSession(
     if (Object.keys(accounts).length === 0) {
       delete store[provider]
     } else {
-      ;(store as Record<string, unknown>)[provider] = {
-        ...entry,
-        ...entry.default === account ? { default: Object.keys(accounts)[0] } : { default: entry.default },
-        accounts,
-      }
+      Object.assign(store, {
+        [provider]: {
+          ...entry,
+          ...entry.default === account ? { default: Object.keys(accounts)[0] } : { default: entry.default },
+          accounts,
+        },
+      })
     }
     await writeStore(store, path)
   })
@@ -602,7 +610,7 @@ export async function setDefaultAccount(
     if (entry === undefined || !Object.hasOwn(entry.accounts, account)) {
       throw new Error(`no ${provider} account "${account}" is logged in`)
     }
-    ;(store as Record<string, unknown>)[provider] = { ...entry, default: account }
+    Object.assign(store, { [provider]: { ...entry, default: account } })
     await writeStore(store, path)
   })
 }

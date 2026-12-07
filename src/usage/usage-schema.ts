@@ -10,7 +10,7 @@ import { CACHE_WRITE_SPLIT_PROVIDER, type TrackedProvider } from './constants.js
 export type { TrackedProvider } from './constants.js'
 import {
   REQUIRED_BUCKETS, SPLIT_BUCKETS, isTrackedProvider,
-  type AccountState, type SeriesState, type TokenCounts, type WindowUsageEntry,
+  type AccountState, type EntryKind, type SeriesState, type StartSource, type TokenCounts, type WindowKind, type WindowUsageEntry,
 } from './window-tracker.js'
 
 /** Per-model sums of one entry. */
@@ -37,12 +37,16 @@ export interface OpenFile {
   accounts: AccountState[]
 }
 
-const ENTRY_KINDS: readonly string[] = ['5h', 'weekly', 'monthly', 'unclassified', 'pending']
-const WINDOW_KINDS: readonly string[] = ['5h', 'weekly', 'monthly', 'unclassified']
-const START_SOURCES: readonly string[] = ['disclosed', 'length', 'nominal', 'previous-reset', 'redemption', 'first-usage', 'observed']
-const STATUSES: readonly string[] = ['open', 'closed', 'ended-early']
-const WINDOW0_REASONS: readonly string[] = ['tracking-start', 'cleared']
-const END_REASONS: readonly string[] = ['detected', 'redemption']
+type EntryStatus = WindowUsageEntry['status']
+type Window0Reason = NonNullable<WindowUsageEntry['window0']>
+type EndReason = NonNullable<WindowUsageEntry['endReason']>
+
+const ENTRY_KINDS: readonly EntryKind[] = ['5h', 'weekly', 'monthly', 'unclassified', 'pending']
+const WINDOW_KINDS: readonly WindowKind[] = ['5h', 'weekly', 'monthly', 'unclassified']
+const START_SOURCES: readonly StartSource[] = ['disclosed', 'length', 'nominal', 'previous-reset', 'redemption', 'first-usage', 'observed']
+const STATUSES: readonly EntryStatus[] = ['open', 'closed', 'ended-early']
+const WINDOW0_REASONS: readonly Window0Reason[] = ['tracking-start', 'cleared']
+const END_REASONS: readonly EndReason[] = ['detected', 'redemption']
 
 type Json = Record<string, unknown>
 
@@ -55,26 +59,41 @@ function isInstant(value: unknown): value is number {
 }
 
 function isCount(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+function isTrue(value: unknown): value is true {
+  return value === true
+}
+
+function isPositiveInstant(value: unknown): value is number {
+  return isInstant(value) && value > 0
 }
 
 function isPercent(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
 }
 
-function oneOf(value: unknown, allowed: readonly string[]): boolean {
-  return typeof value === 'string' && allowed.includes(value)
+function oneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
+  return allowed.some(item => item === value)
 }
 
 /** Copy `key` from `from` when present and `valid`; `false` when present but invalid. */
-function copyOptional(to: Json, from: Json, key: string, valid: (value: unknown) => boolean): boolean {
-  if (from[key] === undefined) return true
-  if (!valid(from[key])) return false
-  to[key] = from[key]
+function copyOptional<T extends object, K extends keyof T & string>(
+  to: T, from: Json, key: K, valid: (value: unknown) => value is NonNullable<T[K]>,
+): boolean {
+  const field = from[key]
+  if (field === undefined) return true
+  if (!valid(field)) return false
+  to[key] = field
   return true
 }
 
-function isResetRange(value: unknown): boolean {
+function isResetRange(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length === 2 && isInstant(value[0]) && isInstant(value[1])
 }
 
@@ -92,8 +111,11 @@ function sanitizeBuckets(value: unknown, split: boolean): ModelSums | undefined 
   if (!isObject(value)) return undefined
   const models: ModelSums = {}
   for (const [model, sums] of Object.entries(value)) {
-    if (!isObject(sums) || !REQUIRED_BUCKETS.every(bucket => isCount(sums[bucket]))) return undefined
-    const counts = Object.fromEntries(REQUIRED_BUCKETS.map(bucket => [bucket, sums[bucket]])) as unknown as TokenCounts
+    if (!isObject(sums)) return undefined
+    const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens } = sums
+    if (!isCount(inputTokens) || !isCount(outputTokens) || !isCount(cacheReadTokens)
+      || !isCount(cacheWriteTokens) || !isCount(reasoningTokens)) return undefined
+    const counts: TokenCounts = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens }
     if (split) {
       for (const bucket of SPLIT_BUCKETS) {
         const count = sums[bucket]
@@ -138,26 +160,26 @@ export function sanitizeEntry(provider: TrackedProvider, value: unknown): Window
   if (models === undefined) return undefined
   const days = value.days === undefined ? undefined : sanitizeDays(provider, value.days)
   if (value.days !== undefined && days === undefined) return undefined
-  const entry: Json = {
+  const entry: WindowUsageEntry = {
     v: 1, id: value.id, provider, account: value.account, kind: value.kind,
     startSource: value.startSource, status: value.status, countedFrom: value.countedFrom, models, ...days === undefined ? {} : { days },
   }
-  const optional: [string, (field: unknown) => boolean][] = [
-    ['window0', field => oneOf(field, WINDOW0_REASONS)],
-    ['scope', field => typeof field === 'string'],
-    ['startsAt', isInstant],
-    ['resetsAt', isInstant],
-    ['resetRange', isResetRange],
-    ['endedAt', isInstant],
-    ['endReason', field => oneOf(field, END_REASONS)],
-    ['lastAddedAt', isInstant],
-    ['quotaUsedPercent', isPercent],
-    ['quotaPeakPercent', isPercent],
-    ['quotaObservedAt', isInstant],
+  const accepted = [
+    copyOptional(entry, value, 'window0', (field): field is Window0Reason => oneOf(field, WINDOW0_REASONS)),
+    copyOptional(entry, value, 'scope', isString),
+    copyOptional(entry, value, 'startsAt', isInstant),
+    copyOptional(entry, value, 'resetsAt', isInstant),
+    copyOptional(entry, value, 'resetRange', isResetRange),
+    copyOptional(entry, value, 'endedAt', isInstant),
+    copyOptional(entry, value, 'endReason', (field): field is EndReason => oneOf(field, END_REASONS)),
+    copyOptional(entry, value, 'lastAddedAt', isInstant),
+    copyOptional(entry, value, 'quotaUsedPercent', isPercent),
+    copyOptional(entry, value, 'quotaPeakPercent', isPercent),
+    copyOptional(entry, value, 'quotaObservedAt', isInstant),
   ]
-  if (!optional.every(([key, valid]) => copyOptional(entry, value, key, valid))) return undefined
-  if (Array.isArray(entry.resetRange)) entry.resetRange = [...entry.resetRange]
-  return entry as unknown as WindowUsageEntry
+  if (!accepted.every(Boolean)) return undefined
+  if (entry.resetRange !== undefined) entry.resetRange = [...entry.resetRange]
+  return entry
 }
 
 /** The held sum of a series: aggregate instants and sums only. */
@@ -174,28 +196,28 @@ function sanitizeSeries(provider: TrackedProvider, value: unknown): SeriesState 
   if (!isObject(value) || typeof value.key !== 'string' || !oneOf(value.kind, WINDOW_KINDS)
     || typeof value.resetReported !== 'boolean' || typeof value.anchored !== 'boolean'
     || !Array.isArray(value.entryIds) || !value.entryIds.every(id => typeof id === 'string')) return undefined
-  const series: Json = {
+  const series: SeriesState = {
     key: value.key, kind: value.kind, resetReported: value.resetReported, anchored: value.anchored, entryIds: [...value.entryIds],
   }
-  const optional: [string, (field: unknown) => boolean][] = [
-    ['scope', field => typeof field === 'string'],
-    ['lengthMs', field => isInstant(field) && field > 0],
-    ['lastReset', isInstant],
-    ['pendingR1', isInstant],
-    ['countFloor', isInstant],
-    ['window0', field => typeof field === 'string'],
-    ['open', field => typeof field === 'string'],
-    ['lastEnd', isInstant],
-    ['absent', field => field === true],
-    ['turnedAway', field => field === true],
+  const accepted = [
+    copyOptional(series, value, 'scope', isString),
+    copyOptional(series, value, 'lengthMs', isPositiveInstant),
+    copyOptional(series, value, 'lastReset', isInstant),
+    copyOptional(series, value, 'pendingR1', isInstant),
+    copyOptional(series, value, 'countFloor', isInstant),
+    copyOptional(series, value, 'window0', isString),
+    copyOptional(series, value, 'open', isString),
+    copyOptional(series, value, 'lastEnd', isInstant),
+    copyOptional(series, value, 'absent', isTrue),
+    copyOptional(series, value, 'turnedAway', isTrue),
   ]
-  if (!optional.every(([key, valid]) => copyOptional(series, value, key, valid))) return undefined
+  if (!accepted.every(Boolean)) return undefined
   if (value.held !== undefined) {
     const held = sanitizeHeld(provider, value.held)
     if (held === undefined) return undefined
     series.held = held
   }
-  return series as unknown as SeriesState
+  return series
 }
 
 /** A copy of one account's tracker state holding only {@link AccountState} keys, or `undefined` when invalid. */
@@ -312,7 +334,7 @@ export function combineModels(a: ModelSums, b: ModelSums, sign: 1 | -1 = 1): Mod
 }
 
 function zeroLike(counts: TokenCounts): TokenCounts {
-  const zero = Object.fromEntries(REQUIRED_BUCKETS.map(bucket => [bucket, 0])) as unknown as TokenCounts
+  const zero: TokenCounts = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
   for (const bucket of SPLIT_BUCKETS) if (counts[bucket] !== undefined) zero[bucket] = 0
   return zero
 }

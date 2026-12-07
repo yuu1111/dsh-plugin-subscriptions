@@ -48,8 +48,13 @@ for (const provider of ['codex', 'grok'] as const) {
     const settings = { models: [{ id: 'test-model', name: 'Test' }], tokens, discovery: false, streamIdleTimeoutMs: 1000 }
     const adapter = provider === 'codex' ? new CodexAdapter(settings) : new GrokAdapter(settings)
     const calls: { url: string; headers: Headers; body: Record<string, unknown> }[] = []
+    const parseBody = (body: unknown): Record<string, unknown> => {
+      const parsed: unknown = JSON.parse(String(body))
+      assert.ok(typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed))
+      return Object.fromEntries(Object.entries(parsed))
+    }
     t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) as Record<string, unknown> })
+      calls.push({ url: String(url), headers: new Headers(init?.headers), body: parseBody(init?.body) })
       return new Response('data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\ndata: [DONE]\n\n')
     })
     const ids = ['session-a', 'session-a', 'session-b', undefined, undefined, '', '']

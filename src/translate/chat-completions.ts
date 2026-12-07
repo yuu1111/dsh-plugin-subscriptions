@@ -192,6 +192,11 @@ export interface ChatCompletionsStreamEvent {
   usage?: ChatCompletionsUsage | null
 }
 
+/** Every field of the event shape is optional, so a JSON object is the whole structural requirement. */
+function isStreamEvent(value: unknown): value is ChatCompletionsStreamEvent {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** Chat completions `usage` object shape. */
 export interface ChatCompletionsUsage {
   prompt_tokens: number
@@ -290,7 +295,7 @@ export class ChatCompletionsStreamTranslator {
   }
 
   private closeAll(chunks: StreamChunk[]): void {
-    for (const key of [...this.blocks.keys()]) this.close(key, chunks)
+    for (const key of this.blocks.keys()) this.close(key, chunks)
   }
 
   /** Build the terminal finish chunk for one wire finish reason. */
@@ -435,13 +440,16 @@ export async function* streamChatCompletions(
       yield* translator.flush()
       return
     }
-    let event: ChatCompletionsStreamEvent
+    let parsed: unknown
     try {
-      event = JSON.parse(sseEvent.data) as ChatCompletionsStreamEvent
+      parsed = JSON.parse(sseEvent.data)
     } catch {
       throw new LlmError(`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`, 'MALFORMED_RESPONSE')
     }
-    yield* translator.push(event)
+    if (!isStreamEvent(parsed)) {
+      throw new LlmError(`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`, 'MALFORMED_RESPONSE')
+    }
+    yield* translator.push(parsed)
     if (translator.terminated) return
   }
   yield* translator.flush()

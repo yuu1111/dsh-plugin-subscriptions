@@ -45,7 +45,6 @@ const MODEL_FILTER_THRESHOLD = 8
 
 /** Subscription provider ids, fixed by the node half's OAuth adapters. */
 export type SubscriptionProvider = 'codex' | 'claude' | 'grok' | 'copilot' | 'antigravity'
-export type UsageProvider = Exclude<SubscriptionProvider, 'copilot'>
 
 /** One logged-in account as answered by the `status` endpoint. */
 export interface AccountStatus {
@@ -128,12 +127,6 @@ export interface ModelDefaultView {
   efforts: { id: string; name: string }[]
   /** The user-configured default effort, when set. */
   configured?: string
-}
-
-/** `modelDefaults` endpoint value: one provider's picker state. */
-export interface ModelDefaultsCatalog {
-  provider: SubscriptionProvider
-  models: ModelDefaultView[]
 }
 
 /** `proxyGet` endpoint value: the node half owns this shape (no secrets). */

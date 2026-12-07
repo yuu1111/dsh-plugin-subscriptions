@@ -103,7 +103,7 @@ export class PoolAdapter extends LlmAdapter {
   /** Drop members whose adapter is not registered (copy — caller state is shared). */
   private usable(pools: Map<string, PoolDefinition>): Map<string, PoolDefinition> {
     const result = new Map<string, PoolDefinition>(pools)
-    for (const [id, definition] of [...result]) {
+    for (const [id, definition] of pools) {
       const kept = definition.members.filter(member => this.options.adapters[member.provider] !== undefined)
       if (kept.length === 0) result.delete(id)
       else if (kept.length < definition.members.length) result.set(id, { ...definition, members: kept })
@@ -233,9 +233,7 @@ export class PoolAdapter extends LlmAdapter {
       }
     }
     if (resolved.length === 0) {
-      throw new LlmError(`pool "${model}" has no usable member`, 'NO_ADAPTER', {
-        ...lastFailure === undefined ? {} : { cause: lastFailure },
-      })
+      throw new LlmError(`pool "${model}" has no usable member`, 'NO_ADAPTER', lastFailure === undefined ? {} : { cause: lastFailure })
     }
     const contextWindows = resolved.map(info => info.context?.contextWindow).filter(isNumber)
     const maxTokens = resolved.map(info => info.defaultMaxTokens).filter(isNumber)

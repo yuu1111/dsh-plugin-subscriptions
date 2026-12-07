@@ -28,6 +28,7 @@ import {
 import { isTrackedProvider } from '../usage/window-tracker.js'
 import { UsageUnavailable } from '../usage/service.js'
 import { VIEW_KINDS } from '../usage/window-view.js'
+import { isRecord } from '../is-record.js'
 
 /** Internal endpoint dispatcher used after the host authenticates an exact Fetch route. */
 export type SubscriptionsRpcHandler = (
@@ -158,15 +159,6 @@ export interface ModelDefaultsCatalog {
   models: ModelDefaultView[]
 }
 
-/** Per-account catalog returned by providerSettings, including providers without usage APIs. */
-export interface ProviderAccountCatalog {
-  key: string
-  /** Original identity; the editable alias lives in settings.accounts[key].alias. */
-  label: string
-  models: { id: string; name: string }[]
-  unavailable?: boolean
-}
-
 /** Provider and account preference operations behind providerSettings/setProviderSettings. */
 export interface ProviderSettingsController {
   /** Local preferences only: status must not fetch a model catalog. */
@@ -278,11 +270,19 @@ interface ClientRequestEnvelope {
   payload: unknown
 }
 
+function requireRecord(payload: unknown): Record<string, unknown> {
+  if (!isRecord(payload)) throw new BadRequest('payload must be an object')
+  return payload
+}
+
+function readField(payload: unknown, field: string): unknown {
+  return isRecord(payload) ? payload[field] : undefined
+}
+
 function readEnvelope(body: unknown): ClientRequestEnvelope | undefined {
-  if (typeof body !== 'object' || body === null) return undefined
-  const record = body as Record<string, unknown>
-  if (record.type !== 'client-request' || typeof record.rpcId !== 'string' || typeof record.method !== 'string') return undefined
-  return { type: 'client-request', rpcId: record.rpcId, method: record.method, payload: record.payload }
+  if (!isRecord(body)) return undefined
+  if (body.type !== 'client-request' || typeof body.rpcId !== 'string' || typeof body.method !== 'string') return undefined
+  return { type: 'client-request', rpcId: body.rpcId, method: body.method, payload: body.payload }
 }
 
 function serverResponse(rpcId: string, result: RpcResult<unknown>): Response {
@@ -353,8 +353,7 @@ function failure(error: unknown): RpcResult<unknown> {
 }
 
 function readProvider(payload: unknown): ProviderId {
-  if (typeof payload !== 'object' || payload === null) throw new BadRequest('payload must be an object')
-  const provider = (payload as Record<string, unknown>).provider
+  const provider = requireRecord(payload).provider
   if (typeof provider !== 'string' || !(PROVIDER_IDS as readonly string[]).includes(provider)) {
     throw new BadRequest(`payload.provider must be one of ${PROVIDER_IDS.join(', ')}`)
   }
@@ -371,7 +370,7 @@ function readUsageProvider(payload: unknown): TrackedProvider {
 /** Validate the `accountUsage` payload's shape; the kind and scope are checked against the account's report later. */
 function readAccountUsage(payload: unknown): AccountUsagePayload {
   const provider = readUsageProvider(payload)
-  const record = payload as Record<string, unknown>
+  const record = requireRecord(payload)
   const { account, kind, scope, at } = record
   if (account !== undefined && (typeof account !== 'string' || account.length === 0)) throw new BadRequest('payload.account must be a non-empty string when present')
   if (kind !== undefined && (typeof kind !== 'string' || !USAGE_QUERY_KINDS.includes(kind))) {
@@ -392,8 +391,8 @@ function readAccountUsage(payload: unknown): AccountUsagePayload {
 /** Validate the `usageDashboard` payload's optional filters and range. */
 function readUsageDashboard(payload: unknown): UsageDashboardPayload {
   if (payload === undefined || payload === null) return {}
-  if (typeof payload !== 'object' || Array.isArray(payload)) throw new BadRequest('payload must be an object')
-  const record = payload as Record<string, unknown>
+  if (Array.isArray(payload)) throw new BadRequest('payload must be an object')
+  const record = requireRecord(payload)
   const { provider, account, range } = record
   let parsedProvider: TrackedProvider | 'all' | undefined
   if (provider !== undefined) {
@@ -415,15 +414,14 @@ function readUsageDashboard(payload: unknown): UsageDashboardPayload {
 
 /** `clearUsageHistory`: `'all'` or one tracked provider (Copilot is unsupported whatever `confirm` says), then `confirm: true` exactly. */
 function readClearUsage(payload: unknown): TrackedProvider | 'all' {
-  if (typeof payload !== 'object' || payload === null) throw new BadRequest('payload must be an object')
-  const record = payload as Record<string, unknown>
+  const record = requireRecord(payload)
   const provider = record.provider === 'all' ? 'all' : readUsageProvider(payload)
   if (record.confirm !== true) throw new BadRequest('payload.confirm must be true')
   return provider
 }
 
 function readString(payload: unknown, field: string): string {
-  const value = (payload as Record<string, unknown>)[field]
+  const value = readField(payload, field)
   if (typeof value !== 'string' || value.length === 0) {
     throw new BadRequest(`payload.${field} must be a non-empty string`)
   }
@@ -434,7 +432,7 @@ function readString(payload: unknown, field: string): string {
 function readModelDefaultInput(payload: unknown): { provider: ProviderId; model: string; effort?: string } {
   const provider = readProvider(payload)
   const model = readString(payload, 'model')
-  const record = payload as Record<string, unknown>
+  const record = requireRecord(payload)
   let effort: string | undefined
   if (record.effort !== undefined) {
     if (typeof record.effort !== 'string' || record.effort.length === 0) {
@@ -451,7 +449,7 @@ function readModelDefaultInput(payload: unknown): { provider: ProviderId; model:
 
 /** Validate the optional Claude login method. */
 function readLoginMethod(payload: unknown, provider: ProviderId): LoginMethod | undefined {
-  const method = (payload as Record<string, unknown>).method
+  const method = readField(payload, 'method')
   if (method === undefined) return undefined
   if (provider !== 'claude') throw new BadRequest('payload.method is only valid for claude')
   if (method !== 'oauth' && method !== 'keychain') {
@@ -462,7 +460,7 @@ function readLoginMethod(payload: unknown, provider: ProviderId): LoginMethod | 
 
 /** Validate the `setSpeed` endpoint's tier. */
 function readSpeedTier(payload: unknown): SpeedTier {
-  const tier = (payload as Record<string, unknown>).tier
+  const tier = readField(payload, 'tier')
   if (tier !== 'standard' && tier !== 'fast') {
     throw new BadRequest('payload.tier must be "standard" or "fast"')
   }
@@ -471,8 +469,7 @@ function readSpeedTier(payload: unknown): SpeedTier {
 
 /** Validate the `image` endpoint's payload into a full attachment reference. */
 function readImageRef(payload: unknown): ImageAttachmentRef {
-  if (typeof payload !== 'object' || payload === null) throw new BadRequest('payload must be an object')
-  const record = payload as Record<string, unknown>
+  const record = requireRecord(payload)
   const attachmentId = record.attachmentId
   if (typeof attachmentId !== 'string' || attachmentId.length === 0) {
     throw new BadRequest('payload.attachmentId must be a non-empty string')
@@ -507,8 +504,7 @@ function readImageRef(payload: unknown): ImageAttachmentRef {
  * inside the plugin's videos directory.
  */
 function readVideoName(payload: unknown): string {
-  if (typeof payload !== 'object' || payload === null) throw new BadRequest('payload must be an object')
-  const name = (payload as Record<string, unknown>).name
+  const name = requireRecord(payload).name
   if (typeof name !== 'string' || !VIDEO_NAME_PATTERN.test(name)) {
     throw new BadRequest('payload.name must be a bare .mp4 file name')
   }
@@ -517,8 +513,8 @@ function readVideoName(payload: unknown): string {
 
 /** Validate the usage/model catalog endpoints' optional force flag. */
 function readForce(payload: unknown): boolean {
-  if (typeof payload !== 'object' || payload === null) return false
-  const force = (payload as Record<string, unknown>).force
+  if (!isRecord(payload)) return false
+  const force = payload.force
   if (force === undefined) return false
   if (typeof force !== 'boolean') throw new BadRequest('payload.force must be a boolean when present')
   return force
@@ -532,8 +528,7 @@ function readSessionId(payload: unknown): string {
 
 /** Validate a `proxySet` payload into a shape `ProxyInput` accepts. */
 function readProxyInput(payload: unknown): ProxyInput {
-  if (typeof payload !== 'object' || payload === null) throw new BadRequest('payload must be an object')
-  const record = payload as Record<string, unknown>
+  const record = requireRecord(payload)
   if (typeof record.enabled !== 'boolean') throw new BadRequest('payload.enabled must be a boolean')
   if (typeof record.url !== 'string') throw new BadRequest('payload.url must be a string')
   let username: string | undefined
@@ -566,8 +561,8 @@ function readProxyInput(payload: unknown): ProxyInput {
 
 /** Validate a `proxyTest` payload (the destination URL and an optional draft). */
 function readProxyTestPayload(payload: unknown): { url?: string; proxy?: ProxyDraft } {
-  if (typeof payload !== 'object' || payload === null) return {}
-  const record = payload as Record<string, unknown>
+  if (!isRecord(payload)) return {}
+  const record = payload
   const url = record.url
   if (url === undefined && record.proxy === undefined) return {}
   if (url !== undefined && (typeof url !== 'string' || url.length === 0)) {
@@ -575,10 +570,10 @@ function readProxyTestPayload(payload: unknown): { url?: string; proxy?: ProxyDr
   }
   let proxy: ProxyDraft | undefined
   if (record.proxy !== undefined) {
-    if (typeof record.proxy !== 'object' || record.proxy === null) {
+    const draftRecord = record.proxy
+    if (!isRecord(draftRecord)) {
       throw new BadRequest('payload.proxy must be an object when present')
     }
-    const draftRecord = record.proxy as Record<string, unknown>
     if (typeof draftRecord.url !== 'string' || draftRecord.url.length === 0) {
       throw new BadRequest('payload.proxy.url must be a non-empty string')
     }
@@ -641,13 +636,13 @@ async function dispatch(
     case 'setProviderSettings': {
       if (!providerSettings) throw new BadRequest('provider settings are unavailable')
       const provider = readProvider(payload)
-      await providerSettings.set(provider, (payload as Record<string, unknown>).settings)
+      await providerSettings.set(provider, readField(payload, 'settings'))
       return ok({ ok: true })
     }
     case 'setProviderEnabled': {
       if (!providerSettings?.setEnabled) throw new BadRequest('provider settings are unavailable')
       const provider = readProvider(payload)
-      const enabled = (payload as Record<string, unknown>).enabled
+      const enabled = readField(payload, 'enabled')
       if (typeof enabled !== 'boolean') throw new BadRequest('payload.enabled must be a boolean')
       await providerSettings.setEnabled(provider, enabled)
       return ok({ ok: true })
@@ -711,10 +706,10 @@ async function dispatch(
       return ok(await controller.readVideo(readVideoName(payload), signal))
     case 'speed':
       return ok(await speed.speed(readSessionId(payload),
-        (payload as Record<string, unknown>).model === undefined ? undefined : readString(payload, 'model')))
+        readField(payload, 'model') === undefined ? undefined : readString(payload, 'model')))
     case 'setSpeed':
       await speed.setSpeed(readSessionId(payload), readSpeedTier(payload),
-        (payload as Record<string, unknown>).model === undefined ? undefined : readString(payload, 'model'))
+        readField(payload, 'model') === undefined ? undefined : readString(payload, 'model'))
       return ok({ ok: true })
     case 'proxyGet':
       if (proxy === undefined) throw new BadRequest('proxy configuration is unavailable')
@@ -780,7 +775,7 @@ export function registerAuthRpc(
         return failure(error)
       }
     }
-    const register = connection.fetch.register as unknown as FetchRegisterCompat
+    const register: FetchRegisterCompat = connection.fetch.register
     for (const endpoint of SUBSCRIPTIONS_AUTH_ENDPOINTS) {
       ctx.effect(
         () => register(fetchRouteFor(endpoint, handler)),

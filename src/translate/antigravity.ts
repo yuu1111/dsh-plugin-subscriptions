@@ -21,6 +21,7 @@ import { withToolResultImages } from './resolved.js'
 import { parseSse } from './sse.js'
 import { antigravityThinking } from './antigravity-thinking.js'
 import { antigravityToolParameters } from './antigravity-schema.js'
+import { isRecord } from '../is-record.js'
 
 /** Metadata retained with an assistant block for lossless Antigravity replay. */
 interface AntigravityBlockReplay {
@@ -42,6 +43,11 @@ export interface AntigravityPart {
   inlineData?: { mimeType: string; data: string }
   functionCall?: { id?: string; name?: string; args?: unknown }
   functionResponse?: { id: string; name: string; response: Record<string, unknown> }
+}
+
+/** A response part: `inlineData` is unvalidated wire data until the image saver checks it. */
+export interface AntigravityResponsePart extends Omit<AntigravityPart, 'inlineData'> {
+  inlineData?: unknown
 }
 
 /** Full Antigravity request envelope. */
@@ -78,8 +84,8 @@ function toolResultValue(block: ResolvedToolResultBlock): Record<string, unknown
   } catch {
     return { output: text, ...block.isError === true ? { isError: true } : {} }
   }
-  if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-    return { ...parsed as Record<string, unknown>, ...block.isError === true ? { isError: true } : {} }
+  if (isRecord(parsed)) {
+    return { ...parsed, ...block.isError === true ? { isError: true } : {} }
   }
   return { output: parsed, ...block.isError === true ? { isError: true } : {} }
 }
@@ -98,7 +104,7 @@ function replayBlocks(message: TranslatableMessage, model?: string, wireModel = 
   if (wireModel !== undefined && (response.wireModel ?? (message.source?.kind === 'model' ? message.source.model : undefined)) !== wireModel) return []
   return envelope.blocks.map((entry): AntigravityBlockReplay => {
     if (typeof entry !== 'object' || entry === null) return {}
-    const signature = (entry as Record<string, unknown>).thoughtSignature
+    const signature = 'thoughtSignature' in entry ? entry.thoughtSignature : undefined
     return typeof signature === 'string' && signature.length > 0 ? { thoughtSignature: signature } : {}
   })
 }
@@ -254,7 +260,7 @@ export function toAntigravityRequest(
   }
   let maxOutputTokens = options.maxTokens
   // Claude models on the streaming path reject maxOutputTokens >= 65535
-  if (forStreaming && maxOutputTokens !== undefined && /^claude-/.test(options.model) && maxOutputTokens >= 65535) {
+  if (forStreaming && maxOutputTokens !== undefined && options.model.startsWith('claude-') && maxOutputTokens >= 65535) {
     maxOutputTokens = 64000
   }
   const generationConfig: Record<string, unknown> = {
@@ -291,7 +297,7 @@ export function toAntigravityRequest(
 export interface AntigravityResponseEvent {
   response?: {
     candidates?: {
-      content?: { parts?: AntigravityPart[] }
+      content?: { parts?: AntigravityResponsePart[] }
       finishReason?: string
     }[]
     usageMetadata?: {
@@ -302,6 +308,45 @@ export interface AntigravityResponseEvent {
       cachedContentTokenCount?: number
     }
   }
+}
+
+function hasOnly(record: Record<string, unknown>, keys: readonly string[], type: 'string' | 'number' | 'boolean'): boolean {
+  return Object.entries(record).every(([key, value]) => !keys.includes(key) || value === undefined || typeof value === type)
+}
+
+function isResponsePart(value: unknown): value is AntigravityResponsePart {
+  if (!isRecord(value) || !hasOnly(value, ['text', 'thoughtSignature'], 'string') || !hasOnly(value, ['thought'], 'boolean')) return false
+  const { functionCall } = value
+  return functionCall === undefined || isRecord(functionCall) && hasOnly(functionCall, ['id', 'name'], 'string')
+}
+
+function isCandidate(value: unknown): boolean {
+  if (!isRecord(value) || !hasOnly(value, ['finishReason'], 'string')) return false
+  const { content } = value
+  if (content === undefined) return true
+  if (!isRecord(content)) return false
+  return content.parts === undefined || Array.isArray(content.parts) && content.parts.every(isResponsePart)
+}
+
+/** Checks the fields the translator reads. `inlineData` stays unchecked: the image saver rejects a bad one with its own error code. */
+function isAntigravityResponseEvent(value: unknown): value is AntigravityResponseEvent {
+  if (!isRecord(value)) return false
+  const { response } = value
+  if (response === undefined) return true
+  if (!isRecord(response)) return false
+  const { candidates, usageMetadata } = response
+  return (candidates === undefined || Array.isArray(candidates) && candidates.every(isCandidate))
+    && (usageMetadata === undefined || isRecord(usageMetadata)
+      && hasOnly(usageMetadata, ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'totalTokenCount', 'cachedContentTokenCount'], 'number'))
+}
+
+/**
+ * Validate one decoded response frame.
+ * @throws LlmError MALFORMED_RESPONSE when the frame does not have the shape the translator reads.
+ */
+export function parseAntigravityEvent(value: unknown): AntigravityResponseEvent {
+  if (!isAntigravityResponseEvent(value)) throw new LlmError('malformed Antigravity response payload', 'MALFORMED_RESPONSE')
+  return value
 }
 
 /** Map Gemini usage metadata to the harness's disjoint counters. */
@@ -366,7 +411,7 @@ export class AntigravityStreamTranslator {
   }
 
   private closeAll(chunks: StreamChunk[]): void {
-    for (const key of [...this.blocks.keys()]) this.close(key, chunks)
+    for (const key of Array.from(this.blocks.keys())) this.close(key, chunks)
   }
 
   private finish(reason: string | undefined): StreamChunk {
@@ -472,13 +517,13 @@ export async function* streamAntigravity(
   const translator = new AntigravityStreamTranslator(attachments, signal)
   for await (const event of parseSse(stream, onActivity)) {
     if (event.data === '[DONE]') break
-    let parsed: AntigravityResponseEvent
+    let parsed: unknown
     try {
-      parsed = JSON.parse(event.data) as AntigravityResponseEvent
+      parsed = JSON.parse(event.data)
     } catch {
       throw new LlmError('malformed Antigravity SSE payload', 'MALFORMED_RESPONSE')
     }
-    yield* await translator.push(parsed)
+    yield* await translator.push(parseAntigravityEvent(parsed))
     if (translator.terminated) return
   }
   if (!translator.terminated) {

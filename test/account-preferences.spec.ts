@@ -21,7 +21,9 @@ class Raw extends LlmAdapter {
   async listOwnModels(provider: string, account?: string) { return [{ provider, id: 'm:/模型', name: 'Model' }, ...(account === 'b' ? [{ provider, id: 'exclusive', name: 'Exclusive' }] : [])] }
   async resolveOwnModel(provider: string, model: string, account?: string) { this.calls.push(`resolve:${account}:${model}`); return { provider, id: model, name: 'Model', context: { contextWindow: account === 'b' ? 200 : 100 } } }
   clearAccountCatalog() {}
-  async *stream(): AsyncIterable<StreamChunk> { throw new Error('default path forbidden') }
+  stream(): AsyncIterable<StreamChunk> {
+    return { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error('default path forbidden')) }) }
+  }
   async *streamAccount(options: GenerateOptions, account: string): AsyncIterable<StreamChunk> { this.calls.push(`stream:${account}:${options.model}`); if (this.failAccount === account) throw new LlmError('quota exhausted', 'RATE_LIMIT'); yield { type: 'text-delta', index: 0, text: 'ok' }; yield { type: 'finish', reason: { kind: 'stop' } } }
 }
 const options = (model: string): GenerateOptions => ({ provider: 'codex', model, messages: [] })

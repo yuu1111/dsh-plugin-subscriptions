@@ -98,8 +98,8 @@ function resultText(block: ToolCallBlock): string {
 function resolveFileName(block: ToolCallBlock): string | undefined {
   if (!('kind' in block)) return undefined
   const meta = block.meta
-  if (typeof meta === 'object' && meta !== null) {
-    const fileName = (meta as Record<string, unknown>).fileName
+  if (typeof meta === 'object' && meta !== null && 'fileName' in meta) {
+    const fileName = meta.fileName
     if (typeof fileName === 'string' && fileName.length > 0) return fileName
   }
   const match = /^Saved video to (.+\.mp4)/m.exec(resultText(block))

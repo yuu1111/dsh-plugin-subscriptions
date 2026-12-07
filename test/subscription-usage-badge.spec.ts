@@ -7,6 +7,7 @@ const { AccountWindows, CodexExhaustionNotice, compactSegment, createCurrentMode
   collapsedDisplays, expandedDisplays, retainSubscriptionSelection, usageBadgeIcon } = await import('../src/client/SubscriptionUsageBadge.js')
 const { ImageGenerateToolview } = await import('../src/client/ImageGenerateToolview.js')
 const { VideoGenerateToolview } = await import('../src/client/VideoGenerateToolview.js')
+import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ProviderUsageDisplay } from '../src/client/SubscriptionUsageBadge.js'
 import type { UsageWindow } from '../src/client/SubscriptionsSection.js'
 import { en, zh } from '../src/client/locales.js'
@@ -45,19 +46,28 @@ test('media views observe streaming prompt updates and settled arguments', () =>
   }
 })
 
+/** Older hosts publish tool calls without the incremental argument view; the type still requires it. */
+function legacyView(block: ToolCallBlock): ToolCallBlock {
+  const copy: ToolCallBlock = { ...block }
+  const mutable: { args?: unknown } = copy
+  delete mutable.args
+  return copy
+}
+
 test('media views support legacy calls without argument views', () => {
   for (const [Component, name] of [[ImageGenerateToolview, 'image_generate'], [VideoGenerateToolview, 'video_generate']] as const) {
     const raw = JSON.stringify({ prompt: 'Legacy prompt', referenceImages: [{}, {}] })
-    const start = { phase: 'start', callId: 'legacy', name, turn: 0, step: 0, time: 0, subCalls: [], argsRaw: raw }
-    const result = { kind: 'tool-result', seq: 1, time: 0, callId: 'legacy', name,
-      call: { name, argsRaw: raw }, callTime: 0, content: [], subCalls: [], isError: false }
-    for (const legacy of [start, result]) {
-      const block = legacy as unknown as NonNullable<Parameters<typeof ImageGenerateToolview>[0]['block']>
+    const start = (argsRaw: string): ToolCallBlock => legacyView({
+      phase: 'start', callId: 'legacy', name, turn: 0, step: 0, time: 0, subCalls: [], args: PartialArguments.EMPTY, argsRaw,
+    })
+    const result = legacyView({ kind: 'tool-result', seq: 1, time: 0, callId: 'legacy', name, args: PartialArguments.EMPTY,
+      call: { name, argsRaw: raw }, callTime: 0, content: [], subCalls: [], isError: false })
+    for (const block of [start(raw), result]) {
       const html = renderToStaticMarkup(createElement(Component, { block }))
       assert.match(html, /Legacy prompt/)
       if (name === 'image_generate') assert.match(html, /\(2 ref\)/)
     }
-    const malformed = { ...start, argsRaw: 'invalid raw\nsecond line' } as unknown as NonNullable<Parameters<typeof ImageGenerateToolview>[0]['block']>
+    const malformed = start('invalid raw\nsecond line')
     assert.match(renderToStaticMarkup(createElement(Component, { block: malformed })), /invalid raw/)
   }
 })

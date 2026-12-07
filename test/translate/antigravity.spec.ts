@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { ToolCallId } from '../../src/compat.js'
 import { toAntigravityContents } from '../../src/translate/antigravity.js'
 
 const MODEL = 'gemini-3.8-flash-tiered'
@@ -14,20 +15,20 @@ function responseFor(text: string, isError = false): unknown {
   const messages = [
     {
       role: 'assistant',
-      content: [{ type: 'tool-call', id: 'c1', name: 'tool', arguments: '{}' }],
+      content: [{ type: 'tool-call', id: ToolCallId('c1'), name: 'tool', arguments: '{}' }],
     },
     {
       role: 'user',
       content: [
         {
           type: 'tool-result',
-          toolCallId: 'c1',
+          toolCallId: ToolCallId('c1'),
           content: [{ type: 'text', text }],
           isError,
         },
       ],
     },
-  ] as unknown as Messages
+  ] satisfies Messages
   for (const entry of toAntigravityContents(messages, MODEL)) {
     for (const part of entry.parts) {
       if (part.functionResponse !== undefined) return part.functionResponse.response
@@ -76,18 +77,18 @@ test('multiple tool results in one turn stay Struct compatible', () => {
     {
       role: 'assistant',
       content: [
-        { type: 'tool-call', id: 'c1', name: 'first', arguments: '{}' },
-        { type: 'tool-call', id: 'c2', name: 'second', arguments: '{}' },
+        { type: 'tool-call', id: ToolCallId('c1'), name: 'first', arguments: '{}' },
+        { type: 'tool-call', id: ToolCallId('c2'), name: 'second', arguments: '{}' },
       ],
     },
     {
       role: 'user',
       content: [
-        { type: 'tool-result', toolCallId: 'c1', content: [{ type: 'text', text: '{"ok":1}' }] },
-        { type: 'tool-result', toolCallId: 'c2', content: [{ type: 'text', text: '[1,2,3]' }] },
+        { type: 'tool-result', toolCallId: ToolCallId('c1'), content: [{ type: 'text', text: '{"ok":1}' }] },
+        { type: 'tool-result', toolCallId: ToolCallId('c2'), content: [{ type: 'text', text: '[1,2,3]' }] },
       ],
     },
-  ] as unknown as Messages
+  ] satisfies Messages
   const responses: unknown[] = []
   for (const entry of toAntigravityContents(messages, MODEL)) {
     for (const part of entry.parts) {

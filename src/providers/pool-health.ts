@@ -201,7 +201,7 @@ export class PoolHealthRegistry {
   /** Drop records of one provider, or of a single account when given (auth changes). */
   clear(provider: ProviderId, account?: string): void {
     const prefix = account === undefined ? `${provider}/` : `${provider}/${account}/`
-    for (const key of [...this.records.keys()]) {
+    for (const key of this.records.keys()) {
       if (key.startsWith(prefix)) this.records.delete(key)
     }
   }

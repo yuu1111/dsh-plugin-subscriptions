@@ -159,8 +159,20 @@ async function* serveOk(text = 'hi'): AsyncIterable<StreamChunk> {
   yield { type: 'finish', reason: { kind: 'stop' } }
 }
 
-async function* serveFail(error: LlmError): AsyncIterable<StreamChunk> {
-  throw error
+/** Fails on the first read, as a generator that throws before its first yield does. */
+function serveThrowing(run: () => void): AsyncIterable<StreamChunk> {
+  return {
+    [Symbol.asyncIterator]: () => ({
+      next: async () => {
+        run()
+        return { done: true, value: undefined }
+      },
+    }),
+  }
+}
+
+function serveFail(error: LlmError): AsyncIterable<StreamChunk> {
+  return serveThrowing(() => { throw error })
 }
 
 async function* servePartial(error: LlmError): AsyncIterable<StreamChunk> {
@@ -921,11 +933,11 @@ test('Codex stream overload preserves the reported seconds through pool exhausti
   const now = Date.now()
   t.mock.timers.enable({ apis: ['Date'], now })
   const { ResponsesStreamTranslator } = await import('../src/translate/responses.js')
-  const codex = new FakeAdapter(async function* () {
+  const codex = new FakeAdapter(() => serveThrowing(() => {
     new ResponsesStreamTranslator().push({ type: 'response.failed', response: { error: {
       code: 'server_is_overloaded', message: 'busy', headers: { 'retry-after-ms': null, 'retry-after': '120' },
     } } })
-  })
+  }))
   const { pool } = makePool({ codex })
   for (const expected of [120000, 30000]) {
     await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {

@@ -17,6 +17,17 @@ async function tempStorePath(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'dsh-models-')), 'models.json')
 }
 
+/** Read the store file back, checking only the shape these tests index into. */
+async function readCatalogFile(path: string): Promise<{ codex: unknown; accounts: { codex: Record<string, unknown> } }> {
+  const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+  assert.ok(typeof parsed === 'object' && parsed !== null && 'codex' in parsed && 'accounts' in parsed)
+  const { codex, accounts } = parsed
+  assert.ok(typeof accounts === 'object' && accounts !== null && 'codex' in accounts)
+  const section = accounts.codex
+  assert.ok(typeof section === 'object' && section !== null)
+  return { codex, accounts: { codex: Object.fromEntries(Object.entries(section)) } }
+}
+
 test('catalog store round-trips per-provider snapshots in one file', async () => {
   const path = await tempStorePath()
   const grok = catalogStore('grok', path)
@@ -196,7 +207,7 @@ test('concurrent provider and account saves on one file never lose a sibling sna
       catalogStore('codex', path).save(snapshot),
       ...accounts.map(account => accountCatalogStore('codex', account, path).save(snapshot)),
     ])
-    const file = JSON.parse(await readFile(path, 'utf8')) as { codex: unknown; accounts: { codex: Record<string, unknown> } }
+    const file = await readCatalogFile(path)
     assert.notEqual(file.codex, undefined)
     assert.deepEqual(Object.keys(file.accounts.codex).sort(), ['seed', ...accounts].sort(), `round ${round}`)
   }
@@ -209,7 +220,7 @@ test('account catalog store treats a malformed accounts section as absent', asyn
   assert.equal(await account.load(), undefined)
   await account.clear()
   await account.save({ at: 2, models: [{ id: 'b', name: 'B' }] })
-  const file = JSON.parse(await readFile(path, 'utf8')) as { codex: unknown; accounts: { codex: Record<string, unknown> } }
+  const file = await readCatalogFile(path)
   assert.deepEqual(Object.keys(file.accounts.codex), ['x'])
   assert.notEqual(file.codex, undefined, 'the provider entry survives the rewrite')
 })

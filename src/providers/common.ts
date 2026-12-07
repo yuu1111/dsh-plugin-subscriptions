@@ -18,6 +18,7 @@ import {
 import type { ProviderRequestId } from '@deepseek-ai/dsh-llm'
 import { durationMs, rateLimitDiagnostics, retryAfterInstant, waitFromReset } from './rate-limit.js'
 import type { RateLimitResetReader } from './rate-limit.js'
+import { isRecord } from '../is-record.js'
 
 /** One configured model catalog entry. */
 export interface ModelEntry {
@@ -89,10 +90,9 @@ export function llmErrorFromFailure(failure: LlmError['failure'], options?: Erro
     fromFailure?: (failure: LlmError['failure'], options?: ErrorOptions) => LlmError
   }
   if (typeof constructor.fromFailure === 'function') return constructor.fromFailure(failure, options)
-  const LegacyLlmError = LlmError as unknown as new (
-    message: string, code: string, options?: LlmError['failure'] & ErrorOptions,
-  ) => LlmError
-  return new LegacyLlmError(failure.message, failure.code, { ...failure, ...options })
+  const legacy: unknown = Reflect.construct(LlmError, [failure.message, failure.code, { ...failure, ...options }])
+  if (!(legacy instanceof LlmError)) throw new TypeError('LlmError construction did not produce an LlmError')
+  return legacy
 }
 
 /**
@@ -369,15 +369,17 @@ export async function oauthEndpointError(response: Response, label: string): Pro
   let oauthCode: string | undefined
   let detail = ''
   try {
-    const parsed = await response.json() as { error?: unknown; error_description?: unknown }
-    if (typeof parsed.error === 'string') {
-      oauthCode = parsed.error
-    } else if (typeof parsed.error === 'object' && parsed.error !== null) {
-      const nested = parsed.error as { code?: unknown; message?: unknown }
-      if (typeof nested.code === 'string' && nested.code.length > 0) oauthCode = nested.code
-      if (typeof nested.message === 'string') detail = nested.message
+    const parsed: unknown = await response.json()
+    if (isRecord(parsed)) {
+      if (typeof parsed.error === 'string') {
+        oauthCode = parsed.error
+      } else if (isRecord(parsed.error)) {
+        const nested = parsed.error
+        if (typeof nested.code === 'string' && nested.code.length > 0) oauthCode = nested.code
+        if (typeof nested.message === 'string') detail = nested.message
+      }
+      if (typeof parsed.error_description === 'string') detail = parsed.error_description
     }
-    if (typeof parsed.error_description === 'string') detail = parsed.error_description
     if (detail.length === 0) detail = oauthCode ?? ''
   } catch {
     // Only swallow error-body parsing: the HTTP status still identifies the failure.
@@ -424,9 +426,7 @@ export class TokenManager<S extends TimedSession> {
   /** The session whose refresh token the in-flight refresh is spending. */
   private attempted: S | undefined
 
-  constructor(private readonly options: TokenManagerOptions<S>) {
-    this.options = options
-  }
+  constructor(private readonly options: TokenManagerOptions<S>) {}
 
   /**
    * Read the stored session without any refresh side effect. Catalog queries

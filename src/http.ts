@@ -26,7 +26,7 @@ import { parseJsonText } from './json-text.js'
  * incompatible with the DOM shapes the provider code passes. The runtime
  * object is the same Web-fetch implementation Node uses.
  */
-const dispatchFetch = undiciFetch as unknown as typeof fetch
+const dispatchFetch = undiciFetch as typeof fetch
 
 /** Stored proxy configuration (the proxy.json shape). */
 export interface ProxyConfig {
@@ -278,7 +278,7 @@ async function loadConfigFile(path: string): Promise<ProxyConfig> {
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...DISABLED, bypass: [] }
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { ...DISABLED, bypass: [] }
     throw error
   }
   let parsed: unknown
@@ -290,7 +290,7 @@ async function loadConfigFile(path: string): Promise<ProxyConfig> {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('subscriptions proxy config must be a JSON object')
   }
-  const record = parsed as Record<string, unknown>
+  const record: Record<string, unknown> = { ...parsed }
   const enabled = record.enabled === true
   const url = typeof record.url === 'string' ? record.url : ''
   const username = typeof record.username === 'string' ? record.username : undefined

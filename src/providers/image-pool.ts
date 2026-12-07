@@ -89,8 +89,7 @@ export class ImageAccountPool {
     }
     if (lastError !== undefined) throw lastError
     const recovery = this.health.earliestRecovery(new Set(members.map(account => memberKey(provider, account, 'images'))))
-    throw new LlmError(`image_generate: all ${provider} image accounts are cooling down`, 'RATE_LIMIT', {
-      ...recovery === undefined ? {} : { providerRetryAfterMs: Math.max(0, recovery - Date.now()) },
-    })
+    throw new LlmError(`image_generate: all ${provider} image accounts are cooling down`, 'RATE_LIMIT',
+      recovery === undefined ? {} : { providerRetryAfterMs: Math.max(0, recovery - Date.now()) })
   }
 }

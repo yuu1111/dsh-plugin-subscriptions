@@ -96,7 +96,20 @@ function routeOf(value: unknown): Route | undefined {
  * bucket is counted as invalid rather than passed over.
  */
 function usageOf(value: unknown): HostTokenUsage | undefined {
-  return isObject(value) ? value as unknown as HostTokenUsage : undefined
+  if (!isObject(value)) return undefined
+  const { cacheReadTokens, cacheWriteTokens, reasoningTokens } = value
+  return {
+    inputTokens: bucketOf(value.inputTokens),
+    outputTokens: bucketOf(value.outputTokens),
+    ...cacheReadTokens === undefined || cacheReadTokens === null ? {} : { cacheReadTokens: bucketOf(cacheReadTokens) },
+    ...cacheWriteTokens === undefined || cacheWriteTokens === null ? {} : { cacheWriteTokens: bucketOf(cacheWriteTokens) },
+    ...reasoningTokens === undefined || reasoningTokens === null ? {} : { reasoningTokens: bucketOf(reasoningTokens) },
+  }
+}
+
+/** A non-number is not dropped to 0: NaN makes `validCounts` reject the sample instead of counting corrupt usage as none. */
+function bucketOf(value: unknown): number {
+  return typeof value === 'number' ? value : Number.NaN
 }
 
 /** The last raw usage chunk of a compact stream (dsh-llm `lastAssistantStreamChunk(stream, 'usage')`). */
@@ -316,7 +329,15 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 function negate(counts: TokenCounts): TokenCounts {
-  return Object.fromEntries(Object.entries(counts).map(([bucket, value]) => [bucket, -value])) as unknown as TokenCounts
+  return {
+    inputTokens: -counts.inputTokens,
+    outputTokens: -counts.outputTokens,
+    cacheReadTokens: -counts.cacheReadTokens,
+    cacheWriteTokens: -counts.cacheWriteTokens,
+    reasoningTokens: -counts.reasoningTokens,
+    ...counts.cacheWrite5mTokens === undefined ? {} : { cacheWrite5mTokens: -counts.cacheWrite5mTokens },
+    ...counts.cacheWrite1hTokens === undefined ? {} : { cacheWrite1hTokens: -counts.cacheWrite1hTokens },
+  }
 }
 
 /** Fold a whole history at once (see {@link PreTrackingFolder}). */

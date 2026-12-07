@@ -13,7 +13,6 @@ import { errorChain } from '@deepseek-ai/dsh-llm'
 import type {
   AdapterRegistrationHandle,
   GenerateOptions,
-  LlmAdapter,
   LlmModelInfo,
   LlmResolvedModelInfo,
 } from '@deepseek-ai/dsh-llm'
@@ -163,8 +162,7 @@ export const inject = ['llm']
 export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000
 
 /** Bound on one pool quota poll — member selection must not hang on a usage endpoint. */
-export const POOL_USAGE_TIMEOUT_MS = DISCOVERY_TIMEOUT_MS
-export { withTimeout } from './providers/common.js'
+const POOL_USAGE_TIMEOUT_MS = DISCOVERY_TIMEOUT_MS
 
 /** Plugin config, validated by the same-named schemastery schema. */
 export interface Config {
@@ -1236,13 +1234,25 @@ export function apply(ctx: Context, config: Config): void {
     adapter.listModels = async route => (await list(route)).filter(model => preferences.visible(provider, model.id))
   }
 
+  async function poolTierIds(provider: ProviderId): Promise<ReadonlySet<string>> {
+    let tierIds: ReadonlySet<string> = new Set()
+    try {
+      const tiers = await poolAdapter?.modelsForProvider(provider)
+      if (tiers !== undefined) tierIds = new Set(tiers.map(tier => tier.id))
+    } catch {
+      // A pool that cannot enumerate leaves every row listed; the worst
+      // case is the pre-existing behaviour, not a missing card.
+    }
+    return tierIds
+  }
+
   const speed: SpeedController = {
     async speed(sessionId, model) {
       const fastModels = await codexAdapter?.fastCapableModels() ?? []
       const accountPreferences = preferences.get('codex').accounts
       for (const { key } of await codexTokens?.list() ?? []) {
         if (!accountPreferences || !Object.hasOwn(accountPreferences, key) || accountPreferences[key]?.independentEntry !== true) continue
-        for (const model of [...fastModels]) {
+        for (const model of fastModels) {
           if (parseAccountModelId(model)) continue
           if (await codexAdapter?.supportsFastTier(model, key)) fastModels.push(accountModelId(key, model))
         }
@@ -1293,14 +1303,7 @@ export function apply(ctx: Context, config: Config): void {
         // members' own capabilities and never consults defaultEffortOf for the
         // tier id — an override on one would save cleanly and do nothing. Leave
         // them out rather than offer a control that cannot take effect.
-        let tierIds: ReadonlySet<string> = new Set()
-        try {
-          const tiers = await poolAdapter?.modelsForProvider(provider)
-          if (tiers !== undefined) tierIds = new Set(tiers.map(tier => tier.id))
-        } catch {
-          // A pool that cannot enumerate leaves every row listed; the worst
-          // case is the pre-existing behaviour, not a missing card.
-        }
+        const tierIds = await poolTierIds(provider)
         const views: ModelDefaultView[] = []
         for (const model of models) {
           if (tierIds.has(model.id) || parseAccountModelId(model.id)) continue
@@ -1413,7 +1416,7 @@ export function apply(ctx: Context, config: Config): void {
         account: account.key,
         models: await withTimeout(signal => adapter.listOwnModels(provider, account.key, signal, !force), DISCOVERY_TIMEOUT_MS).catch(() => undefined),
       })))
-      const tierIds = new Set((await poolAdapter?.modelsForProvider(provider).catch(() => []) ?? []).map(model => model.id))
+      const tierIds = await poolTierIds(provider)
       const fastModels = new Set(provider === 'codex' ? await codexAdapter?.fastCapableModels() ?? [] : [])
       const rows = await Promise.all(models.map(async model => {
         const contexts: { default: number; max: number }[] = []
@@ -1494,7 +1497,8 @@ export function apply(ctx: Context, config: Config): void {
       }
       const next = provider === 'antigravity'
         && preferences.providerEnabled('antigravity')
-        && !Object.hasOwn(settings as Record<string, unknown>, 'enabled')
+        && typeof settings === 'object' && settings !== null
+        && !Object.hasOwn(settings, 'enabled')
         ? { ...validated, enabled: true }
         : validated
       await preferences.set(provider, next)

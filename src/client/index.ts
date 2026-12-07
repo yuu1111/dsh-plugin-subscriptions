@@ -93,6 +93,11 @@ function panelNavigation(ctx: ClientContext): PanelNavigation | undefined {
  */
 export const inject = ['slots', 'connection', 'locale']
 
+function isClientConnection(value: unknown): value is Pick<ConnectionHandle, 'rpc'> {
+  return typeof value === 'object' && value !== null && 'rpc' in value
+    && typeof value.rpc === 'object' && value.rpc !== null && 'call' in value.rpc && typeof value.rpc.call === 'function'
+}
+
 /**
  * Register the Subscriptions section once the `settings.section` declaration
  * is on the ledger (the shell's apply order relative to this one is NOT
@@ -114,7 +119,8 @@ export function apply(ctx: ClientContext): void {
   }, 'dsh-plugin-subscriptions: settings panel breathing room')
   // The shell's Context merge types `connection` as the host handle; in the
   // browser shell the same key holds the full client ConnectionHandle.
-  const connection = ctx.get('connection') as unknown as ConnectionHandle
+  const connection: unknown = ctx.get('connection')
+  if (!isClientConnection(connection)) throw new Error('dsh-plugin-subscriptions: the connection service has no client rpc caller')
   const t = ctx.locale.bind(NS) as SubscriptionsSectionInjected['t']
   // The dashboard button is offered only where the optional navigation exists;
   // elsewhere the page has no route to open, so the section omits the button.

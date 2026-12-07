@@ -14,8 +14,8 @@ export interface AntigravityModelGroup extends DiscoveredModel {
 export function isAntigravityChatModel(id: string): boolean {
   return !/^(?:tab_|chat_\d+$)/.test(id)
     && !/-(?:image|tts)(?:-|$)/.test(id)
-    && !/-disabled$/.test(id)
-    && !/^gemini-2\.5-/.test(id)
+    && !id.endsWith('-disabled')
+    && !id.startsWith('gemini-2.5-')
     && !/^gemini-3-flash-agent$/.test(id)
     && !/^gemini-3\.5-flash-(?:extra-low|low|medium|high|preview)$/.test(id)
 }

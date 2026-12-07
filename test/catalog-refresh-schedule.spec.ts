@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Context } from '@deepseek-ai/cordis'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { CodexAdapter } from '../src/providers/codex.js'
 import { saveAccountSession } from '../src/auth/store.js'
 import { catalogStore } from '../src/providers/catalog-store.js'
 import { createFakeConnection } from './fake-connection.js'
@@ -129,10 +128,13 @@ test('registered plugin refreshes at startup and hourly, while menus and disposa
   const home = await mkdtemp(join(tmpdir(), 'hourly-catalog-'))
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = home
-  const prototype = CodexAdapter.prototype as unknown as { fetchCatalog: () => Promise<unknown[]> }
-  const original = prototype.fetchCatalog
+  const originalFetch = globalThis.fetch
   let requests = 0
-  prototype.fetchCatalog = async () => { requests++; return [{ id: 'cached', name: 'Refreshed', contextWindow: 1000 }] }
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (!String(input).includes('/codex/models')) throw new Error(`Unexpected outbound request: ${String(input)}`)
+    requests++
+    return new Response(JSON.stringify({ models: [{ slug: 'cached', display_name: 'Refreshed', context_window: 1000 }] }))
+  }) as typeof globalThis.fetch
   const ctx = new Context()
   const llm = new LlmRuntime(ctx)
   const connection = createFakeConnection()
@@ -169,7 +171,7 @@ test('registered plugin refreshes at startup and hourly, while menus and disposa
     assert.equal(requests, 2)
   } finally {
     await runtime?.dispose()
-    prototype.fetchCatalog = original
+    globalThis.fetch = originalFetch
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
     await rm(home, { recursive: true, force: true })
   }

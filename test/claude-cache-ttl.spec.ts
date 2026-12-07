@@ -12,6 +12,7 @@ import { ClaudeAdapter } from '../src/providers/claude.js'
 import { AccountTokenManager } from '../src/providers/accounts.js'
 import type { ClaudeSession } from '../src/auth/store.js'
 import type { PromptCacheTtl } from '../src/translate/anthropic.js'
+import { isRecord } from '../src/is-record.js'
 
 const session: ClaudeSession = { accessToken: 'at', refreshToken: 'rt', expiresAt: Date.now() + 3_600_000, scopes: 'scope' }
 
@@ -29,11 +30,27 @@ function tokens(): AccountTokenManager<ClaudeSession> {
   })
 }
 
+type SentBody = { system: Record<string, unknown>[], messages: { content: Record<string, unknown>[] }[] }
+
+function parseSentBody(text: string): SentBody {
+  const parsed: unknown = JSON.parse(text)
+  assert.ok(isRecord(parsed) && Array.isArray(parsed.system) && Array.isArray(parsed.messages), 'the request body carries system and messages arrays')
+  const system = parsed.system.filter(isRecord)
+  assert.equal(system.length, parsed.system.length, 'every system block is an object')
+  const messages = parsed.messages.map((entry: unknown) => {
+    assert.ok(isRecord(entry) && Array.isArray(entry.content), 'every message carries a content array')
+    const content = entry.content.filter(isRecord)
+    assert.equal(content.length, entry.content.length, 'every content block is an object')
+    return { content }
+  })
+  return { system, messages }
+}
+
 /** Send one turn through a real adapter and return the JSON body it POSTed. */
 async function sentBody(
   promptCacheTtl: PromptCacheTtl | undefined,
   promptCacheTtlOverride?: () => PromptCacheTtl | undefined,
-): Promise<{ system: Record<string, unknown>[], messages: { content: Record<string, unknown>[] }[] }> {
+): Promise<SentBody> {
   const original = globalThis.fetch
   let body = ''
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -58,7 +75,7 @@ async function sentBody(
       maxTokens: 1_000,
     }
     await assert.rejects(async () => { for await (const _chunk of adapter.stream(options)) { /* drain */ } })
-    return JSON.parse(body) as never
+    return parseSentBody(body)
   } finally {
     globalThis.fetch = original
   }

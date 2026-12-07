@@ -50,7 +50,7 @@ try {
         const usage = await super.usage(...args)
         if (scenario.endsWith('legacy') || scenario.startsWith('legacy')) {
           // Reproduce the pre-#203 wire contract, not a frontend mock.
-          const { fetchedAt, staleAt, stale, refreshFailed, retryAt, ...legacy } = usage
+          const { fetchedAt: _fetchedAt, staleAt: _staleAt, stale: _stale, refreshFailed: _refreshFailed, retryAt: _retryAt, ...legacy } = usage
           return legacy
         }
         return usage

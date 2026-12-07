@@ -59,6 +59,7 @@ import {
   subscriptionRetryPolicy,
 } from './rate-limit.js'
 import type { RateLimitResetReader, RateLimitWait } from './rate-limit.js'
+import { isRecord } from '../is-record.js'
 
 export const CLAUDE_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
 export const CLAUDE_AUTHORIZE_URL = 'https://claude.ai/oauth/authorize'
@@ -208,6 +209,17 @@ interface ClaudeTokenResponse {
   scope?: string
 }
 
+/** Keep only the token fields that arrived with their expected type. */
+function parseTokenResponse(value: unknown): ClaudeTokenResponse {
+  if (!isRecord(value)) return {}
+  return {
+    ...typeof value.access_token === 'string' ? { access_token: value.access_token } : {},
+    ...typeof value.refresh_token === 'string' ? { refresh_token: value.refresh_token } : {},
+    ...typeof value.expires_in === 'number' ? { expires_in: value.expires_in } : {},
+    ...typeof value.scope === 'string' ? { scope: value.scope } : {},
+  }
+}
+
 /** Best-effort account profile; login must not fail when this does. */
 async function fetchClaudeProfile(accessToken: string): Promise<Pick<ClaudeSession, 'emailAddress' | 'subscriptionType'>> {
   try {
@@ -215,10 +227,9 @@ async function fetchClaudeProfile(accessToken: string): Promise<Pick<ClaudeSessi
       headers: { authorization: `Bearer ${accessToken}` },
     })
     if (!response.ok) return {}
-    const profile = await response.json() as Record<string, unknown>
-    const account = typeof profile.account === 'object' && profile.account !== null
-      ? profile.account as Record<string, unknown>
-      : {}
+    const profile: unknown = await response.json()
+    if (!isRecord(profile)) return {}
+    const account = isRecord(profile.account) ? profile.account : {}
     const email = profile.emailAddress ?? profile.email ?? account.email_address ?? account.email
     const subscription = profile.subscriptionType ?? profile.subscription_type ?? account.subscription_type
     return {
@@ -282,7 +293,7 @@ export async function exchangeClaudeCode(
     }),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'claude')
-  return claudeSession(await response.json() as ClaudeTokenResponse, undefined, true)
+  return claudeSession(parseTokenResponse(await response.json()), undefined, true)
 }
 
 /**
@@ -302,7 +313,7 @@ export async function refreshClaude(session: ClaudeSession): Promise<ClaudeSessi
     }),
   })
   if (!response.ok) throw await oauthEndpointError(response, 'claude')
-  const next = await claudeSession(await response.json() as ClaudeTokenResponse, session.refreshToken, false)
+  const next = await claudeSession(parseTokenResponse(await response.json()), session.refreshToken, false)
   return {
     ...next,
     ...session.emailAddress === undefined ? {} : { emailAddress: session.emailAddress },
@@ -406,7 +417,8 @@ export async function fetchClaudeUsage(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await oauthEndpointError(response, 'claude usage')
-  const payload = await response.json() as Record<string, unknown>
+  const payload: unknown = await response.json()
+  if (!isRecord(payload)) throw new Error('claude usage endpoint returned an invalid payload')
   const modern = claudeLimitsWindows(payload.limits)
   if (modern.length > 0) return { supported: true, windows: modern }
   const windows: UsageWindow[] = []
@@ -422,51 +434,31 @@ export async function fetchClaudeUsage(
   return { supported: true, windows }
 }
 
-interface ClaudeModelCapabilities {
-  thinking?: {
-    types?: {
-      enabled?: { supported?: boolean }
-      adaptive?: { supported?: boolean }
-    }
+/** Walk `path` through nested objects of an untrusted payload; undefined when any step is not an object. */
+function nested(value: unknown, ...path: string[]): unknown {
+  let current = value
+  for (const key of path) {
+    if (!isRecord(current)) return undefined
+    current = current[key]
   }
-  effort?: {
-    supported?: boolean
-    low?: { supported?: boolean }
-    medium?: { supported?: boolean }
-    high?: { supported?: boolean }
-    xhigh?: { supported?: boolean }
-    max?: { supported?: boolean }
-  }
+  return current
 }
 
-function claudeThinkingType(capabilities: ClaudeModelCapabilities | undefined): 'enabled' | 'adaptive' | undefined {
-  const types = capabilities?.thinking?.types
-  if (types?.enabled?.supported === true) return 'enabled'
-  if (types?.adaptive?.supported === true) return 'adaptive'
+function claudeThinkingType(capabilities: unknown): 'enabled' | 'adaptive' | undefined {
+  if (nested(capabilities, 'thinking', 'types', 'enabled', 'supported') === true) return 'enabled'
+  if (nested(capabilities, 'thinking', 'types', 'adaptive', 'supported') === true) return 'adaptive'
   return undefined
 }
 
 /** Effort levels in display order; a model exposes only the ones it advertises as supported. */
 const CLAUDE_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-function claudeReasoning(capabilities: ClaudeModelCapabilities | undefined): DiscoveredModel['reasoning'] {
-  const effort = capabilities?.effort
-  if (effort?.supported !== true) return undefined
+function claudeReasoning(capabilities: unknown): DiscoveredModel['reasoning'] {
+  if (nested(capabilities, 'effort', 'supported') !== true) return undefined
   const efforts = CLAUDE_EFFORT_LEVELS
-    .filter(level => effort[level]?.supported === true)
+    .filter(level => nested(capabilities, 'effort', level, 'supported') === true)
     .map(level => ({ id: ReasoningEffortId(level), name: level.charAt(0).toUpperCase() + level.slice(1) }))
   return efforts.length > 0 ? { efforts } : undefined
-}
-
-/** One entry of the `/v1/models` response; only the fields the plugin reads. */
-interface ClaudeWireModel {
-  id?: string
-  display_name?: string
-  capabilities?: ClaudeModelCapabilities
-  /** Advertised input context size in tokens. */
-  max_input_tokens?: number
-  /** Advertised per-request output ceiling in tokens. */
-  max_tokens?: number
 }
 
 /** A token limit the endpoint disclosed, or undefined when absent or malformed. */
@@ -497,28 +489,29 @@ export async function fetchClaudeModels(
     ...signal === undefined ? {} : { signal },
   })
   if (!response.ok) throw await httpLlmError(response, 'claude models API')
-  const payload = await response.json() as { data?: ClaudeWireModel[] }
-  if (!Array.isArray(payload.data)) {
+  const payload: unknown = await response.json()
+  const data = isRecord(payload) ? payload.data : undefined
+  if (!Array.isArray(data)) {
     throw new Error('claude models API returned an invalid catalog')
   }
-  const models: DiscoveredModel[] = payload.data
-    .filter((m): m is ClaudeWireModel & { id: string } => typeof m.id === 'string')
-    .map((m) => {
-      const thinkingType = claudeThinkingType(m.capabilities)
-      const reasoning = claudeReasoning(m.capabilities)
-      // The endpoint advertises each model's limits; carrying them through keeps
-      // the route current for models newer than the bundled catalog (#101).
-      const contextWindow = positiveTokenCount(m.max_input_tokens)
-      const maxOutputTokens = positiveTokenCount(m.max_tokens)
-      return {
-        id: m.id,
-        name: m.display_name ?? m.id,
-        ...contextWindow === undefined ? {} : { contextWindow },
-        ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
-        ...thinkingType === undefined ? {} : { thinkingType },
-        ...reasoning === undefined ? {} : { reasoning },
-      }
+  const models: DiscoveredModel[] = []
+  for (const m of data) {
+    if (!isRecord(m) || typeof m.id !== 'string') continue
+    const thinkingType = claudeThinkingType(m.capabilities)
+    const reasoning = claudeReasoning(m.capabilities)
+    // The endpoint advertises each model's limits; carrying them through keeps
+    // the route current for models newer than the bundled catalog (#101).
+    const contextWindow = positiveTokenCount(m.max_input_tokens)
+    const maxOutputTokens = positiveTokenCount(m.max_tokens)
+    models.push({
+      id: m.id,
+      name: typeof m.display_name === 'string' ? m.display_name : m.id,
+      ...contextWindow === undefined ? {} : { contextWindow },
+      ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
+      ...thinkingType === undefined ? {} : { thinkingType },
+      ...reasoning === undefined ? {} : { reasoning },
     })
+  }
   if (models.length === 0) {
     throw new Error('claude models API returned an empty catalog')
   }

@@ -15,6 +15,12 @@ import { copilotResponsesRequestBody } from '../src/providers/copilot.js'
 import { AccountTokenManager } from '../src/providers/accounts.js'
 import { toResponsesInput } from '../src/translate/responses.js'
 
+function parseJsonObject(text: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(text)
+  assert.ok(typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed), 'request body must be a JSON object')
+  return Object.fromEntries(Object.entries(parsed))
+}
+
 const TOOL = {
   name: 'echo',
   description: 'echo',
@@ -136,7 +142,7 @@ for (const provider of ['codex', 'grok'] as const) {
     const adapter = provider === 'codex' ? new CodexAdapter(settings) : new GrokAdapter(settings)
     const requests: { url: string; body: Record<string, unknown> }[] = []
     t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
-      requests.push({ url: String(url), body: JSON.parse(String(init?.body)) as Record<string, unknown> })
+      requests.push({ url: String(url), body: parseJsonObject(String(init?.body)) })
       return new Response('data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\ndata: [DONE]\n\n')
     })
     for (const tools of [undefined, [], [TOOL]]) {

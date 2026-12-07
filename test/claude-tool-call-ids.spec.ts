@@ -12,7 +12,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, Message, ToolSchema } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '../src/compat.js'
 import { AnthropicStreamTranslator, toAnthropicMessages } from '../src/translate/anthropic.js'
 import type { AnthropicMessage, AnthropicStreamEvent, ThinkingBinding } from '../src/translate/anthropic.js'
@@ -50,13 +50,13 @@ function toolMessage(id: string, text: string): TranslatableMessage {
   return { role: 'tool', toolCallId: id, content: [{ type: 'text', text }], source: { kind: 'tool', callId: ToolCallId(id) } }
 }
 
-function options(messages: readonly TranslatableMessage[]): GenerateOptions {
-  return { provider: 'claude', model: MODEL, messages: messages as unknown as Message[], system: 'You are a coding agent.', tools: TOOLS }
+function options(): GenerateOptions {
+  return { provider: 'claude', model: MODEL, messages: [], system: 'You are a coding agent.', tools: TOOLS }
 }
 
 /** The request the Claude (Subscription) route sends for this history, plus its thinking binding. */
 function claude(messages: readonly TranslatableMessage[]) {
-  return claudeRequest(options(messages), messages, 32_000, ADAPTIVE)
+  return claudeRequest(options(), messages, 32_000, ADAPTIVE)
 }
 
 function wire(body: Record<string, unknown>): AnthropicMessage[] {

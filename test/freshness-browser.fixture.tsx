@@ -4,7 +4,7 @@ import { SubscriptionUsageBadge } from '../src/client/SubscriptionUsageBadge.js'
 import type { SubscriptionUsageBadgeInjected } from '../src/client/SubscriptionUsageBadge.js'
 
 const rpc = { call: async (_channel: string, method: string, payload: unknown) => {
-  const response = await fetch(`/api/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+  const response = await fetch(`/api/${method}`, { method: 'POST', signal: AbortSignal.timeout(30_000), headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'client-request', rpcId: 'browser-test', method, payload }) })
   return (await response.json()).result
 } } as SubscriptionUsageBadgeInjected['rpc']

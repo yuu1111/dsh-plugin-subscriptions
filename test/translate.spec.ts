@@ -6,6 +6,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { LlmError, MessageId } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '../src/compat.js'
 import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message } from '../src/compat.js'
@@ -148,12 +150,12 @@ test('toResponsesInput: first-class tool images follow the function output', () 
 })
 
 test('resolveImages preserves first-class tool call ids', async () => {
-  const ref = { attachmentId: 'image-1', mediaType: 'image/png', bytes: 2, width: 1, height: 1 }
-  const result = {
+  const ref: ImageAttachmentRef = { attachmentId: AttachmentId('image-1'), mediaType: 'image/png', bytes: 2, width: 1, height: 1 }
+  const result: Message = {
     role: 'tool',
     toolCallId: 'call-image',
     content: [{ type: 'image', attachment: ref }],
-  } as unknown as Message
+  }
   const resolved = await resolveImages([result], {
     readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
   } as never)
@@ -355,7 +357,9 @@ test('tool-result images: image-only errors, multiple images and separate turns 
   assert.equal((secondImages.content as unknown[]).length, 2)
   const chat = toChatMessages(messages)
   assert.deepEqual(chat.map(item => item.role), ['tool', 'user', 'assistant', 'tool', 'user'])
-  assert.deepEqual((chat[1]?.content as Record<string, unknown>[])[1], {
+  const chatImages = chat[1]
+  assert.ok(chatImages && Array.isArray(chatImages.content), 'the image follow-up message must carry content parts')
+  assert.deepEqual(chatImages.content[1], {
     type: 'image_url', image_url: { url: 'data:image/jpeg;base64,aGk=' },
   })
 })

@@ -42,6 +42,30 @@ import type { DiscoveredModel, FetchFn, ModelEntry } from '../src/providers/comm
 import type { CopilotSession } from '../src/auth/store.js'
 import { streamResponses } from '../src/translate/responses.js'
 import type { ReasoningReplayItem, ResponsesStreamEvent } from '../src/translate/responses.js'
+import { isRecord } from '../src/is-record.js'
+
+/** Parse a request body the code under test sent; a non-object body is a failure of that code. */
+function parseJsonObject(text: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(text)
+  assert.ok(isRecord(parsed), 'request body must be a JSON object')
+  return parsed
+}
+
+function recordField(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = record[key]
+  assert.ok(isRecord(value), `${key} must be an object`)
+  return value
+}
+
+/** The `id`s of a message's `tool_calls`. */
+function toolCallIds(message: Record<string, unknown> | undefined): string[] {
+  const calls = message?.tool_calls
+  assert.ok(Array.isArray(calls), 'message must carry tool_calls')
+  return calls.map((call: unknown) => {
+    assert.ok(isRecord(call) && typeof call.id === 'string', 'tool call must carry a string id')
+    return call.id
+  })
+}
 
 /** A fetch implementation routing canned responses by URL; records request headers. */
 function fakeFetch(routes: Record<string, { payload: unknown; status?: number } | Error>): {
@@ -217,7 +241,7 @@ test('copilotResponsesRequestBody maps the Responses wire shape', () => {
   // its blobs back on the next request, and non-reasoning models ignore it.
   assert.deepEqual(body.include, ['reasoning.encrypted_content'])
   // No system prompt → no instructions field; tools ride the Responses shape.
-  const { maxTokens: omitted, ...bareOptions } = BODY_OPTIONS
+  const { maxTokens: _omitted, ...bareOptions } = BODY_OPTIONS
   const bare = copilotResponsesRequestBody(
     { ...bareOptions, tools: [{ name: 'bash', description: 'run', parameters: { type: 'object' } }] },
     { input: [] },
@@ -472,7 +496,7 @@ function recordingSseFetch(queuedResponses: string[]): {
     if (url === VSCODE_RELEASES_URL) {
       return Promise.resolve(new Response(JSON.stringify(['1.9.9']), { status: 200 }))
     }
-    calls.push({ url, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> })
+    calls.push({ url, body: parseJsonObject(String(init?.body ?? '{}')) })
     const payload = queuedResponses.shift()
     if (payload === undefined) return Promise.reject(new Error(`unexpected fetch to ${url}`))
     return Promise.resolve(new Response(payload))
@@ -1270,7 +1294,7 @@ function recordingHeaderFetch(
     }
     const headers: Record<string, string> = {}
     new Headers(init?.headers).forEach((value, key) => { headers[key.toLowerCase()] = value })
-    calls.push({ url, headers, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> })
+    calls.push({ url, headers, body: parseJsonObject(String(init?.body ?? '{}')) })
     const next = queued.shift()
     if (next === undefined) return Promise.reject(new Error(`unexpected fetch to ${url}`))
     return Promise.resolve(new Response(next.body, {
@@ -1424,7 +1448,7 @@ test('sanitizeCopilotChatMessages normalizes call IDs collision-safely and prefi
     ...ids.map((id, i) => ({ role: 'tool', tool_call_id: id, content: `res-${String(i)}` })),
   ]
   const first = sanitizeCopilotChatMessages(raw)
-  const wireIds = (first[0]?.tool_calls as { id: string }[]).map(call => call.id)
+  const wireIds = toolCallIds(first[0])
   const resultIds = first.slice(1).map(msg => String(msg.tool_call_id))
 
   assert.deepEqual(resultIds, wireIds, 'every tool result stays paired with its call')
@@ -1449,10 +1473,10 @@ test('sanitizeCopilotChatMessages normalizes call IDs collision-safely and prefi
     },
     { role: 'tool', tool_call_id: collidingValid, content: 'late-res' },
   ])
-  const earlierCalls = (extended[0]?.tool_calls as { id: string }[]).map(call => call.id)
+  const earlierCalls = toolCallIds(extended[0])
   assert.deepEqual(earlierCalls, wireIds, 'earlier prefix assignments never change')
   const lateAssistant = extended[1 + ids.length]
-  const lateCallId = ((lateAssistant?.tool_calls as { id: string }[])[0])?.id
+  const lateCallId = toolCallIds(lateAssistant)[0]
   const lateResultId = String(extended[2 + ids.length]?.tool_call_id)
   assert.notEqual(lateCallId, collidingValid, 'newcomer colliding with earlier generated ID is remapped')
   assert.equal(lateResultId, lateCallId, 'newcomer call and result stay paired')
@@ -1738,11 +1762,11 @@ test('copilotChatRequestBody applies Gemini tool-schema sanitization only for Ge
   )
   const claudeTools = claudeBody.tools as { function: { parameters: Record<string, unknown> } }[]
   assert.deepEqual(
-    (claudeTools[0]!.function.parameters.properties as Record<string, unknown>).file_text,
+    recordField(claudeTools[0]!.function.parameters, 'properties').file_text,
     { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'File text.' },
   )
   assert.deepEqual(
-    (claudeTools[1]!.function.parameters.properties as Record<string, unknown>).args,
+    recordField(claudeTools[1]!.function.parameters, 'properties').args,
     { type: 'object', additionalProperties: true, description: 'Workflow args.' },
   )
   assert.deepEqual(dshTools, snapshot, 'input tools must not be mutated')

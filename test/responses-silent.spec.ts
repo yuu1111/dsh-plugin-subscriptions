@@ -13,6 +13,13 @@ const message = (text = '', id = 'message'): Item => ({
 const call = (callId = 'call-1', id = 'item-1'): Item => ({
   type: 'function_call', id, call_id: callId, name: 'channel_send', arguments: '{"body":"OK"}',
 })
+const withoutId = (item: Item): Item => {
+  const copy = { ...item }
+  delete copy.id
+  return copy
+}
+// A gateway can send a non-string text; the typed event shape cannot say so.
+const wireItem = (json: string): Item => JSON.parse(json)
 const done = (item: Item): ResponsesStreamEvent => ({ type: 'response.output_item.done', item })
 const added = (item: Item): ResponsesStreamEvent => ({ type: 'response.output_item.added', item })
 const completed = (output?: Item[]): ResponsesStreamEvent => ({
@@ -65,7 +72,7 @@ const malformed: Record<string, Item[]> = {
   'no output': [],
   'message shell': [{ type: 'message', id: 'message', content: [] }],
   'missing text': [{ type: 'message', id: 'message', content: [{ type: 'output_text' }] }],
-  'non-string text': [{ type: 'message', id: 'message', content: [{ type: 'output_text', text: null as unknown as string }] }],
+  'non-string text': [wireItem('{"type":"message","id":"message","content":[{"type":"output_text","text":null}]}')],
   'unknown part': [{ type: 'message', id: 'message', content: [{ type: 'unknown', text: '' }] }],
   'reasoning metadata': [{ type: 'reasoning', id: 'reason', summary: [] }],
 }
@@ -92,7 +99,7 @@ for (const [name, events] of Object.entries({
   'empty done then unstreamed terminal call': [done(message()), completed([message(), call()])],
   'done-only call with terminal snapshot': [done(call()), done(message()), completed([call(), message()])],
   'done-only call without terminal snapshot': [done(call()), done(message()), completed()],
-  'call declaration without item ID': [done({ ...call(), id: undefined } as unknown as Item), done(message()), completed()],
+  'call declaration without item ID': [done(withoutId(call())), done(message()), completed()],
   'one represented and one missing call': [added(call()), done(call()), completed([call(), call('call-2', 'item-2')])],
   'same number but different call IDs': [added(call()), done(call()), completed([call('other')])],
   'missing call ID': [done(message()), completed([{ type: 'function_call', id: 'unknown' }])],

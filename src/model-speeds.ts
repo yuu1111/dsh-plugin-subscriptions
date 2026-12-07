@@ -19,7 +19,7 @@ export class ModelSpeeds {
         this.current.set(model, tier)
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Cannot read model speeds at ${path}`, { cause: error })
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new Error(`Cannot read model speeds at ${path}`, { cause: error })
     }
   }
 

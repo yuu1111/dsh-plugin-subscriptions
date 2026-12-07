@@ -37,7 +37,7 @@ import {
   type UsageFileSystem,
 } from './usage-files.js'
 import {
-  REQUIRED_BUCKETS, SPLIT_BUCKETS, WindowTracker, emptyCounts, isTrackedProvider, validCounts,
+  SPLIT_BUCKETS, WindowTracker, emptyCounts, isTrackedProvider, validCounts,
   type AccountState, type EntryKind, type SeriesState, type TokenCounts, type TrackerState, type WindowUsageEntry,
 } from './window-tracker.js'
 
@@ -365,7 +365,7 @@ export class WindowStore {
     for (const provider of this.changedProviders(() => { tracker.advance(this.now()) })) this.dirty.add(provider)
     this.collectClosed()
     const failed: TrackedProvider[] = []
-    for (const provider of [...this.dirty]) {
+    for (const provider of Array.from(this.dirty)) {
       this.dirty.delete(provider)
       const outcome = await this.saveProvider(provider, lockWaitMs)
       if (outcome !== 'saved') {
@@ -1032,7 +1032,13 @@ function mergeAggregates(a: Aggregate, b: Aggregate | undefined): Aggregate {
 function clampNonNegativeModels(models: ModelSums): ModelSums {
   const clamped: ModelSums = {}
   for (const [model, counts] of Object.entries(models)) {
-    const next = Object.fromEntries(REQUIRED_BUCKETS.map(bucket => [bucket, Math.max(0, counts[bucket])])) as unknown as TokenCounts
+    const next: TokenCounts = {
+      inputTokens: Math.max(0, counts.inputTokens),
+      outputTokens: Math.max(0, counts.outputTokens),
+      cacheReadTokens: Math.max(0, counts.cacheReadTokens),
+      cacheWriteTokens: Math.max(0, counts.cacheWriteTokens),
+      reasoningTokens: Math.max(0, counts.reasoningTokens),
+    }
     for (const bucket of SPLIT_BUCKETS) {
       if (counts[bucket] !== undefined) next[bucket] = Math.max(0, counts[bucket])
     }

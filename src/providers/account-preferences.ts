@@ -130,7 +130,9 @@ export class AccountPreferencesAdapter extends LlmAdapter {
   override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
     if (!this.isEnabled()) return []
     const result = new Map<string, LlmModelInfo>()
-    const catalogs = await Promise.all((await this.options.accounts()).map(async account => ({ ...account, models: await this.models(account.key).catch(() => []) })))
+    const settled = await Promise.allSettled((await this.options.accounts()).map(async account => ({ ...account, models: await this.models(account.key) })))
+    // Promise.all would drop every account's models when a single account's discovery fails.
+    const catalogs = settled.flatMap(outcome => outcome.status === 'fulfilled' ? [outcome.value] : [])
     for (const { key, label, models } of catalogs) {
       const preferences = this.preference(key)
       for (const model of models) {
@@ -168,16 +170,20 @@ export class AccountPreferencesAdapter extends LlmAdapter {
     if (independent) await this.requireAccount(account, model, true, signal)
     const info = await withAbortSignal(() => this.options.adapter.resolveOwnModel(provider, model, account), signal)
     const label = independent ? (await withAbortSignal(this.options.accounts, signal)).find(entry => entry.key === account)?.label ?? account : undefined
-    const owner = this
+    const { options: adapterOptions } = this
+    const isEnabled = (): boolean => this.isEnabled()
+    const disabledError = (): Error => this.disabledError()
+    const requireAccount = (key: string, requested: string, independentEntry: boolean, signal: AbortSignal | undefined): Promise<void> =>
+      this.requireAccount(key, requested, independentEntry, signal)
     const named = this.present(model, info)
     return {
       model: independent ? { ...named, id, name: `${this.preference(account)?.alias || label} · ${named.name}` } : named,
       async *stream(options) {
-        if (!owner.isEnabled()) throw owner.disabledError()
+        if (!isEnabled()) throw disabledError()
         // Keep the capability-bearing account; revoked permission must fail instead of rerouting.
-        await owner.requireAccount(account, model, independent !== undefined, options.signal)
+        await requireAccount(account, model, independent !== undefined, options.signal)
         options.signal?.throwIfAborted()
-        yield* streamAccountWithReplay(owner.options.adapter, options, account, model, owner.options.onRequestEnd)
+        yield* streamAccountWithReplay(adapterOptions.adapter, options, account, model, adapterOptions.onRequestEnd)
       },
     }
   }

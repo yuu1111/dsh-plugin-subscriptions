@@ -416,23 +416,6 @@ export function buildUsageView(input: ViewInput, query: ViewQuery = {}): UsageVi
 }
 
 /**
- * The newest merged window for every reported or stored (kind, scope) of one
- * account, in selector order. Reuses the same dedup, merge and marker rules as
- * {@link buildUsageView} without scanning once per kind.
- */
-export function currentWindowsOf(input: ViewInput): ViewWindow[] {
-  const entries = visibleEntries(input)
-  const kinds = kindOptions(entries, input.observed)
-  const result: ViewWindow[] = []
-  for (const option of kinds) {
-    const groups = windowsOf(entries, option)
-    if (groups.length === 0) continue
-    result.push(presentWindow(groups[groups.length - 1]!, groups.length - 1, groups, option, input))
-  }
-  return result
-}
-
-/**
  * Every merged window (current and historical) for every reported or stored
  * (kind, scope) of one account. Reuses {@link windowsOf} and {@link presentWindow}
  * so each returned cycle has exact deduped totals, markers, and quota %.

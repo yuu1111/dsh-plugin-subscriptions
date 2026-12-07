@@ -416,7 +416,7 @@ export class UsageService {
       return { entries: [], errors: [SERVICE_ERRORS.unreadable(`${provider}/`, error)] }
     }
     const names = listed.filter(name => name === USAGE_FILES.open || isClosedFile(name)).sort()
-    for (const cached of [...cache.files.keys()]) if (!names.includes(cached)) cache.files.delete(cached)
+    for (const cached of cache.files.keys()) if (!names.includes(cached)) cache.files.delete(cached)
     // `open.json` first, so its entries precede the closed copies (STORE-DEDUP).
     const ordered = [...names.filter(name => name === USAGE_FILES.open), ...names.filter(isClosedFile)]
     const entries: WindowUsageEntry[] = []

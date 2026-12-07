@@ -23,6 +23,7 @@ import type {
 import { parseSse } from './sse.js'
 import { withToolResultImages } from './resolved.js'
 import type { ResolvedToolResultBlock, TranslatableMessage } from './resolved.js'
+import { isRecord } from '../is-record.js'
 
 /** Assembled `instructions` + `input` pair for one Responses request. */
 export interface ResponsesRequestInput {
@@ -281,9 +282,8 @@ export function mapResponsesUsage(usage: ResponsesUsage): TokenUsage {
  */
 function retryAfterMsFromPayload(headers: unknown): number | undefined {
   if (typeof headers !== 'object' || headers === null) return undefined
-  const record = headers as Record<string, unknown>
   for (const [name, multiplier] of [['retry-after-ms', 1], ['retry-after', 1000]] as const) {
-    const raw = record[name]
+    const raw = name in headers ? Object.entries(headers).find(([key]) => key === name)?.[1] : undefined
     if (typeof raw !== 'number' && typeof raw !== 'string') continue
     const value = Number(raw)
     if (!Number.isFinite(value) || value <= 0) continue
@@ -395,7 +395,7 @@ export class ResponsesStreamTranslator {
 
   /** Close every still-open block for one output item (prefix match on the key). */
   private closeItem(itemId: string, chunks: StreamChunk[]): void {
-    for (const key of [...this.blocks.keys()]) {
+    for (const key of Array.from(this.blocks.keys())) {
       if (key.startsWith(`${itemId}:`)) this.close(key, chunks)
     }
   }
@@ -576,6 +576,37 @@ export class ResponsesStreamTranslator {
   }
 }
 
+function hasWrongType(record: Record<string, unknown>, keys: readonly string[], type: 'string' | 'number'): boolean {
+  return Object.entries(record).some(([key, value]) => keys.includes(key) && value !== undefined && typeof value !== type)
+}
+
+function isStreamItem(value: unknown): boolean {
+  return isRecord(value)
+    && !hasWrongType(value, ['type', 'id', 'call_id', 'name', 'arguments', 'encrypted_content', 'status'], 'string')
+    && (value.summary === undefined || Array.isArray(value.summary))
+    && (value.content === undefined || Array.isArray(value.content))
+}
+
+function isStreamResponse(value: unknown): boolean {
+  if (!isRecord(value) || hasWrongType(value, ['status'], 'string')) return false
+  const { output, usage } = value
+  return (output === undefined || Array.isArray(output) && output.every(isStreamItem))
+    && (usage === undefined || isRecord(usage) && !hasWrongType(usage, ['input_tokens', 'output_tokens'], 'number'))
+}
+
+/**
+ * Check the fields {@link ResponsesStreamTranslator} reads. Failure payloads
+ * (`code`, `message`, `error`) are not checked: a gateway that sends a numeric
+ * `code` must still surface its real failure, not a generic malformed-payload one.
+ */
+function isResponsesStreamEvent(value: unknown): value is ResponsesStreamEvent {
+  if (!isRecord(value) || typeof value.type !== 'string') return false
+  return !hasWrongType(value, ['item_id', 'delta'], 'string')
+    && !hasWrongType(value, ['output_index', 'content_index', 'summary_index'], 'number')
+    && (value.item === undefined || isStreamItem(value.item))
+    && (value.response === undefined || isStreamResponse(value.response))
+}
+
 /**
  * Consume a Responses SSE byte stream and yield harness StreamChunks.
  * @param stream - raw response body.
@@ -592,12 +623,16 @@ export async function* streamResponses(
 ): AsyncGenerator<StreamChunk> {
   const translator = new ResponsesStreamTranslator()
   for await (const sseEvent of parseSse(stream, onActivity)) {
-    let event: ResponsesStreamEvent
+    let parsed: unknown
     try {
-      event = JSON.parse(sseEvent.data) as ResponsesStreamEvent
+      parsed = JSON.parse(sseEvent.data)
     } catch {
       throw new LlmError(`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`, 'MALFORMED_RESPONSE')
     }
+    if (!isResponsesStreamEvent(parsed)) {
+      throw new LlmError(`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`, 'MALFORMED_RESPONSE')
+    }
+    let event = parsed
     if (transform !== undefined) event = transform(event)
     yield* translator.push(event)
     if (translator.terminated) return

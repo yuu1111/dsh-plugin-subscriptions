@@ -68,7 +68,9 @@ function recordingSseFetch(): {
   const original = globalThis.fetch
   const calls: { url: string; body: Record<string, unknown> }[] = []
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> })
+    const body: unknown = JSON.parse(String(init?.body ?? '{}'))
+    assert.ok(typeof body === 'object' && body !== null && !Array.isArray(body), 'request body must be a JSON object')
+    calls.push({ url: String(input), body: { ...body } })
     return Promise.resolve(new Response(COMPLETED_SSE))
   }) as typeof globalThis.fetch
   return { calls, restore: () => { globalThis.fetch = original } }

@@ -57,6 +57,11 @@ function routed(routes: Record<string, unknown | Response>, calls: RecordedCall[
   }
 }
 
+function dictOf(value: unknown): Record<string, unknown> {
+  assert.ok(typeof value === 'object' && value !== null && !Array.isArray(value))
+  return Object.fromEntries(Object.entries(value))
+}
+
 function firstDeclaration(payload: ReturnType<typeof toAntigravityRequest>) {
   const declaration = payload.request.tools?.[0]?.functionDeclarations[0]
   assert.ok(declaration)
@@ -596,16 +601,16 @@ test('Antigravity uses JSON Schema for Gemini and a detached custom-tool subset 
   const original = structuredClone(input.tools)
   const gemini = firstDeclaration(toAntigravityRequest(input, [], session.projectId))
   assert.equal(gemini.parameters, undefined)
-  const json = gemini.parametersJsonSchema as Record<string, unknown>
+  const json = dictOf(gemini.parametersJsonSchema)
   assert.equal(json.$schema, undefined)
   assert.equal(json.$defs, undefined)
-  assert.deepEqual((json.properties as Record<string, unknown>).path, { type: ['string', 'null'], description: 'path', minLength: 1 })
+  assert.deepEqual(dictOf(json.properties).path, { type: ['string', 'null'], description: 'path', minLength: 1 })
   const claude = firstDeclaration(toAntigravityRequest({ ...input, model: 'claude-sonnet-4-6' }, [], session.projectId))
   assert.equal(claude.parametersJsonSchema, undefined)
-  const legacy = claude.parameters as Record<string, unknown>
+  const legacy = dictOf(claude.parameters)
   assert.deepEqual(legacy.required, ['path'])
   assert.equal(legacy.additionalProperties, undefined)
-  assert.deepEqual((legacy.properties as Record<string, unknown>).path, { type: 'string', description: 'path' })
+  assert.deepEqual(dictOf(legacy.properties).path, { type: 'string', description: 'path' })
   assert.deepEqual(input.tools, original, 'do not mutate DSH registry schemas')
 })
 
@@ -966,7 +971,7 @@ test('group selections send the actual variant and advertised thinking config in
     assert.deepEqual(sent.at(-1)?.request.generationConfig?.thinkingConfig, { includeThoughts: true, thinkingLevel: effort.toUpperCase() })
     const finish = chunks.at(-1)
     assert.equal(finish?.type, 'finish')
-    if (finish?.type === 'finish') assert.equal((finish.replayState?.response as { wireModel: string }).wireModel, `claude-opus-5-5-${effort}`)
+    if (finish?.type === 'finish') assert.equal(dictOf(dictOf(finish.replayState).response).wireModel, `claude-opus-5-5-${effort}`)
   }
   await adapter.generate({ ...options([]), model: 'claude-opus-5-5' })
   assert.equal(sent.at(-1)?.model, 'claude-opus-5-5-medium', 'saved default applies without an explicit choice')

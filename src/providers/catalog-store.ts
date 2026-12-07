@@ -19,6 +19,7 @@ import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { ProviderId } from '../auth/store.js'
 import type { CatalogPersistence, CatalogSnapshot, DiscoveredModel } from './common.js'
 import { parseJsonText } from '../json-text.js'
+import { isRecord } from '../is-record.js'
 
 /**
  * Absolute path of the catalog store file.
@@ -37,10 +38,9 @@ type CatalogFile = Partial<Record<ProviderId, unknown>> & { accounts?: unknown }
 /** The per-account section of the file, or undefined when absent or malformed. */
 function accountSection(store: CatalogFile, provider: ProviderId): Record<string, unknown> | undefined {
   const accounts = store.accounts
-  if (typeof accounts !== 'object' || accounts === null || Array.isArray(accounts)) return undefined
-  const section = (accounts as Record<string, unknown>)[provider]
-  if (typeof section !== 'object' || section === null || Array.isArray(section)) return undefined
-  return section as Record<string, unknown>
+  if (!isRecord(accounts)) return undefined
+  const section = accounts[provider]
+  return isRecord(section) ? section : undefined
 }
 
 /** Validate one persisted reasoning block, or undefined when malformed. */
@@ -51,8 +51,8 @@ function sanitizeReasoning(value: unknown): NonNullable<DiscoveredModel['reasoni
   const seen = new Set<string>()
   const efforts: NonNullable<DiscoveredModel['reasoning']>['efforts'] = []
   for (const entry of raw.efforts) {
-    if (typeof entry !== 'object' || entry === null) return undefined
-    const effort = entry as Record<string, unknown>
+    if (!isRecord(entry)) return undefined
+    const effort = entry
     if (typeof effort.id !== 'string' || effort.id.length === 0
       || typeof effort.name !== 'string' || effort.name.length === 0
       || (effort.description !== undefined && typeof effort.description !== 'string')
@@ -74,8 +74,8 @@ function sanitizeReasoning(value: unknown): NonNullable<DiscoveredModel['reasoni
 
 /** Validate one persisted model, or undefined when malformed. */
 function sanitizeModel(value: unknown): DiscoveredModel | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const raw = value as Record<string, unknown>
+  if (!isRecord(value)) return undefined
+  const raw = value
   if (typeof raw.id !== 'string' || raw.id.length === 0
     || typeof raw.name !== 'string' || raw.name.length === 0
     || (raw.description !== undefined && typeof raw.description !== 'string')
@@ -108,8 +108,8 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
       || inputModalities.some(modality => modality !== 'text' && modality !== 'image'))) return undefined
   let antigravity: DiscoveredModel['antigravity']
   if (raw.antigravity !== undefined) {
-    if (typeof raw.antigravity !== 'object' || raw.antigravity === null || Array.isArray(raw.antigravity)) return undefined
-    const profile = raw.antigravity as Record<string, unknown>
+    const profile = raw.antigravity
+    if (!isRecord(profile)) return undefined
     if (typeof profile.visible !== 'boolean'
       || (profile.thinkingLevel !== undefined && (typeof profile.thinkingLevel !== 'string' || !['LOW', 'MEDIUM', 'HIGH'].includes(profile.thinkingLevel)))
       || (profile.thinkingBudget !== undefined && (typeof profile.thinkingBudget !== 'number' || !Number.isSafeInteger(profile.thinkingBudget) || profile.thinkingBudget < -1))) return undefined
@@ -205,8 +205,8 @@ export async function renameWithRetry(
       await renameFn(from, to)
       return
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if (attempt >= RENAME_RETRIES || code === undefined || !RENAME_RETRY_CODES.has(code)) throw error
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (attempt >= RENAME_RETRIES || typeof code !== 'string' || !RENAME_RETRY_CODES.has(code)) throw error
       await new Promise(resolve => setTimeout(resolve, RENAME_RETRY_DELAY_MS * (attempt + 1)))
     }
   }
@@ -280,10 +280,8 @@ export function accountCatalogStore(provider: ProviderId, account: string, path 
     },
     async save(snapshot) {
       await updateCatalogFile(path, store => {
-        const accounts = typeof store.accounts === 'object' && store.accounts !== null && !Array.isArray(store.accounts)
-          ? store.accounts as Record<string, unknown>
-          : {}
-        const section = { ...accountSection(store, provider) ?? {}, [account]: snapshot }
+        const accounts = isRecord(store.accounts) ? store.accounts : {}
+        const section = { ...accountSection(store, provider), [account]: snapshot }
         store.accounts = { ...accounts, [provider]: section }
         return true
       })
@@ -294,7 +292,7 @@ export function accountCatalogStore(provider: ProviderId, account: string, path 
         if (section === undefined || !Object.hasOwn(section, account)) return false
         const rest = { ...section }
         delete rest[account]
-        store.accounts = { ...store.accounts as Record<string, unknown>, [provider]: rest }
+        store.accounts = { ...(isRecord(store.accounts) ? store.accounts : {}), [provider]: rest }
         return true
       })
     },

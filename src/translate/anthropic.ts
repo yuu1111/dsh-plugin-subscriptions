@@ -21,6 +21,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import { parseSse } from './sse.js'
 import type { ResolvedToolResultBlock, TranslatableBlock, TranslatableMessage } from './resolved.js'
+import { isRecord } from '../is-record.js'
 
 /**
  * The Claude Code identity block. The subscription endpoint rejects requests
@@ -137,11 +138,10 @@ export function replayDigest(opaque: string): string {
 /** JSON with object keys sorted, so equal content always hashes equally. */
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    return `{${Object.keys(record).sort()
-      .filter(key => record[key] !== undefined)
-      .map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
+  if (isRecord(value)) {
+    return `{${Object.keys(value).sort()
+      .filter(key => value[key] !== undefined)
+      .map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`
   }
   return JSON.stringify(value)
 }
@@ -196,6 +196,13 @@ function prefixDigest(hash: Hash): string {
  * @param toolId - the id a tool call is sent with: {@link anthropicToolIds}
  * in a request, the stored id where the response-content digest is taken.
  */
+function toolUseWireBlock(
+  block: Extract<TranslatableBlock | ContentBlock, { type: 'tool-call' }>,
+  toolId: (id: string) => string,
+): Record<string, unknown> {
+  return { type: 'tool_use', id: toolId(String(block.id)), name: block.name, input: parseToolInput(block.arguments) }
+}
+
 function assistantWireBlock(
   block: TranslatableBlock | ContentBlock,
   toolId: (id: string) => string,
@@ -204,7 +211,7 @@ function assistantWireBlock(
     case 'text':
       return { type: 'text', text: block.text }
     case 'tool-call':
-      return { type: 'tool_use', id: toolId(String(block.id)), name: block.name, input: parseToolInput(block.arguments) }
+      return toolUseWireBlock(block, toolId)
     case 'image':
       return 'dataBase64' in block
         ? { type: 'image', source: { type: 'base64', media_type: block.mediaType, data: block.dataBase64 } }
@@ -413,10 +420,7 @@ function toolResultContent(block: ResolvedToolResultBlock): string | Record<stri
 function parseToolInput(raw: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-    return {}
+    return isRecord(parsed) ? parsed : {}
   } catch {
     // The model produced malformed JSON; an empty object keeps the request valid.
     return {}
@@ -628,7 +632,7 @@ export function assembleAnthropicMessages(
           // died holding, which no result will ever answer — so it rides as
           // descriptive text instead of a call the API would reject.
           blocks.push(role === 'assistant'
-            ? assistantWireBlock(block, toolId) as Record<string, unknown>
+            ? toolUseWireBlock(block, toolId)
             : { type: 'text', text: `[tool call ${block.name}: ${block.arguments}]` })
           break
         case 'tool-result':
@@ -941,6 +945,61 @@ export interface AnthropicStreamEvent {
   error?: { type?: string; message?: string }
 }
 
+function pick<K extends string>(source: unknown, key: K, type: 'string'): { [P in K]?: string }
+function pick<K extends string>(source: unknown, key: K, type: 'number'): { [P in K]?: number }
+function pick(source: unknown, key: string, type: 'string' | 'number'): Record<string, unknown> {
+  if (!isRecord(source)) return {}
+  const value = source[key]
+  return typeof value === type ? { [key]: value } : {}
+}
+
+function parseUsage(value: unknown): NonNullable<AnthropicStreamEvent['usage']> | undefined {
+  if (!isRecord(value)) return undefined
+  return {
+    ...pick(value, 'output_tokens', 'number'),
+    ...pick(value, 'input_tokens', 'number'),
+    ...pick(value, 'cache_read_input_tokens', 'number'),
+    ...pick(value, 'cache_creation_input_tokens', 'number'),
+  }
+}
+
+/** Narrow one decoded SSE payload to the event fields the translator reads; undefined when it is not an object. */
+export function parseStreamEvent(value: unknown): AnthropicStreamEvent | undefined {
+  if (!isRecord(value)) return undefined
+  const message = isRecord(value.message) ? parseUsage(value.message.usage) : undefined
+  const contentBlock = value.content_block
+  const delta = value.delta
+  const error = value.error
+  const usage = parseUsage(value.usage)
+  return {
+    type: typeof value.type === 'string' ? value.type : '',
+    ...pick(value, 'index', 'number'),
+    ...isRecord(value.message) ? { message: message === undefined ? {} : { usage: message } } : {},
+    ...isRecord(contentBlock) ? {
+      content_block: {
+        ...pick(contentBlock, 'type', 'string'),
+        ...pick(contentBlock, 'id', 'string'),
+        ...pick(contentBlock, 'name', 'string'),
+        ...pick(contentBlock, 'thinking', 'string'),
+        ...pick(contentBlock, 'signature', 'string'),
+        ...pick(contentBlock, 'data', 'string'),
+      },
+    } : {},
+    ...isRecord(delta) ? {
+      delta: {
+        ...pick(delta, 'type', 'string'),
+        ...pick(delta, 'text', 'string'),
+        ...pick(delta, 'thinking', 'string'),
+        ...pick(delta, 'signature', 'string'),
+        ...pick(delta, 'partial_json', 'string'),
+        ...pick(delta, 'stop_reason', 'string'),
+      },
+    } : {},
+    ...usage === undefined ? {} : { usage },
+    ...isRecord(error) ? { error: { ...pick(error, 'type', 'string'), ...pick(error, 'message', 'string') } } : {},
+  }
+}
+
 /** One open harness block under assembly. */
 interface OpenBlock {
   index: number
@@ -1240,7 +1299,7 @@ export class AnthropicStreamTranslator {
       }
       case 'message_stop': {
         this.terminated = true
-        for (const [wireIndex, block] of [...this.blocks]) {
+        for (const [wireIndex, block] of this.blocks) {
           this.blocks.delete(wireIndex)
           this.close(block, chunks)
         }
@@ -1286,10 +1345,13 @@ export async function* streamAnthropic(
 ): AsyncGenerator<StreamChunk> {
   const translator = new AnthropicStreamTranslator(binding)
   for await (const sseEvent of parseSse(stream, onActivity)) {
-    let event: AnthropicStreamEvent
+    let event: AnthropicStreamEvent | undefined
     try {
-      event = JSON.parse(sseEvent.data) as AnthropicStreamEvent
+      event = parseStreamEvent(JSON.parse(sseEvent.data))
     } catch {
+      event = undefined
+    }
+    if (event === undefined) {
       throw new LlmError(`malformed SSE payload: ${sseEvent.data.slice(0, 120)}`, 'MALFORMED_RESPONSE')
     }
     yield* translator.push(event)

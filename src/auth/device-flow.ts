@@ -8,6 +8,7 @@
  * engines uniformly.
  */
 import { proxiedFetch } from '../http.js'
+import { isRecord } from '../is-record.js'
 
 /** Default poll interval when the device-code response omits one. */
 const DEFAULT_INTERVAL_SEC = 5
@@ -67,6 +68,28 @@ interface DeviceTokenWire {
   access_token?: string
   error?: string
   error_description?: string
+}
+
+/** Keep only the device-code fields that arrived with their expected type. */
+function parseDeviceCode(value: unknown): DeviceCodeWire {
+  if (!isRecord(value)) return {}
+  return {
+    ...typeof value.device_code === 'string' ? { device_code: value.device_code } : {},
+    ...typeof value.user_code === 'string' ? { user_code: value.user_code } : {},
+    ...typeof value.verification_uri === 'string' ? { verification_uri: value.verification_uri } : {},
+    ...typeof value.interval === 'number' ? { interval: value.interval } : {},
+    ...typeof value.expires_in === 'number' ? { expires_in: value.expires_in } : {},
+  }
+}
+
+/** Keep only the token-poll fields that arrived with their expected type. */
+function parseDeviceToken(value: unknown): DeviceTokenWire {
+  if (!isRecord(value)) return {}
+  return {
+    ...typeof value.access_token === 'string' ? { access_token: value.access_token } : {},
+    ...typeof value.error === 'string' ? { error: value.error } : {},
+    ...typeof value.error_description === 'string' ? { error_description: value.error_description } : {},
+  }
 }
 
 /** Sleep for `ms`, rejecting early when the signal aborts. */
@@ -167,7 +190,7 @@ export class DeviceFlowManager {
     if (!response.ok) {
       throw new Error(`${provider} device-code request failed (HTTP ${String(response.status)})`)
     }
-    const wire = await response.json() as DeviceCodeWire
+    const wire = parseDeviceCode(await response.json())
     if (typeof wire.device_code !== 'string' || wire.device_code.length === 0
       || typeof wire.user_code !== 'string' || wire.user_code.length === 0
       || typeof wire.verification_uri !== 'string' || wire.verification_uri.length === 0) {
@@ -227,7 +250,7 @@ export class DeviceFlowManager {
             }).toString(),
             signal: controller.signal,
           })
-          result = await pollResponse.json() as DeviceTokenWire
+          result = parseDeviceToken(await pollResponse.json())
         } catch (error) {
           // A cancel rejects through this same path and must surface, never retry.
           if (controller.signal.aborted) throw error

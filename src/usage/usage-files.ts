@@ -212,8 +212,9 @@ export async function readUsageMeta(fs: UsageFileSystem, dir: string): Promise<U
 
 function isLockRecord(value: unknown): value is LockRecord {
   if (value === null || typeof value !== 'object') return false
-  const record = value as Record<string, unknown>
-  return typeof record.pid === 'number' && typeof record.at === 'number' && Number.isFinite(record.at) && typeof record.token === 'string'
+  return 'pid' in value && typeof value.pid === 'number'
+    && 'at' in value && typeof value.at === 'number' && Number.isFinite(value.at)
+    && 'token' in value && typeof value.token === 'string'
 }
 
 /**
