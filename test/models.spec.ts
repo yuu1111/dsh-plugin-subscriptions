@@ -1681,6 +1681,7 @@ void test("grok discovery drops generation and embedding models", async () => {
 const GROK_API_PAYLOAD = {
 	data: [{ id: "grok-4.6" }, { id: "grok-4.5" }, { id: "grok-build-0.1" }],
 };
+
 /**
  * The CLI catalog: contributes reasoning/name/context per model. grok-4.6
  * marks two levels `default: true` like the live payload does, so the test

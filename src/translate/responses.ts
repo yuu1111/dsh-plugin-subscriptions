@@ -217,6 +217,7 @@ export function toResponsesTools(
 export interface ResponsesStreamEvent {
 	type: string;
 	item_id?: string;
+
 	/**
 	 * Position of the event's item in the response's output array. The spec
 	 * carries it on output_item/delta events; Copilot's adapter uses it as the
@@ -249,6 +250,7 @@ export interface ResponsesStreamEvent {
 	};
 	code?: string;
 	message?: string;
+
 	/**
 	 * Present on `error` events: the provider nests the real failure inside it
 	 * (`{"type":"error","error":{"code","message","headers"}}`). The top-level

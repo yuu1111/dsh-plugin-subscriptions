@@ -1,4 +1,4 @@
-/** 辞書の文言に含まれる `{name}` を params の値で置き換える。 */
+/** 辞書の文言に含まれる `{name}` を params の値で置き換える. */
 export function interpolate(
 	template: string,
 	params: Record<string, unknown> | undefined,

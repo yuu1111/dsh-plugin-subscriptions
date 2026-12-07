@@ -20,6 +20,7 @@ import type { ConcretePoolMember } from "./family.js";
 
 /** Near-full members are tried only after members below this fill level. */
 export const QUOTA_FULL_PERCENT = 95;
+
 /**
  * Exhausted subscription windows stop routing unless Codex reports remaining
  * purchased credits. A missing or zero balance is not permission to spend.
@@ -41,6 +42,7 @@ export interface MemberQuota {
 	available: boolean;
 	/** A known exhausted window with no remaining Codex credits. */
 	exhausted?: true;
+
 	/**
 	 * Included windows are exhausted, but Codex still reports spendable credits.
 	 * Ranked after every account that still has included quota.

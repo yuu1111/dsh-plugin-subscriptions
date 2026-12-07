@@ -71,6 +71,7 @@ const rpc = {
 		};
 	},
 } as any;
+
 function App() {
 	const [open, setOpen] = useState(false);
 	const [accountsVersion, setAccountsVersion] = useState(0);

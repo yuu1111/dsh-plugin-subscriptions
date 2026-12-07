@@ -32,7 +32,9 @@ interface Catalog {
 	/** Claude only: what "follow config" currently resolves to. */
 	promptCacheTtlDefault?: PromptCacheTtlSetting;
 }
+
 const PROMPT_CACHE_TTLS: readonly PromptCacheTtlSetting[] = ["5m", "1h"];
+
 interface Props {
 	provider: SubscriptionProvider;
 	name: string;
@@ -42,6 +44,7 @@ interface Props {
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
 	onClose: () => void;
 }
+
 const { border, stack, actions } = dialogLayout;
 
 /** Native top-layer dialog provides keyboard containment, Escape and focus restoration. */
@@ -178,6 +181,7 @@ export function ProviderAccountManager({
 		const parsed = Number(value);
 		return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 	}
+
 	const contextInvalid =
 		contextWindow !== "" && parseBudget(contextWindow) === undefined;
 	const reserveInvalid =
@@ -186,11 +190,13 @@ export function ProviderAccountManager({
 	function edit(key: string, next: AccountPreferences) {
 		setChanges((current) => ({ ...current, [key]: next }));
 	}
+
 	/**
 	 * One submit for both drafts: the model editor's (visibility, effort,
 	 * context, tools) and this dialog's account edits. A failure keeps the
 	 * dialog open with every edit intact.
 	 */
+
 	async function save() {
 		if (saveLock.current) {
 			return;
@@ -289,6 +295,7 @@ export function ProviderAccountManager({
 			}
 		}
 	}
+
 	const activeAccount = catalog?.accounts.some(
 		(account) => account.key === selectedAccount,
 	)

@@ -14,15 +14,20 @@ export const PROVIDER_TOOLS = {
 	copilot: [],
 	antigravity: [],
 } as const;
+
 export type SubscriptionTool =
 	| "image_generate"
 	| "video_generate"
 	| "x_search"
 	| "web_search";
 /** Mirrors `PromptCacheTtl` in translate/anthropic.ts; kept here so the client bundle needs no translate import. */
+
 export const PROMPT_CACHE_TTLS = ["5m", "1h"] as const;
+
 export type PromptCacheTtlSetting = (typeof PROMPT_CACHE_TTLS)[number];
+
 export type SubagentSpeedTier = "standard" | "fast";
+
 export interface AccountPreferences {
 	alias?: string;
 	/** Absent means included. */
@@ -32,6 +37,7 @@ export interface AccountPreferences {
 	/** Absent allows every model; [] allows none. */
 	poolModels?: string[];
 }
+
 export interface ProviderPreferences {
 	/** Presentation only; never used as a provider or model routing key. */
 	displayName?: string;
@@ -51,11 +57,13 @@ export interface ProviderPreferences {
 	/** Antigravity only: opt-in toggle; absent or false keeps the provider disabled by default. */
 	enabled?: boolean;
 }
+
 interface ToolRevision {
 	at: number;
 	provider: ProviderId;
 	tools: Partial<Record<SubscriptionTool, boolean>>;
 }
+
 interface Document {
 	providers: Partial<Record<ProviderId, ProviderPreferences>>;
 	toolHistory: ToolRevision[];

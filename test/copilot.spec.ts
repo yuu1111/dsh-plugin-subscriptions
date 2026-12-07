@@ -1861,10 +1861,8 @@ void test("hand-built requests anchor replay on the first message id", async () 
 	}
 });
 
-// ---------------------------------------------------------------------------
 // Issue #224: Copilot request-body sanitization, tool-call reconciliation,
 // adjacency regrouping, ID normalization, vision header & error diagnostics.
-// ---------------------------------------------------------------------------
 
 /** Encode chat-completions SSE frames as one stream body. */
 function chatSseBody(text = "ok"): string {

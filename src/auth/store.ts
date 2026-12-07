@@ -39,6 +39,7 @@ export interface ClaudeSession {
 	scopes: string;
 	emailAddress?: string;
 	subscriptionType?: string;
+
 	/**
 	 * True when this account was imported from Claude Code's own credential
 	 * store (Keychain/file): only bound accounts sync refreshes back to it.

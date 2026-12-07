@@ -1655,7 +1655,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 											</button>
 										</div>
 									)}
-									{/* 与同排其它按钮一致：登录/取消进行中不开第二个写配置的弹窗。 */}
+									{/* 与同排其它按钮一致：登录/取消进行中不开第二个写配置的弹窗. */}
 									{!busy && (
 										<button
 											type="button"

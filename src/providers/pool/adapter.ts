@@ -83,6 +83,7 @@ export class PoolAdapter extends LlmAdapter {
 	private readonly sticky = new Map<string, string>();
 	/** Messages already warned about — configuration diagnostics repeat every request otherwise. */
 	private readonly warned = new Set<string>();
+
 	/**
 	 * Short-lived pools snapshot. `owns()` runs on every resolveModel — the
 	 * model picker issues one per entry — and pool assembly touches every

@@ -40,6 +40,7 @@ import {
 } from "./window-view.js";
 
 export const DASHBOARD_RANGES = ["7d", "30d", "90d", "all"] as const;
+
 export type DashboardRange = (typeof DASHBOARD_RANGES)[number];
 
 export interface UsageDashboardPayload {
@@ -331,6 +332,7 @@ function deduplicateAccountDays(
 		scope?: string;
 		days: Map<string, ModelSums>;
 	}
+
 	const bySeries = new Map<string, SeriesBucket>();
 	for (const entry of entries) {
 		if (entry.days === undefined) {

@@ -875,6 +875,7 @@ for (const mode of ["independent", "pool"] as const) {
 		const dir = await mkdtemp(join(tmpdir(), "claude-thinking-"));
 		let wire: AnthropicMessage[] = [];
 		let produced: string[] = [];
+
 		class Raw extends LlmAdapter {
 			listOwnModels = async (provider: string) => [
 				{ provider, id: MODEL, name: MODEL },
@@ -884,10 +885,13 @@ for (const mode of ["independent", "pool"] as const) {
 				id,
 				name: id,
 			});
+
 			clearAccountCatalog() {}
+
 			stream(): AsyncIterable<StreamChunk> {
 				throw new Error("use account seam");
 			}
+
 			async *streamAccount(
 				request: GenerateOptions,
 				account: string,
@@ -911,6 +915,7 @@ for (const mode of ["independent", "pool"] as const) {
 				}
 			}
 		}
+
 		const raw = new Raw();
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
 		await settings.set("claude", {

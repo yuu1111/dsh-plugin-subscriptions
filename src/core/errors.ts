@@ -72,6 +72,7 @@ export interface HttpLlmErrorOptions {
 	rateLimitReset?: RateLimitResetReader;
 	/** Diagnostic sink for a 429 that disclosed no reset instant this code recognizes. */
 	onWarn?: (message: string) => void;
+
 	/**
 	 * Non-secret response header carrying a provider-issued request id (e.g.
 	 * `x-github-request-id` for Copilot). When present and non-empty, attached

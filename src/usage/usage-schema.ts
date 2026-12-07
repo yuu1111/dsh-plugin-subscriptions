@@ -28,6 +28,7 @@ import {
 
 /** Per-model sums of one entry. */
 export type ModelSums = Record<string, TokenCounts>;
+
 export type DaySums = Record<string, ModelSums>;
 
 /** `meta.json`. */
@@ -40,6 +41,7 @@ export interface UsageMeta {
 /** `<provider>/open.json`: open entries plus the tracker's window state of the provider's accounts. */
 export interface OpenFile {
 	v: 1;
+
 	/**
 	 * The provider's `clearedAt` its writer knew. Window state written before
 	 * a clear would re-open windows from snapshots taken before it,
@@ -51,7 +53,9 @@ export interface OpenFile {
 }
 
 type EntryStatus = WindowUsageEntry["status"];
+
 type Window0Reason = NonNullable<WindowUsageEntry["window0"]>;
+
 type EndReason = NonNullable<WindowUsageEntry["endReason"]>;
 
 const ENTRY_KINDS: readonly EntryKind[] = [

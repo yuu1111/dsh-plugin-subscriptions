@@ -56,6 +56,7 @@ import {
 export class SubscriptionsAuthController implements AuthController {
 	/** Last login failure per provider, surfaced as `detail` until the next success. */
 	private lastError = new Map<ProviderId, string>();
+
 	/**
 	 * Logins per provider whose attempt has left its flow manager (the code
 	 * arrived, or the device poll settled) but whose token exchange + persist

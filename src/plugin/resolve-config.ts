@@ -1,4 +1,3 @@
-import { DEFAULT_PROMPT_CACHE_TTL } from "../translate/anthropic.js";
 import {
 	type Config,
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
@@ -8,6 +7,7 @@ import {
 import type { ProviderId } from "../core/provider-id.js";
 import { PROVIDER_IDS } from "../core/provider-id.js";
 import { resolveRateLimitWait } from "../core/rate-limit.js";
+import { DEFAULT_PROMPT_CACHE_TTL } from "../translate/anthropic.js";
 import type { ResolvedConfig } from "./runtime.js";
 
 /**

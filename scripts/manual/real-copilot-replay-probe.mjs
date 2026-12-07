@@ -6,6 +6,7 @@ import {
 } from "../../src/auth/store.ts";
 import { catalogStore } from "../../src/providers/base/catalog-store.ts";
 import { TokenManager } from "../../src/providers/base/token-manager.ts";
+
 /**
  * Minimal-traffic probe against the REAL GitHub Copilot gateway for the
  * "Copilot Responses reasoning replay" path (CopilotAdapter +
@@ -57,6 +58,7 @@ const realFetch = globalThis.fetch;
 const copilotCalls = []; // { path, method, body, status } — bodies held, never printed wholesale
 const rawDoneItems = []; // shapes of done items from the CURRENT SSE stream
 let sawTerminalEvent = false;
+
 function noteSseBlock(block) {
 	const data = block
 		.split("\n")
@@ -100,6 +102,7 @@ function noteSseBlock(block) {
 		sawTerminalEvent = true;
 	}
 }
+
 async function drainSse(branch) {
 	const reader = branch.getReader();
 	const decoder = new TextDecoder();
@@ -240,6 +243,7 @@ const adapter = new CopilotAdapter({
 
 // ------------------------------------------------------------------ helpers
 const text = (value) => `"${String(value).slice(0, 80).replace(/\s+/g, " ")}"`;
+
 async function generate(options) {
 	rawDoneItems.length = 0;
 	sawTerminalEvent = false;
@@ -271,6 +275,7 @@ async function generate(options) {
 		sseTerminal: sawTerminalEvent,
 	};
 }
+
 const weatherTool = {
 	name: "get_weather",
 	description: "Get the current weather for a city.",

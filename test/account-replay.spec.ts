@@ -27,6 +27,7 @@ for (const mode of ["independent", "pool"] as const) {
 		const dir = await mkdtemp(join(tmpdir(), "account-replay-"));
 		const model = "gemini-3-test";
 		let wire: ReturnType<typeof toAntigravityContents> = [];
+
 		class Raw extends LlmAdapter {
 			listOwnModels = async (provider: string) => [
 				{ provider, id: model, name: model },
@@ -36,7 +37,9 @@ for (const mode of ["independent", "pool"] as const) {
 				id,
 				name: id,
 			});
+
 			clearAccountCatalog() {}
+
 			stream(): AsyncIterable<StreamChunk> {
 				return {
 					[Symbol.asyncIterator]: () => ({
@@ -44,6 +47,7 @@ for (const mode of ["independent", "pool"] as const) {
 					}),
 				};
 			}
+
 			async *streamAccount(
 				options: GenerateOptions,
 				account: string,
@@ -71,6 +75,7 @@ for (const mode of ["independent", "pool"] as const) {
 				});
 			}
 		}
+
 		const raw = new Raw();
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
 		await settings.set("antigravity", {

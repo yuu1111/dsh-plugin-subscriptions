@@ -10,6 +10,7 @@ import {
 } from "../src/translate/responses.js";
 
 type Item = NonNullable<ResponsesStreamEvent["item"]>;
+
 const message = (text = "", id = "message"): Item => ({
 	type: "message",
 	id,
@@ -52,10 +53,12 @@ const delta = (text: string): ResponsesStreamEvent => ({
 	content_index: 0,
 	delta: text,
 });
+
 function drain(events: ResponsesStreamEvent[]): StreamChunk[] {
 	const translator = new ResponsesStreamTranslator();
 	return events.flatMap((event) => translator.push(event));
 }
+
 function assemble(chunks: StreamChunk[]) {
 	const assembler = new BlockAssembler();
 	for (const chunk of chunks) {
@@ -63,12 +66,14 @@ function assemble(chunks: StreamChunk[]) {
 	}
 	return assembler;
 }
+
 function assertError(chunks: StreamChunk[], code: string) {
 	const finish = chunks.at(-1);
 	assert.equal(finish?.type, "finish");
 	assert.ok(finish?.type === "finish" && finish.reason.kind === "error");
 	assert.equal(finish.reason.failure.code, code);
 }
+
 function sse(events: ResponsesStreamEvent[]) {
 	return new ReadableStream<Uint8Array>({
 		start(controller) {

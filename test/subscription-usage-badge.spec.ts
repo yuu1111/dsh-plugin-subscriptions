@@ -165,6 +165,7 @@ const windows: UsageWindow[] = Array.from({ length: 60 }, (_, i) => ({
 	scope: `gemini-model-${i}`,
 	usedPercent: i,
 }));
+
 function display(
 	provider: ProviderUsageDisplay["provider"] = "antigravity",
 	values = windows,

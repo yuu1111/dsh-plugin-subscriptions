@@ -578,7 +578,6 @@ void test("usage endpoint: payload validation rejects a non-boolean force flag",
 	}
 });
 
-// ---------------------------------------------------------------------------
 // SubscriptionsAuthController.usage(): delegation to the pool's usage cache.
 // The RPC and mount() tests above only exercise the "no pool tracker yet"
 // (logged-out) path; these construct the controller directly, the way
@@ -586,7 +585,6 @@ void test("usage endpoint: payload validation rejects a non-boolean force flag",
 // failing usage fetch must not be retried through an active cooldown, and a
 // manual (forced) refresh must bypass a fresh cache without bypassing that
 // cooldown.
-// ---------------------------------------------------------------------------
 
 /** A usage fetcher the delegation tests assert is never reached once a pool tracker is wired in. */
 function unreachableFetcher(): Promise<ProviderUsage> {

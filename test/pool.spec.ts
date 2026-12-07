@@ -1263,6 +1263,7 @@ void test("stream: quota_aware selection never re-hits a usage endpoint still co
 
 void test("stream: a caller abandoning the stream closes the member stream", async () => {
 	let closed = false;
+
 	async function* longServe(): AsyncIterable<StreamChunk> {
 		try {
 			yield { type: "text-delta", index: 0, text: "a" };
@@ -1272,6 +1273,7 @@ void test("stream: a caller abandoning the stream closes the member stream", asy
 			closed = true;
 		}
 	}
+
 	const { pool } = makePool({ codex: new FakeAdapter(() => longServe()) });
 	const iterator = pool.stream(OPTIONS)[Symbol.asyncIterator]();
 	await iterator.next();

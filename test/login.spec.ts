@@ -152,9 +152,7 @@ function credentialsDir(prefix: string, blob: string): string {
 	return dir;
 }
 
-// ---------------------------------------------------------------------------
 // The constants the authorize request is built from
-// ---------------------------------------------------------------------------
 
 void test("status reports the CLI version a route presents, only where one is wired", () =>
 	inIsolatedHome(async () => {
@@ -190,9 +188,7 @@ void test("Claude OAuth parameters match what Claude Code sends", () => {
 	);
 });
 
-// ---------------------------------------------------------------------------
 // Reading the Claude Code credential store
-// ---------------------------------------------------------------------------
 
 void test(
 	"readClaudeCodeCredentials returns session from .credentials.json",
@@ -314,9 +310,7 @@ void test(
 	},
 );
 
-// ---------------------------------------------------------------------------
 // login('claude'): the two paths
-// ---------------------------------------------------------------------------
 
 void test("login(claude): credentials found → instant import, session persisted", async () => {
 	await inIsolatedHome(async () => {
@@ -418,6 +412,7 @@ void test("login(codex): status stays busy through the token exchange so the Set
 		// "not logged in" although the session landed one second later.
 		let releaseExchange: ((session: StoredSession) => void) | undefined;
 		let exchanged = 0;
+
 		class Probe extends SubscriptionsAuthController {
 			protected override exchange(): Promise<StoredSession> {
 				exchanged += 1;
@@ -426,6 +421,7 @@ void test("login(codex): status stays busy through the token exchange so the Set
 				});
 			}
 		}
+
 		let holdVersion = false;
 		let versionStarted!: () => void;
 		let releaseVersion!: () => void;
@@ -552,9 +548,7 @@ void test("login(claude): a later import cancels the OAuth attempt left in fligh
 	});
 });
 
-// ---------------------------------------------------------------------------
 // A token exchange that outlives its attempt
-// ---------------------------------------------------------------------------
 
 /** How a held token request ends once it is released. */
 type ExchangeOutcome = "token" | "network-failure";
@@ -777,9 +771,7 @@ void test("claude: an import and a logout fired together settle in call order", 
 	});
 });
 
-// ---------------------------------------------------------------------------
 // The same endpoints through the plugin's RPC channel
-// ---------------------------------------------------------------------------
 
 /** Mount the plugin with a fake llm/connection host; return the RPC handler. */
 async function mountPlugin(t: TestContext): Promise<ConnectionRpcHandler> {

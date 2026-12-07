@@ -42,6 +42,7 @@ export const VIEW_MARKERS = [
 	"reset-not-reported",
 	"boundaries-unknown",
 ] as const;
+
 export type ViewMarker = (typeof VIEW_MARKERS)[number];
 
 export interface ViewWindow {

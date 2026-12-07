@@ -947,12 +947,14 @@ export interface GrokAdapterOptions {
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
 	accountCatalogStore?: (account: string) => CatalogPersistence;
+
 	/**
 	 * Per-model default reasoning effort override (the Settings page's picker).
 	 * Returns the user-configured default for one model, or undefined to follow
 	 * the provider's own default.
 	 */
 	defaultEffortOf?: (model: string) => string | undefined;
+
 	/**
 	 * Per-model requested context window (the Settings page's picker). Returns
 	 * the user-selected number of tokens, or undefined to follow the provider's

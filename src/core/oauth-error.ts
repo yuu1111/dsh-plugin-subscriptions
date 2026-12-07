@@ -11,6 +11,7 @@ export class OAuthEndpointError extends Error {
 	readonly status: number;
 	/** The provider's OAuth `error` code (e.g. `invalid_grant`), when present. */
 	readonly oauthCode: string | undefined;
+
 	/**
 	 * The endpoint's `retry-after`, in ms, when it sent one. Usage/models
 	 * endpoints reuse this error type and can rate-limit progressively (each

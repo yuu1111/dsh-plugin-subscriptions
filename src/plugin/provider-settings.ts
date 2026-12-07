@@ -65,7 +65,9 @@ export function createProviderSettingsController(
 		enabled: (provider) => preferences.providerEnabled(provider),
 		async setEnabled(provider, enabled) {
 			if (provider !== "antigravity") {
-				throw new BadRequest("Only Antigravity supports toggling enabled state");
+				throw new BadRequest(
+					"Only Antigravity supports toggling enabled state",
+				);
 			}
 			if (!adapters.has(provider)) {
 				throw new BadRequest(`provider ${provider} is not configured`);

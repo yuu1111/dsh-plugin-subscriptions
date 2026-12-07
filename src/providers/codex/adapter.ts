@@ -481,6 +481,7 @@ interface CodexUsageWindow {
 /** Seconds of the canonical 5-hour session and 7-day weekly windows. */
 const SESSION_WINDOW_SECONDS = 5 * 60 * 60;
 const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
+
 /**
  * Relative tolerance of a window-length match (±5%, both ends included).
  * The usage window tracker's 5-hour and weekly classification ranges
@@ -492,6 +493,7 @@ const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
  * window, so slot position alone is unreliable; the caller's positional
  * fallback applies only when the duration is absent.
  */
+
 function codexWindowKind(
 	window: CodexUsageWindow,
 	fallback: UsageWindow["kind"],
@@ -924,6 +926,7 @@ export interface CodexAdapterOptions {
 	discoveryTimeoutMs?: number;
 	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
 	rateLimit?: RateLimitWait;
+
 	/**
 	 * Per-model default reasoning effort override (the Settings page's picker).
 	 * Returns the user-configured default for one model, or undefined to follow
@@ -933,6 +936,7 @@ export interface CodexAdapterOptions {
 	contextWindowOf?: (model: string) => number | undefined;
 	defaultContextWindow?: () => number | undefined;
 	defaultMaxTokens?: () => number | undefined;
+
 	/**
 	 * Per-request speed lookup (the composer Speed toggle's host half). Returns
 	 * whether this session's current choice sends the model on the fast tier;

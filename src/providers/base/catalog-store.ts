@@ -327,6 +327,7 @@ async function writeCatalogFile(
 
 /** Serialize snapshot updates so parallel account discoveries cannot erase siblings. */
 const catalogWrites = new Map<string, Promise<void>>();
+
 function updateCatalogFile(
 	path: string,
 	update: (store: CatalogFile) => boolean,

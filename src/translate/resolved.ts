@@ -118,6 +118,7 @@ export interface ImageRequestLimit {
 	maxEdge: number;
 	/** Encoded-byte target before base64 expansion. */
 	maxBytes: number;
+
 	/**
 	 * Stored size above which an image within `maxEdge` is still re-encoded at
 	 * its own dimensions, and the byte target for every re-encoded image. Lossless

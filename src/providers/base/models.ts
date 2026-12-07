@@ -16,6 +16,7 @@ export interface ModelEntry {
 	maxTokens?: number;
 	/** Accepted request modalities; when set, wins over the provider default. */
 	inputModalities?: ("text" | "image")[];
+
 	/**
 	 * Force this model's upstream protocol. Only the copilot adapter consumes
 	 * the semantics; the union is inlined here to avoid a circular import of
@@ -110,6 +111,7 @@ export interface DiscoveredModel {
 	description?: string;
 	/** Advertised combined context capacity in tokens. */
 	contextWindow?: number;
+
 	/**
 	 * Selectable context-window tiers the provider advertises, ascending and
 	 * deduplicated. Present only when the catalog offers more than one tier, so
@@ -139,6 +141,7 @@ export interface DiscoveredModel {
 	fastTier?: boolean;
 	/** Copilot-specific: which upstream protocol the model's endpoints speak. */
 	copilotWire?: "chat-completions" | "responses";
+
 	/**
 	 * Copilot-specific: the catalog also lists `/responses` for this model
 	 * (dual-protocol entries, e.g. gpt-5.4), so a chat-wire request may reroute

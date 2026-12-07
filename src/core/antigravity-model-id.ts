@@ -35,6 +35,7 @@ export const ANTIGRAVITY_QUOTA_SCOPES = [
 	"Claude and GPT models",
 	"Gemini 4 Argon",
 ] as const;
+
 export type AntigravityQuotaScope = (typeof ANTIGRAVITY_QUOTA_SCOPES)[number];
 
 /** Summary labels are account-wide quota families, not model IDs. */

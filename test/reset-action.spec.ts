@@ -3,6 +3,7 @@ import test from "node:test";
 import { resetActionBlock } from "../src/client/reset-action.js";
 
 const now = 1000;
+
 function usage(percent: number, id: string | undefined = "credit") {
 	return {
 		windows: [{ kind: "weekly", usedPercent: percent, resetsAt: 2000 }],

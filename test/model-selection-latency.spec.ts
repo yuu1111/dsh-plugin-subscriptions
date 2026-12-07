@@ -36,6 +36,7 @@ function memoryStore(at = 1) {
 		},
 	};
 }
+
 function accounts() {
 	const entries = new Map<string, AntigravitySession>(
 		["a", "b"].map((key) => [
@@ -71,6 +72,7 @@ function accounts() {
 	});
 	return { entries, tokens };
 }
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 void test("native registry can list and resolve cached account models before a stalled refresh completes", async (t) => {

@@ -70,6 +70,7 @@ async function fixture(t: TestContext) {
 		assert.ok(store.tracker, "tracking is ready");
 		return store;
 	}
+
 	async function openFile() {
 		const parsed = parseOpenFile(
 			provider,
@@ -83,6 +84,7 @@ async function fixture(t: TestContext) {
 		);
 		return parsed.file;
 	}
+
 	async function closed(): Promise<WindowUsageEntry[]> {
 		const lines = parseClosed(provider, await readFile(closedPath, "utf8"));
 		return lines.map((line) => {

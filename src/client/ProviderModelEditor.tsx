@@ -39,6 +39,7 @@ interface ModelRow {
 	maxContextWindow?: number;
 	fastTier?: boolean;
 }
+
 interface Catalog {
 	provider: SubscriptionProvider;
 	settings: ProviderPreferences;
@@ -47,6 +48,7 @@ interface Catalog {
 	accounts: AccountCatalogRow[];
 	tools: SubscriptionTool[];
 }
+
 interface Props {
 	provider: SubscriptionProvider;
 	rpc: ConnectionHandle["rpc"];
@@ -65,6 +67,7 @@ export interface ModelDraft {
 	/** Reasoning-effort overrides that differ from the catalog; '' clears one. */
 	efforts: { model: string; effort: string }[];
 }
+
 export interface ProviderModelEditorHandle {
 	/**
 	 * Validate and collect the draft without mutating it, so a failed submit
@@ -177,6 +180,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 			);
 			setDirty(false);
 		}
+
 		async function load(force = false) {
 			const request = ++generation.current;
 			setBusy(true);
@@ -200,6 +204,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 				}
 			}
 		}
+
 		function edit(next: ProviderPreferences) {
 			setDraft(next);
 			setDirty(true);

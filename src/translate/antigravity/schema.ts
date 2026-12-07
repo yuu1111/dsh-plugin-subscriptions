@@ -2,6 +2,7 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 type Schema = Record<string, unknown>;
+
 const CUSTOM_KEYS = new Set([
 	"type",
 	"description",

@@ -93,6 +93,7 @@ export interface WindowStoreOptions {
 type SaveOutcome = "saved" | "held" | "failed";
 
 type Aggregate = Pick<WindowUsageEntry, "models" | "days">;
+
 type Held = NonNullable<SeriesState["held"]>;
 
 /** A closed entry on its way to its year file: its final copy is `base` (the stored one) plus `delta`. */

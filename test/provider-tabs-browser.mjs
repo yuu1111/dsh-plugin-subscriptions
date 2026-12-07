@@ -46,6 +46,7 @@ const browser = await chromium.launch({
 });
 try {
 	const errors = [];
+
 	async function setup(width = 900, reducedMotion = "reduce") {
 		const page = await browser.newPage({
 			viewport: { width, height: 900 },
@@ -60,8 +61,10 @@ try {
 		await page.getByRole("tablist").waitFor();
 		return page;
 	}
+
 	const tab = (page, name) => page.getByRole("tab").filter({ hasText: name });
 	const names = (page) => page.getByRole("tab").allTextContents();
+
 	async function selected(page, name) {
 		const active = tab(page, name);
 		assert.equal(
@@ -81,6 +84,7 @@ try {
 		);
 		return panel;
 	}
+
 	async function settingsVisible(page) {
 		assert.equal(
 			await page
@@ -101,6 +105,7 @@ try {
 			true,
 		);
 	}
+
 	const expected = [
 		"Alpha",
 		"Zulu",
@@ -291,9 +296,11 @@ try {
 		name: "Scroll providers right",
 		exact: true,
 	});
+
 	async function available(control) {
 		return (await control.isVisible()) && (await control.isEnabled());
 	}
+
 	async function waitState(wantLeft, wantRight) {
 		await narrow.waitForFunction(
 			([l, r]) => {
@@ -326,11 +333,13 @@ try {
 		assert.equal(await available(left), wantLeft);
 		assert.equal(await available(right), wantRight);
 	}
+
 	async function scrollToFraction(fraction) {
 		await list.evaluate((el, value) => {
 			el.scrollLeft = (el.scrollWidth - el.clientWidth) * value;
 		}, fraction);
 	}
+
 	async function fullyVisible(name, focused = false) {
 		const target = tab(narrow, name);
 		await narrow.waitForFunction((label) => {
@@ -404,6 +413,7 @@ try {
 			`${name} has a visible selected style`,
 		);
 	}
+
 	const sizes = await list.evaluate((el) => ({
 		scroll: el.scrollWidth,
 		client: el.clientWidth,

@@ -26,6 +26,7 @@ const key = "dsh.subscriptions.usageBadgeMode";
 interface UncheckedSetter {
 	call(mode: string): void;
 }
+
 const uncheckedUsageBadge: UncheckedSetter["call"] = setUsageBadgeMode;
 const uncheckedQuota: UncheckedSetter["call"] = setQuotaDisplayMode;
 const uncheckedSidebar: UncheckedSetter["call"] = setSidebarEntry;

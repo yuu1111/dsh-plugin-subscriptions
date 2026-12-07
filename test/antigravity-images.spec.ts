@@ -61,10 +61,12 @@ class Store extends AttachmentStore {
 	};
 	saved: SaveImageAttachment[] = [];
 	fail = false;
+
 	constructor(limits: Partial<ImageAttachmentLimits> = {}) {
 		super(new Context());
 		Object.assign(this.imageLimits, limits);
 	}
+
 	async validateImage(input: SaveImageAttachment): Promise<void> {
 		if (
 			this.fail ||
@@ -76,6 +78,7 @@ class Store extends AttachmentStore {
 			);
 		}
 	}
+
 	async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
 		await this.validateImage(input);
 		this.saved.push(input);
@@ -89,6 +92,7 @@ class Store extends AttachmentStore {
 			height: 1,
 		};
 	}
+
 	async readImage(ref: ImageAttachmentRef) {
 		const saved = this.saved.find(
 			(input) =>
@@ -99,6 +103,7 @@ class Store extends AttachmentStore {
 		return { ref, data: saved.data };
 	}
 }
+
 function frame(
 	parts: AntigravityPart[],
 	finishReason?: string,
@@ -116,6 +121,7 @@ function frame(
 		},
 	};
 }
+
 function bytes(text: string, split = 17) {
 	const data = new TextEncoder().encode(text);
 	return new ReadableStream<Uint8Array>({
@@ -127,8 +133,10 @@ function bytes(text: string, split = 17) {
 		},
 	});
 }
+
 const sse = (frames: AntigravityResponseEvent[]) =>
 	frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("");
+
 async function collect(stream: AsyncIterable<StreamChunk>) {
 	const chunks: StreamChunk[] = [];
 	for await (const chunk of stream) {
@@ -136,6 +144,7 @@ async function collect(stream: AsyncIterable<StreamChunk>) {
 	}
 	return chunks;
 }
+
 function assemble(chunks: StreamChunk[]) {
 	const assembler = new BlockAssembler();
 	for (const chunk of chunks) {
@@ -143,6 +152,7 @@ function assemble(chunks: StreamChunk[]) {
 	}
 	return assembler;
 }
+
 function adapter(
 	frames: AntigravityResponseEvent[],
 	store: Store | undefined,

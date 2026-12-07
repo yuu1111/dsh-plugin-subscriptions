@@ -15,9 +15,7 @@ import {
 	detectClaudeVersion,
 } from "../src/providers/claude/adapter.js";
 
-// ---------------------------------------------------------------------------
 // detectClaudeVersion
-// ---------------------------------------------------------------------------
 
 void test("detectClaudeVersion returns a semver-shaped string", () => {
 	const version = detectClaudeVersion();
@@ -104,9 +102,7 @@ void test("detectClaudeVersion fallback is new enough for currently gated models
 	);
 });
 
-// ---------------------------------------------------------------------------
 // CLAUDE_BETA_FALLBACK
-// ---------------------------------------------------------------------------
 
 const EXPECTED_FLAGS = [
 	"claude-code-20250219",

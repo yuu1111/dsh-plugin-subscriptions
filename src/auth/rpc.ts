@@ -210,6 +210,7 @@ export interface AuthController {
 	): Promise<void>;
 	/** Current status of one provider. */
 	status(provider: ProviderId): Promise<ProviderStatus>;
+
 	/**
 	 * Start a background login attempt.
 	 * @param provider - the provider route.
@@ -224,6 +225,7 @@ export interface AuthController {
 		provider: ProviderId,
 		method?: LoginMethod,
 	): Promise<{ authorizeUrl: string; userCode?: string }>;
+
 	/**
 	 * Feed a pasted callback URL or bare code into the pending attempt.
 	 * @throws when no attempt is pending or the input is unusable.
@@ -235,6 +237,7 @@ export interface AuthController {
 	logout(provider: ProviderId, account: string): Promise<void>;
 	/** Pin the account direct (non-pool) routes serve. */
 	setDefault(provider: ProviderId, account: string): Promise<void>;
+
 	/**
 	 * Current subscription usage of one account.
 	 * @param signal - caller cancellation from the RPC transport.
@@ -249,6 +252,7 @@ export interface AuthController {
 		signal: AbortSignal,
 		force?: boolean,
 	): Promise<ProviderUsage>;
+
 	/**
 	 * Read one image attachment's bytes for inline display.
 	 * @param ref - the full durable reference (`readImage` verifies against it).
@@ -260,6 +264,7 @@ export interface AuthController {
 		ref: ImageAttachmentRef,
 		signal: AbortSignal,
 	): Promise<ImageBytesResult>;
+
 	/**
 	 * Read one generated video's bytes for inline playback.
 	 * @param name - bare MP4 file name inside the plugin's videos directory

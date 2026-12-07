@@ -32,6 +32,7 @@ import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 /** One model id → its configured default reasoning effort id. */
 export type ModelDefaultMap = Readonly<Record<string, string>>;
 /** Provider route → model defaults. */
+
 export type ModelDefaults = Readonly<
 	Partial<Record<ProviderId, ModelDefaultMap>>
 >;
@@ -48,6 +49,7 @@ let current: ModelDefaults = EMPTY;
 let ready: Promise<void> | undefined;
 /** Last load failure, surfaced to callers that care; defaults stay empty. */
 let loadError: unknown;
+
 /**
  * Serialises every write: the read-modify-write sequence must not interleave,
  * or a fast second save would compute its snapshot from the stale `current`

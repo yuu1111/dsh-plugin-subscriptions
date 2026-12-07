@@ -4,6 +4,7 @@ import { antigravityModelId } from "../../core/antigravity-model-id.js";
 import type { DiscoveredModel } from "../base/models.js";
 
 const EFFORTS = ["low", "medium", "high", "xhigh"] as const;
+
 type Effort = (typeof EFFORTS)[number];
 
 export interface AntigravityModelGroup extends DiscoveredModel {

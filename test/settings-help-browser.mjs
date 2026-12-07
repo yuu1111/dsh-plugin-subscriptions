@@ -57,6 +57,7 @@ const hints = [
 	},
 ];
 const errors = [];
+
 async function createPage(options = {}) {
 	const context = await browser.newContext(options);
 	await context.route("**/*", (route) =>
@@ -79,9 +80,11 @@ async function createPage(options = {}) {
 		.waitFor();
 	return { page, context };
 }
+
 const trigger = (page, name) =>
 	page.getByRole("button", { name: `About ${name}`, exact: true });
 const tip = (page, hint) => page.getByRole("tooltip").filter({ hasText: hint });
+
 async function checkDescription(button, expected) {
 	const description = await button.evaluate((el) =>
 		(el.getAttribute("aria-describedby") ?? "")

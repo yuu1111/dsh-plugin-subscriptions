@@ -99,6 +99,7 @@ try {
 				? () => fetchUsage(account)
 				: undefined,
 		);
+
 		class Controller extends SubscriptionsAuthController {
 			async status(provider) {
 				return {
@@ -124,6 +125,7 @@ try {
 							: [],
 				};
 			}
+
 			async usage(...args) {
 				const usage = await super.usage(...args);
 				if (scenario.endsWith("legacy") || scenario.startsWith("legacy")) {
@@ -141,6 +143,7 @@ try {
 				return usage;
 			}
 		}
+
 		const controller = new Controller(
 			new OAuthFlowManager(),
 			new DeviceFlowManager(),

@@ -1,26 +1,42 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { accountOf } from "./auth/accounts.js";
-import { resolveConfig } from "./plugin/resolve-config.js";
-import { createModelDefaultsController, createResetRedemption, createSpeedController } from "./plugin/controllers.js";
-import { createSpeedState } from "./plugin/speed.js";
-import { createUsageTracking } from "./plugin/usage.js";
-import { startCatalogRefreshEffect, startClaudeKeychainSync } from "./plugin/background.js";
-import { createAntigravityProvider } from "./plugin/providers/antigravity.js";
-import { createClaudeProvider } from "./plugin/providers/claude.js";
-import { createCodexProvider } from "./plugin/providers/codex.js";
-import { createCopilotProvider } from "./plugin/providers/copilot.js";
-import { createPool } from "./plugin/pool.js";
-import { createGrokProvider } from "./plugin/providers/grok.js";
-import { createProviderSettingsController } from "./plugin/provider-settings.js";
-import { createRuntime } from "./plugin/runtime.js";
-import { registerCodexWebSearch, registerSubscriptionTools } from "./plugin/tools.js";
 import { SubscriptionsAuthController } from "./auth/controller.js";
 import { DeviceFlowManager } from "./auth/device-flow.js";
 import { OAuthFlowManager } from "./auth/oauth-flow.js";
 import { registerAuthRpc } from "./auth/rpc.js";
 import { listAccounts } from "./auth/store.js";
 import type { Config } from "./config.js";
-import { ensureConnectAttemptTimeout, proxyGetConfig, proxySetConfig, proxyTestConnection, restoreConnectAttemptTimeout } from "./core/http.js";
+import {
+	ensureConnectAttemptTimeout,
+	proxyGetConfig,
+	proxySetConfig,
+	proxyTestConnection,
+	restoreConnectAttemptTimeout,
+} from "./core/http.js";
+import {
+	startCatalogRefreshEffect,
+	startClaudeKeychainSync,
+} from "./plugin/background.js";
+import {
+	createModelDefaultsController,
+	createResetRedemption,
+	createSpeedController,
+} from "./plugin/controllers.js";
+import { createPool } from "./plugin/pool.js";
+import { createProviderSettingsController } from "./plugin/provider-settings.js";
+import { createAntigravityProvider } from "./plugin/providers/antigravity.js";
+import { createClaudeProvider } from "./plugin/providers/claude.js";
+import { createCodexProvider } from "./plugin/providers/codex.js";
+import { createCopilotProvider } from "./plugin/providers/copilot.js";
+import { createGrokProvider } from "./plugin/providers/grok.js";
+import { resolveConfig } from "./plugin/resolve-config.js";
+import { createRuntime } from "./plugin/runtime.js";
+import { createSpeedState } from "./plugin/speed.js";
+import {
+	registerCodexWebSearch,
+	registerSubscriptionTools,
+} from "./plugin/tools.js";
+import { createUsageTracking } from "./plugin/usage.js";
 import { presentedVersion } from "./providers/base/presented-version.js";
 import { loadModelDefaults } from "./settings/model-defaults.js";
 import { ProviderSettingsStore } from "./settings/provider-settings.js";
@@ -73,7 +89,13 @@ export function apply(ctx: Context, config: Config): void {
 		speedState,
 		usage,
 	);
-	const { codexVersion, claudeVersion, resolveAttachments, usageFetchers, authChanged } = runtime;
+	const {
+		codexVersion,
+		claudeVersion,
+		resolveAttachments,
+		usageFetchers,
+		authChanged,
+	} = runtime;
 	const { usageService } = usage;
 	for (const provider of resolved.providers) {
 		switch (provider) {

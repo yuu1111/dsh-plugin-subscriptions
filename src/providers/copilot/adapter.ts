@@ -1243,6 +1243,7 @@ export interface CopilotAdapterOptions {
 	accountCatalogStore?: (account: string) => CatalogPersistence;
 	/** How long this route may hold a turn open waiting for a rate-limit window; defaults to waiting on, six-hour ceiling. */
 	rateLimit?: RateLimitWait;
+
 	/**
 	 * Per-model default reasoning effort override (the Settings page's picker).
 	 * Returns the user-configured default for one model, or undefined to follow
@@ -1268,6 +1269,7 @@ export class CopilotAdapter extends LlmAdapter {
 	private readonly invalidatedAccounts = new Set<string>();
 	/** Account whose snapshot currently lives in {@link catalog}; cleared on default change. */
 	private catalogOwner: string | undefined;
+
 	/**
 	 * [2026-08-23]-[a reasoning model continuing a tool chain must get its
 	 * reasoning back or it restarts from scratch every tool round trip; the

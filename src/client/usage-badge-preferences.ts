@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /** Display-only preference: no credentials or account history are stored. */
 export type UsageBadgeMode = "recent" | "hidden";
+
 const MODE_KEY = "dsh.subscriptions.usageBadgeMode";
 const MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
 
@@ -57,6 +58,7 @@ export function useUsageBadgeMode(): UsageBadgeMode {
 
 /** Independent of badge visibility; defaults preserve existing used semantics. */
 export type QuotaDisplayMode = "used" | "remaining";
+
 const QUOTA_KEY = "dsh.subscriptions.quotaDisplayMode";
 const QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
 
@@ -115,6 +117,7 @@ export function useQuotaDisplayMode(): QuotaDisplayMode {
  * stays registered and Settings → Subscriptions can still open it.
  */
 export type SidebarEntryMode = "shown" | "hidden";
+
 const SIDEBAR_KEY = "dsh.subscriptions.sidebarEntry";
 const SIDEBAR_EVENT = "dsh:subscriptions:sidebar-entry";
 

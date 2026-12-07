@@ -218,10 +218,12 @@ export function claudeCliUserAgent(version: string): string {
 // module regardless of whether Claude is a configured provider). Used when no
 // npm-backed resolver is wired in.
 let localCliVersion: string | undefined;
+
 async function localClaudeCliVersion(): Promise<string> {
 	localCliVersion ??= claudeCliVersionFloor().version;
 	return localCliVersion;
 }
+
 export const CLAUDE_BETA_FALLBACK = [
 	"claude-code-20250219",
 	"oauth-2025-04-20",
@@ -713,6 +715,7 @@ export interface ClaudeAdapterOptions {
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
 	accountCatalogStore?: (account: string) => CatalogPersistence;
+
 	/**
 	 * Per-model default reasoning effort override (the Settings page's picker).
 	 * Returns the user-configured default for one model, or undefined to follow
@@ -723,11 +726,13 @@ export interface ClaudeAdapterOptions {
 	resolveCliVersion?: () => Promise<string>;
 	/** Lifetime of the request's cache breakpoints; absent means Anthropic's five-minute default. */
 	promptCacheTtl?: PromptCacheTtl;
+
 	/**
 	 * The user's Settings-page choice, read per request so a save applies to
 	 * the next turn without a restart; undefined falls back to `promptCacheTtl`.
 	 */
 	promptCacheTtlOverride?: () => PromptCacheTtl | undefined;
+
 	/**
 	 * Tool-name patterns sent with `defer_loading: true`, with the server-side
 	 * tool search tool added. Empty or absent keeps the request body exactly as

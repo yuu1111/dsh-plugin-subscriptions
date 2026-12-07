@@ -153,6 +153,7 @@ export interface SeriesState {
 	/** A start-less series anchors when this first observed reset is reached (R1). */
 	pendingR1?: number;
 	anchored: boolean;
+
 	/**
 	 * First observation of a series that appeared after the account's first
 	 * snapshot. Its earlier requests were not counted for it, so its
@@ -164,6 +165,7 @@ export interface SeriesState {
 	/** End of the last real entry, when the series has no open entry . */
 	lastEnd?: number;
 	held?: Omit<HeldSum, "kind" | "scope">;
+
 	/**
 	 * The account's latest snapshot did not report this window (a renamed
 	 * scope, a model dropped from Antigravity's list, a bucket a provider
@@ -174,6 +176,7 @@ export interface SeriesState {
 	 * snapshot reports it again.
 	 */
 	absent?: true;
+
 	/**
 	 * A request applicable to this series was turned away while it was
 	 * absent with nothing to count into. The next entry it opens then counts
@@ -181,6 +184,7 @@ export interface SeriesState {
 	 * never claims coverage of requests it did not receive.
 	 */
 	turnedAway?: true;
+
 	/**
 	 * Ids of the series' entries still in memory. While the series is
 	 * unclassified this also keeps drained ids, so the reclassification event
@@ -230,6 +234,7 @@ export interface WindowTrackerOptions {
 	/** Per-provider clear instants; nothing earlier is counted or anchors a window. */
 	clearedAt?: Partial<Record<TrackedProvider, number>>;
 	state?: TrackerState;
+
 	/**
 	 * Called once each time an entry leaves `open`; the store saves at window close. Like `onReclassify`, it runs after the operation that caused it
 	 * has finished, so it may call back into the tracker; its errors go to
@@ -392,6 +397,7 @@ export class WindowTracker {
 	private readonly clearedAt: Partial<Record<TrackedProvider, number>>;
 	private readonly trackingStartedAt: number;
 	private readonly options: WindowTrackerOptions;
+
 	/**
 	 * Callbacks raised during an operation, run once it has finished. Running
 	 * them mid-transition would let a throwing or re-entrant callback leave a

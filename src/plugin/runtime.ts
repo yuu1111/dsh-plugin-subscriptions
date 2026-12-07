@@ -1,13 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
-import { accountOf } from "../auth/accounts.js";
-import { ClaudeCliVersionCache } from "../providers/claude/cli-version.js";
-import { CodexClientVersionCache } from "../providers/codex/client-version.js";
-import { AccountPreferencesAdapter } from "../providers/pool/account-preferences.js";
-import { ImageAccountPool } from "../providers/pool/image.js";
-import type { SpeedState } from "./speed.js";
-import type { UsageTracking } from "./usage.js";
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { AdapterRegistrationHandle } from "@deepseek-ai/dsh-llm";
+import { accountOf } from "../auth/accounts.js";
 import type {
 	ClaudeSession,
 	CodexSession,
@@ -21,15 +15,21 @@ import type {
 	AccountAwareAdapter,
 	AccountTokenManager,
 } from "../providers/base/accounts.js";
+import { ClaudeCliVersionCache } from "../providers/claude/cli-version.js";
 import type { CodexAdapter } from "../providers/codex/adapter.js";
+import { CodexClientVersionCache } from "../providers/codex/client-version.js";
 import type { CopilotAdapter } from "../providers/copilot/adapter.js";
 import type { GrokAdapter } from "../providers/grok/adapter.js";
+import { AccountPreferencesAdapter } from "../providers/pool/account-preferences.js";
 import type { PoolAdapter } from "../providers/pool/adapter.js";
 import type { PoolHealthRegistry } from "../providers/pool/health.js";
+import { ImageAccountPool } from "../providers/pool/image.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import type { ProviderSettingsStore } from "../settings/provider-settings.js";
 import type { HostPathMapper } from "../translate/resolved.js";
 import type { UsageFetchers } from "../usage/snapshot-hook.js";
+import type { SpeedState } from "./speed.js";
+import type { UsageTracking } from "./usage.js";
 
 /**
  * Everything `apply` resolves from the plugin config. Validated once, up front,
@@ -129,8 +129,7 @@ export function createRuntime(
 	const usageFetchers: UsageFetchers = {};
 	const imagePool = new ImageAccountPool({
 		enabled:
-			config.pool?.enabled !== false &&
-			(config.pool?.autoAccounts ?? true),
+			config.pool?.enabled !== false && (config.pool?.autoAccounts ?? true),
 		onWarn,
 	});
 	const runtime: Runtime = {

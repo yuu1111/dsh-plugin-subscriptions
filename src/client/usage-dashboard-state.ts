@@ -5,6 +5,7 @@ import type {
 import type { TrackedProvider } from "../usage/usage-schema.js";
 
 export type ProviderFilter = TrackedProvider | "all";
+
 export type DistributionMode = "model" | "provider";
 
 export interface UsageDashboardRequest {

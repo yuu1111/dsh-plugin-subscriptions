@@ -111,6 +111,7 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 		};
 		main: { kind: "keyed"; scope: "root" };
 	}
+
 	interface LocaleNamespaceMap {
 		/** The Subscriptions settings page and Usage Dashboard copy. */
 		"settings.subscriptions": SubscriptionsKey;

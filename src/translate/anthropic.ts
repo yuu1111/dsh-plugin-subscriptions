@@ -99,6 +99,7 @@ export interface ThinkingBinding {
 	prefix: string;
 	/** {@link replayDigest} of the last thinking block that request sent; null when it sent none. */
 	prev: string | null;
+
 	/**
 	 * Set on the response to a request sent after the API refused replayed
 	 * thinking: no thinking from before that response is sent again.
@@ -1396,6 +1397,7 @@ export class AnthropicStreamTranslator {
 	 * is recorded unbound and never replayed.
 	 */
 	constructor(private readonly binding?: ThinkingBinding) {}
+
 	private sawAnyBlock = false;
 	private pendingUsage:
 		| {

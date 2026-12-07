@@ -33,6 +33,7 @@ import {
 class Raw extends LlmAdapter {
 	calls: string[] = [];
 	failAccount?: string;
+
 	async listOwnModels(provider: string, account?: string) {
 		return [
 			{ provider, id: "m:/模型", name: "Model" },
@@ -41,6 +42,7 @@ class Raw extends LlmAdapter {
 				: []),
 		];
 	}
+
 	async resolveOwnModel(provider: string, model: string, account?: string) {
 		this.calls.push(`resolve:${account}:${model}`);
 		return {
@@ -50,7 +52,9 @@ class Raw extends LlmAdapter {
 			context: { contextWindow: account === "b" ? 200 : 100 },
 		};
 	}
+
 	clearAccountCatalog() {}
+
 	stream(): AsyncIterable<StreamChunk> {
 		return {
 			[Symbol.asyncIterator]: () => ({
@@ -58,6 +62,7 @@ class Raw extends LlmAdapter {
 			}),
 		};
 	}
+
 	async *streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -70,11 +75,13 @@ class Raw extends LlmAdapter {
 		yield { type: "finish", reason: { kind: "stop" } };
 	}
 }
+
 const options = (model: string): GenerateOptions => ({
 	provider: "codex",
 	model,
 	messages: [],
 });
+
 async function consume(route: LlmAdapter, id: string) {
 	for await (const _ of route.stream(options(id))) {
 		/* collect */
@@ -814,6 +821,7 @@ void test("a timed-out discovery falls back to the account's last known catalog"
 	try {
 		class Hanging extends Raw {
 			known: string[] | undefined = ["m:/模型"];
+
 			override listOwnModels(
 				provider: string,
 				account?: string,
@@ -830,10 +838,12 @@ void test("a timed-out discovery falls back to the account's last known catalog"
 					},
 				);
 			}
+
 			async lastKnownOwnModels(provider: string) {
 				return this.known?.map((id) => ({ provider, id, name: "Model" }));
 			}
 		}
+
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
 		const raw = new Hanging();
 		const route = new AccountPreferencesAdapter({

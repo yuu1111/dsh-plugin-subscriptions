@@ -83,6 +83,7 @@ export function usageBadgeIcon(icons: {
 }): ComponentType {
 	return hostIcon(icons, "DataOutline");
 }
+
 const UsageBadgeIcon = usageBadgeIcon(primitives);
 
 /** How often the badge re-reads usage; the server also shares its own cache/negative-cache across UI surfaces. */
@@ -203,6 +204,7 @@ export function enabledBadgeRoster(
 	}
 	return roster;
 }
+
 const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
 	codex: "Codex",
 	claude: "Claude",
@@ -289,6 +291,7 @@ export function prioritizeWindows(
 
 /** Small previews keep a live model catalog from taking over the dialog. */
 export const WINDOW_PREVIEW_LIMIT = 4;
+
 export function previewWindows(
 	windows: readonly UsageWindow[],
 	model?: string,

@@ -21,6 +21,7 @@ const RETRY_BASE_MS = 100;
 
 export interface CodexWebSearchOptions {
 	tokens: Pick<AccountTokenManager<CodexSession>, "session">;
+
 	/**
 	 * Current state of the Codex `web_search` tool switch. Absent counts as
 	 * enabled. Read on every {@link CodexWebSearchProvider.available} call so
@@ -192,6 +193,7 @@ export function normalizeCodexSearchResponse(value: unknown): WebSearchResult {
 function record(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
 function hasControlCharacter(value: string): boolean {
 	for (let i = 0; i < value.length; i++) {
 		if (value.charCodeAt(i) <= 0x1f) {
@@ -200,6 +202,7 @@ function hasControlCharacter(value: string): boolean {
 	}
 	return false;
 }
+
 function safeString(value: unknown, max: number): string | undefined {
 	if (typeof value !== "string") {
 		return undefined;
@@ -210,6 +213,7 @@ function safeString(value: unknown, max: number): string | undefined {
 	}
 	return text;
 }
+
 function httpUrl(value: string): string | undefined {
 	try {
 		const parsed = new URL(value);
@@ -220,6 +224,7 @@ function httpUrl(value: string): string | undefined {
 		return undefined;
 	}
 }
+
 async function discard(response: Response): Promise<void> {
 	try {
 		await response.body?.cancel();
@@ -227,11 +232,13 @@ async function discard(response: Response): Promise<void> {
 		/* best effort */
 	}
 }
+
 function throwIfAborted(signal?: AbortSignal): void {
 	if (signal?.aborted) {
 		throw cancelled(signal.reason);
 	}
 }
+
 function cancelled(cause?: unknown): WebError {
 	return new WebError(
 		"Codex Web Search was cancelled",
@@ -239,6 +246,7 @@ function cancelled(cause?: unknown): WebError {
 		{ cause },
 	);
 }
+
 function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
 	if (ms <= 0) {
 		throwIfAborted(signal);
@@ -260,6 +268,7 @@ function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
 		signal?.addEventListener("abort", onAbort, { once: true });
 	});
 }
+
 async function boundedText(
 	response: Response,
 	signal?: AbortSignal,

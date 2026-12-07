@@ -77,6 +77,7 @@ export interface StoredSummary {
 	accounts: number;
 	/** Earliest `countedFrom` of the stored windows; absent when nothing is stored. */
 	from?: number;
+
 	/**
 	 * Latest end of the stored windows, each ending as §3.5 defines it:
 	 * `endedAt`, else its reset (also for an open window, so this can lie in

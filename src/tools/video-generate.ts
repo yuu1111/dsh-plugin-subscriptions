@@ -26,6 +26,7 @@ export const VIDEO_GENERATE_URL = "https://api.x.ai/v1/videos/generations";
 /** The video model the grok subscription endpoint serves. */
 export const VIDEO_GENERATE_MODEL = "grok-imagine-video-1.5";
 /** Polling endpoint for one generation request. */
+
 export function videoStatusUrl(requestId: string): string {
 	return `https://api.x.ai/v1/videos/${encodeURIComponent(requestId)}`;
 }

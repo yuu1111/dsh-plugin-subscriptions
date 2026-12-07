@@ -36,6 +36,7 @@ export interface FlowSpec {
 	callbackPath: string;
 	listen: ListenSpec;
 	timeoutMs?: number;
+
 	/**
 	 * Build the provider authorize URL for one attempt.
 	 * @param input - redirect URI, state, PKCE pair, and nonce minted for this attempt.
@@ -54,11 +55,13 @@ export interface OAuthAttempt {
 	readonly pkce: PkcePair;
 	/** State parameter minted for this attempt (some providers echo it at exchange). */
 	readonly state: string;
+
 	/**
 	 * Wait for the authorization code from the browser callback or `manual`.
 	 * @returns the authorization code; rejects on timeout, provider error, or cancel.
 	 */
 	waitCode(): Promise<string>;
+
 	/**
 	 * Feed a pasted full callback URL (code + state extracted and validated) or
 	 * a bare authorization code (state cannot be checked) into this attempt.

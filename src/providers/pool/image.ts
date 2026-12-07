@@ -12,6 +12,7 @@ import {
 } from "./health.js";
 
 type ImageProvider = "codex" | "grok";
+
 interface ImageSession {
 	accessToken: string;
 	refreshToken: string;

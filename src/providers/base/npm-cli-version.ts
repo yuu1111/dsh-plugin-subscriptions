@@ -29,6 +29,7 @@ export interface NpmCliVersionOptions {
 	url: string;
 	/** Names the CLI in lookup errors. */
 	label: string;
+
 	/**
 	 * The version served until a lookup succeeds, and the floor a looked-up
 	 * version may never go below. Read once, on first use, so a costly probe

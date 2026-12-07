@@ -46,6 +46,7 @@ function fixture() {
 	});
 	return { tokens, entries, refreshes: () => refreshes };
 }
+
 const signal = new AbortController().signal;
 const quota = () =>
 	new Response(

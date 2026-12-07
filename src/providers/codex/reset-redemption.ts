@@ -16,6 +16,7 @@ export class ResetRedemption {
 	>();
 	private busy = new Set<string>();
 	private uncertain = new Set<string>();
+
 	constructor(
 		private readonly read: (
 			account: string,

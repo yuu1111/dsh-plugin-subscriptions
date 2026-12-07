@@ -50,6 +50,7 @@ export function accountAllowsPool(
 	);
 }
 /** Cheap pre-discovery filter: skips accounts whose allowlist cannot match even after legacy family mapping. */
+
 function mayAllowPool(
 	preferences: AccountPreferences | undefined,
 	model: string,
@@ -67,6 +68,7 @@ function mayAllowPool(
 		selected.some((id) => antigravityModelId(id) === model)
 	);
 }
+
 interface Options {
 	provider: ProviderId;
 	adapter: AccountAwareAdapter;
@@ -86,15 +88,18 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 	constructor(private readonly options: Options) {
 		super();
 	}
+
 	private isEnabled(): boolean {
 		return this.options.enabled?.() !== false;
 	}
+
 	private disabledError(): LlmError {
 		return new LlmError(
 			`Provider ${this.options.provider} is disabled. Enable it manually in Settings > Subscriptions first.`,
 			"NO_ADAPTER",
 		);
 	}
+
 	override providerInfo(provider: string): LlmProviderInfo {
 		const info = this.options.adapter.providerInfo(provider);
 		// Native model groups read provider metadata, separately from model names.
@@ -105,15 +110,18 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 				info.name,
 		};
 	}
+
 	override providerRetryPolicy(provider: string) {
 		return this.options.adapter.providerRetryPolicy(provider);
 	}
+
 	private preference(account: string): AccountPreferences | undefined {
 		const accounts = this.options.settings.get(this.options.provider).accounts;
 		return accounts && Object.hasOwn(accounts, account)
 			? accounts[account]
 			: undefined;
 	}
+
 	private async models(
 		account: string,
 		signal?: AbortSignal,
@@ -148,6 +156,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			)) ?? []
 		);
 	}
+
 	private async requireAccount(
 		account: string,
 		model: string,
@@ -185,6 +194,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			);
 		}
 	}
+
 	private async fallback(model: string, signal?: AbortSignal): Promise<string> {
 		for (const { key } of await withAbortSignal(
 			this.options.accounts,
@@ -203,6 +213,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 		);
 	}
 	/** Pool-only facade: explicit families/tiers must obey the same policy as auto pools. */
+
 	poolMember(): AccountAwareAdapter {
 		const raw = this.options.adapter;
 		const keyFor = async (
@@ -257,6 +268,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			},
 		});
 	}
+
 	override async listModels(
 		provider: string,
 	): Promise<readonly LlmModelInfo[]> {
@@ -335,6 +347,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			}))
 			.sort((left, right) => priority(left) - priority(right));
 	}
+
 	override async resolveModel(
 		provider: string,
 		id: string,
@@ -342,6 +355,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 	): Promise<LlmResolvedModelInfo> {
 		return (await this.prepareCall(provider, id, signal)).model;
 	}
+
 	override async prepareCall(
 		provider: string,
 		id: string,
@@ -420,6 +434,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 		};
 	}
 	/** Presentation only: routing still uses the original model id. */
+
 	private present(
 		id: string,
 		info: LlmResolvedModelInfo,
@@ -433,6 +448,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			),
 		};
 	}
+
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
 		if (!this.isEnabled()) {
 			throw this.disabledError();
