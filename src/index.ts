@@ -511,7 +511,7 @@ export function apply(ctx: Context, config: Config): void {
 				}
 			}
 			const visible = new Set(
-				ctx.llm.listProviders().map((provider) => provider.id),
+				(await ctx.llm.listProviders()).map((provider) => provider.id),
 			);
 			const catalog: ModelDefaultsCatalog[] = [];
 			for (const provider of PROVIDER_IDS) {
