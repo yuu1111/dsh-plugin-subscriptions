@@ -1,48 +1,24 @@
-/**
- * dsh-plugin-subscriptions: register OAuth-subscription LLM providers
- * (ChatGPT/Codex, Claude, Grok, GitHub Copilot, Google Antigravity) on `ctx.llm`, and expose the `/subscriptions-auth`
- * RPC channel the web Settings page uses to run the logins. The token store
- * lives at `~/.dsh/plugins/subscriptions/auth.json`; the channel registers only when
- * a host `connection` service exists, so headless compositions load fine.
- * @module dsh-plugin-subscriptions
- */
-
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-agent";
-import type {
-	AttachmentStore,
-	ImageAttachmentRef,
-} from "@deepseek-ai/dsh-attachment";
+import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type {
 	AdapterRegistrationHandle,
 	GenerateOptions,
 	LlmModelInfo,
 	LlmResolvedModelInfo,
 } from "@deepseek-ai/dsh-llm";
-import { errorChain } from "@deepseek-ai/dsh-llm";
-// Type-only: activates the `ctx.tools` Context merge for the inject block.
 import type {} from "@deepseek-ai/dsh-tools";
-// Type-only: activates the `ctx.web` Context merge for optional registration.
 import type {} from "@deepseek-ai/dsh-web";
-import z from "@deepseek-ai/schemastery";
-import {
-	readClaudeCodeCredentials,
-	refreshClaudeSynced,
-} from "./auth/claude-code-creds.js";
-import { type DeviceAttempt, DeviceFlowManager } from "./auth/device-flow.js";
-import { type OAuthAttempt, OAuthFlowManager } from "./auth/oauth-flow.js";
+import { accountOf } from "./auth/accounts.js";
+import { refreshClaudeSynced } from "./auth/claude-code-creds.js";
+import { SubscriptionsAuthController } from "./auth/controller.js";
+import { DeviceFlowManager } from "./auth/device-flow.js";
+import { OAuthFlowManager } from "./auth/oauth-flow.js";
 import type {
-	AuthController,
-	ImageBytesResult,
-	LoginMethod,
 	ModelDefaultsCatalog,
 	ModelDefaultsController,
 	ModelDefaultView,
-	ProviderStatus,
 	SpeedController,
-	VideoBytesResult,
 } from "./auth/rpc.js";
 import { BadRequest, registerAuthRpc } from "./auth/rpc.js";
 import type {
@@ -53,63 +29,18 @@ import type {
 	GrokSession,
 	StoredSession,
 } from "./auth/store.js";
+import { listAccounts } from "./auth/store.js";
 import {
-	accountKeyOf,
-	deleteAccountSession,
-	listAccounts,
-	saveAccountSession,
-	setDefaultAccount,
-} from "./auth/store.js";
+	type Config,
+	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+	name,
+	resolveCatalog,
+} from "./config.js";
 import {
 	accountModelId,
 	parseAccountModelId,
 } from "./core/account-model-id.js";
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from "./core/async.js";
-import type { ProviderId } from "./core/provider-id.js";
-import { PROVIDER_IDS } from "./core/provider-id.js";
-import type { RateLimitConfig } from "./core/rate-limit.js";
-import {
-	DEFAULT_RATE_LIMIT_MAX_WAIT_MS,
-	resolveRateLimitWait,
-} from "./core/rate-limit.js";
-import type { SpeedTier } from "./core/speed-tier.js";
-import type { ProviderUsage } from "./core/usage-types.js";
-import type { AccountAwareAdapter } from "./providers/base/accounts.js";
-import { AccountTokenManager } from "./providers/base/accounts.js";
-import { startCatalogRefresh } from "./providers/base/catalog-refresh.js";
-import {
-	accountCatalogStore,
-	catalogStore,
-} from "./providers/base/catalog-store.js";
-import type { ModelEntry } from "./providers/base/models.js";
-import { validateModels } from "./providers/base/models.js";
-import type {
-	CliVersion,
-	NpmCliVersionCache,
-} from "./providers/base/npm-cli-version.js";
-import { ClaudeCliVersionCache } from "./providers/claude/cli-version.js";
-import { CodexClientVersionCache } from "./providers/codex/client-version.js";
-import { ResetRedemption } from "./providers/codex/reset-redemption.js";
-import { CodexWebSearchProvider } from "./providers/codex/search.js";
-import {
-	AccountPreferencesAdapter,
-	accountAllowsPool,
-} from "./providers/pool/account-preferences.js";
-import { PoolAdapter } from "./providers/pool/adapter.js";
-import {
-	defaultEffortOf,
-	loadModelDefaults,
-	setDefaultEffort,
-} from "./settings/model-defaults.js";
-import type { PromptCacheTtl } from "./translate/anthropic.js";
-import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic.js";
-import type { HostPathMapper } from "./translate/resolved.js";
-
-export type {
-	AccountPreferences,
-	ProviderPreferences,
-} from "./settings/provider-settings.js";
-
 import {
 	ensureConnectAttemptTimeout,
 	proxiedFetch,
@@ -118,61 +49,76 @@ import {
 	proxyTestConnection,
 	restoreConnectAttemptTimeout,
 } from "./core/http.js";
+import type { ProviderId } from "./core/provider-id.js";
+import { PROVIDER_IDS } from "./core/provider-id.js";
+import { resolveRateLimitWait } from "./core/rate-limit.js";
 import type { RequestEnd } from "./core/request-end.js";
-import type { AntigravityRuntimeConfig } from "./providers/antigravity/adapter.js";
+import type { SpeedTier } from "./core/speed-tier.js";
+import type { ProviderUsage } from "./core/usage-types.js";
 import {
 	ANTIGRAVITY_PREEMPT_MS,
 	AntigravityAdapter,
-	antigravityFlow,
-	exchangeAntigravityCode,
 	fetchAntigravityUsage,
 	isAntigravityPermanentRefreshError,
 	refreshAntigravity,
 	resolveAntigravityOAuthConfig,
 } from "./providers/antigravity/adapter.js";
+import type { AccountAwareAdapter } from "./providers/base/accounts.js";
+import { AccountTokenManager } from "./providers/base/accounts.js";
+import { startCatalogRefresh } from "./providers/base/catalog-refresh.js";
+import {
+	accountCatalogStore,
+	catalogStore,
+} from "./providers/base/catalog-store.js";
+import { presentedVersion } from "./providers/base/presented-version.js";
 import {
 	CLAUDE_PREEMPT_MS,
 	ClaudeAdapter,
-	claudeFlow,
-	exchangeClaudeCode,
 	fetchClaudeUsage,
 	isClaudePermanentRefreshError,
 	refreshClaude,
 } from "./providers/claude/adapter.js";
+import { ClaudeCliVersionCache } from "./providers/claude/cli-version.js";
 import {
 	CODEX_PREEMPT_MS,
 	CodexAdapter,
-	codexFlow,
-	codexProfileClaims,
 	consumeCodexResetCredit,
-	exchangeCodexCode,
 	fetchCodexResetCredits,
 	fetchCodexUsage,
 	isCodexPermanentRefreshError,
 	refreshCodex,
 } from "./providers/codex/adapter.js";
+import { CodexClientVersionCache } from "./providers/codex/client-version.js";
+import { ResetRedemption } from "./providers/codex/reset-redemption.js";
+import { CodexWebSearchProvider } from "./providers/codex/search.js";
 import {
 	COPILOT_PREEMPT_MS,
 	CopilotAdapter,
-	completeCopilotLogin,
-	copilotDeviceFlow,
 	isCopilotPermanentRefreshError,
 	refreshCopilot,
 } from "./providers/copilot/adapter.js";
 import {
-	exchangeGrokCode,
 	fetchGrokUsage,
 	GROK_PREEMPT_MS,
 	GrokAdapter,
-	grokFlow,
 	isGrokPermanentRefreshError,
 	refreshGrok,
 } from "./providers/grok/adapter.js";
-import type { PoolDefinition, PoolMemberRef } from "./providers/pool/family.js";
+import {
+	AccountPreferencesAdapter,
+	accountAllowsPool,
+} from "./providers/pool/account-preferences.js";
+import { PoolAdapter } from "./providers/pool/adapter.js";
+import type { PoolDefinition } from "./providers/pool/family.js";
 import { buildAccountPools, poolKey } from "./providers/pool/family.js";
 import { PoolHealthRegistry } from "./providers/pool/health.js";
 import { ImageAccountPool } from "./providers/pool/image.js";
 import { PoolUsageTracker } from "./providers/pool/usage.js";
+import {
+	defaultEffortOf,
+	loadModelDefaults,
+	setDefaultEffort,
+} from "./settings/model-defaults.js";
 import { ModelSpeeds } from "./settings/model-speeds.js";
 import {
 	PROVIDER_TOOLS,
@@ -181,11 +127,10 @@ import {
 } from "./settings/provider-settings.js";
 import { createImageGenerateTool } from "./tools/image-generate.js";
 import { registerWithAlias } from "./tools/registration.js";
-import {
-	createVideoGenerateTool,
-	videosDirectory,
-} from "./tools/video-generate.js";
+import { createVideoGenerateTool } from "./tools/video-generate.js";
 import { createXSearchTool } from "./tools/x-search.js";
+import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic.js";
+import type { HostPathMapper } from "./translate/resolved.js";
 import type { HostSessionQuery } from "./usage/host-events.js";
 import { PreTracking } from "./usage/pre-tracking.js";
 import { UsageService } from "./usage/service.js";
@@ -197,6 +142,7 @@ import {
 import { createUsageHistoryController } from "./usage/usage-rpc.js";
 import { WindowStore } from "./usage/window-store.js";
 
+export { SubscriptionsAuthController } from "./auth/controller.js";
 export type { ProviderStatus } from "./auth/rpc.js";
 export type {
 	AntigravitySession,
@@ -205,800 +151,23 @@ export type {
 	CopilotSession,
 	GrokSession,
 } from "./auth/store.js";
+export { Config, DEFAULT_STREAM_IDLE_TIMEOUT_MS, name } from "./config.js";
 export type { ProviderId } from "./core/provider-id.js";
 export type { RateLimitConfig, RateLimitWait } from "./core/rate-limit.js";
 export type { ProviderUsage, UsageWindow } from "./core/usage-types.js";
 export type { ModelEntry } from "./providers/base/models.js";
-
-export const name = "dsh-plugin-subscriptions";
-export const inject = ["llm"];
-
-/** Default maximum provider idle time while one stream read is outstanding. */
-export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
+export { presentedVersion } from "./providers/base/presented-version.js";
+export type {
+	AccountPreferences,
+	ProviderPreferences,
+} from "./settings/provider-settings.js";
 
 /** Bound on one pool quota poll — member selection must not hang on a usage endpoint. */
 const POOL_USAGE_TIMEOUT_MS = DISCOVERY_TIMEOUT_MS;
 
-/** Plugin config, validated by the same-named schemastery schema. */
-export interface Config {
-	/** Codex /models client_version override; does not change account entitlements. */
-	codexClientVersion?: string;
-	/** Provider routes to register; defaults to every supported provider. */
-	providers?: ProviderId[];
-	/** Maximum provider idle time while one stream read is outstanding (default five minutes). */
-	streamIdleTimeoutMs?: number;
-	/**
-	 * How long Anthropic keeps the Claude conversation cache after its last use:
-	 * `'5m'` (default, the API's own default) or `'1h'`. One hour writes cache
-	 * entries at 2× the input price instead of 1.25×, and pays off when you
-	 * regularly pause longer than five minutes between messages. Claude only;
-	 * compaction and session-title requests always stay on five minutes.
-	 */
-	claudePromptCacheTtl?: PromptCacheTtl;
-	/**
-	 * Claude only: tool-name patterns sent with `defer_loading: true`, with the
-	 * server-side tool search tool added, so the model loads those definitions
-	 * on demand instead of carrying them in every request. A pattern is a
-	 * literal name or a prefix ending in `*` (`mcp__*`). Default empty: the
-	 * request body is unchanged.
-	 */
-	claudeDeferTools?: string[];
-	/** Whether and how long a route waits out a closed rate-limit window. */
-	rateLimit?: RateLimitConfig;
-	/** Advisory model catalogs overriding the built-in defaults, per provider. */
-	models?: {
-		codex?: ModelEntry[];
-		claude?: ModelEntry[];
-		grok?: ModelEntry[];
-		copilot?: ModelEntry[];
-		antigravity?: ModelEntry[];
-	};
-	/** Antigravity-specific OAuth and endpoint configuration. */
-	antigravity?: AntigravityRuntimeConfig & {
-		/** Google OAuth client id. May instead be supplied as ANTIGRAVITY_CLIENT_ID. */
-		clientId?: string;
-		/** Google OAuth client secret, when required by the client registration. */
-		clientSecret?: string;
-	};
-	/** Same-subscription account pools (and optional extra tier models). */
-	pool?: {
-		/** Enable account pooling (default true; needs ≥2 accounts of one provider). */
-		enabled?: boolean;
-		/** Member selection: plain priority failover, or quota-aware urgency scheduling. */
-		strategy?: "priority" | "quota_aware" | "quota_normalized";
-		/** A challenger must out-score the sticky member by this factor to take over (default 2). */
-		switchMargin?: number;
-		/** Auto-pool every catalog model across a provider's logged-in accounts (default true). */
-		autoAccounts?: boolean;
-		/** @deprecated Use {@link autoAccounts}. */
-		autoFamilies?: boolean;
-		/** Explicit account lists for one catalog model (same provider); replaces the auto pool. */
-		families?: Record<string, PoolMemberRef[]>;
-		/** Extra picker entries with heterogeneous fallbacks, listed under the first member's provider. */
-		tiers?: Record<string, PoolMemberRef[]>;
-	};
-}
-
-const providerIdSchema = z.union([
-	"codex",
-	"claude",
-	"grok",
-	"copilot",
-	"antigravity",
-]);
-const modelEntrySchema: z<ModelEntry> = z.object({
-	id: z.string().required(),
-	name: z.string(),
-	contextWindow: z.number().step(1).min(1),
-	maxTokens: z.number().step(1).min(1),
-	inputModalities: z.array(z.union(["text", "image"])),
-	wire: z.union(["chat-completions", "responses"]),
-});
-
-const poolMemberSchema: z<PoolMemberRef> = z.object({
-	provider: providerIdSchema.required(),
-	account: z.string(),
-	model: z.string().required(),
-});
-
-export const Config: z<Config> = z.object({
-	providers: z
-		.array(providerIdSchema)
-		.default(["codex", "claude", "grok", "copilot", "antigravity"]),
-	codexClientVersion: z.string(),
-	streamIdleTimeoutMs: z
-		.number()
-		.min(1)
-		.default(DEFAULT_STREAM_IDLE_TIMEOUT_MS),
-	claudePromptCacheTtl: z.union(["5m", "1h"]).default(DEFAULT_PROMPT_CACHE_TTL),
-	claudeDeferTools: z.array(z.string()).default([]),
-	rateLimit: z.object({
-		wait: z.boolean().default(true),
-		maxWaitMs: z.number().min(1).default(DEFAULT_RATE_LIMIT_MAX_WAIT_MS),
-	}),
-	models: z.object({
-		codex: z.array(modelEntrySchema),
-		claude: z.array(modelEntrySchema),
-		grok: z.array(modelEntrySchema),
-		copilot: z.array(modelEntrySchema),
-		antigravity: z.array(modelEntrySchema),
-	}),
-	antigravity: z.object({
-		clientId: z.string(),
-		clientSecret: z.string().role("secret"),
-		baseURL: z.string(),
-		userAgent: z.string(),
-		onboard: z.boolean().default(true),
-	}),
-	pool: z.object({
-		enabled: z.boolean().default(true),
-		strategy: z
-			.union(["priority", "quota_aware", "quota_normalized"])
-			.default("quota_aware"),
-		switchMargin: z.number().min(1).default(2),
-		autoAccounts: z.boolean().default(true),
-		autoFamilies: z.boolean(),
-		families: z.dict(z.array(poolMemberSchema)),
-		tiers: z.dict(z.array(poolMemberSchema)),
-	}),
-});
-
-/** Built-in catalogs used when the config does not override a provider's models. */
-const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
-	codex: [
-		{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" },
-		{ id: "gpt-5.1-codex-mini", name: "GPT-5.1 Codex Mini" },
-		{ id: "gpt-5.1", name: "GPT-5.1" },
-	],
-	claude: [
-		{
-			id: "claude-opus-5-5",
-			name: "Claude Opus 5.5",
-			maxTokens: 128_000,
-			contextWindow: 1_000_000,
-		},
-		{
-			id: "claude-opus-5",
-			name: "Claude Opus 5",
-			maxTokens: 128_000,
-			contextWindow: 1_000_000,
-		},
-		{
-			id: "claude-sonnet-5",
-			name: "Claude Sonnet 5",
-			maxTokens: 128_000,
-			contextWindow: 1_000_000,
-		},
-		{
-			id: "claude-fable-5",
-			name: "Claude Fable 5",
-			maxTokens: 128_000,
-			contextWindow: 1_000_000,
-		},
-		{
-			id: "claude-haiku-4-5-20251001",
-			name: "Claude Haiku 4.5",
-			maxTokens: 64_000,
-		},
-	],
-	grok: [
-		{ id: "grok-4", name: "Grok 4" },
-		{ id: "grok-4-fast-reasoning", name: "Grok 4 Fast Reasoning" },
-		{ id: "grok-code-fast-1", name: "Grok Code Fast 1" },
-	],
-	// Static fallback only: the live /models catalog (with per-model vision
-	// flags and context windows) wins whenever discovery succeeds.
-	copilot: [
-		{ id: "gpt-4.1", name: "GPT-4.1", inputModalities: ["text", "image"] },
-		{ id: "gpt-4o", name: "GPT-4o", inputModalities: ["text", "image"] },
-		{
-			id: "claude-sonnet-4.5",
-			name: "Claude Sonnet 4.5",
-			inputModalities: ["text", "image"],
-		},
-		{
-			id: "gemini-2.5-pro",
-			name: "Gemini 2.5 Pro",
-			inputModalities: ["text", "image"],
-		},
-	],
-	// Static fallback only; the authenticated fetchAvailableModels response wins.
-	antigravity: [
-		{
-			id: "gemini-3-flash",
-			name: "Gemini 3 Flash",
-			inputModalities: ["text", "image"],
-		},
-		{
-			id: "gemini-3.1-pro-high",
-			name: "Gemini 3.1 Pro High",
-			inputModalities: ["text", "image"],
-		},
-		{
-			id: "claude-sonnet-4-6",
-			name: "Claude Sonnet 4.6",
-			inputModalities: ["text", "image"],
-		},
-		{
-			id: "claude-opus-4-6-thinking",
-			name: "Claude Opus 4.6 Thinking",
-			inputModalities: ["text", "image"],
-		},
-	],
-};
-
-/** Validate and detach the model catalog for every provider. */
-function resolveCatalog(
-	models: Config["models"],
-): Record<ProviderId, ModelEntry[]> {
-	const resolve = (provider: ProviderId): ModelEntry[] => {
-		// Schemastery injects `[]` for omitted array fields, so an empty list
-		// cannot be told apart from an absent one: both mean the built-ins.
-		const configured = models?.[provider];
-		const entries =
-			configured !== undefined && configured.length > 0
-				? configured
-				: DEFAULT_MODELS[provider];
-		return validateModels(entries, `${name}: models.${provider}`);
-	};
-	return {
-		codex: resolve("codex"),
-		claude: resolve("claude"),
-		grok: resolve("grok"),
-		copilot: resolve("copilot"),
-		antigravity: resolve("antigravity"),
-	};
-}
-
-/** The display account of a stored session, for the status endpoint. */
-function accountOf(
-	provider: ProviderId,
-	session: StoredSession | undefined,
-): string | undefined {
-	if (session === undefined) {
-		return undefined;
-	}
-	switch (provider) {
-		case "codex": {
-			const codex = session as CodexSession;
-			// Sessions stored before identity claims were persisted still carry the
-			// id token: decode the email on the fly instead of forcing a re-login.
-			return (
-				codex.emailAddress ??
-				codexProfileClaims(codex.idToken).emailAddress ??
-				codex.accountId
-			);
-		}
-		case "claude":
-			return (session as ClaudeSession).emailAddress;
-		case "grok":
-			return (session as GrokSession).account;
-		case "copilot":
-			return (session as CopilotSession).account;
-		case "antigravity":
-			return (session as AntigravitySession).account;
-	}
-}
-
-/** The plan name a stored session carries, when the provider told us. */
-function planOf(
-	provider: ProviderId,
-	session: StoredSession,
-): string | undefined {
-	switch (provider) {
-		case "codex":
-			return (session as CodexSession).planType;
-		case "claude":
-			return (session as ClaudeSession).subscriptionType;
-		case "grok":
-			return undefined;
-		case "copilot":
-			return undefined;
-	}
-}
-
-/**
- * Auth operations behind the `/subscriptions-auth` RPC channel: start/complete
- * OAuth attempts in the background, feed pasted codes, cancel, log out, and
- * answer usage lookups.
- *
- * @internal Exported for tests only; not part of the plugin's public surface.
- */
-export class SubscriptionsAuthController implements AuthController {
-	/** Last login failure per provider, surfaced as `detail` until the next success. */
-	private lastError = new Map<ProviderId, string>();
-	/**
-	 * Logins per provider whose attempt has left its flow manager (the code
-	 * arrived, or the device poll settled) but whose token exchange + persist
-	 * is still running. In that window the flow manager says busy=false while
-	 * no session exists yet (loggedIn=false); the Settings page polls only
-	 * while busy, so without counting it the card would stop at "not logged
-	 * in" one tick before the session lands and never refresh on its own. A
-	 * count rather than a set: a superseded attempt finishing late must not
-	 * clear the window of the attempt that replaced it.
-	 */
-	private finalizing = new Map<ProviderId, number>();
-
-	private beginFinalizing(provider: ProviderId): void {
-		this.finalizing.set(provider, (this.finalizing.get(provider) ?? 0) + 1);
-	}
-
-	private endFinalizing(provider: ProviderId): void {
-		const left = (this.finalizing.get(provider) ?? 1) - 1;
-		if (left <= 0) {
-			this.finalizing.delete(provider);
-		} else {
-			this.finalizing.set(provider, left);
-		}
-	}
-
-	/** In-flight OAuth completions, one per provider at most. */
-	private completions = new Map<ProviderId, Promise<void>>();
-
-	/**
-	 * Per-provider claim counter. Everything that takes ownership of a
-	 * provider's session — starting a login, importing Claude Code credentials,
-	 * cancelling, logging out — bumps it, and a session write carrying an older
-	 * number has been superseded and is dropped.
-	 *
-	 * The counter is what makes a late OAuth completion safe: an attempt leaves
-	 * `OAuthFlowManager`'s pending map the moment its callback delivers the
-	 * code, while the token exchange that follows can still run for seconds. For
-	 * that whole window `pending(provider)?.cancel()` is a no-op, so ownership
-	 * cannot be read off the flow manager.
-	 */
-	private claims = new Map<ProviderId, number>();
-
-	constructor(
-		private readonly flows: OAuthFlowManager,
-		/** Device-flow attempts (copilot); polled in the background like the loopback flows. */
-		private readonly deviceFlows: DeviceFlowManager,
-		/** Announces an auth-state change so catalog readers re-query (fires `llm/adapters-updated`). */
-		private readonly onAuthChanged: (
-			provider: ProviderId,
-			account?: string,
-		) => void,
-		/** Lazy attachment-store lookup for the `image` endpoint. */
-		private readonly resolveAttachments: () => AttachmentStore | undefined,
-		/** Usage lookups for providers that expose a usage endpoint. */
-		private readonly usageFetchers: UsageFetchers = {},
-		/**
-		 * Reads the Claude Code session from its own store. Constructor-injected so
-		 * tests can drive both login paths without a real credential store; the
-		 * plugin itself always uses the default.
-		 */
-		private readonly readClaudeCreds: () =>
-			| ClaudeSession
-			| undefined = readClaudeCodeCredentials,
-		/**
-		 * The pool's usage cache, when the pool is enabled. Routing `usage`
-		 * through it (instead of the raw fetcher) means the Settings page shares
-		 * the same negative cache as `quota_aware` selection — reopening the
-		 * page can no longer re-hit an endpoint that is still cooling down from
-		 * a 429.
-		 */
-		private readonly poolUsage: PoolUsageTracker | undefined = undefined,
-		/** Antigravity OAuth/runtime configuration. */
-		private readonly antigravityConfig: Config["antigravity"] = {},
-		/** The CLI version each route presents, shown beside the provider in Settings. */
-		private readonly clientVersions: Partial<
-			Record<ProviderId, () => Promise<CliVersion | undefined>>
-		> = {},
-		private readonly resetRedemption?: ResetRedemption,
-		/**
-		 * Runs on a manual (forced) usage refresh of one account. The plugin
-		 * clears that account's pool cooldowns here: the Settings "Refresh"
-		 * button is the user's "retry now" — a stale cooldown left by a transient
-		 * failure must not outlive an explicit re-check (issue #139).
-		 */
-		private readonly onUsageForced?: (
-			provider: ProviderId,
-			account: string,
-		) => void,
-		/** Opt-in provider gate (Antigravity defaults to disabled); false blocks login and usage calls. */
-		private readonly providerEnabled: (provider: ProviderId) => boolean = () =>
-			true,
-	) {}
-
-	prepareReset(account: string, signal: AbortSignal) {
-		if (!this.resetRedemption) {
-			throw new BadRequest("Reset redemption unavailable");
-		}
-		return this.resetRedemption.prepare(
-			account,
-			AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-		);
-	}
-
-	async consumeReset(
-		account: string,
-		ticket: string,
-		signal: AbortSignal,
-	): Promise<void> {
-		if (!this.resetRedemption) {
-			throw new BadRequest("Reset redemption unavailable");
-		}
-		await this.resetRedemption.redeem(
-			account,
-			ticket,
-			AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-		);
-	}
-
-	usage(
-		provider: ProviderId,
-		account: string,
-		signal: AbortSignal,
-		force = false,
-	): Promise<ProviderUsage> {
-		if (!this.providerEnabled(provider)) {
-			return Promise.resolve({ supported: false });
-		}
-		if (force) {
-			this.onUsageForced?.(provider, account);
-		}
-		const fetcher = this.usageFetchers[provider];
-		if (fetcher === undefined) {
-			return Promise.resolve({ supported: false });
-		}
-		if (this.poolUsage === undefined) {
-			return fetcher(account, signal).then((snapshot) => {
-				const fetchedAt = Date.now();
-				return { ...snapshot, fetchedAt, staleAt: fetchedAt + 5 * 60_000 };
-			});
-		}
-		return this.poolUsage.displaySnapshotFor(provider, account, force);
-	}
-
-	async readImage(
-		ref: ImageAttachmentRef,
-		signal: AbortSignal,
-	): Promise<ImageBytesResult> {
-		const attachments = this.resolveAttachments();
-		if (attachments === undefined) {
-			throw new Error(
-				"no attachment service is mounted; generated-image bytes are unavailable",
-			);
-		}
-		const stored = await attachments.readImage(ref, signal);
-		return {
-			mediaType: stored.ref.mediaType,
-			dataBase64: Buffer.from(stored.data).toString("base64"),
-		};
-	}
-
-	async readVideo(
-		name: string,
-		signal: AbortSignal,
-	): Promise<VideoBytesResult> {
-		// The RPC layer validated `name` down to a bare file name, so this join
-		// cannot escape the videos directory.
-		const data = await readFile(join(videosDirectory(), name), { signal });
-		return { mediaType: "video/mp4", dataBase64: data.toString("base64") };
-	}
-
-	async status(provider: ProviderId): Promise<ProviderStatus> {
-		// Reading accounts before version resolution can pair a stale snapshot with an already completed login.
-		const clientVersion = await this.clientVersions[provider]?.();
-		const busy =
-			this.flows.isBusy(provider) ||
-			this.deviceFlows.isBusy(provider) ||
-			this.finalizing.has(provider);
-		const entries = await listAccounts(provider);
-		const detail = this.lastError.get(provider);
-		return {
-			busy,
-			accounts: entries.map(({ key, session }, index) => {
-				const account = accountOf(provider, session);
-				const plan = planOf(provider, session);
-				return {
-					key,
-					isDefault: index === 0,
-					expiresAt: session.expiresAt,
-					...(account === undefined ? {} : { account }),
-					...(plan === undefined ? {} : { plan }),
-				};
-			}),
-			...(detail === undefined ? {} : { detail }),
-			...(clientVersion === undefined ? {} : { clientVersion }),
-		};
-	}
-
-	async login(
-		provider: ProviderId,
-		method?: LoginMethod,
-	): Promise<{ authorizeUrl: string; userCode?: string }> {
-		if (!this.providerEnabled(provider)) {
-			throw new BadRequest(
-				`provider ${provider} is disabled; enable it manually in Settings > Subscriptions first`,
-			);
-		}
-		if (provider === "claude" && method !== "oauth") {
-			const imported = this.readClaudeCreds();
-			if (imported !== undefined) {
-				// An OAuth attempt may be in flight from an earlier click — the user
-				// logged in through the CLI meanwhile. Claiming supersedes it whether
-				// it is still waiting for its code or already exchanging one; the
-				// cancel on top of that frees the listener, so `busy` clears and the
-				// still-open browser tab cannot finish the flow.
-				this.claim("claude");
-				this.flows.pending("claude")?.cancel();
-				// Keychain imports are bound: only they sync refreshes back to
-				// Claude Code's credential store.
-				const session: ClaudeSession = { ...imported, keychainBound: true };
-				await this.persist("claude", session);
-				this.lastError.delete("claude");
-				this.onAuthChanged("claude", accountKeyOf("claude", session));
-				return { authorizeUrl: "" };
-			}
-			if (method === "keychain") {
-				throw new Error(
-					"no Claude Code credentials found; run `claude` and log in first, or choose the browser flow",
-				);
-			}
-			// No Claude Code CLI / credential store — fall back to interactive OAuth.
-			const attempt = await this.flows.start("claude", claudeFlow);
-			this.completions.set(
-				"claude",
-				this.complete("claude", attempt, this.claim("claude")),
-			);
-			return { authorizeUrl: attempt.authorizeUrl };
-		}
-		if (provider === "claude") {
-			// Explicit browser flow: skip the credential import entirely.
-			const attempt = await this.flows.start("claude", claudeFlow);
-			this.completions.set(
-				"claude",
-				this.complete("claude", attempt, this.claim("claude")),
-			);
-			return { authorizeUrl: attempt.authorizeUrl };
-		}
-		if (provider === "copilot") {
-			// Device flow: no redirect URI — the UI shows the user code while the
-			// background task polls GitHub for the token.
-			const attempt = await this.deviceFlows.start(
-				provider,
-				copilotDeviceFlow(),
-			);
-			this.beginFinalizing(provider);
-			void this.completeDevice(provider, attempt);
-			return {
-				authorizeUrl: attempt.verificationUrl,
-				userCode: attempt.userCode,
-			};
-		}
-		const spec =
-			provider === "grok"
-				? await grokFlow()
-				: provider === "antigravity"
-					? antigravityFlow(
-							resolveAntigravityOAuthConfig(this.antigravityConfig),
-						)
-					: codexFlow;
-		const attempt = await this.flows.start(provider, spec);
-		// Claimed only once the attempt exists: a rejected `start()` (one attempt
-		// per provider) must not supersede the attempt already running.
-		this.beginFinalizing(provider);
-		this.completions.set(
-			provider,
-			this.complete(provider, attempt, this.claim(provider)),
-		);
-		return { authorizeUrl: attempt.authorizeUrl };
-	}
-
-	/**
-	 * Take ownership of a provider's session, superseding every older claim.
-	 * @param provider - the provider route.
-	 * @returns the claim number a later write checks itself against.
-	 */
-	private claim(provider: ProviderId): number {
-		const next = (this.claims.get(provider) ?? 0) + 1;
-		this.claims.set(provider, next);
-		return next;
-	}
-
-	/**
-	 * Drive one attempt to a stored session; records failures for the status
-	 * endpoint. The exchange runs unsupervised — the attempt is gone from the
-	 * flow manager as soon as its code arrives — so the result is stored only
-	 * while `claim` still owns the provider's session.
-	 */
-	private async complete(
-		provider: ProviderId,
-		attempt: OAuthAttempt,
-		claim: number,
-	): Promise<void> {
-		try {
-			const code = await attempt.waitCode();
-			const session = await this.exchange(provider, code, attempt);
-			// Whoever claimed the session while the exchange ran owns it now, and
-			// this result is stale. The check and the store call sit in one
-			// synchronous stretch, and the store queues a write the moment it is
-			// called, so a claim arriving after the check is ordered after this
-			// write too.
-			if (this.claims.get(provider) !== claim) {
-				return;
-			}
-			await this.persist(provider, session);
-			this.lastError.delete(provider);
-			this.onAuthChanged(provider, accountKeyOf(provider, session));
-		} catch (error) {
-			// A failure is as stale as a success would have been: whoever claimed
-			// the session while the exchange ran owns what the card shows, so a
-			// superseded attempt must not put an error on a provider that has since
-			// been imported, logged in again, or logged out.
-			if (this.claims.get(provider) !== claim) {
-				return;
-			}
-			// A user-cancelled attempt is not a failure worth surfacing. Every
-			// in-tree canceller claims first, so the guard above already covers
-			// this; the check stands on its own so the invariant does not depend on
-			// callers ordering the two.
-			if (!(error instanceof Error && error.message === "login cancelled")) {
-				this.lastError.set(provider, errorChain(error));
-			}
-		} finally {
-			this.endFinalizing(provider);
-		}
-	}
-
-	/** Drive one device-flow attempt to a stored session (the copilot path of {@link complete}). */
-	private async completeDevice(
-		provider: ProviderId,
-		attempt: DeviceAttempt,
-	): Promise<void> {
-		try {
-			const githubToken = await attempt.waitToken();
-			const session = await completeCopilotLogin(githubToken);
-			await this.persist(provider, session);
-			this.lastError.delete(provider);
-			this.onAuthChanged(provider, accountKeyOf(provider, session));
-		} catch (error) {
-			// A user-cancelled attempt is not a failure worth surfacing.
-			if (!(error instanceof Error && error.message === "login cancelled")) {
-				this.lastError.set(provider, errorChain(error));
-			}
-		} finally {
-			this.endFinalizing(provider);
-		}
-	}
-
-	/** Token exchange for one OAuth code; `protected` so tests can stand in for the provider endpoint. */
-	protected exchange(
-		provider: ProviderId,
-		code: string,
-		attempt: OAuthAttempt,
-	): Promise<StoredSession> {
-		switch (provider) {
-			case "codex":
-				return exchangeCodexCode(
-					code,
-					attempt.pkce.verifier,
-					attempt.redirectUri,
-				);
-			case "claude":
-				return exchangeClaudeCode(
-					code,
-					attempt.pkce.verifier,
-					attempt.redirectUri,
-					attempt.state,
-				);
-			case "grok":
-				return exchangeGrokCode(
-					code,
-					attempt.pkce.verifier,
-					attempt.redirectUri,
-					attempt.pkce.challenge,
-				);
-			case "copilot":
-				// Device flow: exchange happens in completeDevice, never here.
-				return Promise.reject(
-					new Error(
-						"copilot uses the device flow; no authorization code to exchange",
-					),
-				);
-			case "antigravity":
-				return exchangeAntigravityCode(
-					code,
-					attempt.pkce.verifier,
-					attempt.redirectUri,
-					resolveAntigravityOAuthConfig(this.antigravityConfig),
-					this.antigravityConfig,
-				);
-		}
-	}
-
-	private persist(provider: ProviderId, session: StoredSession): Promise<void> {
-		// Keyed by the account's stable identity: re-logging the same account
-		// updates in place, a different account appends.
-		return saveAccountSession(
-			provider,
-			accountKeyOf(provider, session),
-			session as never,
-		);
-	}
-
-	/**
-	 * Settle once no OAuth completion is running for a provider.
-	 *
-	 * @internal Exported for tests only: a login's token exchange outlives the
-	 * `login()` call that started it, and a test asserting on what it stored
-	 * would otherwise have to guess at a timeout.
-	 */
-	async settled(provider: ProviderId): Promise<void> {
-		await this.completions.get(provider);
-	}
-
-	manual(provider: ProviderId, input: string): Promise<void> {
-		const attempt = this.flows.pending(provider);
-		if (attempt === undefined) {
-			return Promise.reject(
-				new Error(`no ${provider} login attempt is in progress`),
-			);
-		}
-		attempt.manual(input);
-		return Promise.resolve();
-	}
-
-	cancel(provider: ProviderId): Promise<void> {
-		// Claiming covers the attempt whose code already arrived: it is no longer
-		// pending, but its token exchange may still be on its way to a store write.
-		this.claim(provider);
-		this.flows.pending(provider)?.cancel();
-		this.deviceFlows.pending(provider)?.cancel();
-		return Promise.resolve();
-	}
-
-	async logout(provider: ProviderId, account: string): Promise<void> {
-		this.claim(provider);
-		this.flows.pending(provider)?.cancel();
-		this.deviceFlows.pending(provider)?.cancel();
-		await deleteAccountSession(provider, account);
-		this.lastError.delete(provider);
-		this.onAuthChanged(provider, account);
-	}
-
-	async setDefault(provider: ProviderId, account: string): Promise<void> {
-		await setDefaultAccount(provider, account);
-		this.onAuthChanged(provider, account);
-	}
-}
-
-/** How long the Settings status waits on a CLI version refresh before showing the last one. */
-const STATUS_VERSION_WAIT_MS = 1000;
-
-/**
- * Read the CLI version a route presents for the Settings page. The first
- * lookup is awaited (bounded by its own 5s deadline) so a slow registry is
- * not misreported as a fallback; a later refresh is waited on only briefly,
- * because the whole page waits on `status`, and the last result shows.
- */
-export function presentedVersion(
-	cache: Pick<NpmCliVersionCache, "resolve" | "current">,
-	waitMs = STATUS_VERSION_WAIT_MS,
-): () => Promise<CliVersion | undefined> {
-	return async () => {
-		if (cache.current() === undefined) {
-			await cache.resolve();
-			return cache.current();
-		}
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		await Promise.race([
-			cache.resolve(),
-			new Promise<void>((resolve) => {
-				timer = setTimeout(resolve, waitMs);
-			}),
-		]).finally(() => {
-			clearTimeout(timer);
-		});
-		return cache.current();
-	};
-}
+export const inject = ["llm"];
 
 export function apply(ctx: Context, config: Config): void {
-	// Outbound requests (catalog discovery, the npm version lookup, token
-	// refresh) must survive links where one TCP handshake exceeds Node's 250ms
-	// Happy Eyeballs attempt budget; see MIN_CONNECT_ATTEMPT_TIMEOUT_MS.
 	const previousAttemptTimeout = ensureConnectAttemptTimeout();
 	ctx.effect(
 		() => () => {
@@ -1057,15 +226,8 @@ export function apply(ctx: Context, config: Config): void {
 	const onWarn = (message: string): void => {
 		ctx.logger.warn(`dsh-plugin-subscriptions: ${message}`);
 	};
-	// Optional: resolves ImageBlock references to bytes for vision-capable
-	// models. Resolved per request — the attachments service may start after
-	// this plugin's apply, so a one-time capture would stay undefined forever.
 	const resolveAttachments = (): AttachmentStore | undefined =>
 		ctx.get("attachments") as AttachmentStore | undefined;
-	// Optional, resolved per request for the same reason: maps an attachment's
-	// host path into the tool execution world, so an image offloaded to text
-	// names a read-only copy the model can reopen. Structural face of the
-	// filesystem service; only this one method is consumed.
 	const resolveHostPathMapper = (): HostPathMapper | undefined => {
 		const fs = ctx.get("fs") as
 			| { processPathFromHostPath?: HostPathMapper }
@@ -1075,21 +237,12 @@ export function apply(ctx: Context, config: Config): void {
 			? (hostPath) => map.call(fs, hostPath)
 			: undefined;
 	};
-
-	// Registration handles are kept so an auth-state change can re-announce the
-	// route (`replace` fires `llm/adapters-updated`), which makes the web model
-	// picker re-query `listModels` and show/hide the provider.
 	const handles = new Map<string, AdapterRegistrationHandle>();
-	// The constructed adapters, for the pool route to fail over between.
 	const adapters = new Map<ProviderId, AccountAwareAdapter>();
-	// Per-provider account token managers; also the pool's account lists.
 	const accountTokens = new Map<
 		ProviderId,
 		AccountTokenManager<StoredSession>
 	>();
-	// Pool state, assigned when the pool route registers below; read here so an
-	// auth change immediately recovers the account's cooling members and
-	// refreshes its quota snapshot.
 	let poolHealth: PoolHealthRegistry | undefined;
 	let poolUsage: PoolUsageTracker | undefined;
 	let poolAdapter: PoolAdapter | undefined;
@@ -1109,9 +262,6 @@ export function apply(ctx: Context, config: Config): void {
 		if (provider === "codex" || provider === "grok") {
 			imagePool.clear(provider, account);
 		}
-		// Login, logout, and credential death all pass through here; a copilot
-		// auth transition also drops the adapter's captured reasoning replay
-		// state (isolation is already account-scoped — this is memory hygiene).
 		if (provider === "copilot") {
 			copilotAdapter?.clearReplayState();
 		}
@@ -1119,26 +269,15 @@ export function apply(ctx: Context, config: Config): void {
 		poolHealth?.clear(provider, account);
 		poolUsage?.invalidate(provider, account);
 		poolAdapter?.invalidate();
-		// Pool membership follows the accounts: re-announce every route so the
-		// picker re-queries (the changed provider's own catalog may shift too).
 		for (const [route, handle] of handles) {
 			handle.replace([route]);
 		}
 	};
-	// Per-model default effort overrides: start the load so the adapters'
-	// synchronous `defaultEffortOf` callbacks see the persisted state as soon
-	// as the model picker resolves; a load failure leaves the overrides empty.
 	void loadModelDefaults();
-	// Token managers double as the tools' credential source, so they are
-	// captured beside the registrations for the inject block below.
 	let codexTokens: AccountTokenManager<CodexSession> | undefined;
 	let claudeTokens: AccountTokenManager<ClaudeSession> | undefined;
 	let grokTokens: AccountTokenManager<GrokSession> | undefined;
-	// Usage lookups resolve the session through the refresh-aware path, so an
-	// expired access token renews instead of failing the lookup.
 	const usageFetchers: UsageFetchers = {};
-	// Model-bound composer choices persist independently of subagent defaults.
-	// Legacy callers without a model retain the session-only override.
 	const modelSpeeds = new ModelSpeeds();
 	const speedBySession = new Map<string, SpeedTier>();
 	const speedBySessionModel = new Map<string, Map<string, SpeedTier>>();
@@ -1154,8 +293,6 @@ export function apply(ctx: Context, config: Config): void {
 		if (explicit !== undefined) {
 			return explicit;
 		}
-		// The request itself carries no subagent flag. The live registry exposes
-		// durable origin metadata for spawn, fork, and resumed subagents alike.
 		const agent = ctx
 			.get("agents")
 			?.get(sessionId as NonNullable<GenerateOptions["sessionId"]>);
@@ -1170,29 +307,13 @@ export function apply(ctx: Context, config: Config): void {
 	};
 	let codexAdapter: CodexAdapter | undefined;
 	let grokAdapter: GrokAdapter | undefined;
-	// Dropped on every copilot auth transition so replay state (captured
-	// reasoning) never survives an account switch in memory.
 	let copilotAdapter: CopilotAdapter | undefined;
 	const memberAdapters = new Map<ProviderId, AccountAwareAdapter>();
-	// Usage window tracking: one store per plugin
-	// instance. It owns the window tracker, loads `trackingStartedAt` and the
-	// open entries from disk, and saves behind the request path; events that
-	// arrive before it has loaded are applied once it has. Dispose saves what
-	// is pending.
 	const usageStore = new WindowStore({ onWarn });
 	ctx.effect(
 		() => () => usageStore.dispose(),
 		"dsh-plugin-subscriptions: usage window store",
 	);
-	// The provider total from before tracking: folded once from DSH's
-	// session history, which only `sessionQuery` reads. The service is
-	// optional (headless profiles have none), so the scan waits for it.
-	// It also waits for `sessionPersistence`: without it `sessionQuery`
-	// lists only the live sessions, and a scan then would store a total that
-	// misses every stored session and is never recomputed.
-	// Leaving either service aborts a running scan, which then writes nothing
-	// and is retried at the next startup; dispose waits for a scan already
-	// writing, within the shutdown bound.
 	const preTracking = new PreTracking({
 		onWarn,
 		trackingStartedAt: async () => {
@@ -1207,7 +328,6 @@ export function apply(ctx: Context, config: Config): void {
 			"dsh-plugin-subscriptions: earlier usage history scan",
 		);
 	});
-	// Usage inspection does not fetch quota or make provider requests.
 	const usageService = new UsageService({ store: usageStore, preTracking });
 	ctx.effect(
 		() => () => {
@@ -1290,8 +410,6 @@ export function apply(ctx: Context, config: Config): void {
 					discovery: !overridden.has("codex"),
 					onWarn,
 					resolveAttachments,
-					// Durable catalog: capability metadata (reasoning efforts) survives
-					// restarts, so a resumed session's selected effort keeps resolving.
 					catalogStore: catalogStore("codex"),
 					onCatalogChanged: catalogChanged,
 					accountCatalogStore: (account) =>
@@ -1320,9 +438,6 @@ export function apply(ctx: Context, config: Config): void {
 					displayName: "Claude (Subscription)",
 					makeOptions: () => ({
 						preemptMs: CLAUDE_PREEMPT_MS,
-						// Only keychain-imported accounts sync with Claude Code's own
-						// credential store; OAuth accounts refresh standalone so several
-						// accounts never fight over the Keychain entry.
 						refresh: (session) =>
 							session.keychainBound === true
 								? refreshClaudeSynced(session, refreshClaude)
@@ -2185,11 +1300,6 @@ export function apply(ctx: Context, config: Config): void {
 		"dsh-plugin-subscriptions: hourly model catalog refresh",
 	);
 
-	// Proactively keep keychain-bound Claude accounts synced with Claude Code's
-	// own store (Keychain/file) every 5 minutes, so a session left idle between
-	// requests does not go stale from a token rotation that happened outside
-	// this plugin (the `claude` CLI refreshing on its own, or another
-	// consumer). OAuth-only accounts refresh on demand and are not touched.
 	if (claudeTokens !== undefined) {
 		const tokens = claudeTokens;
 		const syncTimer = setInterval(() => {
@@ -2215,15 +1325,6 @@ export function apply(ctx: Context, config: Config): void {
 		);
 	}
 
-	// `web` is optional on headless/minimal compositions. Register Codex behind
-	// DSH's native web_search tool when the capability seam is mounted.
-	//
-	// `web_search` is the host's tool, not one this plugin registers, so the
-	// Codex switch gates this provider's `available()` rather than the tool
-	// itself: turned off, the seam auto-selects another registered provider, or
-	// reports WEB_PROVIDER_UNAVAILABLE the way dsh-tool-web expects. Denying the
-	// tool per agent would instead take web_search away from every other
-	// provider in the composition.
 	if (codexTokens !== undefined) {
 		const tokens = codexTokens;
 		ctx.inject(["web"], (webCtx) => {
@@ -2237,10 +1338,6 @@ export function apply(ctx: Context, config: Config): void {
 		});
 	}
 
-	// `tools` is optional (headless/minimal compositions may not mount it), so
-	// registration waits for the service instead of injecting it at load.
-	// x_search and video_generate follow the grok provider; image_generate
-	// prefers the codex provider and falls back to grok.
 	ctx.inject(["tools"], (toolsCtx) => {
 		const registeredNames = new Map<string, string>();
 		if (grokTokens !== undefined) {
@@ -2271,8 +1368,6 @@ export function apply(ctx: Context, config: Config): void {
 				registeredNames.set("image_generate", result.name);
 			}
 		}
-		// Restrictions are scoped to each agent. Keep global definitions registered
-		// so already-open sessions retain both their schemas and execution path.
 		toolsCtx.on("agent/created", ({ agent }) => {
 			const at = agent.session.header.createdAt;
 			const deny: string[] = [];
