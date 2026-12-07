@@ -1,7 +1,7 @@
 /** Presentation groups over the original, account-scoped Antigravity catalog. */
 import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { DiscoveredModel } from './common.js'
-import { antigravityModelId } from '../antigravity-model-id.js'
+import type { DiscoveredModel } from '../base/common.js'
+import { antigravityModelId } from './model-id.js'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
 type Effort = typeof EFFORTS[number]

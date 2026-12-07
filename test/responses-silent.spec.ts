@@ -4,7 +4,7 @@ import { BlockAssembler, LlmError } from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { ResponsesStreamTranslator, streamResponses } from '../src/translate/responses.js'
 import type { ResponsesStreamEvent } from '../src/translate/responses.js'
-import { CopilotResponsesItemNormalizer } from '../src/providers/copilot.js'
+import { CopilotResponsesItemNormalizer } from '../src/providers/copilot/adapter.js'
 
 type Item = NonNullable<ResponsesStreamEvent['item']>
 const message = (text = '', id = 'message'): Item => ({

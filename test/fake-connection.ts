@@ -8,8 +8,8 @@
  */
 
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from '../src/auth/rpc.js'
-import type { RpcResult } from '../src/compat.js'
-import { isRecord } from '../src/is-record.js'
+import type { RpcResult } from '../src/core/compat.js'
+import { isRecord } from '../src/core/is-record.js'
 
 interface FakeRoute {
   path: string

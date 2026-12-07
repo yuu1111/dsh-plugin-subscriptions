@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { AccountTokenManager } from '../src/providers/accounts.js'
-import { ImageAccountPool } from '../src/providers/image-pool.js'
-import { codexRateLimitReset } from '../src/providers/codex.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
+import { ImageAccountPool } from '../src/providers/pool/image.js'
+import { codexRateLimitReset } from '../src/providers/codex/adapter.js'
 
 function fixture() {
   const entries = ['first', 'second'].map(key => ({ key, session: { accessToken: key, refreshToken: key, expiresAt: Date.now() + 3600000 } }))

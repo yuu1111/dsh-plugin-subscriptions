@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { ToolCallId } from '../../src/compat.js'
-import { toAntigravityContents } from '../../src/translate/antigravity.js'
+import { ToolCallId } from '../../src/core/compat.js'
+import { toAntigravityContents } from '../../src/translate/antigravity/translate.js'
 
 const MODEL = 'gemini-3.8-flash-tiered'
 

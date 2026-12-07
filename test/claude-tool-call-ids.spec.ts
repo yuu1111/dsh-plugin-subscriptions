@@ -13,11 +13,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, ToolSchema } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
 import { AnthropicStreamTranslator, toAnthropicMessages } from '../src/translate/anthropic.js'
 import type { AnthropicMessage, AnthropicStreamEvent, ThinkingBinding } from '../src/translate/anthropic.js'
 import type { TranslatableBlock, TranslatableMessage } from '../src/translate/resolved.js'
-import { claudeRequest } from '../src/providers/claude.js'
+import { claudeRequest } from '../src/providers/claude/adapter.js'
 
 /** What the Messages API accepts in `tool_use.id` and `tool_result.tool_use_id`, as its 400 states. */
 const ACCEPTED_ID = /^[a-zA-Z0-9_-]+$/

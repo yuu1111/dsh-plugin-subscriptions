@@ -7,8 +7,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { httpLlmError } from '../src/providers/common.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { httpLlmError } from '../src/providers/base/common.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import {
   DEFAULT_RATE_LIMIT_MAX_WAIT_MS,
   DEFAULT_RETRY,
@@ -22,11 +22,11 @@ import {
   retryAfterInstant,
   subscriptionRetryPolicy,
   waitFromReset,
-} from '../src/providers/rate-limit.js'
-import { claudeRateLimitReset, ClaudeAdapter } from '../src/providers/claude.js'
-import { codexRateLimitReset, CodexAdapter } from '../src/providers/codex.js'
-import { grokRateLimitReset, GrokAdapter } from '../src/providers/grok.js'
-import { CopilotAdapter } from '../src/providers/copilot.js'
+} from '../src/providers/base/rate-limit.js'
+import { claudeRateLimitReset, ClaudeAdapter } from '../src/providers/claude/adapter.js'
+import { codexRateLimitReset, CodexAdapter } from '../src/providers/codex/adapter.js'
+import { grokRateLimitReset, GrokAdapter } from '../src/providers/grok/adapter.js'
+import { CopilotAdapter } from '../src/providers/copilot/adapter.js'
 import type { ClaudeSession, CodexSession, CopilotSession, GrokSession } from '../src/auth/store.js'
 
 /** A fixed clock, so every expectation is an exact number rather than a window. */

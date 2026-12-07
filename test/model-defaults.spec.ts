@@ -21,8 +21,8 @@ const {
   modelDefaultsSnapshot,
   resetModelDefaultsForTests,
   setDefaultEffort,
-} = await import('../src/model-defaults.js')
-const { effortDisplayName, mergeReasoning } = await import('../src/providers/common.js')
+} = await import('../src/settings/model-defaults.js')
+const { effortDisplayName, mergeReasoning } = await import('../src/providers/base/common.js')
 
 /**
  * Wipe the module state and the file, with DSH_HOME pointed at this spec's
@@ -289,7 +289,7 @@ test('overlapping saves do not lose either update', async () => {
 
 test('a failed save propagates and does not wedge later saves', async () => {
   await fresh()
-  const { overridePersistForTests } = await import('../src/model-defaults.js')
+  const { overridePersistForTests } = await import('../src/settings/model-defaults.js')
   overridePersistForTests(() => Promise.reject(new Error('injected persist failure')))
   await assert.rejects(() => setDefaultEffort('codex', 'x', 'high'), /injected persist failure/)
   // The failed write must not leave the live state ahead of the file.

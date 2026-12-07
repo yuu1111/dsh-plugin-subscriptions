@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ProviderSettingsStore, validatePreferences } from '../src/provider-settings.js'
+import { ProviderSettingsStore, validatePreferences } from '../src/settings/provider-settings.js'
 
 test('display names persist per provider, trim whitespace and clear back to defaults', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'display-names-'))

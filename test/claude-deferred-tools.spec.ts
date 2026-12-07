@@ -8,11 +8,11 @@ import assert from 'node:assert/strict'
 import './keep-alive.js'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk, ToolSchema } from '@deepseek-ai/dsh-llm'
-import { ClaudeAdapter, claudeRequestBody } from '../src/providers/claude.js'
+import { ClaudeAdapter, claudeRequestBody } from '../src/providers/claude/adapter.js'
 import { Context } from '@deepseek-ai/cordis'
 import * as plugin from '../src/index.js'
 import { claudeToolSearchStream } from './fixtures/claude-tool-search-stream.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { ClaudeSession } from '../src/auth/store.js'
 import {
   AnthropicStreamTranslator,

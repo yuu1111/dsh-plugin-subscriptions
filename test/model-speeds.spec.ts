@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ModelSpeeds } from '../src/model-speeds.js'
+import { ModelSpeeds } from '../src/settings/model-speeds.js'
 
 test('composer model speeds persist independently and concurrent writes retain all choices', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'model-speeds-'))

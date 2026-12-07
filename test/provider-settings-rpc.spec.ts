@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { LlmRuntime, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { Context } from '@deepseek-ai/cordis'
-import type { AccountAwareAdapter } from '../src/providers/accounts.js'
-import { CodexAdapter } from '../src/providers/codex.js'
+import type { AccountAwareAdapter } from '../src/providers/base/accounts.js'
+import { CodexAdapter } from '../src/providers/codex/adapter.js'
 import { saveAccountSession } from '../src/auth/store.js'
 import * as plugin from '../src/index.js'
 import { createFakeConnection } from './fake-connection.js'
@@ -253,7 +253,7 @@ test('Antigravity registers the real multi-account adapter with provider setting
 })
 
 test('Antigravity cached roster remains available immediately after clearing and selecting all grouped models', async () => {
-  const { catalogStore } = await import('../src/providers/catalog-store.js')
+  const { catalogStore } = await import('../src/providers/base/catalog-store.js')
   const { antigravityCatalogCache } = await import('./fixtures/antigravity-catalog-cache.js')
   const home = await mkdtemp(join(tmpdir(), 'antigravity-grouped-settings-'))
   const previous = process.env.DSH_HOME
@@ -289,7 +289,7 @@ test('Antigravity cached roster remains available immediately after clearing and
 })
 
 test('Grok RPC exposes catalog context tiers and applies saved contextWindows overrides', async () => {
-  const { catalogStore } = await import('../src/providers/catalog-store.js')
+  const { catalogStore } = await import('../src/providers/base/catalog-store.js')
   const home = await mkdtemp(join(tmpdir(), 'grok-context-rpc-'))
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = home

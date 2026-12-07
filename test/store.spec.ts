@@ -27,8 +27,8 @@ import {
 } from '../src/auth/store.js'
 import type { ClaudeSession, CodexSession } from '../src/auth/store.js'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { AccountTokenManager } from '../src/providers/accounts.js'
-import { isRecord } from '../src/is-record.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
+import { isRecord } from '../src/core/is-record.js'
 
 function readStoreFile(path: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))

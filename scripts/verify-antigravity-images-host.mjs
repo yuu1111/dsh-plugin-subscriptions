@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { pathToFileURL } from 'node:url'
-import { parseAntigravityResponse, streamAntigravity, toAntigravityContents } from '../src/translate/antigravity.js'
-import { AntigravityAdapter } from '../src/providers/antigravity.js'
+import { parseAntigravityResponse, streamAntigravity, toAntigravityContents } from '../src/translate/antigravity/translate.js'
+import { AntigravityAdapter } from '../src/providers/antigravity/adapter.js'
 import { resolveImages } from '../src/translate/resolved.js'
 
 const hostRoot = process.argv[2]

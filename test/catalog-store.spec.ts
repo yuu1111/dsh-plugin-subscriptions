@@ -11,7 +11,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import { accountCatalogStore, catalogStore, sanitizeSnapshot } from '../src/providers/catalog-store.js'
+import { accountCatalogStore, catalogStore, sanitizeSnapshot } from '../src/providers/base/catalog-store.js'
 
 async function tempStorePath(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'dsh-models-')), 'models.json')

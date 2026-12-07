@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CodexClientVersionCache, CODEX_VERSION_URL } from '../src/providers/codex-client-version.js'
-import { CODEX_CLIENT_VERSION } from '../src/providers/codex.js'
+import { CodexClientVersionCache, CODEX_VERSION_URL } from '../src/providers/codex/client-version.js'
+import { CODEX_CLIENT_VERSION } from '../src/providers/codex/adapter.js'
 
 test('Codex version lookup deduplicates, caches and refreshes public metadata without credentials', async () => {
   let now = 1000

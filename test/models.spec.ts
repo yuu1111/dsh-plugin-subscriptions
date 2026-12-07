@@ -10,28 +10,28 @@ import assert from 'node:assert/strict'
 import './keep-alive.js'
 import { MessageId, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { Message } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
 import {
   CodexAdapter,
   codexRequestBody,
   fetchCodexModels,
   isCodexPermanentRefreshError,
   projectCodexMessages,
-} from '../src/providers/codex.js'
+} from '../src/providers/codex/adapter.js'
 import { toResponsesInput } from '../src/translate/responses.js'
-import { GrokAdapter } from '../src/providers/grok.js'
-import { ClaudeAdapter, claudeRequestBody, fetchClaudeModels } from '../src/providers/claude.js'
+import { GrokAdapter } from '../src/providers/grok/adapter.js'
+import { ClaudeAdapter, claudeRequestBody, fetchClaudeModels } from '../src/providers/claude/adapter.js'
 import { Config } from '../src/index.js'
-import { CopilotAdapter, fetchCopilotModels } from '../src/providers/copilot.js'
-import { ModelCatalogCache } from '../src/providers/common.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
-import { PoolAdapter } from '../src/providers/pool.js'
-import { poolKey } from '../src/providers/pool-family.js'
-import { PoolHealthRegistry } from '../src/providers/pool-health.js'
-import { PoolUsageTracker } from '../src/providers/pool-usage.js'
-import type { CatalogPersistence, CatalogSnapshot, FetchFn } from '../src/providers/common.js'
+import { CopilotAdapter, fetchCopilotModels } from '../src/providers/copilot/adapter.js'
+import { ModelCatalogCache } from '../src/providers/base/common.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
+import { PoolAdapter } from '../src/providers/pool/adapter.js'
+import { poolKey } from '../src/providers/pool/family.js'
+import { PoolHealthRegistry } from '../src/providers/pool/health.js'
+import { PoolUsageTracker } from '../src/providers/pool/usage.js'
+import type { CatalogPersistence, CatalogSnapshot, FetchFn } from '../src/providers/base/common.js'
 import type { ClaudeSession, CodexSession, CopilotSession, GrokSession } from '../src/auth/store.js'
-import { oauthEndpointError, withTimeout } from '../src/providers/common.js'
+import { oauthEndpointError, withTimeout } from '../src/providers/base/common.js'
 
 const STATIC_CODEX = [{ id: 'gpt-5.1-codex', name: 'GPT-5.1 Codex' }]
 const STATIC_CLAUDE = [{ id: 'claude-opus-4-5', name: 'Claude Opus 4.5' }]

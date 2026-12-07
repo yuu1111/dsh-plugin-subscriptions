@@ -9,8 +9,8 @@ import assert from 'node:assert/strict'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { LlmError, MessageId } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../src/compat.js'
-import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
+import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message } from '../src/core/compat.js'
 import type { MessageSource, StreamChunk } from '@deepseek-ai/dsh-llm'
 import {
   ResponsesStreamTranslator,

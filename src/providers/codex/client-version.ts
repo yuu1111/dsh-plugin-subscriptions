@@ -1,6 +1,6 @@
-import { CODEX_CLIENT_VERSION } from './codex.js'
-import type { FetchFn } from './common.js'
-import { NpmCliVersionCache } from './npm-cli-version.js'
+import { CODEX_CLIENT_VERSION } from './adapter.js'
+import type { FetchFn } from '../base/common.js'
+import { NpmCliVersionCache } from '../base/npm-cli-version.js'
 
 /** Public metadata only: never send subscription credentials to this endpoint. */
 export const CODEX_VERSION_URL = 'https://registry.npmjs.org/@openai%2fcodex/latest'

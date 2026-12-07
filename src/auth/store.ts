@@ -18,8 +18,8 @@ import { decodeJwtPayload } from './jwt.js'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import { parseJsonText } from '../json-text.js'
-import { isRecord } from '../is-record.js'
+import { parseJsonText } from '../core/json-text.js'
+import { isRecord } from '../core/is-record.js'
 
 /** Provider routes this plugin can serve. */
 export type ProviderId = 'codex' | 'claude' | 'grok' | 'copilot' | 'antigravity'

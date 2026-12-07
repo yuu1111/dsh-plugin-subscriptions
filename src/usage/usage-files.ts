@@ -6,8 +6,8 @@
 import { randomUUID } from 'node:crypto'
 import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { renameWithRetry } from '../providers/catalog-store.js'
-import { parseJsonText } from '../json-text.js'
+import { renameWithRetry } from '../providers/base/catalog-store.js'
+import { parseJsonText } from '../core/json-text.js'
 import { USAGE_FILES, USAGE_LOCK_POLL_MS } from './constants.js'
 import { parseMeta, type UsageMeta } from './usage-schema.js'
 

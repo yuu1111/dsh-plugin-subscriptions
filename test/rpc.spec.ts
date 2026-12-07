@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from '../src/auth/rpc.js'
-import type { RpcResult } from '../src/compat.js'
+import type { RpcResult } from '../src/core/compat.js'
 import { createFakeConnection } from './fake-connection.js'
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'router-rpc-test-'))

@@ -12,8 +12,8 @@
  */
 
 import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../auth/store.js'
-import { ACCOUNT_SUSPENDED_CODE } from './common.js'
+import type { ProviderId } from '../../auth/store.js'
+import { ACCOUNT_SUSPENDED_CODE } from '../base/common.js'
 
 /** Registry key for one pool member. */
 export function memberKey(provider: ProviderId, account: string, model: string): string {

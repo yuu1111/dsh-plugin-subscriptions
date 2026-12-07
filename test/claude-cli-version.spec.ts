@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
-import { ClaudeCliVersionCache, CLAUDE_CLI_VERSION_URL } from '../src/providers/claude-cli-version.js'
+import { ClaudeCliVersionCache, CLAUDE_CLI_VERSION_URL } from '../src/providers/claude/cli-version.js'
 import {
   CLAUDE_CLI_FALLBACK_VERSION,
   ClaudeAdapter,
@@ -10,10 +10,10 @@ import {
   claudeCliVersionFloor,
   fetchClaudeModels,
   fetchClaudeUsage,
-} from '../src/providers/claude.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+} from '../src/providers/claude/adapter.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { ClaudeSession } from '../src/auth/store.js'
-import type { FetchFn } from '../src/providers/common.js'
+import type { FetchFn } from '../src/providers/base/common.js'
 import { presentedVersion } from '../src/index.js'
 
 const OLD_LOCAL = '2.1.1'

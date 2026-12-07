@@ -10,7 +10,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError, MessageId, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import {
   completeCopilotLogin,
@@ -34,15 +34,15 @@ import {
   sanitizeCopilotChatMessages,
   sanitizeCopilotResponsesInput,
   VSCODE_RELEASES_URL,
-} from '../src/providers/copilot.js'
+} from '../src/providers/copilot/adapter.js'
 import { toChatMessages } from '../src/translate/chat-completions.js'
-import { OAuthEndpointError, validateModels } from '../src/providers/common.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
-import type { DiscoveredModel, FetchFn, ModelEntry } from '../src/providers/common.js'
+import { OAuthEndpointError, validateModels } from '../src/providers/base/common.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
+import type { DiscoveredModel, FetchFn, ModelEntry } from '../src/providers/base/common.js'
 import type { CopilotSession } from '../src/auth/store.js'
 import { streamResponses } from '../src/translate/responses.js'
 import type { ReasoningReplayItem, ResponsesStreamEvent } from '../src/translate/responses.js'
-import { isRecord } from '../src/is-record.js'
+import { isRecord } from '../src/core/is-record.js'
 
 /** Parse a request body the code under test sent; a non-object body is a failure of that code. */
 function parseJsonObject(text: string): Record<string, unknown> {

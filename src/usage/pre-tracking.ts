@@ -12,7 +12,7 @@
  */
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { join } from 'node:path'
-import { parseJsonText } from '../json-text.js'
+import { parseJsonText } from '../core/json-text.js'
 import {
   USAGE_DIR_SEGMENTS, USAGE_FILES, USAGE_LOCK_STALE_MS, USAGE_SHUTDOWN_LOCK_WAITS, USAGE_TRACKED_PROVIDERS, type TrackedProvider,
 } from './constants.js'

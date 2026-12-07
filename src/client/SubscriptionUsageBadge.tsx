@@ -23,7 +23,7 @@
  * user-visible string goes through the locale `t` of the
  * 'settings.subscriptions' namespace.
  */
-import { antigravityQuotaApplies, antigravityQuotaScope } from '../antigravity-model-id.js'
+import { antigravityQuotaApplies, antigravityQuotaScope } from '../providers/antigravity/model-id.js'
 import { AntigravityQuotaSummary } from './AntigravityQuotaSummary.js'
 import { creditBalanceText, quotaPercent, quotaText, quotaUnavailableText, UsageFreshness, useQuotaClock } from './quota-display.js'
 import { readUsageCache, subscribeUsage, failUsage } from './usage-cache.js'

@@ -8,11 +8,11 @@ import assert from 'node:assert/strict'
 import './keep-alive.js'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
-import { ClaudeAdapter } from '../src/providers/claude.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { ClaudeAdapter } from '../src/providers/claude/adapter.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { ClaudeSession } from '../src/auth/store.js'
 import type { PromptCacheTtl } from '../src/translate/anthropic.js'
-import { isRecord } from '../src/is-record.js'
+import { isRecord } from '../src/core/is-record.js'
 
 const session: ClaudeSession = { accessToken: 'at', refreshToken: 'rt', expiresAt: Date.now() + 3_600_000, scopes: 'scope' }
 

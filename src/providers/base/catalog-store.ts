@@ -16,10 +16,10 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { ProviderId } from '../auth/store.js'
+import type { ProviderId } from '../../auth/store.js'
 import type { CatalogPersistence, CatalogSnapshot, DiscoveredModel } from './common.js'
-import { parseJsonText } from '../json-text.js'
-import { isRecord } from '../is-record.js'
+import { parseJsonText } from '../../core/json-text.js'
+import { isRecord } from '../../core/is-record.js'
 
 /**
  * Absolute path of the catalog store file.

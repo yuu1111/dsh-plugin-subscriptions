@@ -10,12 +10,12 @@
  * `quota_aware` strategy therefore prefers the highest-urgency member, which
  * over time converges on every window hitting zero right at its reset.
  */
-import { antigravityQuotaApplies } from '../antigravity-model-id.js'
+import { antigravityQuotaApplies } from '../antigravity/model-id.js'
 
-import { isMissingOrInvalidCredential, OAuthEndpointError } from './common.js'
-import type { ProviderUsage, UsageWindow } from './common.js'
-import type { ProviderId } from '../auth/store.js'
-import type { ConcretePoolMember } from './pool-family.js'
+import { isMissingOrInvalidCredential, OAuthEndpointError } from '../base/common.js'
+import type { ProviderUsage, UsageWindow } from '../base/common.js'
+import type { ProviderId } from '../../auth/store.js'
+import type { ConcretePoolMember } from './family.js'
 
 /** Near-full members are tried only after members below this fill level. */
 export const QUOTA_FULL_PERCENT = 95

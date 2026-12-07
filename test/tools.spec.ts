@@ -11,9 +11,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import { codexProfileClaims } from '../src/providers/codex.js'
-import type { FetchFn } from '../src/providers/common.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { codexProfileClaims } from '../src/providers/codex/adapter.js'
+import type { FetchFn } from '../src/providers/base/common.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { CodexSession, GrokSession } from '../src/auth/store.js'
 import {
   buildXSearchRequest,

@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
-import { deterministicSessionId } from '../src/providers/common.js'
-import { CodexAdapter, CODEX_API_URL } from '../src/providers/codex.js'
-import { GrokAdapter, GROK_API_URL } from '../src/providers/grok.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { deterministicSessionId } from '../src/providers/base/common.js'
+import { CodexAdapter, CODEX_API_URL } from '../src/providers/codex/adapter.js'
+import { GrokAdapter, GROK_API_URL } from '../src/providers/grok/adapter.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from '../src/auth/rpc.js'
-import type { RpcResult } from '../src/compat.js'
+import type { RpcResult } from '../src/core/compat.js'
 import { createFakeConnection } from './fake-connection.js'
 
 import * as plugin from '../src/index.js'
@@ -29,7 +29,7 @@ import { DeviceFlowManager } from '../src/auth/device-flow.js'
 import { readClaudeCodeCredentials } from '../src/auth/claude-code-creds.js'
 import {
   CLAUDE_AUTHORIZE_URL, CLAUDE_CALLBACK_PATH, CLAUDE_CLIENT_ID, CLAUDE_SCOPE, CLAUDE_TOKEN_URL,
-} from '../src/providers/claude.js'
+} from '../src/providers/claude/adapter.js'
 import { accountKeyOf, authFilePath, listAccounts } from '../src/auth/store.js'
 import type { ClaudeSession, StoredSession } from '../src/auth/store.js'
 

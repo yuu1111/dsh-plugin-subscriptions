@@ -13,7 +13,7 @@ import {
   LlmError,
   QUOTA_EXCEEDED_CODE,
 } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../compat.js'
+import { ToolCallId } from '../core/compat.js'
 import type {
   ContentBlock,
   StreamChunk,
@@ -23,7 +23,7 @@ import type {
 import { parseSse } from './sse.js'
 import { withToolResultImages } from './resolved.js'
 import type { ResolvedToolResultBlock, TranslatableMessage } from './resolved.js'
-import { isRecord } from '../is-record.js'
+import { isRecord } from '../core/is-record.js'
 
 /** Assembled `instructions` + `input` pair for one Responses request. */
 export interface ResponsesRequestInput {

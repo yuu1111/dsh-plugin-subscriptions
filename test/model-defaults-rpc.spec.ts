@@ -14,15 +14,15 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from '../src/auth/rpc.js'
-import type { RpcResult } from '../src/compat.js'
+import type { RpcResult } from '../src/core/compat.js'
 import { createFakeConnection } from './fake-connection.js'
-import { CodexAdapter } from '../src/providers/codex.js'
+import { CodexAdapter } from '../src/providers/codex/adapter.js'
 const clearCodexCatalog = CodexAdapter.prototype.clearAccountCatalog
 
 const HOME = mkdtempSync(join(tmpdir(), 'model-defaults-rpc-test-'))
 
 const plugin = await import('../src/index.js')
-const { modelDefaultsFilePath, resetModelDefaultsForTests } = await import('../src/model-defaults.js')
+const { modelDefaultsFilePath, resetModelDefaultsForTests } = await import('../src/settings/model-defaults.js')
 
 interface FakeLlm {
   registered: string[]

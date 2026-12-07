@@ -7,7 +7,7 @@
  */
 
 import { EMPTY_RESPONSE_CODE, LlmError } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../compat.js'
+import { ToolCallId } from '../core/compat.js'
 import type {
   ContentBlock,
   StreamChunk,

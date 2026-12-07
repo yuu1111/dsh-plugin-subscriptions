@@ -13,20 +13,20 @@ import type {
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import type { FlowSpec } from '../auth/oauth-flow.js'
-import type { AntigravitySession, ProviderId } from '../auth/store.js'
-import { resolveImages } from '../translate/resolved.js'
-import { parseAntigravityQuotaSummary } from './antigravity-usage.js'
-import { ANTIGRAVITY_QUOTA_SCOPES, antigravityQuotaApplies } from '../antigravity-model-id.js'
-import { groupAntigravityModels, selectAntigravityVariant, isAntigravityChatModel } from './antigravity-models.js'
-import { antigravityReasoning } from '../translate/antigravity-thinking.js'
+import type { FlowSpec } from '../../auth/oauth-flow.js'
+import type { AntigravitySession, ProviderId } from '../../auth/store.js'
+import { resolveImages } from '../../translate/resolved.js'
+import { parseAntigravityQuotaSummary } from './usage.js'
+import { ANTIGRAVITY_QUOTA_SCOPES, antigravityQuotaApplies } from './model-id.js'
+import { groupAntigravityModels, selectAntigravityVariant, isAntigravityChatModel } from './models.js'
+import { antigravityReasoning } from '../../translate/antigravity/thinking.js'
 import {
   parseAntigravityEvent,
   parseAntigravityResponse,
   streamAntigravity,
   toAntigravityRequest,
-} from '../translate/antigravity.js'
-import type { AntigravityRequest } from '../translate/antigravity.js'
+} from '../../translate/antigravity/translate.js'
+import type { AntigravityRequest } from '../../translate/antigravity/translate.js'
 import {
   ACCOUNT_SUSPENDED_CODE,
   httpLlmError,
@@ -40,7 +40,7 @@ import {
   OAuthEndpointError,
   discoverAcrossAccounts,
   isDiscoveryAborted,
-} from './common.js'
+} from '../base/common.js'
 import type {
   CatalogPersistence,
   DiscoveredModel,
@@ -48,14 +48,14 @@ import type {
   ModelEntry,
   ProviderUsage,
   UsageWindow,
-} from './common.js'
-import { proxiedFetch } from '../http.js'
-import { ANTIGRAVITY_DEFAULT_CLIENT_ID, ANTIGRAVITY_DEFAULT_CLIENT_SECRET } from './antigravity-oauth-client.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from './accounts.js'
-import type { PoolAdapter } from './pool.js'
-import { DEFAULT_RATE_LIMIT_WAIT, DEFAULT_RETRY, subscriptionRetryPolicy } from './rate-limit.js'
-import type { RateLimitWait } from './rate-limit.js'
-import { isRecord } from '../is-record.js'
+} from '../base/common.js'
+import { proxiedFetch } from '../../core/http.js'
+import { ANTIGRAVITY_DEFAULT_CLIENT_ID, ANTIGRAVITY_DEFAULT_CLIENT_SECRET } from './oauth-client.js'
+import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
+import type { PoolAdapter } from '../pool/adapter.js'
+import { DEFAULT_RATE_LIMIT_WAIT, DEFAULT_RETRY, subscriptionRetryPolicy } from '../base/rate-limit.js'
+import type { RateLimitWait } from '../base/rate-limit.js'
+import { isRecord } from '../../core/is-record.js'
 
 export const ANTIGRAVITY_AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 export const ANTIGRAVITY_TOKEN_URL = 'https://oauth2.googleapis.com/token'

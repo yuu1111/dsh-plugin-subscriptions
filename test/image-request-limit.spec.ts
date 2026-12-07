@@ -2,14 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
-import { ToolCallId } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
 import type { GenerateOptions, Message } from '@deepseek-ai/dsh-llm'
 import { hostSupportsImageOffload, imageRequestTarget, requiredImageOffloadCount, resolveImages } from '../src/translate/resolved.js'
 import type { TranslatableMessage } from '../src/translate/resolved.js'
-import { CLAUDE_IMAGE_LIMIT, CLAUDE_REQUEST_IMAGE_BUDGET, ClaudeAdapter } from '../src/providers/claude.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { CLAUDE_IMAGE_LIMIT, CLAUDE_REQUEST_IMAGE_BUDGET, ClaudeAdapter } from '../src/providers/claude/adapter.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { ClaudeSession } from '../src/auth/store.js'
-import type { CompatibleMessage } from '../src/compat.js'
+import type { CompatibleMessage } from '../src/core/compat.js'
 
 const LIMIT = { maxEdge: 2000, maxBytes: 3_750_000 }
 const WIDE = { attachmentId: 'wide', mediaType: 'image/png', bytes: 9, width: 2560, height: 1215 }

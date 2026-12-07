@@ -21,10 +21,10 @@
  *   reported reset has outlived its length: then counts are held
  *   until the next snapshot opens a window.
  */
-import { errorMessage } from '../http.js'
-import type { ProviderUsage, UsageWindow } from '../providers/common.js'
-import { matchesWindow } from '../providers/codex.js'
-import { windowApplies } from '../providers/pool-usage.js'
+import { errorMessage } from '../core/http.js'
+import type { ProviderUsage, UsageWindow } from '../providers/base/common.js'
+import { matchesWindow } from '../providers/codex/adapter.js'
+import { windowApplies } from '../providers/pool/usage.js'
 import {
   DISCLOSED_START_SOURCE, NOMINAL_LENGTH_MS, REDEMPTION_RESET_KINDS, REPORTED_KIND, RESET_MATCH_TOLERANCE_MS,
   USAGE_TRACKED_PROVIDERS, WINDOW_LENGTH_MS, type TrackedProvider, type WindowKind,

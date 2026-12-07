@@ -12,15 +12,15 @@ import type {
   LlmResolvedModelInfo,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import { decodeJwtPayload } from '../auth/jwt.js'
-import type { FlowSpec } from '../auth/oauth-flow.js'
-import type { GrokSession } from '../auth/store.js'
-import type { ProviderId } from '../auth/store.js'
-import type { PoolAdapter } from './pool.js'
+import { decodeJwtPayload } from '../../auth/jwt.js'
+import type { FlowSpec } from '../../auth/oauth-flow.js'
+import type { GrokSession } from '../../auth/store.js'
+import type { ProviderId } from '../../auth/store.js'
+import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { resolveImages } from '../translate/resolved.js'
-import { streamResponses, toResponsesInput, toResponsesTools } from '../translate/responses.js'
-import type { ResponsesRequestInput } from '../translate/responses.js'
+import { resolveImages } from '../../translate/resolved.js'
+import { streamResponses, toResponsesInput, toResponsesTools } from '../../translate/responses.js'
+import type { ResponsesRequestInput } from '../../translate/responses.js'
 import {
   httpLlmError,
   idleWatchdog,
@@ -33,8 +33,8 @@ import {
   isMissingOrInvalidCredential,
   oauthEndpointError,
   OAuthEndpointError,
-} from './common.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from './accounts.js'
+} from '../base/common.js'
+import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
 import type {
   CatalogPersistence,
   DiscoveredModel,
@@ -42,17 +42,17 @@ import type {
   ModelEntry,
   ProviderUsage,
   UsageWindow,
-} from './common.js'
-import { proxiedFetch } from '../http.js'
+} from '../base/common.js'
+import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,
   DEFAULT_RETRY,
   jsonBody,
   resetFromFields,
   subscriptionRetryPolicy,
-} from './rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from './rate-limit.js'
-import { isRecord } from '../is-record.js'
+} from '../base/rate-limit.js'
+import type { RateLimitResetReader, RateLimitWait } from '../base/rate-limit.js'
+import { isRecord } from '../../core/is-record.js'
 
 export const GROK_CLIENT_ID = 'b1a00492-073a-47ea-816f-4c329264a828'
 export const GROK_DISCOVERY_URL = 'https://auth.x.ai/.well-known/openid-configuration'

@@ -13,13 +13,13 @@ import type {
   LlmResolvedModelInfo,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import type { FlowSpec } from '../auth/oauth-flow.js'
-import type { ClaudeSession } from '../auth/store.js'
-import type { ProviderId } from '../auth/store.js'
-import type { PoolAdapter } from './pool.js'
+import type { FlowSpec } from '../../auth/oauth-flow.js'
+import type { ClaudeSession } from '../../auth/store.js'
+import type { ProviderId } from '../../auth/store.js'
+import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { hostSupportsImageOffload, IMAGE_OFFLOAD_REQUIRED, requiredImageOffloadCount, resolveImages } from '../translate/resolved.js'
-import type { HostPathMapper, ImageRequestLimit, TranslatableMessage } from '../translate/resolved.js'
+import { hostSupportsImageOffload, IMAGE_OFFLOAD_REQUIRED, requiredImageOffloadCount, resolveImages } from '../../translate/resolved.js'
+import type { HostPathMapper, ImageRequestLimit, TranslatableMessage } from '../../translate/resolved.js'
 import {
   assembleAnthropicMessages,
   isRefusedThinkingError,
@@ -29,8 +29,8 @@ import {
   toAnthropicSystem,
   toAnthropicTools,
   toAnthropicToolsDeferred,
-} from '../translate/anthropic.js'
-import type { PromptCacheTtl, ThinkingBinding } from '../translate/anthropic.js'
+} from '../../translate/anthropic.js'
+import type { PromptCacheTtl, ThinkingBinding } from '../../translate/anthropic.js'
 import {
   httpLlmError,
   idleWatchdog,
@@ -43,12 +43,12 @@ import {
   isMissingOrInvalidCredential,
   oauthEndpointError,
   OAuthEndpointError,
-} from './common.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from './accounts.js'
-import type { CatalogPersistence, DiscoveredModel, FetchFn, ModelEntry, ProviderUsage, UsageWindow } from './common.js'
-import { proxiedFetch } from '../http.js'
-import { compareVersions } from './npm-cli-version.js'
-import type { CliVersion } from './npm-cli-version.js'
+} from '../base/common.js'
+import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
+import type { CatalogPersistence, DiscoveredModel, FetchFn, ModelEntry, ProviderUsage, UsageWindow } from '../base/common.js'
+import { proxiedFetch } from '../../core/http.js'
+import { compareVersions } from '../base/npm-cli-version.js'
+import type { CliVersion } from '../base/npm-cli-version.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,
   DEFAULT_RETRY,
@@ -57,9 +57,9 @@ import {
   resetFromFields,
   resetInstantFromHeader,
   subscriptionRetryPolicy,
-} from './rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from './rate-limit.js'
-import { isRecord } from '../is-record.js'
+} from '../base/rate-limit.js'
+import type { RateLimitResetReader, RateLimitWait } from '../base/rate-limit.js'
+import { isRecord } from '../../core/is-record.js'
 
 export const CLAUDE_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
 export const CLAUDE_AUTHORIZE_URL = 'https://claude.ai/oauth/authorize'

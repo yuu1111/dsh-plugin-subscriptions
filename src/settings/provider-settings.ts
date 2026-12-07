@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import { PROVIDER_IDS, type ProviderId } from './auth/store.js'
-import { parseJsonText } from './json-text.js'
-import { antigravityModelId } from './antigravity-model-id.js'
-import { isRecord } from './is-record.js'
+import { PROVIDER_IDS, type ProviderId } from '../auth/store.js'
+import { parseJsonText } from '../core/json-text.js'
+import { antigravityModelId } from '../providers/antigravity/model-id.js'
+import { isRecord } from '../core/is-record.js'
 
 export const PROVIDER_TOOLS = {
   codex: ['image_generate', 'web_search'],

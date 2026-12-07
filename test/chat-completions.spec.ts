@@ -8,8 +8,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError, MessageId } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../src/compat.js'
-import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
+import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message } from '../src/core/compat.js'
 import type { MessageSource, StreamChunk } from '@deepseek-ai/dsh-llm'
 import {
   ChatCompletionsStreamTranslator,

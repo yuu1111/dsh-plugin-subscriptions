@@ -1,9 +1,9 @@
 import React from 'react'
-import { parseAntigravityQuotaSummary } from '../src/providers/antigravity-usage.js'
+import { parseAntigravityQuotaSummary } from '../src/providers/antigravity/usage.js'
 import { antigravityQuotaSummary } from './fixtures/antigravity-quota-summary.js'
 import { createRoot } from 'react-dom/client'
 import { SubscriptionsSection } from '../src/client/SubscriptionsSection.js'
-import type { ProviderPreferences } from '../src/provider-settings.js'
+import type { ProviderPreferences } from '../src/settings/provider-settings.js'
 
 const summaryMode = location.search.includes('summary=1')
 let settings: ProviderPreferences = summaryMode ? {} : { visibleModels: ['gemini-3-flash'] }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
-import { ensureConnectAttemptTimeout, MIN_CONNECT_ATTEMPT_TIMEOUT_MS, restoreConnectAttemptTimeout } from '../src/http.js'
+import { ensureConnectAttemptTimeout, MIN_CONNECT_ATTEMPT_TIMEOUT_MS, restoreConnectAttemptTimeout } from '../src/core/http.js'
 
 test('ensureConnectAttemptTimeout raises a short Happy Eyeballs budget and never lowers a longer one', () => {
   const original = getDefaultAutoSelectFamilyAttemptTimeout()

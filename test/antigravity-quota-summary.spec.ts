@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const { AntigravityQuotaSummary } = await import('../src/client/AntigravityQuotaSummary.js')
 import { en, zh } from '../src/client/locales.js'
-import { parseAntigravityQuotaSummary } from '../src/providers/antigravity-usage.js'
+import { parseAntigravityQuotaSummary } from '../src/providers/antigravity/usage.js'
 import { antigravityQuotaSummary } from './fixtures/antigravity-quota-summary.js'
 
 test('quota bars use the same horizontal track and follow used/remaining display mode and warning colors', () => {

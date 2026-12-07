@@ -23,24 +23,24 @@ import type {
   LlmResolvedModelInfo,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import type { DeviceFlowSpec } from '../auth/device-flow.js'
-import type { CopilotSession } from '../auth/store.js'
-import type { ProviderId } from '../auth/store.js'
-import type { PoolAdapter } from './pool.js'
+import type { DeviceFlowSpec } from '../../auth/device-flow.js'
+import type { CopilotSession } from '../../auth/store.js'
+import type { ProviderId } from '../../auth/store.js'
+import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { resolveImages } from '../translate/resolved.js'
-import type { TranslatableBlock, TranslatableMessage } from '../translate/resolved.js'
+import { resolveImages } from '../../translate/resolved.js'
+import type { TranslatableBlock, TranslatableMessage } from '../../translate/resolved.js'
 import {
   streamChatCompletions,
   toChatMessages,
   toChatTools,
-} from '../translate/chat-completions.js'
+} from '../../translate/chat-completions.js'
 import {
   isCopilotGeminiModel,
   sanitizeCopilotGeminiChatTools,
-} from '../translate/copilot-gemini-schema.js'
-import { streamResponses, toResponsesInput, toResponsesTools } from '../translate/responses.js'
-import type { ReasoningReplayItem, ResponsesRequestInput, ResponsesStreamEvent } from '../translate/responses.js'
+} from '../../translate/copilot-gemini-schema.js'
+import { streamResponses, toResponsesInput, toResponsesTools } from '../../translate/responses.js'
+import type { ReasoningReplayItem, ResponsesRequestInput, ResponsesStreamEvent } from '../../translate/responses.js'
 import {
   httpLlmError,
   idleWatchdog,
@@ -53,22 +53,22 @@ import {
   isMissingOrInvalidCredential,
   oauthEndpointError,
   OAuthEndpointError,
-} from './common.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from './accounts.js'
+} from '../base/common.js'
+import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
 import type {
   CatalogPersistence,
   DiscoveredModel,
   FetchFn,
   ModelEntry,
-} from './common.js'
-import { proxiedFetch } from '../http.js'
+} from '../base/common.js'
+import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,
   DEFAULT_RETRY,
   subscriptionRetryPolicy,
-} from './rate-limit.js'
-import type { RateLimitWait } from './rate-limit.js'
-import { isRecord } from '../is-record.js'
+} from '../base/rate-limit.js'
+import type { RateLimitWait } from '../base/rate-limit.js'
+import { isRecord } from '../../core/is-record.js'
 
 /**
  * Client id of the VS Code Copilot Chat GitHub App (pi-mono and

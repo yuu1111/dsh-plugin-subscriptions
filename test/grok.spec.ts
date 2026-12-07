@@ -10,8 +10,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
-import { GrokAdapter, GROK_API_URL } from '../src/providers/grok.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { GrokAdapter, GROK_API_URL } from '../src/providers/grok/adapter.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { GrokSession } from '../src/auth/store.js'
 
 const grokSession: GrokSession = {

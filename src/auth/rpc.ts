@@ -9,13 +9,13 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
-import type { RpcResult } from '../compat.js'
+import type { RpcResult } from '../core/compat.js'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { PROVIDER_IDS, type ProviderId } from './store.js'
-import type { ProviderUsage } from '../providers/common.js'
-import type { ProxyConfigView, ProxyDraft, ProxyInput, ProxyTestResult } from '../http.js'
-import type { CliVersion } from '../providers/npm-cli-version.js'
+import type { ProviderUsage } from '../providers/base/common.js'
+import type { ProxyConfigView, ProxyDraft, ProxyInput, ProxyTestResult } from '../core/http.js'
+import type { CliVersion } from '../providers/base/npm-cli-version.js'
 import type { TrackedProvider } from '../usage/constants.js'
 import {
   DASHBOARD_RANGES,
@@ -28,7 +28,7 @@ import {
 import { isTrackedProvider } from '../usage/window-tracker.js'
 import { UsageUnavailable } from '../usage/service.js'
 import { VIEW_KINDS } from '../usage/window-view.js'
-import { isRecord } from '../is-record.js'
+import { isRecord } from '../core/is-record.js'
 
 /** Internal endpoint dispatcher used after the host authenticates an exact Fetch route. */
 export type SubscriptionsRpcHandler = (

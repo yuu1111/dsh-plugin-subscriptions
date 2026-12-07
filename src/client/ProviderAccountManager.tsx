@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-api-remotes/client'
-import type { AccountPreferences, PromptCacheTtlSetting, ProviderPreferences } from '../provider-settings.js'
+import type { AccountPreferences, PromptCacheTtlSetting, ProviderPreferences } from '../settings/provider-settings.js'
 import type { SubscriptionProvider } from './SubscriptionsSection.js'
 import type { SubscriptionsKey } from './locales.js'
 import { callSubscriptionsAuth } from './subscriptions-rpc.js'
@@ -12,7 +12,7 @@ import { notifyDisplayNameChange } from './display-name-events.js'
 import { dialogLayout, providerSettingsCss } from './provider-settings-styles.js'
 import { SubscriptionTabs } from './SubscriptionTabs.js'
 import { SettingHelp } from './SettingHelp.js'
-import { CODEX_DEFAULT_MAX_TOKENS } from '../codex-budget-defaults.js'
+import { CODEX_DEFAULT_MAX_TOKENS } from '../settings/codex-budget-defaults.js'
 
 interface Catalog {
   settings: ProviderPreferences

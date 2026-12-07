@@ -15,7 +15,7 @@
  *   fails the result (SVC-ERRORS).
  */
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { parseJsonText } from '../json-text.js'
+import { parseJsonText } from '../core/json-text.js'
 import { USAGE_FILES, type TrackedProvider } from './constants.js'
 import type { PreTracking, PreTrackingStatus } from './pre-tracking.js'
 import { combineDays, combineModels, parseMeta, parseOpenFile, parsePreTracking } from './usage-schema.js'

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupAntigravityModels, selectAntigravityVariant } from '../src/providers/antigravity-models.js'
+import { groupAntigravityModels, selectAntigravityVariant } from '../src/providers/antigravity/models.js'
 
 test('explicit Gemini and Claude variants expose one model and only advertised efforts', () => {
   const input = [

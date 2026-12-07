@@ -1,5 +1,5 @@
 /** Model-only roster snapshot; account identifiers and credentials are omitted. */
-import type { DiscoveredModel } from '../../src/providers/common.js'
+import type { DiscoveredModel } from '../../src/providers/base/common.js'
 export const antigravityCatalogCache: DiscoveredModel[] = [
   {"id": "gemini-4-argon-medium", "antigravity": {"visible": true, "thinkingLevel": "MEDIUM"}, "priority": 0, "name": "Gemini 4 Argon (Medium)", "contextWindow": 1024000, "maxOutputTokens": 65536, "inputModalities": ["text", "image"]},
   {"id": "gemini-4-argon-high", "antigravity": {"visible": true, "thinkingLevel": "HIGH"}, "priority": 1, "name": "Gemini 4 Argon (High)", "contextWindow": 1024000, "maxOutputTokens": 65536, "inputModalities": ["text", "image"]},

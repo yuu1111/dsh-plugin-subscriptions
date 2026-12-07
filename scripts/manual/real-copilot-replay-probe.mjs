@@ -27,7 +27,7 @@
  *   PROBE_PHASE1_ONLY=1   stop after phase 1 (single-request mode)
  *   PROBE_SESSION=<id>    session id (default: probe-session)
  *
- * Usage: node scripts/manual/real-copilot-replay-probe.mjs
+ * Usage: node --import tsx scripts/manual/real-copilot-replay-probe.mjs
  */
 import {
   CopilotAdapter,
@@ -35,10 +35,10 @@ import {
   fetchCopilotModels,
   isCopilotPermanentRefreshError,
   refreshCopilot,
-} from '../../dist/providers/copilot.js'
-import { TokenManager } from '../../dist/providers/common.js'
-import { catalogStore } from '../../dist/providers/catalog-store.js'
-import { deleteSession, getSession, saveSession } from '../../dist/auth/store.js'
+} from '../../src/providers/copilot/adapter.ts'
+import { TokenManager } from '../../src/providers/base/common.ts'
+import { catalogStore } from '../../src/providers/base/catalog-store.ts'
+import { deleteSession, getSession, saveSession } from '../../src/auth/store.ts'
 
 const BUDGET = Number(process.env.PROBE_BUDGET ?? 4) // hard cap on api.githubcopilot.com requests
 const MAX_TOKENS = 800

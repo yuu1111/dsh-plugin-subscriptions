@@ -4,10 +4,10 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { loadStore } from '../src/auth/store.js'
-import { ProviderSettingsStore } from '../src/provider-settings.js'
-import { catalogStore } from '../src/providers/catalog-store.js'
-import { defaultEffortOf, loadModelDefaults, modelDefaultsFilePath, modelDefaultsLoadError, resetModelDefaultsForTests } from '../src/model-defaults.js'
-import { proxyFilePath, proxyGetConfig, resetProxyForTests } from '../src/http.js'
+import { ProviderSettingsStore } from '../src/settings/provider-settings.js'
+import { catalogStore } from '../src/providers/base/catalog-store.js'
+import { defaultEffortOf, loadModelDefaults, modelDefaultsFilePath, modelDefaultsLoadError, resetModelDefaultsForTests } from '../src/settings/model-defaults.js'
+import { proxyFilePath, proxyGetConfig, resetProxyForTests } from '../src/core/http.js'
 
 test('BOM-bearing JSON loads through all five stores; malformed JSON still follows each store’s error path', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'subscriptions-bom-'))

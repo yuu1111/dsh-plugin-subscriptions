@@ -1,4 +1,4 @@
-import { isRecord } from '../is-record.js'
+import { isRecord } from '../core/is-record.js'
 /** Minimal JWT payload decoding for claims extraction (no signature verification). */
 
 /**

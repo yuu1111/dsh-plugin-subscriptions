@@ -7,8 +7,8 @@
  * mirrors {@link OAuthFlowManager} so the auth controller can treat both
  * engines uniformly.
  */
-import { proxiedFetch } from '../http.js'
-import { isRecord } from '../is-record.js'
+import { proxiedFetch } from '../core/http.js'
+import { isRecord } from '../core/is-record.js'
 
 /** Default poll interval when the device-code response omits one. */
 const DEFAULT_INTERVAL_SEC = 5

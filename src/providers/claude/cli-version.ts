@@ -1,6 +1,6 @@
-import { claudeCliVersionFloor } from './claude.js'
-import type { FetchFn } from './common.js'
-import { NpmCliVersionCache } from './npm-cli-version.js'
+import { claudeCliVersionFloor } from './adapter.js'
+import type { FetchFn } from '../base/common.js'
+import { NpmCliVersionCache } from '../base/npm-cli-version.js'
 
 /**
  * Public metadata only: never send subscription credentials to this endpoint.

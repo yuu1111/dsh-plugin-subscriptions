@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import type { AccountEntry, ProviderId } from '../src/auth/store.js'
 
 interface TestSession {

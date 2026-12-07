@@ -1,4 +1,4 @@
-import { proxiedFetch } from '../http.js'
+import { proxiedFetch } from '../../core/http.js'
 import type { FetchFn } from './common.js'
 
 /** Stable `major.minor.patch` only: prerelease and platform tags are not client versions. */

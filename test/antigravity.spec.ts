@@ -1,9 +1,9 @@
 /** Antigravity OAuth, catalog/quota, request conversion, and stream tests. */
 
 import { test } from 'node:test'
-import { ToolCallId } from '../src/compat.js'
-import type { CompatibleContentBlock as ContentBlock, CompatibleMessage } from '../src/compat.js'
-import { AccountTokenManager } from '../src/providers/accounts.js'
+import { ToolCallId } from '../src/core/compat.js'
+import type { CompatibleContentBlock as ContentBlock, CompatibleMessage } from '../src/core/compat.js'
+import { AccountTokenManager } from '../src/providers/base/accounts.js'
 import assert from 'node:assert/strict'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, Message, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -20,13 +20,13 @@ import {
   fetchAntigravityUsage,
   refreshAntigravity,
   requestAntigravityContent,
-} from '../src/providers/antigravity.js'
-import type { CatalogSnapshot, FetchFn } from '../src/providers/common.js'
+} from '../src/providers/antigravity/adapter.js'
+import type { CatalogSnapshot, FetchFn } from '../src/providers/base/common.js'
 import {
   AntigravityStreamTranslator,
   streamAntigravity,
   toAntigravityRequest,
-} from '../src/translate/antigravity.js'
+} from '../src/translate/antigravity/translate.js'
 import type { TranslatableMessage } from '../src/translate/resolved.js'
 
 const oauth = { clientId: 'test-client.apps.example.invalid', clientSecret: 'test-secret' }
@@ -558,10 +558,10 @@ test('Antigravity preserves tool-result images after parallel tool responses', (
 
 test('Antigravity fails over between accounts through the shared pool before emitting content', async () => {
   const { tokens } = accountTokens()
-  const { PoolAdapter } = await import('../src/providers/pool.js')
-  const { PoolHealthRegistry } = await import('../src/providers/pool-health.js')
-  const { PoolUsageTracker } = await import('../src/providers/pool-usage.js')
-  const { poolKey } = await import('../src/providers/pool-family.js')
+  const { PoolAdapter } = await import('../src/providers/pool/adapter.js')
+  const { PoolHealthRegistry } = await import('../src/providers/pool/health.js')
+  const { PoolUsageTracker } = await import('../src/providers/pool/usage.js')
+  const { poolKey } = await import('../src/providers/pool/family.js')
   const visited: string[] = []
   let pool: InstanceType<typeof PoolAdapter> | undefined
   const adapter = new AntigravityAdapter({
@@ -793,7 +793,7 @@ test('Antigravity catalog discovery shares endpoint fallback', async () => {
 })
 
 test('Antigravity OAuth selects defaults or one complete override source without mixing secrets', async () => {
-  const { resolveAntigravityOAuthConfig } = await import('../src/providers/antigravity.js')
+  const { resolveAntigravityOAuthConfig } = await import('../src/providers/antigravity/adapter.js')
   const clientId = process.env.ANTIGRAVITY_CLIENT_ID
   const clientSecret = process.env.ANTIGRAVITY_CLIENT_SECRET
   try {
@@ -986,7 +986,7 @@ test('group selections send the actual variant and advertised thinking config in
 
 test('grouped catalogs survive restart and do not route missing effort variants across accounts', async () => {
   const { antigravityCatalog } = await import('./fixtures/antigravity-catalog.js')
-  const { sanitizeSnapshot } = await import('../src/providers/catalog-store.js')
+  const { sanitizeSnapshot } = await import('../src/providers/base/catalog-store.js')
   const { ReasoningEffortId } = await import('@deepseek-ai/dsh-llm')
   const { tokens } = accountTokens()
   const raw = await fetchAntigravityModels(session, runtime, async () => Response.json(antigravityCatalog()))

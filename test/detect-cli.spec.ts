@@ -13,7 +13,7 @@ import {
   detectClaudeVersion,
   CLAUDE_CLI_FALLBACK_VERSION,
   CLAUDE_BETA_FALLBACK,
-} from '../src/providers/claude.js'
+} from '../src/providers/claude/adapter.js'
 
 // ---------------------------------------------------------------------------
 // detectClaudeVersion

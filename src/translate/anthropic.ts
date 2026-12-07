@@ -11,7 +11,7 @@ import {
   EMPTY_RESPONSE_CODE,
   LlmError,
 } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../compat.js'
+import { ToolCallId } from '../core/compat.js'
 import type {
   ContentBlock,
   ReplayEnvelope,
@@ -21,7 +21,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import { parseSse } from './sse.js'
 import type { ResolvedToolResultBlock, TranslatableBlock, TranslatableMessage } from './resolved.js'
-import { isRecord } from '../is-record.js'
+import { isRecord } from '../core/is-record.js'
 
 /**
  * The Claude Code identity block. The subscription endpoint rejects requests

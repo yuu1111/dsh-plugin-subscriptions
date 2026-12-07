@@ -8,7 +8,7 @@ import {
   CODEX_SEARCH_URL,
   CodexWebSearchProvider,
   normalizeCodexSearchResponse,
-} from '../src/providers/codex-search.js'
+} from '../src/providers/codex/search.js'
 import type { CodexSession } from '../src/auth/store.js'
 
 const session: CodexSession = {

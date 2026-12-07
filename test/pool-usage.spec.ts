@@ -10,9 +10,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { OAuthEndpointError } from '../src/providers/common.js'
-import type { ProviderUsage } from '../src/providers/common.js'
-import { normalizedWindowUrgency, PoolUsageTracker } from '../src/providers/pool-usage.js'
+import { OAuthEndpointError } from '../src/providers/base/common.js'
+import type { ProviderUsage } from '../src/providers/base/common.js'
+import { normalizedWindowUrgency, PoolUsageTracker } from '../src/providers/pool/usage.js'
 import type { ProviderId } from '../src/auth/store.js'
 
 const MEMBER = { provider: 'claude' as const, account: 'a1', model: 'claude-opus-5' }

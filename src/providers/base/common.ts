@@ -18,7 +18,7 @@ import {
 import type { ProviderRequestId } from '@deepseek-ai/dsh-llm'
 import { durationMs, rateLimitDiagnostics, retryAfterInstant, waitFromReset } from './rate-limit.js'
 import type { RateLimitResetReader } from './rate-limit.js'
-import { isRecord } from '../is-record.js'
+import { isRecord } from '../../core/is-record.js'
 
 /** One configured model catalog entry. */
 export interface ModelEntry {

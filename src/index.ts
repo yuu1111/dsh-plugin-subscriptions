@@ -27,7 +27,7 @@ import { DeviceFlowManager, type DeviceAttempt } from './auth/device-flow.js'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readClaudeCodeCredentials, refreshClaudeSynced } from './auth/claude-code-creds.js'
-import { ResetRedemption } from './providers/reset-redemption.js'
+import { ResetRedemption } from './providers/codex/reset-redemption.js'
 import { BadRequest, registerAuthRpc } from './auth/rpc.js'
 import type {
   AuthController,
@@ -45,7 +45,7 @@ import {
   defaultEffortOf,
   loadModelDefaults,
   setDefaultEffort,
-} from './model-defaults.js'
+} from './settings/model-defaults.js'
 import {
   accountKeyOf,
   deleteAccountSession,
@@ -63,37 +63,37 @@ import type {
   ProviderId,
   StoredSession,
 } from './auth/store.js'
-import { DISCOVERY_TIMEOUT_MS, validateModels, withTimeout } from './providers/common.js'
-import { startCatalogRefresh } from './providers/catalog-refresh.js'
-import type { ModelEntry, ProviderUsage } from './providers/common.js'
-import { AccountTokenManager } from './providers/accounts.js'
-import type { AccountAwareAdapter } from './providers/accounts.js'
-import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS, resolveRateLimitWait } from './providers/rate-limit.js'
-import type { RateLimitConfig } from './providers/rate-limit.js'
+import { DISCOVERY_TIMEOUT_MS, validateModels, withTimeout } from './providers/base/common.js'
+import { startCatalogRefresh } from './providers/base/catalog-refresh.js'
+import type { ModelEntry, ProviderUsage } from './providers/base/common.js'
+import { AccountTokenManager } from './providers/base/accounts.js'
+import type { AccountAwareAdapter } from './providers/base/accounts.js'
+import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS, resolveRateLimitWait } from './providers/base/rate-limit.js'
+import type { RateLimitConfig } from './providers/base/rate-limit.js'
 import { DEFAULT_PROMPT_CACHE_TTL } from './translate/anthropic.js'
 import type { PromptCacheTtl } from './translate/anthropic.js'
 import type { HostPathMapper } from './translate/resolved.js'
-import { accountCatalogStore, catalogStore } from './providers/catalog-store.js'
-import { ClaudeCliVersionCache } from './providers/claude-cli-version.js'
-import type { CliVersion, NpmCliVersionCache } from './providers/npm-cli-version.js'
-import { CodexClientVersionCache } from './providers/codex-client-version.js'
-import { CodexWebSearchProvider } from './providers/codex-search.js'
-import { PoolAdapter } from './providers/pool.js'
-import { AccountPreferencesAdapter, accountAllowsPool, accountModelId, parseAccountModelId } from './providers/account-preferences.js'
-export type { AccountPreferences, ProviderPreferences } from './provider-settings.js'
-import { ImageAccountPool } from './providers/image-pool.js'
+import { accountCatalogStore, catalogStore } from './providers/base/catalog-store.js'
+import { ClaudeCliVersionCache } from './providers/claude/cli-version.js'
+import type { CliVersion, NpmCliVersionCache } from './providers/base/npm-cli-version.js'
+import { CodexClientVersionCache } from './providers/codex/client-version.js'
+import { CodexWebSearchProvider } from './providers/codex/search.js'
+import { PoolAdapter } from './providers/pool/adapter.js'
+import { AccountPreferencesAdapter, accountAllowsPool, accountModelId, parseAccountModelId } from './providers/pool/account-preferences.js'
+export type { AccountPreferences, ProviderPreferences } from './settings/provider-settings.js'
+import { ImageAccountPool } from './providers/pool/image.js'
 import { registerWithAlias } from './tools/registration.js'
-import { buildAccountPools, poolKey } from './providers/pool-family.js'
-import type { PoolDefinition, PoolMemberRef } from './providers/pool-family.js'
-import { PoolHealthRegistry } from './providers/pool-health.js'
-import { PoolUsageTracker } from './providers/pool-usage.js'
+import { buildAccountPools, poolKey } from './providers/pool/family.js'
+import type { PoolDefinition, PoolMemberRef } from './providers/pool/family.js'
+import { PoolHealthRegistry } from './providers/pool/health.js'
+import { PoolUsageTracker } from './providers/pool/usage.js'
 import { observeUsageFetchers, type SnapshotObserver, type UsageFetchers } from './usage/snapshot-hook.js'
 import { WindowStore } from './usage/window-store.js'
 import type { HostSessionQuery } from './usage/host-events.js'
 import { PreTracking } from './usage/pre-tracking.js'
 import { UsageService } from './usage/service.js'
 import { createUsageHistoryController } from './usage/usage-rpc.js'
-import type { RequestEnd } from './providers/replay.js'
+import type { RequestEnd } from './providers/base/replay.js'
 import {
   CodexAdapter,
   codexFlow,
@@ -105,7 +105,7 @@ import {
   consumeCodexResetCredit,
   isCodexPermanentRefreshError,
   refreshCodex,
-} from './providers/codex.js'
+} from './providers/codex/adapter.js'
 import {
   ClaudeAdapter,
   claudeFlow,
@@ -114,7 +114,7 @@ import {
   fetchClaudeUsage,
   isClaudePermanentRefreshError,
   refreshClaude,
-} from './providers/claude.js'
+} from './providers/claude/adapter.js'
 import {
   GrokAdapter,
   grokFlow,
@@ -123,7 +123,7 @@ import {
   fetchGrokUsage,
   isGrokPermanentRefreshError,
   refreshGrok,
-} from './providers/grok.js'
+} from './providers/grok/adapter.js'
 import {
   CopilotAdapter,
   COPILOT_PREEMPT_MS,
@@ -131,7 +131,7 @@ import {
   copilotDeviceFlow,
   isCopilotPermanentRefreshError,
   refreshCopilot,
-} from './providers/copilot.js'
+} from './providers/copilot/adapter.js'
 import {
   AntigravityAdapter,
   antigravityFlow,
@@ -141,17 +141,17 @@ import {
   isAntigravityPermanentRefreshError,
   refreshAntigravity,
   resolveAntigravityOAuthConfig,
-} from './providers/antigravity.js'
-import type { AntigravityRuntimeConfig } from './providers/antigravity.js'
+} from './providers/antigravity/adapter.js'
+import type { AntigravityRuntimeConfig } from './providers/antigravity/adapter.js'
 import { createXSearchTool } from './tools/x-search.js'
 import { createImageGenerateTool } from './tools/image-generate.js'
 import { createVideoGenerateTool, videosDirectory } from './tools/video-generate.js'
-import { ensureConnectAttemptTimeout, proxiedFetch, proxyGetConfig, proxySetConfig, proxyTestConnection, restoreConnectAttemptTimeout } from './http.js'
-import { ProviderSettingsStore, PROVIDER_TOOLS, validatePreferences } from './provider-settings.js'
-import { ModelSpeeds } from './model-speeds.js'
+import { ensureConnectAttemptTimeout, proxiedFetch, proxyGetConfig, proxySetConfig, proxyTestConnection, restoreConnectAttemptTimeout } from './core/http.js'
+import { ProviderSettingsStore, PROVIDER_TOOLS, validatePreferences } from './settings/provider-settings.js'
+import { ModelSpeeds } from './settings/model-speeds.js'
 
-export type { ModelEntry, ProviderUsage, UsageWindow } from './providers/common.js'
-export type { RateLimitConfig, RateLimitWait } from './providers/rate-limit.js'
+export type { ModelEntry, ProviderUsage, UsageWindow } from './providers/base/common.js'
+export type { RateLimitConfig, RateLimitWait } from './providers/base/rate-limit.js'
 export type { ProviderStatus } from './auth/rpc.js'
 export type { AntigravitySession, ClaudeSession, CodexSession, CopilotSession, GrokSession, ProviderId } from './auth/store.js'
 

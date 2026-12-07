@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { ACCOUNT_SUSPENDED_CODE, httpLlmError, llmErrorFromFailure } from '../src/providers/common.js'
+import { ACCOUNT_SUSPENDED_CODE, httpLlmError, llmErrorFromFailure } from '../src/providers/base/common.js'
 
 /**
  * The 403 Antigravity and Cloud Code Private API answer with once an account is

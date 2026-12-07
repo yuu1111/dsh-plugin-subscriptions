@@ -6,8 +6,8 @@
 
 import { randomUUID } from 'node:crypto'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { AntigravityOutputImages } from './antigravity-images.js'
-import { ToolCallId } from '../compat.js'
+import { AntigravityOutputImages } from './images.js'
+import { ToolCallId } from '../../core/compat.js'
 import { EMPTY_RESPONSE_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type {
   ContentBlock,
@@ -16,12 +16,12 @@ import type {
   TokenUsage,
   ToolSchema,
 } from '@deepseek-ai/dsh-llm'
-import type { ResolvedToolResultBlock, TranslatableMessage } from './resolved.js'
-import { withToolResultImages } from './resolved.js'
-import { parseSse } from './sse.js'
-import { antigravityThinking } from './antigravity-thinking.js'
-import { antigravityToolParameters } from './antigravity-schema.js'
-import { isRecord } from '../is-record.js'
+import type { ResolvedToolResultBlock, TranslatableMessage } from '../resolved.js'
+import { withToolResultImages } from '../resolved.js'
+import { parseSse } from '../sse.js'
+import { antigravityThinking } from './thinking.js'
+import { antigravityToolParameters } from './schema.js'
+import { isRecord } from '../../core/is-record.js'
 
 /** Metadata retained with an assistant block for lossless Antigravity replay. */
 interface AntigravityBlockReplay {

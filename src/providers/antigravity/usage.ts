@@ -1,7 +1,7 @@
 /** Parse the provider's shared quota windows; never infer them from equal model percentages. */
-import { antigravityQuotaScope } from '../antigravity-model-id.js'
-import type { UsageWindow } from './common.js'
-import { isRecord } from '../is-record.js'
+import { antigravityQuotaScope } from './model-id.js'
+import type { UsageWindow } from '../base/common.js'
+import { isRecord } from '../../core/is-record.js'
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return isRecord(value) ? value : undefined

@@ -5,7 +5,7 @@
  * save delay, lock limits and file names follow.
  */
 import { PROVIDER_IDS, type ProviderId } from '../auth/store.js'
-import type { UsageWindow } from '../providers/common.js'
+import type { UsageWindow } from '../providers/base/common.js'
 
 /** Subscription routes with usage statistics: every provider except Copilot. */
 export type TrackedProvider = Exclude<ProviderId, 'copilot'>

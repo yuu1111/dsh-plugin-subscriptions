@@ -6,9 +6,9 @@
  * base64 data.
  */
 
-import { llmErrorFromFailure } from '../providers/common.js'
+import { llmErrorFromFailure } from '../providers/base/common.js'
 import * as llm from '@deepseek-ai/dsh-llm'
-import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message, LegacyToolResultBlock as ToolResultBlock } from '../compat.js'
+import type { CompatibleContentBlock as ContentBlock, CompatibleMessage as Message, LegacyToolResultBlock as ToolResultBlock } from '../core/compat.js'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 
 /** An image block with its bytes resolved to inline base64 for the wire. */

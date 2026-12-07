@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { BlockAssembler, LlmAdapter, LlmError, LlmRuntime, MessageId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, Message, ReplayEnvelope, StreamChunk, ToolSchema } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../src/compat.js'
+import { ToolCallId } from '../src/core/compat.js'
 import {
   AnthropicStreamTranslator,
   REDACTED_THINKING_TEXT,
@@ -25,14 +25,14 @@ import {
 } from '../src/translate/anthropic.js'
 import type { AnthropicMessage, AnthropicStreamEvent, ThinkingBinding } from '../src/translate/anthropic.js'
 import type { TranslatableMessage } from '../src/translate/resolved.js'
-import { checksThinkingPrefix, claudeRequest, claudeRequestBody, withThinkingBinding } from '../src/providers/claude.js'
-import { AccountPreferencesAdapter, accountModelId } from '../src/providers/account-preferences.js'
-import { ProviderSettingsStore } from '../src/provider-settings.js'
-import { PoolAdapter } from '../src/providers/pool.js'
-import { PoolHealthRegistry } from '../src/providers/pool-health.js'
-import { PoolUsageTracker } from '../src/providers/pool-usage.js'
-import { poolKey } from '../src/providers/pool-family.js'
-import { isRecord } from '../src/is-record.js'
+import { checksThinkingPrefix, claudeRequest, claudeRequestBody, withThinkingBinding } from '../src/providers/claude/adapter.js'
+import { AccountPreferencesAdapter, accountModelId } from '../src/providers/pool/account-preferences.js'
+import { ProviderSettingsStore } from '../src/settings/provider-settings.js'
+import { PoolAdapter } from '../src/providers/pool/adapter.js'
+import { PoolHealthRegistry } from '../src/providers/pool/health.js'
+import { PoolUsageTracker } from '../src/providers/pool/usage.js'
+import { poolKey } from '../src/providers/pool/family.js'
+import { isRecord } from '../src/core/is-record.js'
 
 const MODEL = 'claude-opus-5-5'
 const ADAPTIVE = { type: 'adaptive', display: 'summarized' }

@@ -1,5 +1,5 @@
-import { parseAccountModelId } from '../providers/account-preferences.js'
-import type { UsageChunk } from '../providers/replay.js'
+import { parseAccountModelId } from '../providers/pool/account-preferences.js'
+import type { UsageChunk } from '../providers/base/replay.js'
 import type { HostTokenUsage } from './host-events.js'
 import type { TokenCounts } from './window-tracker.js'
 

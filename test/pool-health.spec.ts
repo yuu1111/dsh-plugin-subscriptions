@@ -9,7 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { ACCOUNT_SUSPENDED_CODE } from '../src/providers/common.js'
+import { ACCOUNT_SUSPENDED_CODE } from '../src/providers/base/common.js'
 import {
   accountKey,
   AUTH_COOLDOWN_MS,
@@ -18,7 +18,7 @@ import {
   memberKey,
   PoolHealthRegistry,
   TRANSIENT_COOLDOWN_MS,
-} from '../src/providers/pool-health.js'
+} from '../src/providers/pool/health.js'
 
 test('classifyPoolFailure: quota and rate-limit cool the whole account (account-level quota)', () => {
   assert.deepEqual(classifyPoolFailure(new LlmError('quota', 'QUOTA'), 'codex'), {

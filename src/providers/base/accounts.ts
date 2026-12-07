@@ -19,8 +19,8 @@ import {
   listAccounts,
   saveAccountSession,
   resolveAccountKey,
-} from '../auth/store.js'
-import type { AccountEntry, ProviderId } from '../auth/store.js'
+} from '../../auth/store.js'
+import type { AccountEntry, ProviderId } from '../../auth/store.js'
 
 export { DISCOVERY_TIMEOUT_MS } from './common.js'
 

@@ -8,11 +8,11 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { GrokSession } from '../auth/store.js'
-import { httpLlmError } from '../providers/common.js'
-import { AccountTokenManager } from '../providers/accounts.js'
-import type { FetchFn } from '../providers/common.js'
-import { proxiedFetch } from '../http.js'
-import { isRecord } from '../is-record.js'
+import { httpLlmError } from '../providers/base/common.js'
+import { AccountTokenManager } from '../providers/base/accounts.js'
+import type { FetchFn } from '../providers/base/common.js'
+import { proxiedFetch } from '../core/http.js'
+import { isRecord } from '../core/is-record.js'
 
 /** Endpoint the search request is posted to. */
 export const X_SEARCH_URL = 'https://api.x.ai/v1/responses'

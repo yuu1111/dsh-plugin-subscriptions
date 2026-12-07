@@ -6,8 +6,8 @@
  * separately, preserving their existing timeout and account lookup.
  */
 import type { ProviderId } from '../auth/store.js'
-import { errorMessage } from '../http.js'
-import type { ProviderUsage } from '../providers/common.js'
+import { errorMessage } from '../core/http.js'
+import type { ProviderUsage } from '../providers/base/common.js'
 
 export type UsageFetcher = (account: string, signal: AbortSignal) => Promise<ProviderUsage>
 /** Per-provider per-account usage lookup; providers without a usage endpoint (copilot) are absent. */

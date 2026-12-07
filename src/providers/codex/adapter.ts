@@ -5,7 +5,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { CODEX_CONTEXT_WINDOW, CODEX_DEFAULT_MAX_TOKENS } from '../codex-budget-defaults.js'
+import { CODEX_CONTEXT_WINDOW, CODEX_DEFAULT_MAX_TOKENS } from '../../settings/codex-budget-defaults.js'
 import { attributionHeaders, EMPTY_RESPONSE_CODE, errorChain, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions,
@@ -14,17 +14,17 @@ import type {
   LlmResolvedModelInfo,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '../compat.js'
-import type { CompatibleMessage as Message } from '../compat.js'
-import { decodeJwtPayload } from '../auth/jwt.js'
-import type { FlowSpec } from '../auth/oauth-flow.js'
-import type { CodexSession } from '../auth/store.js'
-import type { ProviderId } from '../auth/store.js'
-import type { PoolAdapter } from './pool.js'
+import { ToolCallId } from '../../core/compat.js'
+import type { CompatibleMessage as Message } from '../../core/compat.js'
+import { decodeJwtPayload } from '../../auth/jwt.js'
+import type { FlowSpec } from '../../auth/oauth-flow.js'
+import type { CodexSession } from '../../auth/store.js'
+import type { ProviderId } from '../../auth/store.js'
+import type { PoolAdapter } from '../pool/adapter.js'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import { resolveImages } from '../translate/resolved.js'
-import { streamResponses, toResponsesInput, toResponsesTools } from '../translate/responses.js'
-import type { ResponsesRequestInput } from '../translate/responses.js'
+import { resolveImages } from '../../translate/resolved.js'
+import { streamResponses, toResponsesInput, toResponsesTools } from '../../translate/responses.js'
+import type { ResponsesRequestInput } from '../../translate/responses.js'
 import {
   deterministicSessionId,
   effortDisplayName,
@@ -40,8 +40,8 @@ import {
   isMissingOrInvalidCredential,
   oauthEndpointError,
   OAuthEndpointError,
-} from './common.js'
-import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from './accounts.js'
+} from '../base/common.js'
+import { AccountTokenManager, DISCOVERY_TIMEOUT_MS, unionAccountCatalogs } from '../base/accounts.js'
 import type {
   CatalogPersistence,
   DiscoveredModel,
@@ -50,17 +50,17 @@ import type {
   CreditBalance,
   ProviderUsage,
   UsageWindow,
-} from './common.js'
-import { proxiedFetch } from '../http.js'
+} from '../base/common.js'
+import { proxiedFetch } from '../../core/http.js'
 import {
   DEFAULT_RATE_LIMIT_WAIT,
   DEFAULT_RETRY,
   jsonBody,
   resetFromFields,
   subscriptionRetryPolicy,
-} from './rate-limit.js'
-import type { RateLimitResetReader, RateLimitWait } from './rate-limit.js'
-import { isRecord } from '../is-record.js'
+} from '../base/rate-limit.js'
+import type { RateLimitResetReader, RateLimitWait } from '../base/rate-limit.js'
+import { isRecord } from '../../core/is-record.js'
 
 export const CODEX_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'
 export const CODEX_AUTHORIZE_URL = 'https://auth.openai.com/oauth/authorize'

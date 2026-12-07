@@ -17,17 +17,17 @@ import { createFakeConnection } from './fake-connection.js'
 process.env.DSH_HOME ??= mkdtempSync(join(tmpdir(), 'router-usage-test-'))
 
 // Imports after the env override so the store path resolves under the temp home.
-const { fetchCodexUsage, fetchCodexResetCredits } = await import('../src/providers/codex.js')
-const { fetchClaudeUsage } = await import('../src/providers/claude.js')
-const { fetchGrokUsage, grokTierName } = await import('../src/providers/grok.js')
+const { fetchCodexUsage, fetchCodexResetCredits } = await import('../src/providers/codex/adapter.js')
+const { fetchClaudeUsage } = await import('../src/providers/claude/adapter.js')
+const { fetchGrokUsage, grokTierName } = await import('../src/providers/grok/adapter.js')
 const plugin = await import('../src/index.js')
 const { SubscriptionsAuthController } = plugin
 const { OAuthFlowManager } = await import('../src/auth/oauth-flow.js')
 const { DeviceFlowManager } = await import('../src/auth/device-flow.js')
-const { PoolUsageTracker } = await import('../src/providers/pool-usage.js')
+const { PoolUsageTracker } = await import('../src/providers/pool/usage.js')
 
-import { OAuthEndpointError } from '../src/providers/common.js'
-import type { FetchFn, ProviderUsage } from '../src/providers/common.js'
+import { OAuthEndpointError } from '../src/providers/base/common.js'
+import type { FetchFn, ProviderUsage } from '../src/providers/base/common.js'
 import type { ClaudeSession, CodexSession, GrokSession } from '../src/auth/store.js'
 
 const codexSession: CodexSession = {

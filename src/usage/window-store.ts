@@ -19,10 +19,10 @@
  */
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { join } from 'node:path'
-import type { ProviderUsage } from '../providers/common.js'
-import type { RequestEnd } from '../providers/replay.js'
-import { errorMessage } from '../http.js'
-import { parseJsonText } from '../json-text.js'
+import type { ProviderUsage } from '../providers/base/common.js'
+import type { RequestEnd } from '../providers/base/replay.js'
+import { errorMessage } from '../core/http.js'
+import { parseJsonText } from '../core/json-text.js'
 import {
   USAGE_ADVANCE_INTERVAL_MS, USAGE_DIR_SEGMENTS, USAGE_FILES, USAGE_LOCK_STALE_MS, USAGE_SAVE_DELAY_MS,
   USAGE_SHUTDOWN_LOCK_WAITS, USAGE_TRACKED_PROVIDERS, type TrackedProvider,

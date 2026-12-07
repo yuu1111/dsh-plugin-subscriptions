@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getGlobalDispatcher, MockAgent, setGlobalDispatcher } from 'undici'
-import { proxiedFetch, proxySetConfig, proxyTestConnection, resetProxyForTests } from '../src/http.js'
+import { proxiedFetch, proxySetConfig, proxyTestConnection, resetProxyForTests } from '../src/core/http.js'
 
 test('disabled and bypassed plugin proxy preserve the host global dispatcher, including probes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'subscriptions-proxy-host-'))
