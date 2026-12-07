@@ -15,6 +15,7 @@ import {
   QUOTA_EXCEEDED_CODE,
   ReasoningEffortId,
 } from '@deepseek-ai/dsh-llm'
+import type { ProviderRequestId } from '@deepseek-ai/dsh-llm'
 import { durationMs, rateLimitDiagnostics, retryAfterInstant, waitFromReset } from './rate-limit.js'
 import type { RateLimitResetReader } from './rate-limit.js'
 
@@ -94,7 +95,20 @@ export function llmErrorFromFailure(failure: LlmError['failure'], options?: Erro
   return new LegacyLlmError(failure.message, failure.code, { ...failure, ...options })
 }
 
-/** Optional per-call hooks {@link httpLlmError} uses to read a rate-limit window. */
+/**
+ * The code for an account Google has disabled for a terms-of-service violation.
+ *
+ * The cast is deliberate. `BuiltinLlmFailureCode` is a closed union of the
+ * codes dsh-llm ships, and none of them distinguishes a permanently suspended
+ * account from a broken credential; widening that union is upstream's call, not
+ * this plugin's. At runtime an LlmError accepts any non-empty string as its
+ * code, so the value survives construction and reaches the UI intact, where
+ * rendering previously showed every `AUTH` as an invalid API key and hid the
+ * real reason the account was rejected.
+ */
+export const ACCOUNT_SUSPENDED_CODE = 'ACCOUNT_SUSPENDED' as ConstructorParameters<typeof LlmError>[1]
+
+/** Optional per-call hooks {@link httpLlmError} uses to read a rate-limit window or diagnostic headers. */
 export interface HttpLlmErrorOptions {
   /**
    * The calling provider's reader for the instant its rate-limit window
@@ -105,6 +119,32 @@ export interface HttpLlmErrorOptions {
   rateLimitReset?: RateLimitResetReader
   /** Diagnostic sink for a 429 that disclosed no reset instant this code recognizes. */
   onWarn?: (message: string) => void
+  /**
+   * Non-secret response header carrying a provider-issued request id (e.g.
+   * `x-github-request-id` for Copilot). When present and non-empty, attached
+   * to `LlmError.failure.requestId` and included in the error message for
+   * diagnostics.
+   */
+  requestIdHeader?: string
+}
+
+/**
+ * Decide whether a 403 body reports an account Google has disabled for a
+ * terms-of-service violation.
+ *
+ * Antigravity and Cloud Code Private API answer a ToS ban with a Google RPC
+ * error carrying `details[].reason: "TOS_VIOLATION"`, an appeal URL, and the
+ * wording "This service has been disabled in this account for violation of
+ * Terms of Service". That is a permanent state of the account, not a rejected
+ * request: re-authenticating cannot lift it and only an appeal can. Matching the
+ * reason token rather than parsing the envelope keeps this working across the
+ * response's positional variations, and the whole body is searched so a detail
+ * object beyond the displayed 500-character prefix still decides the code.
+ * @param body - the complete response body.
+ * @returns whether the body carries the ToS-violation reason.
+ */
+function googleAccountSuspended(body: string): boolean {
+  return body.includes('TOS_VIOLATION')
 }
 
 /**
@@ -135,11 +175,24 @@ export async function httpLlmError(
   }
   // Truncated for display only; the readers below need the whole body to parse it.
   const shown = body.slice(0, 500)
+  const rawRequestId = options.requestIdHeader === undefined
+    ? undefined
+    : response.headers.get(options.requestIdHeader)?.trim()
+  const requestId = rawRequestId !== undefined && rawRequestId.length > 0 ? rawRequestId : undefined
+  const requestTag = requestId === undefined || options.requestIdHeader === undefined
+    ? ''
+    : ` [${options.requestIdHeader}: ${requestId}]`
   const message = shown.length > 0
-    ? `${label} error (HTTP ${String(response.status)}): ${shown}`
-    : `${label} error (HTTP ${String(response.status)})`
+    ? `${label} error (HTTP ${String(response.status)})${requestTag}: ${shown}`
+    : `${label} error (HTTP ${String(response.status)})${requestTag}`
   let code: ConstructorParameters<typeof LlmError>[1]
-  if (response.status === 401 || response.status === 403) code = 'AUTH'
+  // A 403 covers two unrelated failures: a credential this route will not
+  // accept, and an account Google has permanently disabled. Only the former is
+  // an authentication problem; classifying the ban as `AUTH` showed it to the
+  // user as an invalid API key, so the real reason never reached the surface.
+  // A 401 is always about the credential itself and is never a ToS ban.
+  if (response.status === 401) code = 'AUTH'
+  else if (response.status === 403) code = googleAccountSuspended(body) ? ACCOUNT_SUSPENDED_CODE : 'AUTH'
   else if (response.status === 429) code = 'RATE_LIMIT'
   else if (isQuotaExceededError(shown)) code = QUOTA_EXCEEDED_CODE
   else if (response.status === 400 && isContextWindowExceededError(shown)) code = CONTEXT_WINDOW_EXCEEDED_CODE
@@ -169,6 +222,7 @@ export async function httpLlmError(
   return new LlmError(message, code, {
     status: response.status,
     ...reset === undefined ? {} : { providerRetryAfterMs: waitFromReset(reset, now) },
+    ...requestId === undefined ? {} : { requestId: requestId as ProviderRequestId },
   })
 }
 
@@ -576,6 +630,12 @@ export interface DiscoveredModel {
   description?: string
   /** Advertised combined context capacity in tokens. */
   contextWindow?: number
+  /**
+   * Selectable context-window tiers the provider advertises, ascending and
+   * deduplicated. Present only when the catalog offers more than one tier, so
+   * an absent list means the advertised `contextWindow` is the only choice.
+   */
+  contextWindowOptions?: number[]
   /** Server-advertised per-request output token ceiling, when disclosed. */
   maxOutputTokens?: number
   /** Provider sort hint; lower sorts earlier. */

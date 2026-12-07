@@ -35,8 +35,16 @@ import type { SubscriptionUsageBadgeInjected } from './SubscriptionUsageBadge.js
 import { en, zh } from './locales.js'
 import type { SubscriptionsKey } from './locales.js'
 import { fastCommandDescription } from './fast-command.js'
+import { readSidebarEntry, subscribeSidebarEntry } from './usage-badge-preferences.js'
+import { SubscriptionNavIcon } from './SubscriptionNavIcon.js'
+import { SubscriptionsPage } from './SubscriptionsPage.js'
+import type { SubscriptionsPageInjected } from './SubscriptionsPage.js'
 
 export type { SubscriptionsSectionInjected, SubscriptionsSectionProps } from './SubscriptionsSection.js'
+export type { SubscriptionsPageInjected, SubscriptionsPageProps, SubscriptionsPageTab } from './SubscriptionsPage.js'
+export { SubscriptionsPage } from './SubscriptionsPage.js'
+export type { UsageDashboardInjected, UsageDashboardProps } from './UsageDashboard.js'
+export { UsageDashboard, UsageDashboardView } from './UsageDashboard.js'
 export type { ImageGenerateToolviewInjected, ImageGenerateToolviewProps } from './ImageGenerateToolview.js'
 export type { VideoGenerateToolviewInjected, VideoGenerateToolviewProps } from './VideoGenerateToolview.js'
 export type { SpeedSelectInjected, SpeedSelectProps, SpeedState, SpeedTier } from './SpeedSelect.js'
@@ -44,14 +52,39 @@ export type { SubscriptionUsageBadgeInjected, SubscriptionUsageBadgeProps } from
 export type { SubscriptionsKey } from './locales.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
+  // DSH 0.2.2 exposes these optional sidebar/icon slots; older hosts simply never declare them.
+  interface SlotMap {
+    'settings.section.icon': { kind: 'list'; scope: 'root'; inline: true; owner: { size: number; active: boolean } }
+    'sidebar.panellist': { kind: 'list'; scope: 'root'; owner: { size: number; active: boolean } }
+    'main': { kind: 'keyed'; scope: 'root' }
+  }
   interface LocaleNamespaceMap {
-    /** The Subscriptions settings page copy. */
+    /** The Subscriptions settings page and Usage Dashboard copy. */
     'settings.subscriptions': SubscriptionsKey
   }
 }
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'settings.subscriptions'
+
+/** Sidebar panel id shared between `sidebar.panellist` and `main` slots. */
+const SUBSCRIPTIONS_PANEL_ID = 'subscriptions'
+
+/**
+ * Structural slice of the shell's optional `layout` service. Older hosts (and
+ * shells without a panel frame) may not provide it, so it stays a lazy
+ * optional read: a required `layout` inject would fail the whole client
+ * plugin on those hosts.
+ */
+interface PanelNavigation {
+  readonly panelInfo: { getSnapshot(): { readonly activePanelId: string | null } }
+  selectPanel(panelId: string | null): void
+}
+
+/** Resolve the optional panel navigation service at call time. */
+function panelNavigation(ctx: ClientContext): PanelNavigation | undefined {
+  return ctx.get('layout') as PanelNavigation | undefined
+}
 
 /**
  * Required services (cordis fiber inject): `slots` carries the registration
@@ -83,7 +116,15 @@ export function apply(ctx: ClientContext): void {
   // browser shell the same key holds the full client ConnectionHandle.
   const connection = ctx.get('connection') as unknown as ConnectionHandle
   const t = ctx.locale.bind(NS) as SubscriptionsSectionInjected['t']
-  const injected = (): SubscriptionsSectionInjected => ({ rpc: connection.rpc, t })
+  // The dashboard button is offered only where the optional navigation exists;
+  // elsewhere the page has no route to open, so the section omits the button.
+  const injected = (): SubscriptionsSectionInjected => ({
+    rpc: connection.rpc,
+    t,
+    openUsageDashboard: panelNavigation(ctx) === undefined
+      ? undefined
+      : () => { panelNavigation(ctx)?.selectPanel(SUBSCRIPTIONS_PANEL_ID) },
+  })
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'subscriptions',
@@ -92,6 +133,55 @@ export function apply(ctx: ClientContext): void {
     label: () => t('nav'),
     inject: injected,
   }, SubscriptionsSection))
+  // Wait for the optional host slot; older hosts keep their default icon.
+  ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+    name: 'settings.section.icon', id: 'subscriptions',
+  }, SubscriptionNavIcon))
+
+  // The unified Subscriptions page (Top Tabs: Usage & Settings) keeps its
+  // `main` registration unconditional so Settings → Subscriptions can open it
+  // even while the sidebar launcher is hidden. The page stays dormant on
+  // older hosts that do not declare the slot.
+  const pageInjected = (): SubscriptionsPageInjected => ({ rpc: connection.rpc, t })
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main',
+    key: SUBSCRIPTIONS_PANEL_ID,
+    inject: pageInjected,
+  }, SubscriptionsPage))
+
+  // The launcher row follows a browser-local display preference: registering
+  // and unregistering through the returned disposer keeps the slot ledger in
+  // sync, including writes that arrive through another tab's storage event.
+  // Hiding while the page is open returns to the conversation instead of
+  // leaving the user on a panel with no launcher row to leave it.
+  ctx.effect(() => {
+    let disposeLauncher: (() => void) | undefined
+    const sync = (): void => {
+      const shown = readSidebarEntry() === 'shown'
+      if (shown === (disposeLauncher !== undefined)) return
+      if (shown) {
+        disposeLauncher = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: SUBSCRIPTIONS_PANEL_ID,
+          order: 20,
+          label: () => t('nav'),
+        }, SubscriptionNavIcon))
+        return
+      }
+      disposeLauncher?.()
+      disposeLauncher = undefined
+      const navigation = panelNavigation(ctx)
+      if (navigation?.panelInfo.getSnapshot().activePanelId === SUBSCRIPTIONS_PANEL_ID) {
+        navigation.selectPanel(null)
+      }
+    }
+    const unsubscribe = subscribeSidebarEntry(sync)
+    sync()
+    return () => {
+      unsubscribe()
+      disposeLauncher?.()
+    }
+  }, 'dsh-plugin-subscriptions: sidebar launcher preference')
 
   // The image_generate keyed toolview owns how image calls render inline; its
   // gallery bytes ride the same channel through the injected loader. The
