@@ -9,6 +9,7 @@ interface OutputChunk {
 	type: string;
 	code: string;
 }
+
 interface BuildOptions {
 	input: string;
 	resolve: { alias: Record<string, string> };
@@ -17,31 +18,38 @@ interface BuildOptions {
 	output: { format: "iife" };
 	write: false;
 }
+
 interface BuildResult {
 	output: OutputChunk[];
 }
+
 interface LaunchOptions {
 	headless: boolean;
 	executablePath?: string;
 }
+
 interface Size {
 	width: number;
 	height: number;
 }
+
 interface RoleOptions {
 	name?: string;
 	exact?: boolean;
 	selected?: boolean;
 }
+
 interface TextOptions {
 	exact?: boolean;
 }
+
 interface Box {
 	x: number;
 	y: number;
 	width: number;
 	height: number;
 }
+
 interface Locator {
 	all(): Promise<Locator[]>;
 	allTextContents(): Promise<string[]>;
@@ -58,6 +66,7 @@ interface Locator {
 	textContent(): Promise<string>;
 	waitFor(options?: { state: "detached" }): Promise<void>;
 }
+
 interface Route {
 	fulfill(response: {
 		status: number;
@@ -66,6 +75,7 @@ interface Route {
 	}): Promise<void>;
 	request(): { url(): string };
 }
+
 interface Page {
 	evaluate<R>(fn: () => R): Promise<Awaited<R>>;
 	getByRole(role: string, options?: RoleOptions): Locator;
@@ -80,14 +90,17 @@ interface Page {
 	waitForFunction(fn: () => unknown): Promise<void>;
 	waitForFunction<A>(fn: (arg: A) => unknown, arg: A): Promise<void>;
 }
+
 interface BrowserContext {
 	newPage(): Promise<Page>;
 	route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
 }
+
 interface Browser {
 	close(): Promise<void>;
 	newContext(options: { viewport: Size }): Promise<BrowserContext>;
 }
+
 declare global {
 	interface Window {
 		savedSetItem: Storage["setItem"];

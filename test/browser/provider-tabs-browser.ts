@@ -8,6 +8,7 @@ interface OutputChunk {
 	type: string;
 	code: string;
 }
+
 interface BuildOptions {
 	input: string;
 	resolve: { alias: Record<string, string> };
@@ -16,31 +17,38 @@ interface BuildOptions {
 	output: { format: "iife" };
 	write: false;
 }
+
 interface BuildResult {
 	output: OutputChunk[];
 }
+
 interface LaunchOptions {
 	headless: boolean;
 	executablePath?: string;
 }
+
 interface Size {
 	width: number;
 	height: number;
 }
+
 interface RoleOptions {
 	name?: string;
 	exact?: boolean;
 	selected?: boolean;
 }
+
 interface TextOptions {
 	exact?: boolean;
 }
+
 interface Box {
 	x: number;
 	y: number;
 	width: number;
 	height: number;
 }
+
 interface Locator {
 	allTextContents(): Promise<string[]>;
 	boundingBox(): Promise<Box>;
@@ -68,6 +76,7 @@ interface Locator {
 	textContent(): Promise<string>;
 	waitFor(options?: { state: "visible" | "hidden" }): Promise<void>;
 }
+
 interface Page {
 	addScriptTag(options: { content: string }): Promise<void>;
 	close(): Promise<void>;
@@ -89,10 +98,12 @@ interface Page {
 	waitForFunction(fn: () => unknown): Promise<void>;
 	waitForFunction<A>(fn: (arg: A) => unknown, arg: A): Promise<void>;
 }
+
 interface Browser {
 	close(): Promise<void>;
 	newPage(options: { viewport: Size; reducedMotion: string }): Promise<Page>;
 }
+
 declare global {
 	interface Window {
 		releaseStatus: () => void;
