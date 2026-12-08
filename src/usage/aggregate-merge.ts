@@ -1,12 +1,6 @@
+import { combineDays, combineModels, zeroModels } from "./schema-sums.js";
 import type { Aggregate, Held } from "./store-types.js";
-import {
-	combineDays,
-	combineModels,
-	type DaySums,
-	type ModelSums,
-	type OpenFile,
-	zeroModels,
-} from "./usage-schema.js";
+import type { DaySums, ModelSums, OpenFile } from "./usage-schema.js";
 import {
 	type AccountState,
 	type SeriesState,

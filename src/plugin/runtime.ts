@@ -7,7 +7,7 @@ import type {
 	CodexSession,
 	GrokSession,
 	StoredSession,
-} from "../auth/store.js";
+} from "../auth/session-types.js";
 import type { Config } from "../config.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type { SpeedTier } from "../core/speed-tier.js";

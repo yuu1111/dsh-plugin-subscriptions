@@ -3,8 +3,8 @@ import {
 	mergeAggregates,
 	withSums,
 } from "./aggregate-merge.js";
+import { pruneModels, zeroModels } from "./schema-sums.js";
 import type { Aggregate, WriteInput, WritePlan } from "./store-types.js";
-import { pruneModels, zeroModels } from "./usage-schema.js";
 import type { WindowUsageEntry } from "./window-types.js";
 
 /**

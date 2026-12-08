@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
-import type { AntigravitySession } from "../../src/auth/store.js";
+import type { AntigravitySession } from "../../src/auth/session-types.js";
 import { saveAccountSession } from "../../src/auth/store.js";
 import type { FetchFn } from "../../src/core/async.js";
 import * as plugin from "../../src/index.js";

@@ -29,7 +29,16 @@ import {
 import { dirname } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { ProxyAgent, fetch as undiciFetch } from "undici";
+import { describeFetchError } from "./fetch-error.js";
 import { parseJsonText } from "./json-text.js";
+import { matchesBypass, parseProxyUrl } from "./proxy-bypass.js";
+import type {
+	ProxyConfig,
+	ProxyConfigView,
+	ProxyDraft,
+	ProxyInput,
+	ProxyTestResult,
+} from "./proxy-types.js";
 
 /**
  * undici's own fetch, typed to the DOM fetch signature: its bundled types are
@@ -38,73 +47,6 @@ import { parseJsonText } from "./json-text.js";
  * object is the same Web-fetch implementation Node uses.
  */
 const dispatchFetch = undiciFetch as typeof fetch;
-
-/**
- * Stored proxy configuration (the proxy.json shape).
- */
-export interface ProxyConfig {
-	// Whether outbound subscription requests route through {@link url}.
-	enabled: boolean;
-	// Proxy origin: `http://host:port` or `https://host:port`.
-	url: string;
-	// Optional proxy user for basic auth.
-	username?: string;
-	// Optional proxy password for basic auth; never sent back to the client.
-	password?: string;
-	// Hostnames (exact, suffix, or `*.example.com`) that use host routing instead.
-	bypass: string[];
-}
-
-/**
- * The proxy config as served to the client: secrets replaced by a flag.
- */
-export interface ProxyConfigView {
-	enabled: boolean;
-	url: string;
-	username?: string;
-	// Whether a password is stored (the password itself never leaves the host).
-	passwordSet: boolean;
-	bypass: string[];
-	// Last load/apply failure, when the stored config is unusable.
-	error?: string;
-}
-
-/**
- * One `proxySet` payload.
- */
-export interface ProxyInput {
-	enabled: boolean;
-	url: string;
-	username?: string;
-	// `undefined` keeps the stored password, `null`/`''` clears it.
-	password?: string | null;
-	bypass?: string[];
-}
-
-/**
- * One `proxyTest` result.
- */
-export interface ProxyTestResult {
-	// Whether the destination answered with an HTTP status.
-	ok: boolean;
-	// Whether the plugin proxy was used; false means host routing, not necessarily direct.
-	viaProxy: boolean;
-	// Status of the answered request, when one was received.
-	status?: number;
-	// Round-trip latency in milliseconds.
-	latencyMs?: number;
-	// Failure message, when no response was received.
-	error?: string;
-}
-
-/**
- * A draft proxy for one test probe (never persisted).
- */
-export interface ProxyDraft {
-	url: string;
-	username?: string;
-	password?: string;
-}
 
 /**
  * Destination the `proxyTest` endpoint probes when none is given.
@@ -184,192 +126,8 @@ export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * 原因チェーンの 1 層(投げられる値は何でもあり得るため緩く読む)
- */
-interface FetchErrorLayer {
-	errors?: unknown[];
-	code?: unknown;
-	cause?: unknown;
-	message?: unknown;
-}
-
-/**
- * 空でなく未登録の文字列だけを末尾に加える
- *
- * @param parts - 追加先の配列
- * @param text - 追加する文字列
- */
-function addDistinct(parts: string[], text: string): void {
-	if (text !== "" && !parts.includes(text)) {
-		parts.push(text);
-	}
-}
-
-/**
- * AggregateError の各要素のメッセージを重複なく加える
- *
- * @param layer - 原因チェーンの 1 層
- * @param parts - 追加先の配列
- */
-function collectAggregateErrors(layer: FetchErrorLayer, parts: string[]): void {
-	if (!Array.isArray(layer.errors)) {
-		return;
-	}
-	for (const child of layer.errors) {
-		addDistinct(
-			parts,
-			child instanceof Error && child.message !== ""
-				? child.message
-				: String(child),
-		);
-	}
-}
-
-/**
- * 原因チェーンの 1 層を表す文字列を作る
- *
- * @param layer - 原因チェーンの 1 層
- * @param node - 層の元の値
- * @returns メッセージとエラーコードを合わせた文字列
- */
-function layerText(layer: FetchErrorLayer, node: unknown): string {
-	let text = "";
-	if (layer instanceof Error) {
-		text = layer.message;
-	} else if (
-		typeof node === "string" ||
-		typeof node === "number" ||
-		typeof node === "boolean"
-	) {
-		text = String(node);
-	}
-	const code = layer.code;
-	if (typeof code !== "string" || code === "") {
-		return text;
-	}
-	if (text === "") {
-		return code;
-	}
-	return text.includes(code) ? text : `${text} (${code})`;
-}
-
-/**
- * Flatten a fetch failure into a readable message: undici wraps the true
- * cause (`connect ECONNREFUSED ...`) behind a bare "fetch failed", so walk
- * the cause chain and append each distinct layer (up to four, cycle-safe).
- * A hostname resolving to several addresses (e.g. `localhost` → ::1 and
- * 127.0.0.1) fails as an `AggregateError` with an empty message, so its
- * per-address `errors` entries are folded in too.
- *
- * @param error - fetch が投げた値
- * @returns 原因を連結した読みやすいメッセージ
- */
-export function describeFetchError(error: unknown): string {
-	const parts: string[] = [];
-	let node: unknown = error;
-	for (
-		let depth = 0;
-		depth < 4 && node !== undefined && node !== null;
-		depth += 1
-	) {
-		const layer = node as FetchErrorLayer;
-		collectAggregateErrors(layer, parts);
-		addDistinct(parts, layerText(layer, node));
-		const next = layer.cause;
-		if (next === undefined || next === null || next === node) {
-			break;
-		}
-		node = next;
-	}
-	return parts.join(" → ");
-}
-
 function withError(error: unknown): void {
 	configError = errorMessage(error);
-}
-
-/**
- * Parse and validate a proxy URL. Only HTTP(S) proxies are supported because
- * the undici dispatcher speaks CONNECT over HTTP; socks5 is not supported.
- *
- * @param raw - the URL the user configured.
- * @returns the parsed URL (credentials attached by the caller).
- */
-export function parseProxyUrl(raw: string): URL {
-	let url: URL;
-	try {
-		url = new URL(raw);
-	} catch (error) {
-		throw new Error(`proxy URL "${raw}" is not a valid URL`, { cause: error });
-	}
-	if (url.protocol !== "http:" && url.protocol !== "https:") {
-		throw new Error(
-			`proxy URL must use the http:// or https:// scheme (got "${raw}")`,
-		);
-	}
-	if (url.hostname === "") {
-		throw new Error("proxy URL must include a host");
-	}
-	return url;
-}
-
-/**
- * バイパス設定の 1 件をホスト名の比較用に正規化する
- *
- * @param raw - 設定された 1 件
- * @returns 正規化したエントリー、使えない値なら undefined
- */
-function normalizeBypassEntry(raw: string): string | undefined {
-	let entry = raw.trim().toLowerCase();
-	if (entry === "") {
-		return undefined;
-	}
-	if (entry.includes("://")) {
-		try {
-			entry = new URL(entry).hostname;
-		} catch {
-			return undefined;
-		}
-	}
-	entry = entry.replace(/:\d+$/, "");
-	return entry === "" || entry === "*" ? undefined : entry;
-}
-
-/**
- * ホスト名が 1 件のバイパスエントリーに一致するか判定する
- *
- * @param host - 小文字化したリクエストのホスト名
- * @param entry - 正規化済みのバイパスエントリー
- * @returns 一致するなら true
- */
-function hostMatchesBypassEntry(host: string, entry: string): boolean {
-	if (entry.startsWith("*.")) {
-		return host.endsWith(entry.slice(1));
-	}
-	return host === entry || host.endsWith(`.${entry}`);
-}
-
-/**
- * Whether a request hostname bypasses the proxy.
- *
- * @param hostname - the request's hostname.
- * @param entries - configured bypass entries: exact host, plain suffix
- *   (`example.com` also matches `api.example.com`), or `*.example.com`.
- * @returns バイパス対象なら true
- */
-export function matchesBypass(
-	hostname: string,
-	entries: readonly string[],
-): boolean {
-	const host = hostname.toLowerCase();
-	for (const raw of entries) {
-		const entry = normalizeBypassEntry(raw);
-		if (entry !== undefined && hostMatchesBypassEntry(host, entry)) {
-			return true;
-		}
-	}
-	return false;
 }
 
 /** Validate and normalize one config (throws with a user-facing message). */

@@ -1,8 +1,8 @@
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
-import type { ProxyDraft, ProxyInput } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
+import type { ProxyDraft, ProxyInput } from "../core/proxy-types.js";
 import type { SpeedTier } from "../core/speed-tier.js";
 import type { TrackedProvider } from "../usage/constants.js";
 import {
@@ -11,8 +11,8 @@ import {
 	type UsageDashboardPayload,
 } from "../usage/dashboard-types.js";
 import type { AccountUsagePayload } from "../usage/usage-rpc.js";
+import { VIEW_KINDS } from "../usage/view-types.js";
 import { isTrackedProvider } from "../usage/window-classify.js";
-import { VIEW_KINDS } from "../usage/window-view.js";
 import { BadRequest, Unsupported } from "./rpc-errors.js";
 import type { LoginMethod } from "./rpc-types.js";
 

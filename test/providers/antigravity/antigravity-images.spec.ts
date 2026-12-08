@@ -10,7 +10,7 @@ import type {
 import { AttachmentId, AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
-import type { AntigravitySession } from "../../../src/auth/store.js";
+import type { AntigravitySession } from "../../../src/auth/session-types.js";
 import { noopAsync } from "../../../src/core/noop.js";
 import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";

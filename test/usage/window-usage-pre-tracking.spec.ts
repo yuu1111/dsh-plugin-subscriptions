@@ -9,8 +9,8 @@ import {
 	foldSessions,
 	PreTrackingFolder,
 } from "../../src/usage/pre-tracking-fold.js";
+import { parsePreTracking } from "../../src/usage/schema-parse.js";
 import { buildUsageDashboard } from "../../src/usage/usage-dashboard.js";
-import { parsePreTracking } from "../../src/usage/usage-schema.js";
 import type { TokenCounts } from "../../src/usage/window-types.js";
 
 const DAY_MS = 24 * 60 * 60_000;

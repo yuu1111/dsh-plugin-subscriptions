@@ -6,7 +6,8 @@ import type {
 } from "./dashboard-providers.js";
 import { emptyTotals } from "./dashboard-totals.js";
 import type { DashboardActiveWindow } from "./dashboard-types.js";
-import { allWindowsOf, VIEW_KINDS, type ViewWindow } from "./window-view.js";
+import { VIEW_KINDS, type ViewWindow } from "./view-types.js";
+import { allWindowsOf } from "./window-view.js";
 
 /**
  * 使用量の窓を 1 件のサイクルカードへ変換する

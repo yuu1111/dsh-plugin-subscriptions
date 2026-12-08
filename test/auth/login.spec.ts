@@ -4,17 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
+import { accountKeyOf } from "../../src/auth/account-resolve.js";
 import { readClaudeCodeCredentials } from "../../src/auth/claude-code-creds.js";
 import { SubscriptionsAuthController } from "../../src/auth/controller.js";
 import { DeviceFlowManager } from "../../src/auth/device-flow.js";
 import { OAuthFlowManager } from "../../src/auth/oauth-flow.js";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
-import type { ClaudeSession, StoredSession } from "../../src/auth/store.js";
-import {
-	accountKeyOf,
-	authFilePath,
-	listAccounts,
-} from "../../src/auth/store.js";
+import type {
+	ClaudeSession,
+	StoredSession,
+} from "../../src/auth/session-types.js";
+import { listAccounts } from "../../src/auth/store.js";
+import { authFilePath } from "../../src/auth/store-read.js";
 import type { RpcResult } from "../../src/core/compat.js";
 import { defined } from "../../src/core/defined.js";
 import { noop } from "../../src/core/noop.js";

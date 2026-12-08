@@ -1,5 +1,5 @@
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
-import type { ClaudeSession } from "../../auth/store.js";
+import type { ClaudeSession } from "../../auth/session-types.js";
 import type { FetchFn } from "../../core/async.js";
 import type { RateLimitWait } from "../../core/rate-limit.js";
 import type { PromptCacheTtl } from "../../translate/anthropic-cache.js";

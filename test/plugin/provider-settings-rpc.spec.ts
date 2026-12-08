@@ -411,8 +411,11 @@ void test("Codex RPC saves live global budgets and rejects invalid values", asyn
 });
 
 void test("Antigravity registers the real multi-account adapter with provider settings", async () => {
-	const { saveAccountSession, authFilePath, accountKeyOf, listAccounts } =
-		await import("../../src/auth/store.js");
+	const { saveAccountSession, listAccounts } = await import(
+		"../../src/auth/store.js"
+	);
+	const { authFilePath } = await import("../../src/auth/store-read.js");
+	const { accountKeyOf } = await import("../../src/auth/account-resolve.js");
 	const home = await mkdtemp(join(tmpdir(), "antigravity-rpc-"));
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;

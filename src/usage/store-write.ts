@@ -13,6 +13,8 @@ import {
 	reclassifyLines,
 } from "./closed-lines.js";
 import type { TrackedProvider } from "./constants.js";
+import { closedYear } from "./schema-parse.js";
+import { sanitizeAccount, sanitizeEntry } from "./schema-sanitize.js";
 import { StoreRead } from "./store-read.js";
 import type { ClosedWrite, SaveOutcome } from "./store-types.js";
 import {
@@ -22,12 +24,7 @@ import {
 	isEntry,
 } from "./store-util.js";
 import { readOptional, writeAtomic } from "./usage-files.js";
-import {
-	closedYear,
-	type OpenFile,
-	sanitizeAccount,
-	sanitizeEntry,
-} from "./usage-schema.js";
+import type { OpenFile } from "./usage-schema.js";
 import type {
 	AccountState,
 	EntryKind,

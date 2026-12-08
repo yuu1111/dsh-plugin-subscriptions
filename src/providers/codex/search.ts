@@ -8,7 +8,7 @@ import type {
 	WebSearchSource,
 } from "@deepseek-ai/dsh-web";
 import { WebError } from "@deepseek-ai/dsh-web";
-import type { CodexSession } from "../../auth/store.js";
+import type { CodexSession } from "../../auth/session-types.js";
 import type { AccountTokenManager } from "../base/accounts.js";
 
 /**

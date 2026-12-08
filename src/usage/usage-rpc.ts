@@ -7,15 +7,12 @@ import type {
 	AccountUsageQuery,
 	ClearResult,
 	ProviderUsageSnapshot,
-	StoredSummary,
 	UsageService,
 } from "./service.js";
+import type { StoredSummary } from "./service-files.js";
 import { buildUsageDashboard } from "./usage-dashboard.js";
-import {
-	buildUsageView,
-	type UsageView,
-	type ViewKind,
-} from "./window-view.js";
+import type { UsageView, ViewKind } from "./view-types.js";
+import { buildUsageView } from "./window-view.js";
 
 /**
  * One account the dialog can switch to.

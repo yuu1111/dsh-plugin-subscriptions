@@ -14,7 +14,7 @@ import { basename, join } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import type { GrokSession } from "../auth/store.js";
+import type { GrokSession } from "../auth/session-types.js";
 import type { FetchFn } from "../core/async.js";
 import { httpLlmError } from "../core/errors.js";
 import { proxiedFetch } from "../core/http.js";

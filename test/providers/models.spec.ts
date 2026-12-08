@@ -8,7 +8,7 @@ import type {
 	CodexSession,
 	CopilotSession,
 	GrokSession,
-} from "../../src/auth/store.js";
+} from "../../src/auth/session-types.js";
 import type { FetchFn } from "../../src/core/async.js";
 import { withTimeout } from "../../src/core/async.js";
 import { ToolCallId } from "../../src/core/compat.js";

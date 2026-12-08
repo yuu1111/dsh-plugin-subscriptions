@@ -1,12 +1,12 @@
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import type { RpcResult } from "../core/compat.js";
+import type { ProviderId } from "../core/provider-id.js";
 import type {
 	ProxyConfigView,
 	ProxyDraft,
 	ProxyInput,
 	ProxyTestResult,
-} from "../core/http.js";
-import type { ProviderId } from "../core/provider-id.js";
+} from "../core/proxy-types.js";
 import type { SpeedTier } from "../core/speed-tier.js";
 import type { ProviderUsage } from "../core/usage-types.js";
 import type { CliVersion } from "../providers/base/npm-cli-version.js";

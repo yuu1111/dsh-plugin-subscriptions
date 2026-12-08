@@ -5,11 +5,11 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { defined } from "../../src/core/defined.js";
 import { parseClosed } from "../../src/usage/closed-lines.js";
+import { parseOpenFile } from "../../src/usage/schema-parse.js";
 import {
 	nodeUsageFileSystem,
 	type UsageFileSystem,
 } from "../../src/usage/usage-files.js";
-import { parseOpenFile } from "../../src/usage/usage-schema.js";
 import { WindowStore } from "../../src/usage/window-store.js";
 import type { WindowUsageEntry } from "../../src/usage/window-types.js";
 
@@ -507,7 +507,7 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 });
 
 void test("sanitizeEntry remains backwards-compatible without quota % and rejects out-of-range percentages", async () => {
-	const { sanitizeEntry } = await import("../../src/usage/usage-schema.js");
+	const { sanitizeEntry } = await import("../../src/usage/schema-sanitize.js");
 	const base = {
 		v: 1,
 		id: "legacy-1",

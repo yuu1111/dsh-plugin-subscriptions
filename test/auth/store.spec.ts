@@ -4,17 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import type { ClaudeSession, CodexSession } from "../../src/auth/store.js";
+import { accountKeyOf } from "../../src/auth/account-resolve.js";
+import type {
+	ClaudeSession,
+	CodexSession,
+} from "../../src/auth/session-types.js";
 import {
-	accountKeyOf,
 	deleteAccountSession,
 	getAccountSession,
 	listAccounts,
-	loadStore,
 	resolveAccountKey,
 	saveAccountSession,
 	setDefaultAccount,
 } from "../../src/auth/store.js";
+import { loadStore } from "../../src/auth/store-read.js";
 import { defined } from "../../src/core/defined.js";
 import { isRecord } from "../../src/core/is-record.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";

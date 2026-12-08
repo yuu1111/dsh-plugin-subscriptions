@@ -1,4 +1,4 @@
-import type { GrokSession, StoredSession } from "../../auth/store.js";
+import type { GrokSession, StoredSession } from "../../auth/session-types.js";
 import { proxiedFetch } from "../../core/http.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {

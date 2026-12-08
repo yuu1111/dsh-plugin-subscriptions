@@ -1,5 +1,5 @@
 import { attributionHeaders } from "@deepseek-ai/dsh-llm";
-import type { GrokSession } from "../../auth/store.js";
+import type { GrokSession } from "../../auth/session-types.js";
 import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";

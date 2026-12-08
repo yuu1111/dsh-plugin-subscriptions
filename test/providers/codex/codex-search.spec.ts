@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { WebRuntimeConfig } from "@deepseek-ai/dsh-web";
 import { WebRuntime } from "@deepseek-ai/dsh-web";
-import type { CodexSession } from "../../../src/auth/store.js";
+import type { CodexSession } from "../../../src/auth/session-types.js";
 import {
 	CODEX_SEARCH_MODEL,
 	CODEX_SEARCH_URL,

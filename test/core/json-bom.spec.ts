@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { loadStore } from "../../src/auth/store.js";
+import { loadStore } from "../../src/auth/store-read.js";
 import {
 	proxyFilePath,
 	proxyGetConfig,

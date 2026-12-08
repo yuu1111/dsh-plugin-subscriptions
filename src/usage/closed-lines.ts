@@ -1,6 +1,6 @@
 import { parseJsonText } from "../core/json-text.js";
 import type { TrackedProvider } from "./constants.js";
-import { sanitizeEntry } from "./usage-schema.js";
+import { sanitizeEntry } from "./schema-sanitize.js";
 import type {
 	AccountState,
 	EntryKind,

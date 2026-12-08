@@ -6,7 +6,7 @@ import type {
 	StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import type { AntigravitySession } from "../../../src/auth/store.js";
+import type { AntigravitySession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import type {
 	CompatibleMessage,

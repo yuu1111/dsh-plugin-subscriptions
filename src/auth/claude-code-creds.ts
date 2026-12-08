@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ClaudeSession } from "./store.js";
+import type { ClaudeSession } from "./session-types.js";
 
 const PRIMARY_SERVICE = "Claude Code-credentials";
 

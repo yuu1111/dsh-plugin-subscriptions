@@ -20,7 +20,7 @@ import type {
 	TokenTotals,
 } from "./dashboard-types.js";
 import type { DaySums, ModelSums } from "./usage-schema.js";
-import type { ViewWindow } from "./window-view.js";
+import type { ViewWindow } from "./view-types.js";
 
 /**
  * 期間内の日別集計のトークン数を合計する

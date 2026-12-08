@@ -1,6 +1,6 @@
 // Parse the provider's shared quota windows; never infer them from equal model percentages.
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import type { AntigravitySession } from "../../auth/store.js";
+import type { AntigravitySession } from "../../auth/session-types.js";
 import {
 	ANTIGRAVITY_QUOTA_SCOPES,
 	antigravityQuotaApplies,

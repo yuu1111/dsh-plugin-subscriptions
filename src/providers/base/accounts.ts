@@ -5,7 +5,7 @@ import type {
 	StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import { type LlmAdapter, LlmError } from "@deepseek-ai/dsh-llm";
-import type { AccountEntry } from "../../auth/store.js";
+import type { AccountEntry } from "../../auth/session-types.js";
 import {
 	deleteAccountSession,
 	getAccountSession,

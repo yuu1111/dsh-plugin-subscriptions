@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { LlmError, MessageId, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
-import type { CopilotSession } from "../../../src/auth/store.js";
+import type { CopilotSession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import { ToolCallId } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";

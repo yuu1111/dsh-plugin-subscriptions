@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
-import type { CodexSession, GrokSession } from "../../src/auth/store.js";
+import type {
+	CodexSession,
+	GrokSession,
+} from "../../src/auth/session-types.js";
 import type { FetchFn } from "../../src/core/async.js";
 
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";

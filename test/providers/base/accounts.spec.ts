@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import type { AccountEntry } from "../../../src/auth/store.js";
+import type { AccountEntry } from "../../../src/auth/session-types.js";
 import { defined } from "../../../src/core/defined.js";
 import type { ProviderId } from "../../../src/core/provider-id.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";

@@ -5,7 +5,7 @@ import type {
 	CodexSession,
 	CopilotSession,
 	GrokSession,
-} from "../../src/auth/store.js";
+} from "../../src/auth/session-types.js";
 import { httpLlmError } from "../../src/core/errors.js";
 import {
 	DEFAULT_RATE_LIMIT_MAX_WAIT_MS,

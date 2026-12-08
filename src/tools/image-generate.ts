@@ -5,7 +5,7 @@ import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import type { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import type { ToolDefinition, ToolExecution } from "@deepseek-ai/dsh-tools";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import type { CodexSession, GrokSession } from "../auth/store.js";
+import type { CodexSession, GrokSession } from "../auth/session-types.js";
 import type { FetchFn } from "../core/async.js";
 import { proxiedFetch } from "../core/http.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";

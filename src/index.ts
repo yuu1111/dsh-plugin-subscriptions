@@ -50,7 +50,7 @@ export type {
 	CodexSession,
 	CopilotSession,
 	GrokSession,
-} from "./auth/store.js";
+} from "./auth/session-types.js";
 export type { ProviderId } from "./core/provider-id.js";
 export type { RateLimitConfig, RateLimitWait } from "./core/rate-limit.js";
 export type { ProviderUsage, UsageWindow } from "./core/usage-types.js";

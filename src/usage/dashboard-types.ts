@@ -1,9 +1,9 @@
 import type { TrackedProvider } from "./constants.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
-import type { StoredSummary } from "./service.js";
+import type { StoredSummary } from "./service-files.js";
 import type { LoggedInAccount } from "./usage-rpc.js";
+import type { ViewKind, ViewMarker } from "./view-types.js";
 import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
-import type { ViewKind, ViewMarker } from "./window-view.js";
 
 /**
  * ダッシュボードで選べる期間の一覧

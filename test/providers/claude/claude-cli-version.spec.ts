@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import type { ClaudeSession } from "../../../src/auth/store.js";
+import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import { noop } from "../../../src/core/noop.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";

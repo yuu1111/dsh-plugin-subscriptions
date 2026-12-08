@@ -1,6 +1,6 @@
 import { decodeJwtPayload } from "../../auth/jwt.js";
 import type { FlowSpec } from "../../auth/oauth-flow.js";
-import type { GrokSession } from "../../auth/store.js";
+import type { GrokSession } from "../../auth/session-types.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import {

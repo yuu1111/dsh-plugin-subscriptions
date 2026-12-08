@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import type { GrokSession } from "../../../src/auth/store.js";
+import type { GrokSession } from "../../../src/auth/session-types.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { GrokAdapter } from "../../../src/providers/grok/adapter.js";
 import { GROK_API_URL } from "../../../src/providers/grok/constants.js";

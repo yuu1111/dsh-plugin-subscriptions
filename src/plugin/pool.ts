@@ -1,5 +1,5 @@
 import type { LlmModelInfo } from "@deepseek-ai/dsh-llm";
-import type { AntigravitySession } from "../auth/store.js";
+import type { AntigravitySession } from "../auth/session-types.js";
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../core/async.js";
 import { proxiedFetch } from "../core/http.js";
 import type { ProviderId } from "../core/provider-id.js";

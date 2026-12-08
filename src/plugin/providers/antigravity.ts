@@ -1,4 +1,7 @@
-import type { AntigravitySession, StoredSession } from "../../auth/store.js";
+import type {
+	AntigravitySession,
+	StoredSession,
+} from "../../auth/session-types.js";
 import { proxiedFetch } from "../../core/http.js";
 import { AntigravityAdapter } from "../../providers/antigravity/adapter.js";
 import {

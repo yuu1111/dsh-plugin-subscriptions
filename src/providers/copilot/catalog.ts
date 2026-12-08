@@ -1,5 +1,5 @@
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
-import type { CopilotSession } from "../../auth/store.js";
+import type { CopilotSession } from "../../auth/session-types.js";
 import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";

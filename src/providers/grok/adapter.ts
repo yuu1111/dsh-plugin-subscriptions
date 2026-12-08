@@ -18,7 +18,7 @@ import {
 	LlmAdapter,
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
-import type { GrokSession } from "../../auth/store.js";
+import type { GrokSession } from "../../auth/session-types.js";
 import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";

@@ -22,6 +22,7 @@ import {
 } from "./constants.js";
 import type { HostSessionLog, HostSessionQuery } from "./host-events.js";
 import { PreTrackingFolder } from "./pre-tracking-fold.js";
+import { parsePreTracking } from "./schema-parse.js";
 import {
 	errorCode,
 	nodeUsageFileSystem,
@@ -33,11 +34,7 @@ import {
 	usageLockWaitMs,
 	writeAtomic,
 } from "./usage-files.js";
-import {
-	type PreTrackingTotal,
-	parsePreTracking,
-	type UsageMeta,
-} from "./usage-schema.js";
+import type { PreTrackingTotal, UsageMeta } from "./usage-schema.js";
 
 export type { PreTrackingTotal } from "./usage-schema.js";
 

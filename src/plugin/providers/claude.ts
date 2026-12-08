@@ -1,5 +1,5 @@
 import { refreshClaudeSynced } from "../../auth/claude-code-creds.js";
-import type { ClaudeSession, StoredSession } from "../../auth/store.js";
+import type { ClaudeSession, StoredSession } from "../../auth/session-types.js";
 import { proxiedFetch } from "../../core/http.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {

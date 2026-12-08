@@ -9,7 +9,7 @@ import type {
 	ClaudeSession,
 	CodexSession,
 	GrokSession,
-} from "../../src/auth/store.js";
+} from "../../src/auth/session-types.js";
 import type { FetchFn } from "../../src/core/async.js";
 import { noop } from "../../src/core/noop.js";
 import { OAuthEndpointError } from "../../src/core/oauth-error.js";

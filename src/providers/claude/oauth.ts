@@ -1,5 +1,5 @@
 import type { FlowSpec } from "../../auth/oauth-flow.js";
-import type { ClaudeSession } from "../../auth/store.js";
+import type { ClaudeSession } from "../../auth/session-types.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import {

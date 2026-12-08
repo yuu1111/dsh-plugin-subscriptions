@@ -25,6 +25,7 @@ import { exchangeGrokCode, grokFlow } from "../providers/grok/oauth.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import { videosDirectory } from "../tools/video-generate.js";
 import type { UsageFetchers } from "../usage/snapshot-hook.js";
+import { accountKeyOf } from "./account-resolve.js";
 import { accountOf, planOf } from "./accounts.js";
 import { readClaudeCodeCredentials } from "./claude-code-creds.js";
 import type { DeviceAttempt, DeviceFlowManager } from "./device-flow.js";
@@ -37,9 +38,8 @@ import type {
 	ProviderStatus,
 	VideoBytesResult,
 } from "./rpc-types.js";
-import type { ClaudeSession, StoredSession } from "./store.js";
+import type { ClaudeSession, StoredSession } from "./session-types.js";
 import {
-	accountKeyOf,
 	deleteAccountSession,
 	listAccounts,
 	saveAccountSession,

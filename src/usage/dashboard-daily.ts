@@ -10,9 +10,10 @@ import type {
 	DashboardDailyModelEntry,
 	TokenTotals,
 } from "./dashboard-types.js";
-import { combineModels, type DaySums, type ModelSums } from "./usage-schema.js";
+import { combineModels } from "./schema-sums.js";
+import type { DaySums, ModelSums } from "./usage-schema.js";
+import type { ViewKind } from "./view-types.js";
 import type { TokenCounts, WindowUsageEntry } from "./window-types.js";
-import type { ViewKind } from "./window-view.js";
 
 /**
  * エントリー ID で重複を除き(終了済みを進行中より優先)、履歴削除前と未分類のエントリーを除外する

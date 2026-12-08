@@ -17,6 +17,7 @@ import {
 	USAGE_FILES,
 	USAGE_TRACKED_PROVIDERS,
 } from "./constants.js";
+import { closedYear, parseOpenFile } from "./schema-parse.js";
 import { StoreBase } from "./store-base.js";
 import { closeAtDiscovery, getOrCreate } from "./store-util.js";
 import {
@@ -25,12 +26,7 @@ import {
 	readUsageMeta,
 	writeAtomic,
 } from "./usage-files.js";
-import {
-	closedYear,
-	type OpenFile,
-	parseOpenFile,
-	type UsageMeta,
-} from "./usage-schema.js";
+import type { OpenFile, UsageMeta } from "./usage-schema.js";
 import { WindowTracker } from "./window-tracker.js";
 import type {
 	AccountState,

@@ -1,6 +1,6 @@
 import type { DashboardRange, TokenTotals } from "./dashboard-types.js";
+import type { ViewKind } from "./view-types.js";
 import type { TokenCounts } from "./window-types.js";
-import type { ViewKind } from "./window-view.js";
 
 /**
  * カレンダーヒートマップの期間(26 週分、今日までの UTC 182 日)

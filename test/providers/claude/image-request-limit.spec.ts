@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
 import type { GenerateOptions, Message } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import type { ClaudeSession } from "../../../src/auth/store.js";
+import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { ToolCallId } from "../../../src/core/compat.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";

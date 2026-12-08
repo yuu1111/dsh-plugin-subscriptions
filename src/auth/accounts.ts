@@ -7,7 +7,7 @@ import type {
 	CopilotSession,
 	GrokSession,
 	StoredSession,
-} from "./store.js";
+} from "./session-types.js";
 
 /**
  * The display account of a stored session, for the status endpoint.

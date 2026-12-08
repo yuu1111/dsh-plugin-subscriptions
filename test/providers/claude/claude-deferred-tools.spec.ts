@@ -14,7 +14,7 @@ import type {
 	ToolSchema,
 } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import type { ClaudeSession } from "../../../src/auth/store.js";
+import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import * as plugin from "../../../src/index.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";

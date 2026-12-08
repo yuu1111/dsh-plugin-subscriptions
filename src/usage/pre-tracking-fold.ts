@@ -12,18 +12,14 @@ import {
 	type HostTokenUsage,
 } from "./host-events.js";
 import { servedModel, usageCounts } from "./request-counts.js";
+import { modelsOfDays, pruneModels } from "./schema-sums.js";
 import {
 	addModel,
 	emptyCounts,
 	overflows,
 	validCounts,
 } from "./token-counts.js";
-import {
-	type DaySums,
-	type ModelSums,
-	modelsOfDays,
-	pruneModels,
-} from "./usage-schema.js";
+import type { DaySums, ModelSums } from "./usage-schema.js";
 import { isTrackedProvider } from "./window-classify.js";
 import type { TokenCounts } from "./window-types.js";
 

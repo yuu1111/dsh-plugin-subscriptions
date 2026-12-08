@@ -11,11 +11,11 @@ import type {
 	TokenTotals,
 } from "./dashboard-types.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
-import { summarizeStored } from "./service.js";
+import { summarizeStored } from "./service-files.js";
 import type { LoggedInAccount } from "./usage-rpc.js";
 import type { DaySums } from "./usage-schema.js";
+import type { ViewKind } from "./view-types.js";
 import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
-import type { ViewKind } from "./window-view.js";
 
 /**
  * 加工済みのアカウント

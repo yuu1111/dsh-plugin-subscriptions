@@ -1,4 +1,7 @@
-import type { CopilotSession, StoredSession } from "../../auth/store.js";
+import type {
+	CopilotSession,
+	StoredSession,
+} from "../../auth/session-types.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {
 	accountCatalogStore,
