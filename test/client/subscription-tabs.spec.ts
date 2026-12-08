@@ -4,11 +4,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { en, zh } from "../../src/client/locales.js";
-import type { ProviderStatus } from "../../src/client/SubscriptionsSection.js";
 import {
 	AntigravityRiskNotice,
 	sortedSubscriptionProviders,
 } from "../../src/client/SubscriptionsSection.js";
+import type { ProviderStatus } from "../../src/client/types.js";
 
 const connected = (displayName?: string): ProviderStatus => ({
 	busy: false,

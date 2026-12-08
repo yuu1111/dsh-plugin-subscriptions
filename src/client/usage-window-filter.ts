@@ -2,10 +2,7 @@ import {
 	antigravityQuotaApplies,
 	antigravityQuotaScope,
 } from "../core/antigravity-model-id.js";
-import type {
-	SubscriptionProvider,
-	UsageWindow,
-} from "./SubscriptionsSection.js";
+import type { SubscriptionProvider, UsageWindow } from "./types.js";
 
 /**
  * Presentation only: never trim the raw snapshots used by quota/routing logic.

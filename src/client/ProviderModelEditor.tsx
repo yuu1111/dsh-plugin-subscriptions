@@ -25,8 +25,8 @@ import {
 } from "./model-filter.js";
 import { ProviderRefreshButton } from "./ProviderRefreshButton.js";
 import { SettingHelp } from "./SettingHelp.js";
-import type { SubscriptionProvider } from "./SubscriptionsSection.js";
 import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
+import type { SubscriptionProvider } from "./types.js";
 
 interface ModelRow {
 	id: string;

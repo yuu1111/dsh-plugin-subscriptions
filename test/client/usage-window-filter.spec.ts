@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { en, zh } from "../../src/client/locales.js";
-import type { UsageWindow } from "../../src/client/SubscriptionsSection.js";
+import type { UsageWindow } from "../../src/client/types.js";
 import { visibleUsageWindows } from "../../src/client/usage-window-filter.js";
 
 const windows: UsageWindow[] = [

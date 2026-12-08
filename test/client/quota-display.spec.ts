@@ -10,7 +10,10 @@ import {
 	quotaText,
 } from "../../src/client/quota-display.js";
 import { callSubscriptionsAuth } from "../../src/client/subscriptions-rpc.js";
-import { readUsageCache, subscribeUsage } from "../../src/client/usage-cache.js";
+import {
+	readUsageCache,
+	subscribeUsage,
+} from "../../src/client/usage-cache.js";
 import { defined } from "../../src/core/defined.js";
 import { interpolate } from "../support/interpolate.js";
 
@@ -203,7 +206,9 @@ void test("shared usage reads and notifications do not issue RPCs; failures reta
 });
 
 void test("freshness messages distinguish unsupported, empty, failed and legacy data in both locales", async () => {
-	const { usageFreshnessText } = await import("../../src/client/quota-display.js");
+	const { usageFreshnessText } = await import(
+		"../../src/client/quota-display.js"
+	);
 	const windows = [{ kind: "weekly" as const, usedPercent: 28 }];
 	for (const dictionary of [en, zh]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
@@ -271,7 +276,7 @@ void test("receipt times cannot masquerade as quota fetch times; cache remains a
 	};
 	const request = { provider: "codex", account: "a" };
 	const response = await callSubscriptionsAuth<
-		import("../../src/client/SubscriptionsSection.js").ProviderUsage
+		import("../../src/client/types.js").ProviderUsage
 	>(rpc, "usage", { ...request, force: true });
 	assert.ok(defined(response.receivedAt, "response.receivedAt is missing") > 0);
 	assert.equal(response.fetchedAt, undefined);

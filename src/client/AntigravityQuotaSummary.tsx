@@ -2,10 +2,11 @@ import {
 	ANTIGRAVITY_QUOTA_SCOPES,
 	antigravityQuotaScope,
 } from "../core/antigravity-model-id.js";
+import { usageBarColor } from "./lib/usage-bar.js";
 import type { SubscriptionsKey } from "./locales.js";
 import { quotaPercent, quotaText } from "./quota-display.js";
-import { type UsageWindow, usageBarColor } from "./SubscriptionsSection.js";
 import { withOccurrenceKeys } from "./stable-keys.js";
+import type { UsageWindow } from "./types.js";
 import {
 	type QuotaDisplayMode,
 	useQuotaDisplayMode,

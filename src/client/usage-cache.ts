@@ -1,5 +1,5 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
-import type { ProviderUsage } from "./SubscriptionsSection.js";
+import type { ProviderUsage } from "./types.js";
 
 type Rpc = ConnectionHandle["rpc"];
 

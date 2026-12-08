@@ -30,9 +30,9 @@ import {
 	providerSettingsCss,
 } from "./provider-settings-styles.js";
 import { SettingHelp } from "./SettingHelp.js";
-import type { SubscriptionProvider } from "./SubscriptionsSection.js";
 import { SubscriptionTabs } from "./SubscriptionTabs.js";
 import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
+import type { SubscriptionProvider } from "./types.js";
 
 interface Catalog {
 	settings: ProviderPreferences;

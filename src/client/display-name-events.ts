@@ -1,4 +1,4 @@
-import type { SubscriptionProvider } from "./SubscriptionsSection.js";
+import type { SubscriptionProvider } from "./types.js";
 
 /**
  * Notify mounted views after a successful save, without another quota request.

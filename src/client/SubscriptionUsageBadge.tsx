@@ -45,6 +45,7 @@ import {
 	type DisplayNameChange,
 } from "./display-name-events.js";
 import { hostIcon } from "./host-icons.js";
+import { usageBarColor } from "./lib/usage-bar.js";
 import type { SubscriptionsKey } from "./locales.js";
 import { en } from "./locales.js";
 import { subscriptionChromeCss } from "./provider-settings-styles.js";
@@ -57,15 +58,14 @@ import {
 	useQuotaClock,
 } from "./quota-display.js";
 import type { ModelDirectoriesLike } from "./SpeedSelect.js";
+import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
 import type {
 	AccountStatus,
 	ProviderStatus,
 	ProviderUsage,
 	SubscriptionProvider,
 	UsageWindow,
-} from "./SubscriptionsSection.js";
-import { usageBarColor } from "./SubscriptionsSection.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
+} from "./types.js";
 import {
 	type QuotaDisplayMode,
 	useQuotaDisplayMode,
