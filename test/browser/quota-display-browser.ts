@@ -1,24 +1,106 @@
-// Optional offline UI check: PLAYWRIGHT_PATH=/path/to/playwright node test/browser/subscription-usage-browser.mjs
+// Optional offline UI check: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/quota-display-browser.ts
 // No running DSH server, real accounts, credentials or model writes. Screenshots use the fixture theme.
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface OutputChunk {
+	type: string;
+	code: string;
+}
+interface BuildOptions {
+	input: string;
+	resolve: { alias: Record<string, string> };
+	transform: { define: Record<string, string> };
+	plugins: { name: string; load(id: string): string | null }[];
+	output: { format: "iife" };
+	write: false;
+}
+interface BuildResult {
+	output: OutputChunk[];
+}
+interface LaunchOptions {
+	headless: boolean;
+	executablePath?: string;
+}
+interface Size {
+	width: number;
+	height: number;
+}
+interface RoleOptions {
+	name?: string;
+	exact?: boolean;
+	selected?: boolean;
+}
+interface TextOptions {
+	exact?: boolean;
+}
+interface Box {
+	x: number;
+	width: number;
+}
+interface Route {
+	fulfill(response: {
+		status: number;
+		contentType: string;
+		body: string;
+	}): Promise<void>;
+	request(): { url(): string };
+}
+interface Locator {
+	boundingBox(): Promise<Box>;
+	click(): Promise<void>;
+	count(): Promise<number>;
+	evaluate<R>(fn: (element: HTMLElement) => R): Promise<Awaited<R>>;
+	filter(options: { hasText: string | RegExp }): Locator;
+	first(): Locator;
+	getAttribute(name: string): Promise<string>;
+	getByRole(role: string, options?: RoleOptions): Locator;
+	getByText(text: string | RegExp, options?: TextOptions): Locator;
+	inputValue(): Promise<string>;
+	locator(selector: string): Locator;
+	selectOption(value: string): Promise<void>;
+	textContent(): Promise<string>;
+	waitFor(options?: { state: "detached" }): Promise<void>;
+}
+interface Page {
+	evaluate<R>(fn: () => R): Promise<Awaited<R>>;
+	getByRole(role: string, options?: RoleOptions): Locator;
+	goto(url: string): Promise<void>;
+	keyboard: { press(key: string): Promise<void> };
+	locator(selector: string): Locator;
+	on(event: "pageerror", listener: (error: Error) => void): void;
+	reload(): Promise<void>;
+	screenshot(options: { path: string; fullPage: boolean }): Promise<void>;
+	setDefaultTimeout(timeout: number): void;
+	setViewportSize(size: Size): Promise<void>;
+	waitForFunction(fn: () => unknown): Promise<void>;
+	waitForFunction<A>(fn: (arg: A) => unknown, arg: A): Promise<void>;
+}
+interface BrowserContext {
+	newPage(): Promise<Page>;
+	route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
+}
+interface Browser {
+	close(): Promise<void>;
+	newContext(options: { viewport: Size }): Promise<BrowserContext>;
+}
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
+const packagePath = (name: string) =>
 	resolve(
 		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
+		dependencies.find((entry) => entry.startsWith(`${name}@`)) as string,
 		"node_modules",
 		name,
 	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
-);
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
-);
+const { build }: { build: (options: BuildOptions) => Promise<BuildResult> } =
+	await import(pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href);
+const {
+	chromium,
+}: { chromium: { launch: (options: LaunchOptions) => Promise<Browser> } } =
+	await import(pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href);
 const result = await build({
 	input: "test/browser/subscription-usage-browser.fixture.tsx",
 	resolve: {
@@ -36,7 +118,9 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const code = (
+	result.output.find((file) => file.type === "chunk") as OutputChunk
+).code;
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -59,7 +143,7 @@ try {
 		}),
 	);
 	const page = await context.newPage();
-	const errors = [];
+	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	page.setDefaultTimeout(10_000);
 	await page.goto("http://subscription-usage.test/");
@@ -103,11 +187,11 @@ try {
 	const codexPanel = panel.locator("section").filter({ hasText: /^Codex/ });
 	await codexPanel.getByText("87% remaining", { exact: true }).waitFor();
 	await page.keyboard.press("Escape");
-	const update = async (name, expected) => {
+	const update = async (name: string, expected: string) => {
 		await page.getByRole("button", { name, exact: true }).click();
 		await codex.getByText(expected, { exact: false }).first().waitFor();
 		await page.waitForFunction(
-			(expected) =>
+			(expected: string) =>
 				document
 					.querySelector("[data-composer-stats] button")
 					?.textContent.includes(expected),
@@ -118,7 +202,7 @@ try {
 	await codex.getByText("0% remaining", { exact: true }).waitFor();
 	await codex.getByText("5% remaining", { exact: true }).waitFor();
 	await codex.getByText("20% remaining", { exact: true }).waitFor();
-	const fill = (text) =>
+	const fill = (text: string) =>
 		codex
 			.getByText(text, { exact: true })
 			.locator("xpath=../..")

@@ -1,24 +1,113 @@
-// Optional offline UI check: PLAYWRIGHT_PATH=/path/to/playwright node test/browser/subscription-usage-browser.mjs
+// Optional offline UI check: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/subscription-usage-browser.ts
 // No running DSH server, real accounts, credentials, screenshots or model writes.
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface OutputChunk {
+	type: string;
+	code: string;
+}
+interface BuildOptions {
+	input: string;
+	resolve: { alias: Record<string, string> };
+	transform: { define: Record<string, string> };
+	plugins: { name: string; load(id: string): string | null }[];
+	output: { format: "iife" };
+	write: false;
+}
+interface BuildResult {
+	output: OutputChunk[];
+}
+interface LaunchOptions {
+	headless: boolean;
+	executablePath?: string;
+}
+interface Size {
+	width: number;
+	height: number;
+}
+interface RoleOptions {
+	name?: string;
+	exact?: boolean;
+	selected?: boolean;
+}
+interface TextOptions {
+	exact?: boolean;
+}
+interface Box {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+interface Locator {
+	all(): Promise<Locator[]>;
+	allTextContents(): Promise<string[]>;
+	boundingBox(): Promise<Box | null>;
+	click(): Promise<void>;
+	count(): Promise<number>;
+	filter(options: { hasText: string | RegExp }): Locator;
+	first(): Locator;
+	getByRole(role: string, options?: RoleOptions): Locator;
+	getByText(text: string | RegExp, options?: TextOptions): Locator;
+	inputValue(): Promise<string>;
+	locator(selector: string): Locator;
+	selectOption(value: string): Promise<void>;
+	textContent(): Promise<string>;
+	waitFor(options?: { state: "detached" }): Promise<void>;
+}
+interface Route {
+	fulfill(response: {
+		status: number;
+		contentType: string;
+		body: string;
+	}): Promise<void>;
+	request(): { url(): string };
+}
+interface Page {
+	evaluate<R>(fn: () => R): Promise<Awaited<R>>;
+	getByRole(role: string, options?: RoleOptions): Locator;
+	goto(url: string): Promise<void>;
+	keyboard: { press(key: string): Promise<void> };
+	locator(selector: string): Locator;
+	on(event: "pageerror", listener: (error: Error) => void): void;
+	reload(): Promise<void>;
+	setDefaultTimeout(timeout: number): void;
+	setViewportSize(size: Size): Promise<void>;
+	viewportSize(): Size | null;
+	waitForFunction(fn: () => unknown): Promise<void>;
+	waitForFunction<A>(fn: (arg: A) => unknown, arg: A): Promise<void>;
+}
+interface BrowserContext {
+	newPage(): Promise<Page>;
+	route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
+}
+interface Browser {
+	close(): Promise<void>;
+	newContext(options: { viewport: Size }): Promise<BrowserContext>;
+}
+declare global {
+	interface Window {
+		savedSetItem: Storage["setItem"];
+	}
+}
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
+const packagePath = (name: string) =>
 	resolve(
 		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
+		dependencies.find((entry) => entry.startsWith(`${name}@`)) as string,
 		"node_modules",
 		name,
 	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
-);
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
-);
+const { build }: { build: (options: BuildOptions) => Promise<BuildResult> } =
+	await import(pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href);
+const {
+	chromium,
+}: { chromium: { launch: (options: LaunchOptions) => Promise<Browser> } } =
+	await import(pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href);
 const result = await build({
 	input: "test/browser/subscription-usage-browser.fixture.tsx",
 	resolve: {
@@ -36,7 +125,9 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const code = (
+	result.output.find((file) => file.type === "chunk") as OutputChunk
+).code;
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -59,7 +150,7 @@ try {
 		}),
 	);
 	const page = await context.newPage();
-	const errors = [];
+	const errors: string[] = [];
 	page.on("pageerror", (error) => {
 		errors.push(error.message);
 		console.error(error.message);
@@ -81,13 +172,13 @@ try {
 		0,
 		"no unrelated provider without view history",
 	);
-	const choose = async (name, provider) => {
+	const choose = async (name: string, provider: string) => {
 		const reads = await page.evaluate(() =>
 			Number(document.documentElement.dataset.modelReads),
 		);
 		await page.getByRole("button", { name, exact: true }).click();
 		await page.waitForFunction(
-			({ reads, provider }) =>
+			({ reads, provider }: { reads: number; provider: string }) =>
 				Number(document.documentElement.dataset.modelReads) > reads &&
 				document.documentElement.dataset.lastRead === provider,
 			{ reads, provider },
@@ -97,7 +188,7 @@ try {
 		["codex", "codex", "Codex"],
 		["grok", "grok", "Grok"],
 		["antigravity", "antigravity", "Antigravity"],
-	]) {
+	] as [string, string, string][]) {
 		await choose(name, provider);
 		await badge.waitFor();
 		assert.equal(await badge.count(), 1);
@@ -183,18 +274,18 @@ try {
 	);
 	// Opening the dialog rereads visibility; both accounts and disclosure counts
 	// must use filtered windows, even when quota requests fall back to cached data.
-	const reopenAfter = async (name) => {
+	const reopenAfter = async (name: string) => {
 		await page.keyboard.press("Escape");
 		await panel.waitFor({ state: "detached" });
 		await page.getByRole("button", { name, exact: true }).click();
 		await badge.click();
 		await panel.waitFor();
 	};
-	const waitGoogleRows = async (count) => {
-		await page.waitForFunction((count) => {
-			const section = [
-				...document.querySelectorAll('[role="dialog"] section'),
-			].find((node) => node.textContent.startsWith("Antigravity"));
+	const waitGoogleRows = async (count: number) => {
+		await page.waitForFunction((count: number) => {
+			const section = Array.from(
+				document.querySelectorAll('[role="dialog"] section'),
+			).find((node) => node.textContent.startsWith("Antigravity"));
 			return section?.querySelectorAll("dt").length === count;
 		}, count);
 	};
@@ -297,9 +388,11 @@ try {
 		"70%: compact Antigravity, cross-tab hiding and persisted preference verified",
 	);
 	await page.evaluate(() => {
-		window.savedSetItem = Object.getOwnPropertyDescriptor(
-			Storage.prototype,
-			"setItem",
+		window.savedSetItem = (
+			Object.getOwnPropertyDescriptor(
+				Storage.prototype,
+				"setItem",
+			) as PropertyDescriptor
 		).value;
 		Storage.prototype.setItem = function (key, value) {
 			if (key === "dsh.subscriptions.usageBadgeMode") {

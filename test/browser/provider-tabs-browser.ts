@@ -1,23 +1,121 @@
-// Optional offline UI regression: PLAYWRIGHT_PATH=/path/to/playwright node test/browser/provider-tabs-browser.mjs
+// Optional offline UI regression: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/provider-tabs-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface OutputChunk {
+	type: string;
+	code: string;
+}
+interface BuildOptions {
+	input: string;
+	resolve: { alias: Record<string, string> };
+	transform: { define: Record<string, string> };
+	plugins: { name: string; load(id: string): string | null }[];
+	output: { format: "iife" };
+	write: false;
+}
+interface BuildResult {
+	output: OutputChunk[];
+}
+interface LaunchOptions {
+	headless: boolean;
+	executablePath?: string;
+}
+interface Size {
+	width: number;
+	height: number;
+}
+interface RoleOptions {
+	name?: string;
+	exact?: boolean;
+	selected?: boolean;
+}
+interface TextOptions {
+	exact?: boolean;
+}
+interface Box {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+interface Locator {
+	allTextContents(): Promise<string[]>;
+	boundingBox(): Promise<Box>;
+	check(): Promise<void>;
+	click(): Promise<void>;
+	count(): Promise<number>;
+	evaluate<R>(fn: (element: HTMLElement) => R): Promise<Awaited<R>>;
+	evaluate<R, A>(
+		fn: (element: HTMLElement, arg: A) => R,
+		arg: A,
+	): Promise<Awaited<R>>;
+	evaluateAll<R>(fn: (elements: HTMLElement[]) => R): Promise<Awaited<R>>;
+	filter(options: { hasText?: string | RegExp; visible?: boolean }): Locator;
+	first(): Locator;
+	focus(): Promise<void>;
+	getAttribute(name: string): Promise<string>;
+	getByRole(role: string, options?: RoleOptions): Locator;
+	getByText(text: string | RegExp, options?: TextOptions): Locator;
+	hover(): Promise<void>;
+	isDisabled(): Promise<boolean>;
+	isEnabled(): Promise<boolean>;
+	isVisible(): Promise<boolean>;
+	locator(selector: string): Locator;
+	press(key: string): Promise<void>;
+	textContent(): Promise<string>;
+	waitFor(options?: { state: "visible" | "hidden" }): Promise<void>;
+}
+interface Page {
+	addScriptTag(options: { content: string }): Promise<void>;
+	close(): Promise<void>;
+	evaluate<R>(fn: () => R): Promise<Awaited<R>>;
+	getByLabel(text: string, options?: TextOptions): Locator;
+	getByRole(role: string, options?: RoleOptions): Locator;
+	getByText(text: string | RegExp, options?: TextOptions): Locator;
+	keyboard: { press(key: string): Promise<void> };
+	locator(selector: string): Locator;
+	mouse: { wheel(deltaX: number, deltaY: number): Promise<void> };
+	on(event: "pageerror", listener: (error: Error) => void): void;
+	once(
+		event: "dialog",
+		listener: (dialog: { accept(): Promise<void> }) => void,
+	): void;
+	setContent(html: string): Promise<void>;
+	setDefaultTimeout(timeout: number): void;
+	setViewportSize(size: Size): Promise<void>;
+	waitForFunction(fn: () => unknown): Promise<void>;
+	waitForFunction<A>(fn: (arg: A) => unknown, arg: A): Promise<void>;
+}
+interface Browser {
+	close(): Promise<void>;
+	newPage(options: { viewport: Size; reducedMotion: string }): Promise<Page>;
+}
+declare global {
+	interface Window {
+		releaseStatus: () => void;
+		preparedReset?: unknown;
+		consumedReset?: { ticket?: string };
+		forcedRefresh?: { provider?: string; account?: string };
+	}
+}
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
+const packagePath = (name: string) =>
 	resolve(
 		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
+		dependencies.find((entry) => entry.startsWith(`${name}@`)) as string,
 		"node_modules",
 		name,
 	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
-);
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
-);
+const { build }: { build: (options: BuildOptions) => Promise<BuildResult> } =
+	await import(pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href);
+const {
+	chromium,
+}: { chromium: { launch: (options: LaunchOptions) => Promise<Browser> } } =
+	await import(pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href);
 const result = await build({
 	input: "test/browser/provider-tabs-browser.fixture.tsx",
 	resolve: {
@@ -37,7 +135,9 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const code = (
+	result.output.find((file) => file.type === "chunk") as OutputChunk
+).code;
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -45,7 +145,7 @@ const browser = await chromium.launch({
 		: {}),
 });
 try {
-	const errors = [];
+	const errors: string[] = [];
 
 	async function setup(width = 900, reducedMotion = "reduce") {
 		const page = await browser.newPage({
@@ -62,10 +162,11 @@ try {
 		return page;
 	}
 
-	const tab = (page, name) => page.getByRole("tab").filter({ hasText: name });
-	const names = (page) => page.getByRole("tab").allTextContents();
+	const tab = (page: Page, name: string) =>
+		page.getByRole("tab").filter({ hasText: name });
+	const names = (page: Page) => page.getByRole("tab").allTextContents();
 
-	async function selected(page, name) {
+	async function selected(page: Page, name: string) {
 		const active = tab(page, name);
 		assert.equal(
 			await active.getAttribute("aria-selected"),
@@ -85,7 +186,7 @@ try {
 		return panel;
 	}
 
-	async function settingsVisible(page) {
+	async function settingsVisible(page: Page) {
 		assert.equal(
 			await page
 				.getByLabel("Status-bar quota display", { exact: true })
@@ -128,7 +229,7 @@ try {
 		const quota = document.querySelector(
 			'select[aria-label="Status-bar quota display"]',
 		);
-		const proxy = [...document.querySelectorAll("button")].find(
+		const proxy = Array.from(document.querySelectorAll("button")).find(
 			(el) => el.textContent.trim() === "Configure…",
 		);
 		return !!(
@@ -297,15 +398,15 @@ try {
 		exact: true,
 	});
 
-	async function available(control) {
+	async function available(control: Locator) {
 		return (await control.isVisible()) && (await control.isEnabled());
 	}
 
-	async function waitState(wantLeft, wantRight) {
+	async function waitState(wantLeft: boolean, wantRight: boolean) {
 		await narrow.waitForFunction(
 			([l, r]) => {
-				const buttons = [...document.querySelectorAll("button")];
-				const usable = (name) => {
+				const buttons = Array.from(document.querySelectorAll("button"));
+				const usable = (name: string) => {
 					const el = buttons.find(
 						(button) => button.getAttribute("aria-label") === name,
 					);
@@ -334,19 +435,19 @@ try {
 		assert.equal(await available(right), wantRight);
 	}
 
-	async function scrollToFraction(fraction) {
+	async function scrollToFraction(fraction: number) {
 		await list.evaluate((el, value) => {
 			el.scrollLeft = (el.scrollWidth - el.clientWidth) * value;
 		}, fraction);
 	}
 
-	async function fullyVisible(name, focused = false) {
+	async function fullyVisible(name: string, focused = false) {
 		const target = tab(narrow, name);
 		await narrow.waitForFunction((label) => {
-			const strip = document.querySelector('[role="tablist"]');
-			const item = [...strip.querySelectorAll('[role="tab"]')].find(
+			const strip = document.querySelector('[role="tablist"]') as HTMLElement;
+			const item = Array.from(strip.querySelectorAll('[role="tab"]')).find(
 				(el) => el.textContent.trim() === label,
-			);
+			) as Element;
 			const a = strip.getBoundingClientRect();
 			const b = item.getBoundingClientRect();
 			return b.left >= a.left - 1 && b.right <= a.right + 1;
@@ -357,7 +458,9 @@ try {
 			range.selectNodeContents(el);
 			const box = el.getBoundingClientRect();
 			const text = range.getBoundingClientRect();
-			const strip = el.closest('[role="tablist"]').getBoundingClientRect();
+			const strip = (
+				el.closest('[role="tablist"]') as Element
+			).getBoundingClientRect();
 			const outset = Math.max(
 				0,
 				parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth),
@@ -404,8 +507,12 @@ try {
 				};
 			}),
 		);
-		const active = styles.find((style) => style.selected);
-		const other = styles.find((style) => !style.selected);
+		const active = styles.find(
+			(style) => style.selected,
+		) as (typeof styles)[number];
+		const other = styles.find(
+			(style) => !style.selected,
+		) as (typeof styles)[number];
 		assert.ok(
 			active.background !== other.background ||
 				active.border !== other.border ||
@@ -428,7 +535,9 @@ try {
 	);
 	await right.click();
 	await narrow.waitForFunction(
-		() => document.querySelector('[role="tablist"]').scrollLeft > 0,
+		() =>
+			(document.querySelector('[role="tablist"]') as HTMLElement).scrollLeft >
+			0,
 	);
 	await selected(narrow, "Alpha"); // Scrolling must not change selection.
 	await scrollToFraction(0.5);
@@ -443,7 +552,7 @@ try {
 	await left.focus();
 	await narrow.keyboard.press("Enter");
 	await narrow.waitForFunction(() => {
-		const el = document.querySelector('[role="tablist"]');
+		const el = document.querySelector('[role="tablist"]') as HTMLElement;
 		return el.scrollLeft < el.scrollWidth - el.clientWidth - 1;
 	});
 	await selected(narrow, "Alpha");
@@ -454,7 +563,9 @@ try {
 	await list.hover();
 	await narrow.mouse.wheel(100, 0);
 	await narrow.waitForFunction(
-		() => document.querySelector('[role="tablist"]').scrollLeft > 0,
+		() =>
+			(document.querySelector('[role="tablist"]') as HTMLElement).scrollLeft >
+			0,
 	);
 	await waitState(true, true);
 	await selected(narrow, "Alpha");
@@ -510,7 +621,7 @@ try {
 	await tab(narrow, "Grok (X Premium)").click();
 	await narrow.setViewportSize({ width: 280, height: 900 });
 	await narrow.waitForFunction(() => {
-		const el = document.querySelector('[role="tablist"]');
+		const el = document.querySelector('[role="tablist"]') as HTMLElement;
 		return el.scrollWidth > el.clientWidth;
 	});
 	await fullyVisible("Grok (X Premium)");
@@ -528,7 +639,9 @@ try {
 		}
 		await right.click();
 		await narrow.waitForFunction(
-			(prev) => document.querySelector('[role="tablist"]').scrollLeft > prev,
+			(prev: number) =>
+				(document.querySelector('[role="tablist"]') as HTMLElement).scrollLeft >
+				prev,
 			scrollLeft,
 		);
 	}
@@ -540,7 +653,9 @@ try {
 		}
 		await left.click();
 		await narrow.waitForFunction(
-			(prev) => document.querySelector('[role="tablist"]').scrollLeft < prev,
+			(prev: number) =>
+				(document.querySelector('[role="tablist"]') as HTMLElement).scrollLeft <
+				prev,
 			scrollLeft,
 		);
 	}

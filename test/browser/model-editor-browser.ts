@@ -1,23 +1,118 @@
-// PLAYWRIGHT_PATH=/path/to/playwright node test/browser/model-editor-browser.mjs
+// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/model-editor-browser.ts
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface Locator {
+	first(): Locator;
+	locator(selector: string): Locator;
+	count(): Promise<number>;
+	waitFor(options?: { state?: "visible" | "hidden" }): Promise<void>;
+	click(): Promise<void>;
+	focus(): Promise<void>;
+	fill(value: string): Promise<void>;
+	uncheck(): Promise<void>;
+	isChecked(): Promise<boolean>;
+	selectOption(value: string): Promise<unknown>;
+	inputValue(): Promise<string>;
+	textContent(): Promise<string | null>;
+	allTextContents(): Promise<string[]>;
+	getAttribute(name: string): Promise<string | null>;
+	evaluate<R>(fn: (element: HTMLElement) => R): Promise<R>;
+	evaluateAll<R>(fn: (elements: HTMLElement[]) => R): Promise<R>;
+}
+
+interface Page {
+	locator(selector: string): Locator;
+	getByRole(
+		role: string,
+		options?: { name?: string; exact?: boolean },
+	): Locator;
+	getByLabel(text: string, options?: { exact?: boolean }): Locator;
+	on(event: "pageerror", listener: (error: Error) => void): unknown;
+	setContent(html: string): Promise<void>;
+	addStyleTag(options: { content: string }): Promise<unknown>;
+	addScriptTag(options: { content: string }): Promise<unknown>;
+	setViewportSize(size: { width: number; height: number }): Promise<void>;
+	evaluate<R>(fn: () => R): Promise<R>;
+	keyboard: { press(key: string): Promise<void> };
+}
+
+interface Browser {
+	newPage(): Promise<Page>;
+	close(): Promise<void>;
+}
+
+interface PlaywrightModule {
+	chromium: {
+		launch: (options: {
+			headless: boolean;
+			executablePath?: string;
+		}) => Promise<Browser>;
+	};
+}
+
+type BuildFile = { type: "chunk"; code: string } | { type: "asset" };
+
+interface BuildOptions {
+	input: string;
+	plugins: { name: string; load(id: string): string | null }[];
+	resolve: { alias: Record<string, string> };
+	transform: { define: Record<string, string> };
+	output: { format: "iife" };
+	write: false;
+}
+
+interface RolldownModule {
+	build: (options: BuildOptions) => Promise<{ output: BuildFile[] }>;
+}
+
+interface CollectResult {
+	settings: {
+		visibleModels: string[];
+		contextWindows: Record<string, number>;
+		tools: Record<string, boolean>;
+		subagentSpeeds: Record<string, string>;
+		modelDisplayNames: Record<string, string>;
+	};
+	efforts: { model: string; effort: string }[];
+}
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
-	resolve(
-		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
-		"node_modules",
-		name,
-	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
+const packagePath = (name: string): string => {
+	const entry = dependencies.find((item) => item.startsWith(`${name}@`));
+	if (entry === undefined) {
+		throw new Error(`Missing dependency: ${name}`);
+	}
+	return resolve("node_modules/.pnpm", entry, "node_modules", name);
+};
+const { build }: RolldownModule = await import(
+	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href
 );
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
+const { chromium }: PlaywrightModule = await import(
+	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href
 );
+
+async function textOf(locator: Locator): Promise<string> {
+	const text = await locator.textContent();
+	if (text === null) {
+		throw new Error("element has no text content");
+	}
+	return text;
+}
+
+function collect(page: Page): Promise<CollectResult | undefined> {
+	return page.evaluate(() => {
+		const state: Window & { collect?: () => CollectResult | undefined } =
+			window;
+		if (state.collect === undefined) {
+			throw new Error("window.collect is not installed");
+		}
+		return state.collect();
+	});
+}
+
 const bundle = await build({
 	input: "test/browser/model-editor-browser.fixture.tsx",
 	plugins: [
@@ -38,6 +133,10 @@ const bundle = await build({
 	output: { format: "iife" },
 	write: false,
 });
+const chunk = bundle.output.find((file) => file.type === "chunk");
+if (chunk?.type !== "chunk") {
+	throw new Error("rolldown produced no chunk");
+}
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -46,7 +145,7 @@ const browser = await chromium.launch({
 });
 try {
 	const page = await browser.newPage();
-	const errors = [];
+	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	await page.setContent('<div id="root"></div>');
 	await page.addStyleTag({
@@ -56,7 +155,7 @@ try {
 		),
 	});
 	await page.addScriptTag({
-		content: bundle.output.find((file) => file.type === "chunk").code,
+		content: chunk.code,
 	});
 	const heading = page.getByRole("heading", { name: "Edit model list" });
 	const refresh = page.getByRole("button", { name: "Refresh", exact: true });
@@ -85,15 +184,26 @@ try {
 		["Expand", "Expand", "Expand"],
 	);
 	const rows = await buttons.evaluateAll((els) =>
-		els.map((el) => el.parentElement.getBoundingClientRect().top),
+		els.map((el) => {
+			const row = el.parentElement;
+			if (row === null) {
+				throw new Error("model button has no row");
+			}
+			return row.getBoundingClientRect().top;
+		}),
 	);
-	assert.ok(rows[1] - rows[0] <= 40, "collapsed rows remain compact");
+	const [firstTop, secondTop] = rows;
+	assert.ok(firstTop !== undefined && secondTop !== undefined);
+	assert.ok(secondTop - firstTop <= 40, "collapsed rows remain compact");
 	assert.deepEqual(
 		await buttons.evaluateAll((els) =>
-			els.map(
-				(el) =>
-					getComputedStyle(el.parentElement.parentElement).borderBottomStyle,
-			),
+			els.map((el) => {
+				const wrapper = el.parentElement?.parentElement;
+				if (!wrapper) {
+					throw new Error("model button has no wrapper");
+				}
+				return getComputedStyle(wrapper).borderBottomStyle;
+			}),
 		),
 		["none", "none", "none"],
 	);
@@ -115,7 +225,7 @@ try {
 	const modelTip = page.getByRole("tooltip");
 	await modelTip.waitFor({ state: "visible" });
 	assert.match(
-		await modelTip.textContent(),
+		await textOf(modelTip),
 		/Configure model visibility, default reasoning effort/,
 	);
 	assert.equal(
@@ -140,7 +250,7 @@ try {
 	const tooltip = page.getByRole("tooltip");
 	await tooltip.waitFor({ state: "visible" });
 	assert.match(
-		await tooltip.textContent(),
+		await textOf(tooltip),
 		/Changes apply only to sessions created after saving/,
 	);
 	assert.equal(
@@ -209,10 +319,13 @@ try {
 		"ID: alpha",
 	);
 	assert.notEqual(
-		await alpha.evaluate(
-			(el) =>
-				getComputedStyle(el.parentElement.parentElement).borderBottomStyle,
-		),
+		await alpha.evaluate((el) => {
+			const wrapper = el.parentElement?.parentElement;
+			if (!wrapper) {
+				throw new Error("model button has no wrapper");
+			}
+			return getComputedStyle(wrapper).borderBottomStyle;
+		}),
 		"none",
 	);
 	await page.getByLabel("Alpha Default reasoning effort").selectOption("high");
@@ -225,7 +338,7 @@ try {
 	const speedTip = page.getByRole("tooltip");
 	await speedTip.waitFor({ state: "visible" });
 	assert.match(
-		await speedTip.textContent(),
+		await textOf(speedTip),
 		/Applies to subsequent subagent requests/,
 	);
 	assert.equal(
@@ -260,7 +373,7 @@ try {
 	);
 	assert.equal(await alpha.getAttribute("aria-expanded"), "false");
 	await page.getByLabel("Filter models").fill("beta");
-	assert.equal(await page.evaluate(() => window.collect()), undefined);
+	assert.equal(await collect(page), undefined);
 	await alpha.waitFor();
 	assert.equal(await page.getByLabel("Filter models").inputValue(), "beta");
 	assert.equal(await alpha.getAttribute("aria-expanded"), "true");
@@ -304,7 +417,8 @@ try {
 			.getAttribute("aria-expanded"),
 		"true",
 	);
-	const result = await page.evaluate(() => window.collect());
+	const result = await collect(page);
+	assert.ok(result !== undefined, "collect returns the validated settings");
 	assert.deepEqual(result.settings.visibleModels, ["beta", "alpha"]);
 	assert.deepEqual(result.settings.contextWindows, { alpha: 150 });
 	assert.deepEqual(result.settings.tools, { video_generate: false });

@@ -1,26 +1,111 @@
 // Offline regression; no server, account or real browser settings are used.
-// PLAYWRIGHT_PATH=/path/to/playwright node test/browser/settings-help-browser.mjs
+// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/settings-help-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface Locator {
+	count(): Promise<number>;
+	isVisible(): Promise<boolean>;
+	waitFor(options?: { state?: "visible" | "hidden" }): Promise<void>;
+	click(): Promise<void>;
+	tap(): Promise<void>;
+	hover(): Promise<void>;
+	focus(): Promise<void>;
+	selectOption(value: string): Promise<unknown>;
+	inputValue(): Promise<string>;
+	filter(options: { hasText: string }): Locator;
+	evaluate<R>(fn: (element: HTMLElement) => R): Promise<R>;
+	evaluateAll<E extends HTMLElement, R>(fn: (elements: E[]) => R): Promise<R>;
+}
+
+interface Page {
+	locator(selector: string): Locator;
+	getByRole(
+		role: string,
+		options?: { name?: string; exact?: boolean },
+	): Locator;
+	setDefaultTimeout(timeout: number): void;
+	on(event: "pageerror", listener: (error: Error) => void): unknown;
+	goto(url: string): Promise<unknown>;
+	reload(): Promise<unknown>;
+	keyboard: { press(key: string): Promise<void> };
+	mouse: { move(x: number, y: number): Promise<void> };
+}
+
+interface Route {
+	request(): { url(): string };
+	fulfill(response: {
+		status: number;
+		contentType: string;
+		body: string;
+	}): Promise<void>;
+}
+
+interface BrowserContext {
+	route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
+	newPage(): Promise<Page>;
+	close(): Promise<void>;
+}
+
+interface ContextOptions {
+	viewport?: { width: number; height: number };
+	hasTouch?: boolean;
+	isMobile?: boolean;
+}
+
+interface Browser {
+	newContext(options?: ContextOptions): Promise<BrowserContext>;
+	close(): Promise<void>;
+}
+
+interface PlaywrightModule {
+	chromium: {
+		launch: (options: {
+			headless: boolean;
+			executablePath?: string;
+		}) => Promise<Browser>;
+	};
+}
+
+type BuildFile = { type: "chunk"; code: string } | { type: "asset" };
+
+interface BuildOptions {
+	input: string;
+	resolve: { alias: Record<string, string> };
+	transform: { define: Record<string, string> };
+	plugins: { name: string; load(id: string): string | null }[];
+	output: { format: "iife" };
+	write: false;
+}
+
+interface RolldownModule {
+	build: (options: BuildOptions) => Promise<{ output: BuildFile[] }>;
+}
+
+interface Hint {
+	name: string;
+	hint: string;
+}
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) => {
+const packagePath = (name: string): string => {
 	const entry = dependencies.find((item) => item.startsWith(`${name}@`));
 	if (!entry) {
 		throw new Error(`Missing dependency: ${name}`);
 	}
 	return resolve("node_modules/.pnpm", entry, "node_modules", name);
 };
-if (!process.env.PLAYWRIGHT_PATH) {
+const playwrightPath = process.env.PLAYWRIGHT_PATH;
+if (!playwrightPath) {
 	throw new Error("Set PLAYWRIGHT_PATH to the installed playwright package");
 }
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
+const { build }: RolldownModule = await import(
+	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href
 );
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
+const { chromium }: PlaywrightModule = await import(
+	pathToFileURL(`${playwrightPath}/index.mjs`).href
 );
 const result = await build({
 	input: "test/browser/settings-help-browser.fixture.tsx",
@@ -39,14 +124,18 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const chunk = result.output.find((file) => file.type === "chunk");
+if (chunk?.type !== "chunk") {
+	throw new Error("rolldown produced no chunk");
+}
+const code = chunk.code;
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 		? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
 		: {}),
 });
-const hints = [
+const hints: [Hint, Hint] = [
 	{
 		name: "Status-bar quota display",
 		hint: "Saved automatically in this browser. At most one subscription is shown, and only while the session uses a subscription model; a non-subscription model shows nothing instead of the last subscription used here. Hiding does not affect usage details here.",
@@ -56,9 +145,9 @@ const hints = [
 		hint: "Applies to Settings and the status bar, independently of hiding. Warning colors always indicate high usage.",
 	},
 ];
-const errors = [];
+const errors: string[] = [];
 
-async function createPage(options = {}) {
+async function createPage(options: ContextOptions = {}) {
 	const context = await browser.newContext(options);
 	await context.route("**/*", (route) =>
 		route.fulfill({
@@ -81,11 +170,12 @@ async function createPage(options = {}) {
 	return { page, context };
 }
 
-const trigger = (page, name) =>
+const trigger = (page: Page, name: string) =>
 	page.getByRole("button", { name: `About ${name}`, exact: true });
-const tip = (page, hint) => page.getByRole("tooltip").filter({ hasText: hint });
+const tip = (page: Page, hint: string) =>
+	page.getByRole("tooltip").filter({ hasText: hint });
 
-async function checkDescription(button, expected) {
+async function checkDescription(button: Locator, expected: string) {
 	const description = await button.evaluate((el) =>
 		(el.getAttribute("aria-describedby") ?? "")
 			.split(/\s+/)
@@ -147,13 +237,13 @@ try {
 	for (const { name, hint } of hints) {
 		const before = await page
 			.locator("select")
-			.evaluateAll((els) => els.map((el) => el.value));
+			.evaluateAll((els: HTMLSelectElement[]) => els.map((el) => el.value));
 		await trigger(page, name).click();
 		await tip(page, hint).waitFor({ state: "visible" });
 		assert.deepEqual(
 			await page
 				.locator("select")
-				.evaluateAll((els) => els.map((el) => el.value)),
+				.evaluateAll((els: HTMLSelectElement[]) => els.map((el) => el.value)),
 			before,
 		);
 		await trigger(page, name).click();

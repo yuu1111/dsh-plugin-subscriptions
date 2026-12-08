@@ -1,23 +1,156 @@
 // Optional standalone UI check. No live server or real account settings used.
-// PLAYWRIGHT_PATH=/path/to/playwright node test/browser/account-manager-browser.mjs
+// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/account-manager-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface Rect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+interface Queries {
+	getByRole(
+		role: string,
+		options?: { name?: string | RegExp; exact?: boolean },
+	): Locator;
+	getByLabel(text: string, options?: { exact?: boolean }): Locator;
+	getByText(text: string | RegExp, options?: { exact?: boolean }): Locator;
+	locator(selector: string): Locator;
+}
+
+interface Locator extends Queries {
+	click(): Promise<void>;
+	focus(): Promise<void>;
+	fill(value: string): Promise<void>;
+	check(): Promise<void>;
+	uncheck(): Promise<void>;
+	isChecked(): Promise<boolean>;
+	isVisible(): Promise<boolean>;
+	isDisabled(): Promise<boolean>;
+	inputValue(): Promise<string>;
+	getAttribute(name: string): Promise<string | null>;
+	textContent(): Promise<string | null>;
+	boundingBox(): Promise<Rect | null>;
+	count(): Promise<number>;
+	selectOption(value: string): Promise<string[]>;
+	scrollIntoViewIfNeeded(): Promise<void>;
+	waitFor(options?: {
+		state?: "attached" | "detached" | "visible" | "hidden";
+	}): Promise<void>;
+	filter(options: { hasText: string }): Locator;
+	evaluate<R, E extends Element = HTMLElement>(fn: (el: E) => R): Promise<R>;
+}
+
+interface Page extends Queries {
+	on(event: "pageerror", handler: (error: Error) => void): void;
+	setContent(html: string): Promise<void>;
+	addScriptTag(options: { content: string }): Promise<void>;
+	setViewportSize(size: { width: number; height: number }): Promise<void>;
+	waitForFunction(fn: () => boolean): Promise<void>;
+	evaluate<R>(fn: () => R): Promise<R>;
+	evaluate<A, R>(fn: (arg: A) => R, arg: A): Promise<R>;
+	keyboard: { press: (key: string) => Promise<void> };
+}
+
+interface Browser {
+	newPage(options?: {
+		viewport: { width: number; height: number };
+	}): Promise<Page>;
+	close(): Promise<void>;
+}
+
+interface BuildChunk {
+	type: "chunk";
+	code: string;
+}
+
+interface BuildAsset {
+	type: "asset";
+}
+
+interface RolldownModule {
+	build: (options: Record<string, unknown>) => Promise<{
+		output: (BuildChunk | BuildAsset)[];
+	}>;
+}
+
+interface PlaywrightModule {
+	chromium: {
+		launch: (options: {
+			headless: boolean;
+			executablePath?: string;
+		}) => Promise<Browser>;
+	};
+}
+
+interface Model {
+	id: string;
+	name: string;
+}
+
+interface Account {
+	key: string;
+	label: string;
+	models: Model[];
+	unavailable?: boolean;
+}
+
+interface AccountSettings {
+	alias?: string;
+	poolEnabled?: boolean;
+	independentEntry?: boolean;
+	poolModels?: string[];
+}
+
+interface Settings {
+	visibleModels?: string[];
+	contextWindow?: number;
+	defaultMaxTokens?: number;
+	displayName?: string;
+	promptCacheTtl?: string;
+	modelDisplayNames?: Record<string, string>;
+	subagentSpeeds?: Record<string, string>;
+	accounts?: Record<string, AccountSettings>;
+}
+
+interface SavedSettings extends Settings {
+	accounts: Record<"personal", AccountSettings>;
+}
+
+interface FixtureState {
+	settings: Settings;
+	failSave: boolean;
+	saved: [SavedSettings, SavedSettings, SavedSettings, SavedSettings];
+	efforts: unknown[];
+	models?: Model[];
+	accounts?: Account[];
+	supportsFast?: boolean;
+	preview?: boolean;
+	provider?: string;
+	locale?: string;
+	changeAccounts: (accounts: Account[]) => void;
+}
+
+// A module-local declaration, not `declare global`: sibling scripts type the same window differently.
+declare const window: Window & FixtureState;
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
+const packagePath = (name: string) =>
 	resolve(
 		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
+		dependencies.find((entry) => entry.startsWith(`${name}@`)) as string,
 		"node_modules",
 		name,
 	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
+const { build }: RolldownModule = await import(
+	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href
 );
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
+const { chromium }: PlaywrightModule = await import(
+	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href
 );
 const result = await build({
 	input: "test/browser/account-manager-browser.fixture.tsx",
@@ -30,7 +163,7 @@ const result = await build({
 	plugins: [
 		{
 			name: "test-css",
-			load(id) {
+			load(id: string) {
 				return id.endsWith(".css") ? "export default {}" : null;
 			},
 		},
@@ -38,7 +171,9 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const { code } = result.output.find(
+	(file) => file.type === "chunk",
+) as BuildChunk;
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -47,7 +182,7 @@ const browser = await chromium.launch({
 });
 try {
 	const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
-	const errors = [];
+	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	await page.setContent(
 		`<style>:root{--dsw-alias-border-l2:#dedee6;--dsw-alias-bg-layer-1:#fff;--dsw-alias-label-primary:#20212b;--dsw-alias-label-tertiary:#626575;--dsw-alias-state-error-primary:#b42318}body{background:#f4f5f9;font:14px system-ui}dialog::backdrop{background:#10132966}input[type=checkbox]{accent-color:#5369dc}</style><div id="root"></div>`,
@@ -57,7 +192,7 @@ try {
 		await page.getByRole("button", { name: "Manage", exact: true }).click();
 		await page.getByRole("dialog").waitFor();
 	};
-	const expand = async (name) => {
+	const expand = async (name: string) => {
 		const button = page.getByRole("button", { name, exact: true });
 		if ((await button.getAttribute("aria-expanded")) !== "true") {
 			await button.click();
@@ -72,7 +207,7 @@ try {
 	const nameTip = page.getByRole("tooltip");
 	await nameTip.waitFor({ state: "visible" });
 	assert.match(
-		await nameTip.textContent(),
+		(await nameTip.textContent()) as string,
 		/Used in the quota bar and subscription headings/,
 	);
 	assert.equal(
@@ -81,7 +216,7 @@ try {
 	);
 	assert.ok(
 		(await nameHelp.getAttribute("aria-describedby"))?.includes(
-			await nameTip.getAttribute("id"),
+			(await nameTip.getAttribute("id")) as string,
 		),
 	);
 	await nameHelp.click();
@@ -109,17 +244,21 @@ try {
 	const reserveInput = page.getByLabel("Global output reserve (tokens)", {
 		exact: true,
 	});
-	const hasFormatted = (text, digits) => text.replace(/[^0-9]/g, "") === digits;
+	const hasFormatted = (text: string, digits: string) =>
+		text.replace(/[^0-9]/g, "") === digits;
 	assert.equal(
 		await contextInput.getAttribute("placeholder"),
 		"Use model default",
 	);
 	assert.ok(
-		hasFormatted(await reserveInput.getAttribute("placeholder"), "8192"),
+		hasFormatted(
+			(await reserveInput.getAttribute("placeholder")) as string,
+			"8192",
+		),
 	);
-	const contextBox = await contextInput.boundingBox();
-	const reserveBox = await reserveInput.boundingBox();
-	const accountBox = await personal.boundingBox();
+	const contextBox = (await contextInput.boundingBox()) as Rect;
+	const reserveBox = (await reserveInput.boundingBox()) as Rect;
+	const accountBox = (await personal.boundingBox()) as Rect;
 	assert.ok(
 		contextBox.y >= accountBox.y + accountBox.height,
 		"provider defaults follow the active account settings",
@@ -149,7 +288,9 @@ try {
 		"My personal",
 	);
 	assert.equal(
-		await personal.locator("details").evaluate((el) => el.open),
+		await personal
+			.locator("details")
+			.evaluate((el: HTMLDetailsElement) => el.open),
 		true,
 	);
 	await page.keyboard.press("End");
@@ -208,7 +349,9 @@ try {
 	await open();
 	assert.equal(await personal.getByLabel("Alias (optional)").inputValue(), "");
 	assert.equal(
-		await personal.locator("details").evaluate((el) => el.open),
+		await personal
+			.locator("details")
+			.evaluate((el: HTMLDetailsElement) => el.open),
 		false,
 	);
 	assert.equal(
@@ -390,7 +533,10 @@ try {
 		"My Codex",
 	);
 	assert.equal(
-		await page.evaluate(() => window.settings.modelDisplayNames.alpha),
+		await page.evaluate(
+			() =>
+				(window.settings.modelDisplayNames as Record<"alpha", string>).alpha,
+		),
 		"Main model",
 	);
 	await open();
@@ -420,11 +566,18 @@ try {
 		undefined,
 	);
 	assert.equal(
-		await page.evaluate(() => window.settings.modelDisplayNames.alpha),
+		await page.evaluate(
+			() =>
+				(window.settings.modelDisplayNames as Record<"alpha", string>).alpha,
+		),
 		undefined,
 	);
 	assert.equal(
-		await page.evaluate(() => window.settings.accounts.personal.alias),
+		await page.evaluate(
+			() =>
+				(window.settings.accounts as Record<"personal", AccountSettings>)
+					.personal.alias,
+		),
 		"Merged",
 	);
 	// Subagent defaults share the existing Save/Cancel flow and survive unavailable capabilities.
@@ -598,14 +751,14 @@ try {
 	});
 	assert.ok(
 		(
-			await page
+			(await page
 				.getByRole("heading", { name: "Model defaults", exact: true })
-				.boundingBox()
+				.boundingBox()) as Rect
 		).y <
 			(
-				await page
+				(await page
 					.getByRole("heading", { name: "Edit model list" })
-					.boundingBox()
+					.boundingBox()) as Rect
 			).y,
 	);
 	assert.equal(await globalContext.inputValue(), "240000");
@@ -744,7 +897,10 @@ try {
 	});
 	await open();
 	const primary = page.getByRole("group", { name: "Primary", exact: true });
-	assert.match(await primary.locator("summary").textContent(), /1 selected/);
+	assert.match(
+		(await primary.locator("summary").textContent()) as string,
+		/1 selected/,
+	);
 	await primary.locator("summary").click();
 	assert.equal(
 		await primary.getByLabel("Sonnet", { exact: true }).isChecked(),
@@ -758,7 +914,11 @@ try {
 	await page.getByRole("button", { name: "Save changes", exact: true }).click();
 	await page.getByRole("dialog").waitFor({ state: "detached" });
 	assert.deepEqual(
-		await page.evaluate(() => window.settings.accounts.primary.poolModels),
+		await page.evaluate(
+			() =>
+				(window.settings.accounts as Record<"primary", AccountSettings>).primary
+					.poolModels,
+		),
 		[],
 	);
 	await open();
@@ -787,7 +947,9 @@ try {
 			await page.evaluate(
 				() =>
 					document.activeElement === document.body ||
-					document.querySelector("dialog").contains(document.activeElement),
+					(document.querySelector("dialog") as HTMLDialogElement).contains(
+						document.activeElement,
+					),
 			),
 			true,
 		);

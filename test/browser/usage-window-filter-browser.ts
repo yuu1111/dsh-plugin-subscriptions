@@ -1,22 +1,93 @@
-// Offline UI regression: PLAYWRIGHT_PATH=/path/to/playwright node test/browser/usage-window-filter-browser.mjs
+// Offline UI regression: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/usage-window-filter-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+interface Queries {
+	getByRole(
+		role: string,
+		options?: { name?: string | RegExp; exact?: boolean },
+	): Locator;
+	getByText(text: string | RegExp, options?: { exact?: boolean }): Locator;
+}
+
+interface Locator extends Queries {
+	click(): Promise<void>;
+	check(): Promise<void>;
+	uncheck(): Promise<void>;
+	selectOption(value: string): Promise<string[]>;
+	count(): Promise<number>;
+	allTextContents(): Promise<string[]>;
+	last(): Locator;
+	locator(selector: string): Locator;
+	waitFor(options?: {
+		state?: "attached" | "detached" | "visible" | "hidden";
+	}): Promise<void>;
+	evaluate<R>(fn: (el: HTMLElement) => R): Promise<R>;
+	screenshot(options: { path: string }): Promise<unknown>;
+}
+
+interface Route {
+	request(): { url(): string };
+	fulfill(response: {
+		status: number;
+		contentType: string;
+		body: string;
+	}): Promise<void>;
+}
+
+interface Page extends Queries {
+	on(event: "pageerror", handler: (error: Error) => void): void;
+	route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
+	goto(url: string): Promise<unknown>;
+	setViewportSize(size: { width: number; height: number }): Promise<void>;
+	addStyleTag(options: { content: string }): Promise<unknown>;
+	evaluate<R>(fn: () => R): Promise<R>;
+}
+
+interface Browser {
+	newPage(): Promise<Page>;
+	close(): Promise<void>;
+}
+
+interface BuildChunk {
+	type: "chunk";
+	code: string;
+}
+
+interface BuildAsset {
+	type: "asset";
+}
+
+interface RolldownModule {
+	build: (options: Record<string, unknown>) => Promise<{
+		output: (BuildChunk | BuildAsset)[];
+	}>;
+}
+
+interface PlaywrightModule {
+	chromium: {
+		launch: (options: {
+			headless: boolean;
+			executablePath?: string;
+		}) => Promise<Browser>;
+	};
+}
+
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
+const packagePath = (name: string) =>
 	resolve(
 		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
+		dependencies.find((entry) => entry.startsWith(`${name}@`)) as string,
 		"node_modules",
 		name,
 	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
+const { build }: RolldownModule = await import(
+	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href
 );
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
+const { chromium }: PlaywrightModule = await import(
+	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href
 );
 const result = await build({
 	input: "test/browser/usage-window-filter-browser.fixture.tsx",
@@ -27,7 +98,9 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const { code } = result.output.find(
+	(file) => file.type === "chunk",
+) as BuildChunk;
 const browser = await chromium.launch({
 	headless: true,
 	...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -36,7 +109,7 @@ const browser = await chromium.launch({
 });
 try {
 	const page = await browser.newPage();
-	const errors = [];
+	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	await page.route("**/*", (route) =>
 		route.fulfill({

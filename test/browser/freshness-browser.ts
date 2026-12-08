@@ -1,11 +1,126 @@
 // Real controller + tracker + registered JSON RPC routes; synthetic usage fetchers only.
 // pnpm exec tsc -p tsconfig.test.json
-// PLAYWRIGHT_PATH=/path/to/playwright node test/browser/freshness-browser.mjs
+// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/freshness-browser.ts
 import assert from "node:assert/strict";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { SubscriptionsAuthController as AuthControllerType } from "../../src/auth/controller.js";
+import type { ProviderStatus } from "../../src/auth/rpc.js";
+import type { RpcResult } from "../../src/core/compat.js";
+import { isRecord } from "../../src/core/is-record.js";
+import type { ProviderId } from "../../src/core/provider-id.js";
+import type { ProviderUsage } from "../../src/core/usage-types.js";
+
+interface Locator {
+	locator(selector: string): Locator;
+	filter(options: { hasText: string }): Locator;
+	getByText(text: string, options?: { exact?: boolean }): Locator;
+	getByRole(
+		role: string,
+		options?: { name?: string; exact?: boolean },
+	): Locator;
+	waitFor(options?: { state?: "visible" | "hidden" }): Promise<void>;
+	click(): Promise<void>;
+	textContent(): Promise<string | null>;
+}
+
+interface Page {
+	locator(selector: string): Locator;
+	getByRole(
+		role: string,
+		options?: { name?: string; exact?: boolean },
+	): Locator;
+	getByText(text: string, options?: { exact?: boolean }): Locator;
+	setDefaultTimeout(timeout: number): void;
+	on(event: "pageerror", listener: (error: Error) => void): unknown;
+	goto(url: string): Promise<unknown>;
+	waitForFunction(fn: () => boolean): Promise<unknown>;
+	waitForTimeout(timeout: number): Promise<void>;
+	keyboard: { press(key: string): Promise<void> };
+}
+
+interface Route {
+	request(): { url(): string; postDataJSON(): unknown };
+	fulfill(response: {
+		json?: unknown;
+		contentType?: string;
+		body?: string;
+	}): Promise<void>;
+}
+
+interface BrowserContext {
+	route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
+	newPage(): Promise<Page>;
+	close(): Promise<void>;
+}
+
+interface Browser {
+	newContext(): Promise<BrowserContext>;
+	close(): Promise<void>;
+}
+
+interface PlaywrightModule {
+	chromium: { launch(options: { headless: boolean }): Promise<Browser> };
+}
+
+type BuildFile = { type: "chunk"; code: string } | { type: "asset" };
+
+interface BuildOptions {
+	input: string;
+	resolve: { alias: Record<string, string> };
+	transform: { define: Record<string, string> };
+	plugins: { name: string; load(id: string): string | null }[];
+	output: { format: "iife" };
+	write: false;
+}
+
+interface RolldownModule {
+	build: (options: BuildOptions) => Promise<{ output: BuildFile[] }>;
+}
+
+interface UsageRequest {
+	force: boolean;
+	account: unknown;
+	provider: unknown;
+	result: RpcResult<unknown>;
+}
+
+function isProviderUsage(value: unknown): value is ProviderUsage {
+	return isRecord(value) && typeof value.supported === "boolean";
+}
+
+function usageOf(request: UsageRequest): ProviderUsage {
+	const { result } = request;
+	if (!result.ok || !isProviderUsage(result.value)) {
+		throw new Error("usage request did not return a usage snapshot");
+	}
+	return result.value;
+}
+
+function lastOf(requests: UsageRequest[]): UsageRequest {
+	const last = requests.at(-1);
+	if (last === undefined) {
+		throw new Error("no usage request was recorded");
+	}
+	return last;
+}
+
+function parseCall(value: unknown): { method: string; payload: unknown } {
+	if (!isRecord(value) || typeof value.method !== "string") {
+		throw new Error("invalid client-request envelope");
+	}
+	return { method: value.method, payload: value.payload };
+}
+
+async function textOf(locator: Locator): Promise<string> {
+	const text = await locator.textContent();
+	if (text === null) {
+		throw new Error("element has no text content");
+	}
+	return text;
+}
 
 process.env.DSH_HOME = await mkdtemp(
 	join(tmpdir(), "subscriptions-freshness-home-"),
@@ -20,20 +135,21 @@ const { OAuthEndpointError } = await import("../../src/core/oauth-error.js");
 const { OAuthFlowManager } = await import("../../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../../src/auth/device-flow.js");
 const { registerAuthRpc } = await import("../../src/auth/rpc.js");
+const { noop, noopAsync } = await import("../../src/core/noop.js");
 const { createFakeConnection } = await import("../support/fake-connection.js");
 const dependencies = await readdir("node_modules/.pnpm");
-const packagePath = (name) =>
-	resolve(
-		"node_modules/.pnpm",
-		dependencies.find((entry) => entry.startsWith(`${name}@`)),
-		"node_modules",
-		name,
-	);
-const { build } = await import(
-	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`)
+const packagePath = (name: string): string => {
+	const entry = dependencies.find((item) => item.startsWith(`${name}@`));
+	if (entry === undefined) {
+		throw new Error(`Missing dependency: ${name}`);
+	}
+	return resolve("node_modules/.pnpm", entry, "node_modules", name);
+};
+const { build }: RolldownModule = await import(
+	pathToFileURL(`${packagePath("rolldown")}/dist/index.mjs`).href
 );
-const { chromium } = await import(
-	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`)
+const { chromium }: PlaywrightModule = await import(
+	pathToFileURL(`${process.env.PLAYWRIGHT_PATH}/index.mjs`).href
 );
 const result = await build({
 	input: "test/browser/freshness-browser.fixture.tsx",
@@ -54,9 +170,13 @@ const result = await build({
 	output: { format: "iife" },
 	write: false,
 });
-const code = result.output.find((file) => file.type === "chunk").code;
+const chunk = result.output.find((file) => file.type === "chunk");
+if (chunk?.type !== "chunk") {
+	throw new Error("rolldown produced no chunk");
+}
+const code = chunk.code;
 const browser = await chromium.launch({ headless: true });
-const evidence = [];
+const evidence: unknown[] = [];
 try {
 	for (const scenario of [
 		"modern",
@@ -71,8 +191,8 @@ try {
 	]) {
 		let fetches = 0;
 		let failNow = false;
-		const requests = [];
-		const fetchUsage = async (account) => {
+		const requests: UsageRequest[] = [];
+		const fetchUsage = async (account: string): Promise<ProviderUsage> => {
 			assert.ok(["account-a", "account-b"].includes(account));
 			fetches++;
 			if (scenario === "failure" || failNow) {
@@ -103,7 +223,7 @@ try {
 		);
 
 		class Controller extends SubscriptionsAuthController {
-			async status(provider) {
+			async status(provider: ProviderId): Promise<ProviderStatus> {
 				return {
 					busy: false,
 					accounts:
@@ -128,7 +248,9 @@ try {
 				};
 			}
 
-			async usage(...args) {
+			async usage(
+				...args: Parameters<AuthControllerType["usage"]>
+			): Promise<ProviderUsage> {
 				const usage = await super.usage(...args);
 				if (scenario.endsWith("legacy") || scenario.startsWith("legacy")) {
 					// Reproduce the pre-#203 wire contract, not a frontend mock.
@@ -161,29 +283,40 @@ try {
 		registerAuthRpc(
 			ctx,
 			controller,
-			{},
 			{
-				get: () => ({
+				speed: async () => ({ tier: "standard", fastModels: [] }),
+				setSpeed: noopAsync,
+			},
+			{
+				get: async () => ({
 					enabled: false,
 					url: "",
 					bypass: [],
 					passwordSet: false,
 				}),
+				set: () => Promise.reject(new Error("proxy is not used here")),
+				test: () => Promise.reject(new Error("proxy is not used here")),
 			},
 		);
 		const context = await browser.newContext();
-		const errors = [];
+		const errors: string[] = [];
 		await context.route("**/*", async (route) => {
 			const path = new URL(route.request().url()).pathname;
 			if (path.startsWith("/api/")) {
-				const { method, payload } = route.request().postDataJSON();
+				const { method, payload } = parseCall(route.request().postDataJSON());
 				const result = await fake.handler(
 					method.replace("subscriptions-auth.", ""),
 					payload,
 					new AbortController().signal,
 				);
 				if (method.endsWith(".usage")) {
-					requests.push({ ...payload, result });
+					const body = isRecord(payload) ? payload : {};
+					requests.push({
+						force: body.force === true,
+						account: body.account,
+						provider: body.provider,
+						result,
+					});
 				}
 				await route.fulfill({
 					json: { type: "server-response", rpcId: "browser-test", result },
@@ -244,9 +377,11 @@ try {
 			exact: true,
 		});
 		await panel.waitFor();
-		const cardText = await card.textContent();
-		const panelText = await panel.textContent();
-		const last = requests.at(-1).result;
+		const cardText = await textOf(card);
+		const panelText = await textOf(panel);
+		const lastRequest = lastOf(requests);
+		const last = lastRequest.result;
+		const lastUsage = usageOf(lastRequest);
 		evidence.push({
 			scenario,
 			fetches,
@@ -258,7 +393,7 @@ try {
 			badgeText: panelText,
 		});
 		if (scenario === "modern" || scenario === "no-pool") {
-			assert.ok(last.value.fetchedAt > 0);
+			assert.ok((lastUsage.fetchedAt ?? 0) > 0);
 			assert.match(cardText, /Fetched:/);
 			assert.match(panelText, /Fetched:/);
 			assert.doesNotMatch(cardText + panelText, /Freshness unknown/);
@@ -273,7 +408,7 @@ try {
 			assert.match(cardText + panelText, /quota update time was not provided/);
 			assert.doesNotMatch(cardText + panelText, /Fetched:|Freshness unknown/);
 			assert.equal(
-				last.value.fetchedAt,
+				lastUsage.fetchedAt,
 				undefined,
 				"do not invent server timestamps",
 			);
@@ -301,9 +436,11 @@ try {
 			);
 		} else if (scenario === "stale-recovery") {
 			assert.equal(fetches, 2);
-			const first = requests.find((request) => request.result.ok).result.value;
-			assert.equal(last.value.fetchedAt, first.fetchedAt);
-			assert.equal(last.value.refreshFailed, true);
+			const firstRequest = requests.find((request) => request.result.ok);
+			assert.ok(firstRequest !== undefined, "an earlier request succeeded");
+			const first = usageOf(firstRequest);
+			assert.equal(lastUsage.fetchedAt, first.fetchedAt);
+			assert.equal(lastUsage.refreshFailed, true);
 			assert.match(
 				cardText + panelText,
 				/Last known usage; refresh unavailable/,
@@ -321,7 +458,7 @@ try {
 			);
 			failNow = false;
 			await page.waitForTimeout(
-				Math.max(0, last.value.retryAt - Date.now()) + 20,
+				Math.max(0, (lastUsage.retryAt ?? 0) - Date.now()) + 20,
 			);
 			await refresh.click();
 			await page.waitForFunction(
@@ -330,19 +467,21 @@ try {
 			await badge.click();
 			await panel.waitFor();
 			assert.doesNotMatch(
-				await panel.textContent(),
+				await textOf(panel),
 				/refresh unavailable|Freshness unknown/,
 			);
-			assert.ok(requests.at(-1).result.value.fetchedAt > first.fetchedAt);
+			assert.ok(
+				(usageOf(lastOf(requests)).fetchedAt ?? 0) > (first.fetchedAt ?? 0),
+			);
 		} else if (scenario === "multiple") {
-			assert.match(await badge.textContent(), /2 signed-in accounts/);
+			assert.match(await textOf(badge), /2 signed-in accounts/);
 			assert.match(panelText, /A \(synthetic\)/);
 			assert.match(panelText, /B \(synthetic\)/);
 			assert.match(panelText, /28% used/);
 			assert.match(panelText, /73% used/);
 			assert.equal(requests.filter((request) => request.force).length, 1);
 			assert.equal(
-				requests.find((request) => request.force).account,
+				requests.find((request) => request.force)?.account,
 				"account-a",
 			);
 		}
