@@ -7,11 +7,11 @@ import type { ClaudeSession } from "../../../src/auth/store.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { ToolCallId } from "../../../src/core/compat.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
+import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import {
 	CLAUDE_IMAGE_LIMIT,
 	CLAUDE_REQUEST_IMAGE_BUDGET,
-	ClaudeAdapter,
-} from "../../../src/providers/claude/adapter.js";
+} from "../../../src/providers/claude/request.js";
 import type { TranslatableMessage } from "../../../src/translate/resolved.js";
 import {
 	hostSupportsImageOffload,

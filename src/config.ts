@@ -2,7 +2,7 @@ import z from "@deepseek-ai/schemastery";
 import type { ProviderId } from "./core/provider-id.js";
 import type { RateLimitConfig } from "./core/rate-limit.js";
 import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS } from "./core/rate-limit.js";
-import type { AntigravityRuntimeConfig } from "./providers/antigravity/adapter.js";
+import type { AntigravityRuntimeConfig } from "./providers/antigravity/config.js";
 import type { ModelEntry } from "./providers/base/models.js";
 import { validateModels } from "./providers/base/models.js";
 import type { PoolMemberRef } from "./providers/pool/family.js";

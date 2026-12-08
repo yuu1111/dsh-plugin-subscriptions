@@ -1,6 +1,6 @@
 import type { FetchFn } from "../../core/async.js";
 import { NpmCliVersionCache } from "../base/npm-cli-version.js";
-import { CODEX_CLIENT_VERSION } from "./adapter.js";
+import { CODEX_CLIENT_VERSION } from "./constants.js";
 
 /**
  * Public metadata only: never send subscription credentials to this endpoint.

@@ -8,20 +8,20 @@ import { errorChain } from "@deepseek-ai/dsh-llm";
 import type { Config } from "../config.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type { ProviderUsage } from "../core/usage-types.js";
+import { resolveAntigravityOAuthConfig } from "../providers/antigravity/config.js";
 import {
 	antigravityFlow,
 	exchangeAntigravityCode,
-	resolveAntigravityOAuthConfig,
-} from "../providers/antigravity/adapter.js";
+} from "../providers/antigravity/oauth.js";
 import type { CliVersion } from "../providers/base/npm-cli-version.js";
-import { claudeFlow, exchangeClaudeCode } from "../providers/claude/adapter.js";
-import { codexFlow, exchangeCodexCode } from "../providers/codex/adapter.js";
+import { claudeFlow, exchangeClaudeCode } from "../providers/claude/oauth.js";
+import { codexFlow, exchangeCodexCode } from "../providers/codex/oauth.js";
 import type { ResetRedemption } from "../providers/codex/reset-redemption.js";
 import {
 	completeCopilotLogin,
 	copilotDeviceFlow,
-} from "../providers/copilot/adapter.js";
-import { exchangeGrokCode, grokFlow } from "../providers/grok/adapter.js";
+} from "../providers/copilot/oauth.js";
+import { exchangeGrokCode, grokFlow } from "../providers/grok/oauth.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import { videosDirectory } from "../tools/video-generate.js";
 import type { UsageFetchers } from "../usage/snapshot-hook.js";

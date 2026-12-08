@@ -14,7 +14,7 @@ import { test } from "node:test";
 import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler } from "@deepseek-ai/dsh-llm";
 import { ToolCallId } from "../../../src/core/compat.js";
-import { claudeRequest } from "../../../src/providers/claude/adapter.js";
+import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { toAnthropicMessages } from "../../../src/translate/anthropic-messages.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic-stream.js";
 import type { AnthropicStreamEvent } from "../../../src/translate/anthropic-stream-events.js";

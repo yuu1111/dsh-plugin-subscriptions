@@ -4,12 +4,12 @@ import {
 	accountCatalogStore,
 	catalogStore,
 } from "../../providers/base/catalog-store.js";
+import { CopilotAdapter } from "../../providers/copilot/adapter.js";
+import { COPILOT_PREEMPT_MS } from "../../providers/copilot/constants.js";
 import {
-	COPILOT_PREEMPT_MS,
-	CopilotAdapter,
 	isCopilotPermanentRefreshError,
 	refreshCopilot,
-} from "../../providers/copilot/adapter.js";
+} from "../../providers/copilot/oauth.js";
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 

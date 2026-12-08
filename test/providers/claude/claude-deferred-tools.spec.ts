@@ -17,10 +17,8 @@ import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/store.js";
 import * as plugin from "../../../src/index.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
-import {
-	ClaudeAdapter,
-	claudeRequestBody,
-} from "../../../src/providers/claude/adapter.js";
+import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
+import { claudeRequestBody } from "../../../src/providers/claude/request.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic-stream.js";
 import { parseStreamEvent } from "../../../src/translate/anthropic-stream-events.js";
 import {

@@ -1,5 +1,5 @@
 import type { ProviderId } from "../core/provider-id.js";
-import { codexProfileClaims } from "../providers/codex/adapter.js";
+import { codexProfileClaims } from "../providers/codex/oauth.js";
 import type {
 	AntigravitySession,
 	ClaudeSession,

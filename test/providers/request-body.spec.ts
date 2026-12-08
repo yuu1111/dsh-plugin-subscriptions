@@ -4,17 +4,13 @@ import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import { noopAsync } from "../../src/core/noop.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
-import {
-	CODEX_API_URL,
-	CodexAdapter,
-	codexRequestBody,
-} from "../../src/providers/codex/adapter.js";
-import { copilotResponsesRequestBody } from "../../src/providers/copilot/adapter.js";
-import {
-	GROK_API_URL,
-	GrokAdapter,
-	grokRequestBody,
-} from "../../src/providers/grok/adapter.js";
+import { CodexAdapter } from "../../src/providers/codex/adapter.js";
+import { CODEX_API_URL } from "../../src/providers/codex/constants.js";
+import { codexRequestBody } from "../../src/providers/codex/request.js";
+import { copilotResponsesRequestBody } from "../../src/providers/copilot/request.js";
+import { GrokAdapter } from "../../src/providers/grok/adapter.js";
+import { GROK_API_URL } from "../../src/providers/grok/constants.js";
+import { grokRequestBody } from "../../src/providers/grok/request.js";
 import { toResponsesInput } from "../../src/translate/responses.js";
 import { drain as drainStream } from "../support/drain.js";
 import { requestBody, requestUrl } from "../support/request-info.js";

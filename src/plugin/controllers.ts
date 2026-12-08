@@ -14,8 +14,8 @@ import { proxiedFetch } from "../core/http.js";
 import type { ProviderId } from "../core/provider-id.js";
 import { PROVIDER_IDS } from "../core/provider-id.js";
 import type { SpeedTier } from "../core/speed-tier.js";
-import { consumeCodexResetCredit } from "../providers/codex/adapter.js";
 import { ResetRedemption } from "../providers/codex/reset-redemption.js";
+import { consumeCodexResetCredit } from "../providers/codex/usage.js";
 import {
 	defaultEffortOf,
 	setDefaultEffort,

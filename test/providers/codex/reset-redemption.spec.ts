@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { noop } from "../../../src/core/noop.js";
 import type { ProviderUsage } from "../../../src/core/usage-types.js";
-import { consumeCodexResetCredit } from "../../../src/providers/codex/adapter.js";
 import { ResetRedemption } from "../../../src/providers/codex/reset-redemption.js";
+import { consumeCodexResetCredit } from "../../../src/providers/codex/usage.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
 function usage(percent = 90): ProviderUsage {

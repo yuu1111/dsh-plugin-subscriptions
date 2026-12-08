@@ -20,14 +20,13 @@ import { requestUrl } from "../support/request-info.js";
 process.env.DSH_HOME ??= mkdtempSync(join(tmpdir(), "router-usage-test-"));
 
 const { fetchCodexUsage, fetchCodexResetCredits } = await import(
-	"../../src/providers/codex/adapter.js"
+	"../../src/providers/codex/usage.js"
 );
 const { fetchClaudeUsage } = await import(
-	"../../src/providers/claude/adapter.js"
+	"../../src/providers/claude/usage.js"
 );
-const { fetchGrokUsage, grokTierName } = await import(
-	"../../src/providers/grok/adapter.js"
-);
+const { grokTierName } = await import("../../src/providers/grok/oauth.js");
+const { fetchGrokUsage } = await import("../../src/providers/grok/usage.js");
 const plugin = await import("../../src/index.js");
 const { SubscriptionsAuthController } = await import(
 	"../../src/auth/controller.js"

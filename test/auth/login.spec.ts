@@ -25,7 +25,7 @@ import {
 	CLAUDE_CLIENT_ID,
 	CLAUDE_SCOPE,
 	CLAUDE_TOKEN_URL,
-} from "../../src/providers/claude/adapter.js";
+} from "../../src/providers/claude/constants.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 
 const TEMP_DIRS: string[] = [];

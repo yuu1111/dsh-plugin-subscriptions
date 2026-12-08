@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
-import { codexRateLimitReset } from "../../../src/providers/codex/adapter.js";
+import { codexRateLimitReset } from "../../../src/providers/codex/errors.js";
 import { ImageAccountPool } from "../../../src/providers/pool/image.js";
 
 function fixture() {

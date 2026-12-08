@@ -15,19 +15,23 @@ import type {
 import { ToolCallId } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";
 import { noop, noopAsync } from "../../../src/core/noop.js";
+import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
+import { fetchAntigravityModels } from "../../../src/providers/antigravity/catalog.js";
 import {
 	ANTIGRAVITY_AUTHORIZE_URL,
 	ANTIGRAVITY_TOKEN_URL,
 	ANTIGRAVITY_USERINFO_URL,
-	AntigravityAdapter,
+} from "../../../src/providers/antigravity/config.js";
+import {
 	antigravityFlow,
-	antigravityGenerateURL,
 	exchangeAntigravityCode,
-	fetchAntigravityModels,
-	fetchAntigravityUsage,
 	refreshAntigravity,
+} from "../../../src/providers/antigravity/oauth.js";
+import {
+	antigravityGenerateURL,
 	requestAntigravityContent,
-} from "../../../src/providers/antigravity/adapter.js";
+} from "../../../src/providers/antigravity/request.js";
+import { fetchAntigravityUsage } from "../../../src/providers/antigravity/usage.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import type { CatalogSnapshot } from "../../../src/providers/base/catalog-cache.js";
 import {
@@ -1633,7 +1637,7 @@ void test("Antigravity catalog discovery shares endpoint fallback", async () => 
 
 void test("Antigravity OAuth selects defaults or one complete override source without mixing secrets", async () => {
 	const { resolveAntigravityOAuthConfig } = await import(
-		"../../../src/providers/antigravity/adapter.js"
+		"../../../src/providers/antigravity/config.js"
 	);
 	const clientId = process.env.ANTIGRAVITY_CLIENT_ID;
 	const clientSecret = process.env.ANTIGRAVITY_CLIENT_SECRET;

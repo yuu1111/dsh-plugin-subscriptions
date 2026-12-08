@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
-import { CopilotResponsesItemNormalizer } from "../../../src/providers/copilot/adapter.js";
+import { CopilotResponsesItemNormalizer } from "../../../src/providers/copilot/responses-normalizer.js";
 import type { ResponsesStreamEvent } from "../../../src/translate/responses.js";
 import {
 	ResponsesStreamTranslator,

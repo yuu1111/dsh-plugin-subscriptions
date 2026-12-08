@@ -1,6 +1,6 @@
 import type { FetchFn } from "../../core/async.js";
 import { NpmCliVersionCache } from "../base/npm-cli-version.js";
-import { claudeCliVersionFloor } from "./adapter.js";
+import { claudeCliVersionFloor } from "./cli-identity.js";
 
 /**
  * Public metadata only: never send subscription credentials to this endpoint.

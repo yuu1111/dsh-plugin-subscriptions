@@ -37,7 +37,7 @@ import {
 	claudeRequest,
 	claudeRequestBody,
 	withThinkingBinding,
-} from "../../../src/providers/claude/adapter.js";
+} from "../../../src/providers/claude/request.js";
 import { AccountPreferencesAdapter } from "../../../src/providers/pool/account-preferences.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import { poolKey } from "../../../src/providers/pool/family.js";

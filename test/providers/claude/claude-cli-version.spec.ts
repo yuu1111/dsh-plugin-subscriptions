@@ -7,18 +7,18 @@ import type { FetchFn } from "../../../src/core/async.js";
 import { noop } from "../../../src/core/noop.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { presentedVersion } from "../../../src/providers/base/presented-version.js";
+import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
+import { fetchClaudeModels } from "../../../src/providers/claude/catalog.js";
 import {
 	CLAUDE_CLI_FALLBACK_VERSION,
-	ClaudeAdapter,
 	claudeCliUserAgent,
 	claudeCliVersionFloor,
-	fetchClaudeModels,
-	fetchClaudeUsage,
-} from "../../../src/providers/claude/adapter.js";
+} from "../../../src/providers/claude/cli-identity.js";
 import {
 	CLAUDE_CLI_VERSION_URL,
 	ClaudeCliVersionCache,
 } from "../../../src/providers/claude/cli-version.js";
+import { fetchClaudeUsage } from "../../../src/providers/claude/usage.js";
 
 const OLD_LOCAL = "2.1.1";
 const NEWER = "9.0.0";

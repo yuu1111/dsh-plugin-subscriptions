@@ -1,13 +1,15 @@
 import type { AntigravitySession, StoredSession } from "../../auth/store.js";
 import { proxiedFetch } from "../../core/http.js";
+import { AntigravityAdapter } from "../../providers/antigravity/adapter.js";
 import {
 	ANTIGRAVITY_PREEMPT_MS,
-	AntigravityAdapter,
-	fetchAntigravityUsage,
+	resolveAntigravityOAuthConfig,
+} from "../../providers/antigravity/config.js";
+import {
 	isAntigravityPermanentRefreshError,
 	refreshAntigravity,
-	resolveAntigravityOAuthConfig,
-} from "../../providers/antigravity/adapter.js";
+} from "../../providers/antigravity/oauth.js";
+import { fetchAntigravityUsage } from "../../providers/antigravity/usage.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {
 	accountCatalogStore,

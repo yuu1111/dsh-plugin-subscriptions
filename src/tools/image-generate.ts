@@ -13,8 +13,8 @@ import type { CodexSession, GrokSession } from "../auth/store.js";
 import type { FetchFn } from "../core/async.js";
 import { proxiedFetch } from "../core/http.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
-import { codexRateLimitReset } from "../providers/codex/adapter.js";
-import { grokRateLimitReset } from "../providers/grok/adapter.js";
+import { codexRateLimitReset } from "../providers/codex/errors.js";
+import { grokRateLimitReset } from "../providers/grok/errors.js";
 import { ImageAccountPool } from "../providers/pool/image.js";
 
 /**

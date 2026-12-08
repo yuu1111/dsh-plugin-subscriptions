@@ -1,5 +1,4 @@
-
-import assert from "node:assert/strict"
+import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +9,7 @@ import type { CodexSession, GrokSession } from "../../src/auth/store.js";
 import type { FetchFn } from "../../src/core/async.js";
 
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
-import { codexProfileClaims } from "../../src/providers/codex/adapter.js";
+import { codexProfileClaims } from "../../src/providers/codex/oauth.js";
 import {
 	buildGrokImageGenerateBody,
 	buildImageGenerateBody,

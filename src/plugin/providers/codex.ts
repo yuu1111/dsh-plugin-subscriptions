@@ -5,14 +5,16 @@ import {
 	accountCatalogStore,
 	catalogStore,
 } from "../../providers/base/catalog-store.js";
+import { CodexAdapter } from "../../providers/codex/adapter.js";
+import { CODEX_PREEMPT_MS } from "../../providers/codex/constants.js";
 import {
-	CODEX_PREEMPT_MS,
-	CodexAdapter,
-	fetchCodexResetCredits,
-	fetchCodexUsage,
 	isCodexPermanentRefreshError,
 	refreshCodex,
-} from "../../providers/codex/adapter.js";
+} from "../../providers/codex/oauth.js";
+import {
+	fetchCodexResetCredits,
+	fetchCodexUsage,
+} from "../../providers/codex/usage.js";
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 

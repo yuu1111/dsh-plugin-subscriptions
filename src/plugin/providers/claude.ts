@@ -6,13 +6,13 @@ import {
 	accountCatalogStore,
 	catalogStore,
 } from "../../providers/base/catalog-store.js";
+import { ClaudeAdapter } from "../../providers/claude/adapter.js";
+import { CLAUDE_PREEMPT_MS } from "../../providers/claude/constants.js";
 import {
-	CLAUDE_PREEMPT_MS,
-	ClaudeAdapter,
-	fetchClaudeUsage,
 	isClaudePermanentRefreshError,
 	refreshClaude,
-} from "../../providers/claude/adapter.js";
+} from "../../providers/claude/oauth.js";
+import { fetchClaudeUsage } from "../../providers/claude/usage.js";
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 

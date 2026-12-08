@@ -14,29 +14,37 @@ import type {
 	ModelEntry,
 } from "../../../src/providers/base/models.js";
 import { validateModels } from "../../../src/providers/base/models.js";
+import { CopilotAdapter } from "../../../src/providers/copilot/adapter.js";
 import {
 	COPILOT_API_URL,
 	COPILOT_MODELS_URL,
 	COPILOT_RESPONSES_URL,
 	COPILOT_TOKEN_URL,
 	COPILOT_UNKNOWN_TOOL_OUTCOME,
-	CopilotAdapter,
-	CopilotResponsesItemNormalizer,
-	completeCopilotLogin,
-	copilotChatRequestBody,
-	copilotRequestWire,
-	copilotResponsesRequestBody,
-	copilotWireFor,
-	exchangeCopilotToken,
 	FALLBACK_VSCODE_VERSION,
 	GITHUB_USER_URL,
+	VSCODE_RELEASES_URL,
+} from "../../../src/providers/copilot/constants.js";
+import {
+	completeCopilotLogin,
+	exchangeCopilotToken,
 	isCopilotPermanentRefreshError,
-	latestVsCodeVersion,
 	refreshCopilot,
+} from "../../../src/providers/copilot/oauth.js";
+import {
+	copilotChatRequestBody,
+	copilotResponsesRequestBody,
+} from "../../../src/providers/copilot/request.js";
+import { CopilotResponsesItemNormalizer } from "../../../src/providers/copilot/responses-normalizer.js";
+import {
 	sanitizeCopilotChatMessages,
 	sanitizeCopilotResponsesInput,
-	VSCODE_RELEASES_URL,
-} from "../../../src/providers/copilot/adapter.js";
+} from "../../../src/providers/copilot/sanitize.js";
+import { latestVsCodeVersion } from "../../../src/providers/copilot/vscode-version.js";
+import {
+	copilotRequestWire,
+	copilotWireFor,
+} from "../../../src/providers/copilot/wire.js";
 import { toChatMessages } from "../../../src/translate/chat-completions.js";
 import type {
 	ReasoningReplayItem,

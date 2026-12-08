@@ -5,13 +5,13 @@ import {
 	accountCatalogStore,
 	catalogStore,
 } from "../../providers/base/catalog-store.js";
+import { GrokAdapter } from "../../providers/grok/adapter.js";
+import { GROK_PREEMPT_MS } from "../../providers/grok/constants.js";
 import {
-	fetchGrokUsage,
-	GROK_PREEMPT_MS,
-	GrokAdapter,
 	isGrokPermanentRefreshError,
 	refreshGrok,
-} from "../../providers/grok/adapter.js";
+} from "../../providers/grok/oauth.js";
+import { fetchGrokUsage } from "../../providers/grok/usage.js";
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 

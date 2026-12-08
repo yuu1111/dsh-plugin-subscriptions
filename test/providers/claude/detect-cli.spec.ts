@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
-	CLAUDE_BETA_FALLBACK,
 	CLAUDE_CLI_FALLBACK_VERSION,
 	detectClaudeVersion,
-} from "../../../src/providers/claude/adapter.js";
+} from "../../../src/providers/claude/cli-identity.js";
+import { CLAUDE_BETA_FALLBACK } from "../../../src/providers/claude/constants.js";
 
 void test("detectClaudeVersion returns a semver-shaped string", () => {
 	const version = detectClaudeVersion();

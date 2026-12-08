@@ -21,22 +21,18 @@ import type {
 	CatalogSnapshot,
 } from "../../src/providers/base/catalog-cache.js";
 import { ModelCatalogCache } from "../../src/providers/base/catalog-cache.js";
+import { ClaudeAdapter } from "../../src/providers/claude/adapter.js";
+import { fetchClaudeModels } from "../../src/providers/claude/catalog.js";
+import { claudeRequestBody } from "../../src/providers/claude/request.js";
+import { CodexAdapter } from "../../src/providers/codex/adapter.js";
+import { fetchCodexModels } from "../../src/providers/codex/catalog.js";
+import { isCodexPermanentRefreshError } from "../../src/providers/codex/oauth.js";
 import {
-	ClaudeAdapter,
-	claudeRequestBody,
-	fetchClaudeModels,
-} from "../../src/providers/claude/adapter.js";
-import {
-	CodexAdapter,
 	codexRequestBody,
-	fetchCodexModels,
-	isCodexPermanentRefreshError,
 	projectCodexMessages,
-} from "../../src/providers/codex/adapter.js";
-import {
-	CopilotAdapter,
-	fetchCopilotModels,
-} from "../../src/providers/copilot/adapter.js";
+} from "../../src/providers/codex/request.js";
+import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
+import { fetchCopilotModels } from "../../src/providers/copilot/catalog.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { PoolAdapter } from "../../src/providers/pool/adapter.js";
 import { poolKey } from "../../src/providers/pool/family.js";

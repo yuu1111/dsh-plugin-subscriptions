@@ -22,19 +22,13 @@ import {
 	waitFromReset,
 } from "../../src/core/rate-limit.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
-import {
-	ClaudeAdapter,
-	claudeRateLimitReset,
-} from "../../src/providers/claude/adapter.js";
-import {
-	CodexAdapter,
-	codexRateLimitReset,
-} from "../../src/providers/codex/adapter.js";
+import { ClaudeAdapter } from "../../src/providers/claude/adapter.js";
+import { claudeRateLimitReset } from "../../src/providers/claude/errors.js";
+import { CodexAdapter } from "../../src/providers/codex/adapter.js";
+import { codexRateLimitReset } from "../../src/providers/codex/errors.js";
 import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
-import {
-	GrokAdapter,
-	grokRateLimitReset,
-} from "../../src/providers/grok/adapter.js";
+import { GrokAdapter } from "../../src/providers/grok/adapter.js";
+import { grokRateLimitReset } from "../../src/providers/grok/errors.js";
 
 /** A fixed clock, so every expectation is an exact number rather than a window. */
 const NOW = 1_800_000_000_000;
