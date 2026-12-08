@@ -154,7 +154,6 @@ void test("reported cache shows the five native model families without duplicate
 });
 
 void test("Hydrogen xhigh joins its family as a fourth effort", () => {
-	// Upstream reports thinkingLevel 100 for -xhigh, which is outside the LOW/MEDIUM/HIGH enum.
 	const groups = groupAntigravityModels([
 		{
 			id: "gemini-4-hydrogen-low",

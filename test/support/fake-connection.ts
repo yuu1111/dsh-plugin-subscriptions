@@ -1,12 +1,3 @@
-/**
- * Fake host `connection` service for the RPC specs. The node half mounts its
- * endpoints as exact POST Fetch routes under `/api`
- * (`/api/subscriptions-auth.<endpoint>`); this fake records those routes and
- * exposes a ConnectionRpcHandler-shaped caller that drives them the way the
- * browser does — `client-request` envelope in, `server-response` envelope
- * out — so the specs keep asserting on plain RpcResult values.
- */
-
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc.js";
 import type { RpcResult } from "../../src/core/compat.js";
 import { isRecord } from "../../src/core/is-record.js";
@@ -21,13 +12,10 @@ interface FakeRoute {
  * プラグインに渡す偽の接続とそのテスト用操作
  */
 export interface FakeConnection {
-	// Value to `ctx.provide('connection', ...)`.
 	connection: {
 		fetch: { register: (route: FakeRoute) => () => Promise<void> };
 	};
-	// Whether the plugin registered at least one `subscriptions-auth` route.
 	registered: () => boolean;
-	// Call one endpoint through its registered route and unwrap the RPC result.
 	handler: ConnectionRpcHandler;
 }
 

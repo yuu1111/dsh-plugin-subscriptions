@@ -1,12 +1,3 @@
-/**
- * PoolUsageTracker's negative cache: a fetch failure must gate retries the
- * same way a success does, or a progressively rate-limited usage endpoint
- * (Anthropic's `/oauth/usage`: 429 with a `retry-after` that grows on every
- * hit inside the window) never gets a chance to recover — see upstream
- * issue #46. Credential failures are the one exception: they cost no
- * network round trip and must stay live so a fixed login rejoins instantly.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
@@ -171,8 +162,6 @@ void test("snapshotFor: a rate limit after a prior success serves the stale snap
 	const first = await tracker.snapshotFor("claude", "a1");
 	assert.deepEqual(first, OK_USAGE);
 
-	// Past the 10ms TTL, so the next call re-fetches instead of serving the
-	// fresh-cache fast path.
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	rateLimited = true;
 	const second = await tracker.snapshotFor("claude", "a1");
@@ -183,8 +172,6 @@ void test("snapshotFor: a rate limit after a prior success serves the stale snap
 	);
 	assert.equal(calls.count, 2);
 
-	// Still cooling down: repeat calls (forced or not) keep serving the
-	// stale snapshot rather than re-hitting the endpoint or throwing.
 	const third = await tracker.snapshotFor("claude", "a1");
 	const forced = await tracker.snapshotFor("claude", "a1", true);
 	assert.deepEqual(third, OK_USAGE);
@@ -204,7 +191,6 @@ void test("snapshotFor: the stale snapshot is carried across consecutive failure
 	let answer: ProviderUsage | "rate-limited" = OK_USAGE;
 	const { tracker, calls } = trackerOf(() => {
 		if (answer === "rate-limited") {
-			// A short retry-after so the cooldown expires within the test.
 			return Promise.reject(
 				new OAuthEndpointError(
 					"claude usage token endpoint error (HTTP 429)",
@@ -221,13 +207,9 @@ void test("snapshotFor: the stale snapshot is carried across consecutive failure
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	answer = "rate-limited";
 
-	// First failure: the snapshot on record is carried onto the failure entry.
 	assert.deepEqual(await tracker.snapshotFor("claude", "a1"), OK_USAGE);
 	assert.equal(calls.count, 2);
 
-	// The cooldown expires and the retry fails AGAIN. The entry being replaced
-	// is now a failure entry, not a snapshot — its carried snapshot must be
-	// carried forward once more rather than dropped.
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	assert.deepEqual(
 		await tracker.snapshotFor("claude", "a1"),
@@ -242,7 +224,6 @@ void test("snapshotFor: the stale snapshot is carried across consecutive failure
 	);
 	assert.equal(calls.count, 3);
 
-	// A later success replaces the stale snapshot for real.
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	answer = FRESH_USAGE;
 	assert.deepEqual(await tracker.snapshotFor("claude", "a1"), FRESH_USAGE);

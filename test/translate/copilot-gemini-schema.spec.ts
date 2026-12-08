@@ -1,11 +1,3 @@
-/**
- * Unit tests for Copilot Gemini `/chat/completions` tool-schema sanitization.
- * Covers DSH built-in tool shapes (`str_replace_editor`, `run_workflow`,
- * `propose_action`, `cordis_inspect_query`) as well as MCP/JSON Schema
- * constructs rejected by Copilot's Gemini proxy with HTTP 400
- * `invalid_request_body`.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defined } from "../../src/core/defined.js";
@@ -165,7 +157,6 @@ void test("normalizes JSON Schema type arrays (nullable single-type and multi-ty
 	assert.deepEqual(props.count, { type: "number", nullable: true });
 	assert.deepEqual(props.onlyNull, { type: "string", nullable: true });
 
-	// Multi-type array becomes distinct-type `anyOf` with no sibling `type` or `nullable`.
 	assert.equal("type" in defined(props.value, "props.value is missing"), false);
 	assert.equal(
 		"nullable" in defined(props.value, "props.value is missing"),
@@ -185,7 +176,6 @@ void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+
 	const schema: Record<string, unknown> = {
 		type: "object",
 		properties: {
-			// Disjoint object union (Codex create_thread / WorkIQ retrieve pattern)
 			target: {
 				anyOf: [
 					{
@@ -206,7 +196,6 @@ void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+
 					},
 				],
 			},
-			// Overlapping scalar anyOf (magpie#5952)
 			label: {
 				anyOf: [{ type: "string", enum: ["a", "b"] }, { type: "string" }],
 			},
@@ -216,7 +205,6 @@ void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+
 					{ type: "integer", minimum: 5, maximum: 20 },
 				],
 			},
-			// Sibling `type` beside nullable `anyOf` (magpie#4374)
 			typedNullable: {
 				type: "string",
 				anyOf: [{ type: "string" }, { type: "null" }],
@@ -243,7 +231,6 @@ void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+
 		required: ["target"],
 	});
 
-	// Root-level union collapses into an object schema with shared required fields.
 	const rootUnion: Record<string, unknown> = {
 		anyOf: [
 			{
@@ -306,7 +293,6 @@ void test("handles bare arrays, tuple prefixItems, array enums, non-string enums
 			cyclic: { $ref: "#/$defs/Node" },
 			boolTrue: true,
 			boolFalse: false,
-			// Property names matching stripped keywords must NEVER be dropped.
 			format: {
 				type: "string",
 				format: "uri",

@@ -1,10 +1,3 @@
-/**
- * Same-subscription account pools: aggregation by catalog wire id, member
- * selection (priority failover and quota-aware urgency with sticky
- * hysteresis), stream failover (switch before the first chunk, never after),
- * extra tier listing, and capability intersection. Members are fake adapters.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../../support/keep-alive.js";
@@ -213,7 +206,6 @@ void test("pool context intersects each account and each model, including same-p
 class FakeAdapter extends LlmAdapter implements AccountAwareAdapter {
 	calls = 0;
 	readonly accounts: string[] = [];
-	// resolveModel calls that bypassed the own-model seam (must stay zero from the pool).
 	directResolves = 0;
 
 	constructor(
@@ -535,7 +527,6 @@ void test("buildAccountPools does not cross providers or invent a family key", (
 		codex: source("codex", ["gpt-5.4"]),
 		claude: source("claude", ["claude-sonnet-4-5-20250929"]),
 	});
-	// Each model stays on its own provider — even when the wire id matches.
 	assert.deepEqual(
 		pools
 			.get(poolKey("codex", "gpt-5.4"))
@@ -577,7 +568,6 @@ void test("buildAccountPools only pools accounts whose catalog lists the model",
 		{ provider: "claude", account: "plus", model: "sonnet" },
 		{ provider: "claude", account: "max", model: "sonnet" },
 	]);
-	// Only the Max account lists Opus — pinned to Max, still in the picker.
 	assert.deepEqual(pools.get(poolKey("claude", "opus"))?.members, [
 		{ provider: "claude", account: "max", model: "opus" },
 	]);
@@ -607,7 +597,6 @@ void test("modelsForProvider lists only extra tiers, not account pools", async (
 		["smart"],
 	);
 	assert.equal(extras[0]?.provider, "codex");
-	// The account pool reuses the catalog row — it is not listed again.
 	assert.equal(
 		extras.some((model) => model.id === "m"),
 		false,
@@ -771,10 +760,6 @@ void test("quota_aware: the most urgent window (soon reset, plenty left) wins", 
 for (const strategy of ["quota_aware", "quota_normalized"] as const) {
 	void test(`${strategy}: independently selects across mixed session and weekly windows`, async () => {
 		const codex = new FakeAdapter((_options, account) => serveOk(account));
-		// a1: Session window has 3h left (ratio ~1.33), weekly window has 6d left (ratio ~1.05)
-		// a2: Session window has 5h left (ratio 1.0), weekly window has 36h (~1.5d) left with 95% quota (ratio ~4.4)
-		// Under absolute ms scoring, a1's 3h session would dwarf a2's 36h weekly window.
-		// Under normalized burn rate ratios, a2's expiring weekly quota correctly outranks a1.
 		const { pool } = makePool(
 			{ codex },
 			{
@@ -1026,7 +1011,6 @@ for (const strategy of [
 		assert.deepEqual(codex.accounts, ["a1", "a2"]);
 		firstUsed = 0;
 		usage.invalidate("codex", "a1");
-		// A new session has no priority stickiness to the second account.
 		await collect(
 			pool.stream({ ...OPTIONS, sessionId: SessionId("after-reset") }),
 		);
@@ -1088,7 +1072,6 @@ void test("quota_aware: an account without telemetry sinks behind a measured one
 		{
 			strategy: "quota_aware",
 			families: family,
-			// a1 has no fetcher (urgency 0); a2 is measured — even 90% used wins.
 			usage: usageFetchers({ "copilot/a2": windowUsage(90, 60 * 60_000) }),
 		},
 	);
@@ -1227,11 +1210,6 @@ void test("stream: a transient failure does not invalidate the usage snapshot", 
 });
 
 void test("stream: quota_aware selection never re-hits a usage endpoint still cooling down from a 429 (issue #46)", async () => {
-	// Every quota_aware stream() re-consults quotaFor for every usable member
-	// (see select() above), so a real completion loop calls it once per
-	// request. Anthropic's usage endpoint rate-limits progressively — each hit
-	// inside the retry-after window pushes the next one further out — so
-	// retrying it on every request permanently locks the account out.
 	const usageCalls: string[] = [];
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",

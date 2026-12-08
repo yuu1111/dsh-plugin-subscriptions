@@ -67,8 +67,6 @@ void test("Codex Web Search sends the standalone contract and normalizes citatio
 	const headers = new Headers(captured?.headers);
 	assert.equal(headers.get("authorization"), "Bearer secret");
 	assert.equal(headers.get("chatgpt-account-id"), "acct-1");
-	// Same originator as every other Codex call in this plugin; a plugin-specific
-	// value is not a client ChatGPT's Codex backend knows.
 	assert.equal(headers.get("originator"), "codex_cli_rs");
 	assert.match(String(headers.get("user-agent")), /\S/);
 	assert.deepEqual(JSON.parse(requestBody(captured)), {
@@ -203,7 +201,6 @@ void test("the Codex web_search switch drives provider availability, not the hos
 	});
 	assert.equal(gated.available(), true);
 	enabled = false;
-	// Read per call: flipping the switch must not need a re-registration.
 	assert.equal(gated.available(), false);
 });
 
@@ -219,16 +216,12 @@ void test("a disabled Codex provider releases the seam instead of holding it", a
 			enabled: () => enabled,
 		}),
 	);
-	// Sole provider, switched off: the seam reports its own unavailable error
-	// rather than running Codex or losing the host's tool.
 	await assert.rejects(
 		web.search({ query: "q" }),
 		(error: unknown) =>
 			(error as { code?: string }).code === "WEB_PROVIDER_UNAVAILABLE",
 	);
 
-	// A second provider must win while Codex is off, and collide once it is on:
-	// this is why the plugin no longer pins `searchProvider` for the whole host.
 	web.registerSearchProvider({
 		id: "other",
 		available: () => true,

@@ -1,5 +1,3 @@
-/** Offline checks for session identity; cache hit rates require live evidence. */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";

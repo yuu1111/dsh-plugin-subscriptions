@@ -263,9 +263,6 @@ void test("provider settings RPC edits picker visibility without losing the edit
 		};
 		const old = create(Date.now() - 1000);
 		assert.deepEqual(old, []);
-		// Grok still supplies image_generate while only Codex is disabled, and a
-		// disabled Codex web_search withdraws this plugin's search provider rather
-		// than denying the host's own web_search tool to every other provider.
 		assert.deepEqual(create(Date.now() + 1000), []);
 		assert.equal(
 			(
@@ -480,7 +477,6 @@ void test("Antigravity registers the real multi-account adapter with provider se
 		const call = (endpoint: string, payload: unknown) =>
 			connection.handler(endpoint, payload, new AbortController().signal);
 
-		// Antigravity is disabled by default even when saved accounts already exist.
 		assert.deepEqual(await adapter.listModels("antigravity"), []);
 		await assert.rejects(
 			() => adapter.resolveModel("antigravity", "m1"),
@@ -522,7 +518,6 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			false,
 		);
 
-		// Manually enabling Antigravity activates routes immediately without restarting.
 		assert.equal(
 			(
 				await call("setProviderEnabled", {
@@ -575,8 +570,6 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			(await adapter.listModels("antigravity")).map((model) => model.id),
 			["m2"],
 		);
-		// Status carries local visibility without fetching a catalog. Closing the
-		// manager refreshes status, so the usage panel can re-filter cached quotas.
 		const hadOwnList = Object.hasOwn(adapter, "listOwnModels");
 		const savedList = Object.getOwnPropertyDescriptor(adapter, "listOwnModels");
 		adapter.listOwnModels = async () => {
@@ -636,7 +629,6 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			).ok,
 			false,
 		);
-		// Disabling again hides models and blocks dispatch while keeping saved accounts intact.
 		assert.equal(
 			(
 				await call("setProviderEnabled", {

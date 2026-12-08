@@ -240,11 +240,6 @@ void test("registered plugin refreshes at startup and hourly, while menus and di
 		assert.equal(requests, 1, "six-minute-old cached menu reads do not fetch");
 		t.mock.timers.tick(54 * 60_000);
 		await waitUntil(() => requests >= 2, 5_000);
-		// The hour is counted from when the job's first run COMPLETES; if it
-		// finished during the six-minute menu-read window the timer lands a few
-		// minutes past the hour. Allow that bounded slack without ticking while a
-		// discovery run is still waiting on real file I/O (which would expire
-		// DISCOVERY_TIMEOUT_MS under fake timers).
 		for (let extra = 0; extra < 10 && requests < 2; extra++) {
 			t.mock.timers.tick(60_000);
 			await waitUntil(() => requests >= 2, 500);

@@ -64,6 +64,7 @@ import {
 	toResponsesInput,
 	toResponsesTools,
 } from "../../translate/responses.js";
+import { AccountCatalogSet } from "../base/account-catalogs.js";
 import {
 	type AccountTokenManager,
 	unionAccountCatalogs,
@@ -74,7 +75,7 @@ import {
 	isDiscoveryAborted,
 	isDiscoveryAuthFailure,
 	isMissingOrInvalidCredential,
-	ModelCatalogCache,
+	type ModelCatalogCache,
 } from "../base/catalog-cache.js";
 import type { DiscoveredModel, ModelEntry } from "../base/models.js";
 import {
@@ -1316,22 +1317,17 @@ export function projectCodexMessages(messages: readonly Message[]): Message[] {
  * Codex wire adapter: one instance serves the `codex` provider route.
  */
 export class CodexAdapter extends LlmAdapter {
-	private readonly catalog: ModelCatalogCache;
-	// In-memory catalogs for non-default accounts (the persisted cache is the default's).
-	private readonly accountCatalogs = new Map<string, ModelCatalogCache>();
-	private accountCatalogsInvalidated = false;
-	private readonly invalidatedAccounts = new Set<string>();
-	// Account whose snapshot currently lives in {@link catalog}; cleared on default change.
-	private catalogOwner: string | undefined;
+	private readonly catalogs: AccountCatalogSet;
 
 	constructor(private readonly options: CodexAdapterOptions) {
 		super();
 		codexClientVersion(options.clientVersion);
-		this.catalog = new ModelCatalogCache(
-			options.catalogStore,
-			undefined,
-			options.onCatalogChanged,
-		);
+		this.catalogs = new AccountCatalogSet({
+			catalogStore: options.catalogStore,
+			accountCatalogStore: options.accountCatalogStore,
+			onCatalogChanged: options.onCatalogChanged,
+			defaultAccount: () => options.tokens.defaultAccount(),
+		});
 	}
 
 	// Discovery fetcher: resolves the session through the refresh-aware path.
@@ -1353,58 +1349,12 @@ export class CodexAdapter extends LlmAdapter {
 
 	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
-		if (account === undefined) {
-			this.accountCatalogsInvalidated = true;
-			this.invalidatedAccounts.clear();
-		} else {
-			this.invalidatedAccounts.add(account);
-		}
-		// invalidate() also drops the persisted snapshot, so a logged-out account
-		// cannot resurface its models from disk.
-		if (account === undefined) {
-			for (const cache of this.accountCatalogs.values()) {
-				cache.invalidate();
-			}
-			this.accountCatalogs.clear();
-		} else {
-			this.accountCatalogs.get(account)?.invalidate();
-			this.accountCatalogs.delete(account);
-		}
-		if (
-			account === undefined ||
-			this.catalogOwner === account ||
-			this.catalogOwner === undefined
-		) {
-			this.catalogOwner = undefined;
-			this.catalog.invalidate();
-		}
+		this.catalogs.clear(account);
 	}
 
 	// Default and secondary accounts each seed their own persisted catalog.
-	private async catalogFor(account?: string): Promise<ModelCatalogCache> {
-		const defaultKey = await this.options.tokens.defaultAccount();
-		const key = account ?? defaultKey;
-		if (key === undefined || key === defaultKey) {
-			if (this.catalogOwner !== undefined && this.catalogOwner !== defaultKey) {
-				this.catalog.invalidate();
-			}
-			this.catalogOwner = defaultKey;
-			return this.catalog;
-		}
-		let cache = this.accountCatalogs.get(key);
-		if (cache === undefined) {
-			cache = new ModelCatalogCache(
-				this.options.accountCatalogStore?.(key),
-				undefined,
-				this.options.onCatalogChanged,
-			);
-			const invalidated = this.invalidatedAccounts.delete(key);
-			if (this.accountCatalogsInvalidated || invalidated) {
-				cache.invalidate();
-			}
-			this.accountCatalogs.set(key, cache);
-		}
-		return cache;
+	private catalogFor(account?: string): Promise<ModelCatalogCache> {
+		return this.catalogs.catalogFor(account);
 	}
 
 	// Picker rows for discovered entries (the wire id doubles as the route id).

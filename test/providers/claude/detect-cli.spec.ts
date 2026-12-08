@@ -1,9 +1,3 @@
-/**
- * Runtime detection of the locally installed Claude Code CLI version and
- * beta flags.  Exercises both the happy path (claude binary on $PATH) and
- * the fallback path (binary absent or broken).
- */
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,8 +9,6 @@ import {
 	detectClaudeVersion,
 } from "../../../src/providers/claude/adapter.js";
 
-// detectClaudeVersion
-
 void test("detectClaudeVersion returns a semver-shaped string", () => {
 	const version = detectClaudeVersion();
 	assert.match(version, /^\d+\.\d+\.\d+$/, `expected semver, got "${version}"`);
@@ -27,7 +19,6 @@ void test("detectClaudeVersion fallback is a valid semver", () => {
 });
 
 void test("detectClaudeVersion returns the fallback when claude is not in PATH", () => {
-	// Temporarily break PATH so `claude` cannot be found.
 	const original = process.env.PATH;
 	try {
 		process.env.PATH = "";
@@ -65,7 +56,6 @@ void test("detectClaudeVersion falls back silently without logging when claude i
 	}
 });
 
-// A working CLI must win over the hard-coded fallback version.
 void test("detectClaudeVersion reads a resolvable CLI rather than the fallback", () => {
 	const bin = join(
 		mkdtempSync(join(tmpdir(), "claude-probe-")),
@@ -89,7 +79,6 @@ void test("detectClaudeVersion reads a resolvable CLI rather than the fallback",
 	}
 });
 
-// The fallback must remain above the currently documented model floor.
 void test("detectClaudeVersion fallback is new enough for currently gated models", () => {
 	const [major, minor, patch] =
 		CLAUDE_CLI_FALLBACK_VERSION.split(".").map(Number);
@@ -101,8 +90,6 @@ void test("detectClaudeVersion fallback is new enough for currently gated models
 		major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 251))),
 	);
 });
-
-// CLAUDE_BETA_FALLBACK
 
 const EXPECTED_FLAGS = [
 	"claude-code-20250219",
@@ -122,7 +109,6 @@ void test("CLAUDE_BETA_FALLBACK is a well-formed comma-separated flag list", () 
 		"no leading/trailing commas",
 	);
 	for (const flag of CLAUDE_BETA_FALLBACK.split(",")) {
-		// Dates appear both dashed (oauth-2025-04-20) and compact (claude-code-20250219).
 		assert.match(
 			flag,
 			/^[a-z][\w-]+-\d{4}-?\d{2}-?\d{2}$/,

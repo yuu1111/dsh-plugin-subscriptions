@@ -1,10 +1,5 @@
-/**
- * Unit tests for the codex identity claims and the two subscription tools:
- * unsigned-JWT claim decoding, request building, response parsing, and the
- * error paths — all via injected fetch, no network.
- */
 
-import assert from "node:assert/strict";
+import assert from "node:assert/strict"
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -360,7 +355,6 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 		);
 	}) as FetchFn;
 
-	// Codex configured but logged out, grok logged in → the grok endpoint serves.
 	const tool = createImageGenerateTool({
 		codexTokens: memoryTokens<CodexSession>(undefined),
 		grokTokens: memoryTokens(grokSession),
@@ -384,7 +378,6 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 	assert.ok(imagePath.endsWith(".jpg"), "sniffed jpeg extension");
 	assert.deepEqual(readFileSync(imagePath), jpeg);
 
-	// Codex logged in → codex wins even with grok configured.
 	const codexFirst = createImageGenerateTool({
 		codexTokens: memoryTokens(codexSession),
 		grokTokens: memoryTokens(grokSession),
@@ -397,11 +390,9 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 		"https://chatgpt.com/backend-api/codex/images/generations",
 	);
 
-	// provider: 'grok' → grok preferred even with codex logged in.
 	await codexFirst.execute({ prompt: "a cat", provider: "grok" }, fakeExec());
 	assert.equal(requests[2]?.url, "https://api.x.ai/v1/images/generations");
 
-	// provider: 'grok' with grok logged out → codex serves as fallback.
 	const grokPreferred = createImageGenerateTool({
 		codexTokens: memoryTokens(codexSession),
 		grokTokens: memoryTokens<GrokSession>(undefined),
@@ -417,7 +408,6 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 		"https://chatgpt.com/backend-api/codex/images/generations",
 	);
 
-	// Neither logged in → the standard log-in hint.
 	const loggedOut = createImageGenerateTool({
 		codexTokens: memoryTokens<CodexSession>(undefined),
 		grokTokens: memoryTokens<GrokSession>(undefined),
@@ -655,7 +645,6 @@ void test("image_generate: text-only route degrades to text without saving attac
 	assert.equal(value.images, undefined);
 	assert.equal(saved.length, 0, "no attachment commit on a text-only route");
 
-	// No llm service at all → same text-only degradation (non-throwing).
 	const noLlm = createImageGenerateTool({
 		codexTokens: memoryTokens(codexSession),
 		fetchFn,
@@ -956,8 +945,6 @@ void test("image_generate: nested dispatch defers no context (code mode injects 
 	const value = (await tool.execute({ prompt: "a square" }, exec)) as {
 		images?: unknown[];
 	};
-	// The render output carries the image block; the harness's code mode defers
-	// image-bearing sub-results itself, so the tool must not defer a duplicate.
 	assert.equal((value.images ?? []).length, 1);
 	assert.equal(deferred.length, 0);
 });
@@ -1072,7 +1059,6 @@ for (const provider of ["gpt", "grok"] as const) {
 					(rendered[0] as { text: string }).text,
 					/Image references/,
 				);
-				// Same structured reference is usable immediately inside a nested Code Mode call.
 				await tool.execute(
 					{
 						prompt: "make it brighter",

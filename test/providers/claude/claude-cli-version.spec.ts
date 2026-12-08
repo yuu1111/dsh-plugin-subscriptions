@@ -48,7 +48,6 @@ function tokens(): AccountTokenManager<ClaudeSession> {
 }
 
 void test("Claude Code version floor is the newer of the local CLI and the bundled fallback", () => {
-	// An outdated local install must not pin requests below what new models need.
 	assert.deepEqual(
 		claudeCliVersionFloor(() => OLD_LOCAL),
 		{ version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" },
@@ -89,7 +88,6 @@ void test("Claude Code version lookup reads npm latest without credentials and n
 	assert.equal(probes, 1);
 	assert.deepEqual(cache.current(), { version: "2.1.999", source: "npm" });
 
-	// npm behind the floor (a newer local CLI) keeps the floor.
 	const local = new ClaudeCliVersionCache(
 		async () => Response.json({ version: "2.1.999" }),
 		undefined,
@@ -99,7 +97,6 @@ void test("Claude Code version lookup reads npm latest without credentials and n
 	assert.equal(await local.resolve(), NEWER);
 	assert.deepEqual(local.current(), { version: NEWER, source: "local" });
 
-	// An unreachable registry serves the floor.
 	const offline = new ClaudeCliVersionCache(
 		async () => new Response("", { status: 503 }),
 		undefined,
@@ -181,8 +178,6 @@ void test("Claude turns present the resolved Claude Code version", async () => {
 });
 
 void test("Settings waits out the first version lookup, but not a stalled refresh", async () => {
-	// Cold: the first lookup is awaited past the refresh budget, so a slow
-	// registry is not misreported as a fallback.
 	let calls = 0;
 	const cache = new ClaudeCliVersionCache(
 		() => {
@@ -204,7 +199,6 @@ void test("Settings waits out the first version lookup, but not a stalled refres
 		version: "2.1.999",
 		source: "npm",
 	});
-	// Warm: a stalled refresh shows the last result promptly.
 	cache.invalidate();
 	const started = Date.now();
 	assert.deepEqual(await presentedVersion(cache, 20)(), {
@@ -212,7 +206,6 @@ void test("Settings waits out the first version lookup, but not a stalled refres
 		source: "npm",
 	});
 	assert.ok(Date.now() - started < 150);
-	// A registry that never answers is bounded by the lookup deadline, then reported as the fallback.
 	const offline = new ClaudeCliVersionCache(
 		() => new Promise(noop),
 		undefined,

@@ -10,7 +10,6 @@ const primitives = pathToFileURL(
 		.replace("package.json", "src/client/index.ts"),
 ).href;
 
-// tsx leaves node_modules out of tsconfig, so primitives' .tsx would compile with the classic JSX runtime.
 registerHooks({
 	resolve(specifier, context, nextResolve) {
 		return specifier === "@deepseek-ai/dsh-client-ui-primitives/client"

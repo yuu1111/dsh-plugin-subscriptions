@@ -172,8 +172,6 @@ function store(
 }
 
 void test("image request targets fit the long edge and carry both host projection shapes", () => {
-	// Pre-0.1.7 hosts read maxPixels, 0.1.7+ hosts read width/height, and
-	// 0.2.3+ hosts additionally require maxImageBytes/imageTargetBytes.
 	assert.deepEqual(imageRequestTarget(WIDE, LIMIT), {
 		width: 2000,
 		height: 949,
@@ -352,7 +350,6 @@ void test("a limited route sends oversized images downscaled and leaves the rest
 		mediaType: "image/jpeg",
 		dataBase64: "cw==",
 	});
-	// The reference the model may reuse still names the stored attachment.
 	assert.match(
 		(message.content[1] as { text: string }).text,
 		/"attachmentId":"wide","mediaType":"image\/png","bytes":9,"width":2560/,
@@ -529,8 +526,6 @@ void test("this host records image offloads", () => {
 });
 
 void test("Claude asks the host to offload the oldest images instead of sending an oversized request", async () => {
-	// 7 images of 3.75MB raw (5MB base64) total 35MB, over the 20MiB budget;
-	// offloading the oldest 3 leaves 4 (20MB), which fits.
 	const raw = 3_750_000;
 	const refs = Array.from({ length: 7 }, (_, index) => ({
 		...SMALL,

@@ -1,11 +1,3 @@
-/**
- * Pool health bookkeeping: failure classification (which error codes switch
- * members, with what cooldown, and which rethrow) and the cooldown registry
- * (expiry, longest-cooldown-wins, per-provider and per-account clear).
- * Records are account-granular: one account's cooldown never parks another
- * account of the same provider.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
@@ -54,7 +46,6 @@ void test("classifyPoolFailure: claude quota failures stay member-scoped (per-mo
 });
 
 void test("classifyPoolFailure: an Antigravity quota parks only the exhausted model", () => {
-	// One model's 35-hour quota reset must not park the account's other models.
 	const error = new LlmError("quota", "RATE_LIMIT", {
 		providerRetryAfterMs: 35 * 3_600_000,
 	});
@@ -97,9 +88,6 @@ void test("classifyPoolFailure: auth failures park the account until re-login", 
 });
 
 void test("classifyPoolFailure: a suspended account parks the whole account like an auth failure", () => {
-	// A terms-of-service ban is permanent and account-wide: retrying the member can
-	// never succeed, so the pool must switch away from every model on it, while the
-	// verdict is not a credential fault and keeps its own reason on the record.
 	const error = new LlmError("account suspended", ACCOUNT_SUSPENDED_CODE);
 	assert.equal(error.code, "ACCOUNT_SUSPENDED");
 	assert.deepEqual(classifyPoolFailure(error, "antigravity"), {
@@ -108,7 +96,6 @@ void test("classifyPoolFailure: a suspended account parks the whole account like
 		reason: "ACCOUNT_SUSPENDED",
 		scope: "account",
 	});
-	// The suspension outranks the model-scoped lane Antigravity uses for quotas.
 	assert.deepEqual(classifyPoolFailure(error, "claude"), {
 		action: "switch",
 		cooldownMs: AUTH_COOLDOWN_MS,
@@ -204,7 +191,6 @@ void test("PoolHealthRegistry: an account-wide record parks every member of the 
 		registry.isMemberAvailable("codex", "a1", "gpt-5.4-mini", 1000),
 		false,
 	);
-	// Another account of the same provider and other providers are untouched.
 	assert.equal(
 		registry.isMemberAvailable("codex", "a2", "gpt-5.4", 1000),
 		true,
@@ -229,7 +215,6 @@ void test("PoolHealthRegistry: earliestRecovery reports the soonest expiry among
 	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "QUOTA", 0);
 	registry.markUnavailable(memberKey("claude", "a1", "b"), 3000, "QUOTA", 0);
 	assert.equal(registry.earliestRecovery(keys, 0), 3000);
-	// Expired records are dropped, not reported.
 	assert.equal(registry.earliestRecovery(keys, 5000), 9000);
 });
 
@@ -246,7 +231,6 @@ void test("PoolHealthRegistry: earliestRecovery ignores records outside the give
 		memberKey("codex", "a1", "a"),
 		accountKey("codex", "a1"),
 	]);
-	// The unrelated pool's sooner recovery must not shape this pool's hint.
 	assert.equal(registry.earliestRecovery(keys, 0), 9000);
 });
 

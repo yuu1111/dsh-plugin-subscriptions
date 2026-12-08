@@ -1,10 +1,3 @@
-/**
- * Login-gated model catalogs and live discovery: `listModels` returns [] when
- * logged out, maps discovered catalogs when logged in (via an injected fetch,
- * no network), and falls back to the static catalog with a warning on
- * discovery failure.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../support/keep-alive.js";
@@ -611,7 +604,6 @@ void test("codex discovery maps, filters hidden entries, and sorts by priority",
 	);
 	assert.equal(models[1]?.name, "GPT-5.2 Codex");
 	assert.equal(models[1]?.description, "newest");
-	// The TTL cache serves the second call without another fetch.
 	await adapter.listModels("codex");
 	assert.equal(calls(), 1);
 });
@@ -628,7 +620,6 @@ void test("resolveModel prefers discovered context window and reasoning efforts"
 		"the client-only ultra mode is dropped",
 	);
 	assert.equal(resolved.reasoning?.defaultEffort, "high");
-	// A model the catalog did not advertise falls back to static defaults.
 	const fallback = await adapter.resolveModel("codex", "gpt-unknown");
 	assert.equal(fallback.context?.contextWindow, 400_000);
 	assert.equal(fallback.reasoning?.efforts.length, 5);
@@ -648,15 +639,11 @@ void test("a configured default effort wins over the discovered one (codex)", as
 		resolved.reasoning?.efforts.map((effort) => effort.id),
 		["low", "high"],
 	);
-	// Unconfigured models keep the built-in default, untouched by the override.
 	const other = await adapter.resolveModel("codex", "gpt-5.1-codex");
 	assert.equal(other.reasoning?.defaultEffort, "high");
 });
 
 void test("a configured default the discovered catalog dropped does not reach the wire (codex)", async () => {
-	// The discovered catalog is the truth about what the model accepts, so a
-	// stale override (a level the backend stopped advertising) must fall back to
-	// the provider's own default instead of riding on every request.
 	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
@@ -678,9 +665,6 @@ void test("a configured default the discovered catalog dropped does not reach th
 });
 
 void test("a configured default extends only the built-in fallback list (codex)", async () => {
-	// With no discovered catalog the static list is a known-stale fallback, so a
-	// configured level it omits still has to be selectable — otherwise a newly
-	// shipped tier could never be chosen.
 	const adapter = codexAdapter({
 		session: codexSession,
 		fetchFn: fakeFetch(CODEX_MODELS_PAYLOAD).fetchFn,
@@ -700,10 +684,6 @@ void test("a configured default extends only the built-in fallback list (codex)"
 });
 
 void test("a configured default cannot invent a reasoning block for claude", async () => {
-	// Claude advertises efforts only through its live catalog; a model it does
-	// not cover exposes none, so the harness rejects an explicit effort before
-	// provider I/O rather than letting the API 400. A configured default must
-	// not manufacture the capability.
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
@@ -715,7 +695,6 @@ void test("a configured default cannot invent a reasoning block for claude", asy
 		(await claude.resolveModel("claude", "claude-opus-4-5")).reasoning,
 		undefined,
 	);
-	// Same with no configured default at all: unchanged from before the feature.
 	const plain = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
@@ -777,8 +756,6 @@ void test("grok discovery maps the data array", async () => {
 });
 
 void test("grok discovery exposes catalog context tiers and clamps the requested window", async () => {
-	// Both the api.x.ai list and the CLI catalog read the same injected payload:
-	// the ids come from the former, the window metadata from the latter.
 	const payload = {
 		data: [
 			{
@@ -810,13 +787,11 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 		models.map((model) => model.id),
 		["grok-4.7", "grok-4.6", "grok-4.3"],
 	);
-	// The catalog's tiers are the only source of the ceiling (issue #149).
 	assert.deepEqual(await adapter.contextLimits("grok-4.7"), {
 		default: 256_000,
 		max: 500_000,
 		options: [256_000, 500_000],
 	});
-	// A single extra tier combines with the scalar default so the choice is preserved.
 	assert.deepEqual(await adapter.contextLimits("grok-4.6"), {
 		default: 256_000,
 		max: 500_000,
@@ -826,13 +801,10 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 		default: 256_000,
 		max: 256_000,
 	});
-	// A request above the largest tier is capped; following the provider stays
-	// on the advertised default; a smaller request is honoured as-is.
 	assert.equal(
 		(await adapter.resolveModel("grok", "grok-4.7")).context?.contextWindow,
 		500_000,
 	);
-	// Models without a tier list can shrink but never grow past the default.
 	assert.equal(
 		(await adapter.resolveModel("grok", "grok-4.3")).context?.contextWindow,
 		256_000,
@@ -925,7 +897,6 @@ void test("claude logged in returns the static catalog", async () => {
 	);
 });
 
-// The subscription endpoint advertises each model's limits (#101).
 const CLAUDE_MODELS_PAYLOAD = {
 	data: [
 		{
@@ -972,7 +943,6 @@ void test("fetchClaudeModels carries the advertised context window and output ca
 			maxOutputTokens: 64_000,
 		},
 		{ id: "claude-bare", name: "Bare" },
-		// Malformed limits are dropped rather than poisoning the catalog.
 		{ id: "claude-odd", name: "Odd" },
 	]);
 });
@@ -985,15 +955,12 @@ void test("claude resolveModel serves discovered limits for models newer than th
 		discovery: true,
 		fetchFn: fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
 	});
-	// Not in the configured catalog: the endpoint's numbers win over the 200k/32k fallbacks.
 	const fresh = await claude.resolveModel("claude", "claude-opus-5-5");
 	assert.equal(fresh.context?.contextWindow, 1_000_000);
 	assert.equal(fresh.defaultMaxTokens, 128_000);
-	// Discovered but silent on limits: the fallbacks still apply.
 	const bare = await claude.resolveModel("claude", "claude-bare");
 	assert.equal(bare.context?.contextWindow, 200_000);
 	assert.equal(bare.defaultMaxTokens, 32_000);
-	// Unknown to discovery and configuration alike: unchanged behaviour.
 	const unknown = await claude.resolveModel("claude", "claude-unknown");
 	assert.equal(unknown.context?.contextWindow, 200_000);
 	assert.equal(unknown.defaultMaxTokens, 32_000);
@@ -1056,14 +1023,12 @@ void test("codex discovery flags models whose catalog advertises a fast service 
 					],
 					priority: 1,
 				},
-				// The legacy catalog spelling (codex-rs additional_speed_tiers).
 				{
 					slug: "gpt-5.2-codex-spark",
 					display_name: "Spark",
 					additional_speed_tiers: ["fast"],
 					priority: 2,
 				},
-				// A model without a fast tier gets no flag.
 				{ slug: "gpt-5.1-codex", display_name: "GPT-5.1 Codex", priority: 3 },
 			],
 		}).fetchFn,
@@ -1091,14 +1056,12 @@ void test("codex discovery flags models whose catalog advertises a fast service 
 	assert.deepEqual(await adapter.fastCapableModels(), ["gpt-5.2-codex"]);
 	assert.equal(await adapter.supportsFastTier("gpt-5.2-codex"), true);
 	assert.equal(await adapter.supportsFastTier("gpt-5.1-codex"), false);
-	// Discovery off (config override): no fast capability is claimed.
 	const staticAdapter = codexAdapter({
 		session: codexSession,
 		discovery: false,
 	});
 	assert.deepEqual(await staticAdapter.fastCapableModels(), []);
 	assert.equal(await staticAdapter.supportsFastTier("gpt-5.1-codex"), false);
-	// Logged out: no fast models, so the Speed toggle hides after logout.
 	const loggedOut = codexAdapter({ fetchFn });
 	assert.deepEqual(await loggedOut.fastCapableModels(), []);
 });
@@ -1143,8 +1106,6 @@ void test("codexRequestBody sends service_tier priority only on the fast tier", 
 });
 
 void test('codexRequestBody lowers the client-only "ultra" effort to "max" on the wire', () => {
-	// A preference saved before discovery stopped listing "ultra" must not
-	// reach the Responses API verbatim (HTTP 400); Codex itself sends "max".
 	const ultra = codexRequestBody(
 		{
 			provider: "codex",
@@ -1156,8 +1117,6 @@ void test('codexRequestBody lowers the client-only "ultra" effort to "max" on th
 		false,
 	);
 	assert.deepEqual(ultra.reasoning, { effort: "max", summary: "auto" });
-
-	// Every other effort is forwarded unchanged.
 	for (const effort of ["low", "medium", "high", "xhigh", "max"]) {
 		const body = codexRequestBody(
 			{
@@ -1298,9 +1257,6 @@ void test("codexRequestBody bounds tool-call ids without losing their pairings",
 	const collisionIds = (collision.input as Record<string, unknown>[]).map(
 		(item) => String(item.call_id),
 	);
-	// The orphaned reserved call now carries a repaired output of its own, so
-	// the id pairs are [reserved, reserved] then [hash, hash] instead of the
-	// pre-repair adjacency [reserved, hash, hash].
 	assert.equal(collisionIds[0], reserved);
 	assert.equal(collisionIds[1], reserved);
 	assert.equal(collisionIds[2], collisionIds[3]);
@@ -1458,8 +1414,6 @@ void test("claudeRequestBody marks every breakpoint one-hour when asked, and onl
 		cacheMarkers(long),
 		Array(4).fill({ type: "ephemeral", ttl: "1h" }),
 	);
-	// Dropping the ttl field must give back exactly the five-minute request, so
-	// nothing else about the body (tools, ordering, thinking, metadata) moved.
 	assert.equal(
 		JSON.stringify(long).replaceAll(',"ttl":"1h"', ""),
 		JSON.stringify(short),
@@ -1467,7 +1421,6 @@ void test("claudeRequestBody marks every breakpoint one-hour when asked, and onl
 });
 
 void test("claudeRequestBody never puts a one-hour mark after a five-minute one", () => {
-	// Anthropic answers 400 to that ordering, so one TTL per request is the invariant.
 	for (const ttl of ["5m", "1h"] as const) {
 		const history = claudeHistory(16);
 		const body = claudeRequestBody(
@@ -1493,7 +1446,6 @@ void test("claudeRequestBody never puts a one-hour mark after a five-minute one"
 });
 
 void test("claudeRequestBody keeps auxiliary calls (compaction, session titles) on five minutes even when 1h is set", () => {
-	// Preserve the existing auxiliary-request TTL rather than applying the 1h option.
 	for (const purpose of ["compaction", "session-title"] as const) {
 		const history = claudeHistory(16);
 		const body = claudeRequestBody(
@@ -1756,14 +1708,12 @@ void test("grok discovery merges CLI-catalog reasoning metadata by model id", as
 	assert.equal(models[0]?.description, "frontier");
 
 	const g46 = await adapter.resolveModel("grok", "grok-4.6");
-	// The CLI lists levels strongest-first; the harness contract is weakest-first.
 	assert.deepEqual(
 		g46.reasoning?.efforts.map((effort) => effort.id),
 		["low", "medium", "high", "xhigh"],
 	);
 	assert.equal(g46.reasoning?.efforts[2]?.name, "High Effort");
 	assert.equal(g46.reasoning?.efforts[2].description, "extensive reasoning");
-	// The top-level reasoning_effort wins over the double default flags.
 	assert.equal(g46.reasoning?.defaultEffort, "high");
 	assert.equal(g46.context?.contextWindow, 500_000);
 
@@ -1773,7 +1723,6 @@ void test("grok discovery merges CLI-catalog reasoning metadata by model id", as
 		["low", "medium", "high"],
 	);
 
-	// A model the CLI catalog does not cover exposes no efforts.
 	const build = await adapter.resolveModel("grok", "grok-build-0.1");
 	assert.equal(build.reasoning, undefined);
 	assert.equal(build.context?.contextWindow, 256_000);
@@ -1807,8 +1756,6 @@ void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids
 	});
 	await adapter.listModels("grok");
 	const g46 = await adapter.resolveModel("grok", "grok-4.6");
-	// Unknown ids (including Object.prototype keys) sort after the known tiers
-	// and keep their catalog order; the default is untouched by the reorder.
 	assert.deepEqual(
 		g46.reasoning?.efforts.map((effort) => effort.id),
 		[
@@ -2100,8 +2047,6 @@ void test("grok resolveModel on a cold cache fetches the catalog itself", async 
 		discovery: true,
 		fetchFn: grokDualFetch(),
 	});
-	// No listModels first: after a restart, a resumed session's prepareCall can
-	// be the first caller.
 	const resolved = await adapter.resolveModel("grok", "grok-4.6");
 	assert.deepEqual(
 		resolved.reasoning?.efforts.map((effort) => effort.id),
@@ -2112,7 +2057,6 @@ void test("grok resolveModel on a cold cache fetches the catalog itself", async 
 
 void test("grok resolveModel falls back to the persisted catalog when discovery fails", async () => {
 	const store = memoryCatalogStore({
-		// One hour old: well past the TTL, so only the fallback path can serve it.
 		at: Date.now() - 3_600_000,
 		models: [
 			{
@@ -2341,7 +2285,6 @@ const COPILOT_MODELS_PAYLOAD = {
 			name: "GPT-5.6 Sol",
 			model_picker_enabled: true,
 			policy: { state: "enabled" },
-			// The newer GPT families only list the Responses endpoint.
 			supported_endpoints: ["/responses", "ws:/responses"],
 			capabilities: {
 				supports: {
@@ -2383,7 +2326,6 @@ void test("copilot listModels maps the discovered catalog and filters unusable e
 		models.map((model) => model.id),
 		["gpt-4.1", "o4-mini", "gpt-5.6-sol"],
 	);
-	// Vision support from the catalog becomes the model's input modalities.
 	assert.deepEqual(models[0]?.inputModalities, ["text", "image"]);
 	assert.deepEqual(models[1]?.inputModalities, ["text"]);
 	assert.deepEqual(models[2]?.inputModalities, ["text", "image"]);
@@ -2400,13 +2342,10 @@ void test("copilot discovery records the wire protocol per model", async () => {
 		]),
 		[
 			["gpt-4.1", "chat-completions"],
-			// Both endpoints listed → the chat wire (models listing both accept it),
-			// with /responses availability recorded for the tools+effort reroute.
 			["o4-mini", "chat-completions"],
 			["gpt-5.6-sol", "responses"],
 		],
 	);
-	// The dual-protocol flag rides only entries listing /responses.
 	assert.equal(discovered[0]?.copilotResponses, undefined);
 	assert.equal(discovered[1]?.copilotResponses, true);
 	assert.equal(discovered[2]?.copilotResponses, true);
@@ -2416,7 +2355,6 @@ void test("copilot discovery records the wire protocol per model", async () => {
 void test("copilot discovery maps the supports.reasoning_effort array into efforts", async () => {
 	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
 	const discovered = await fetchCopilotModels(copilotSession, fetchFn);
-	// A model without the array (or with null/empty) exposes no efforts.
 	assert.equal(discovered[0]?.reasoning, undefined);
 	const o4 = discovered[1]?.reasoning;
 	assert.deepEqual(
@@ -2458,8 +2396,6 @@ void test("copilot discovery tolerates duplicate, empty, and null effort entries
 			],
 		}).fetchFn,
 	);
-	// Duplicates collapse and empty strings drop (the harness rejects duplicate
-	// effort ids); "max" survives with a display name.
 	assert.deepEqual(
 		models[0]?.reasoning?.efforts.map((effort) => [effort.id, effort.name]),
 		[
@@ -2484,9 +2420,6 @@ void test("copilot resolveModel serves discovered reasoning efforts", async () =
 		sol.reasoning?.efforts.map((effort) => effort.id),
 		["low", "medium", "high", "xhigh"],
 	);
-	// A model the catalog listed without efforts (and one it filtered out,
-	// falling back to static metadata) claims no reasoning at all: the harness
-	// then rejects explicit efforts before the API can 400.
 	assert.equal(
 		(await adapter.resolveModel("copilot", "gpt-4.1")).reasoning,
 		undefined,
@@ -2504,7 +2437,6 @@ void test("copilot resolveModel serves discovered context windows and modalities
 	assert.equal(resolved.context?.contextWindow, 1_000_000);
 	assert.deepEqual(resolved.inputModalities, ["text", "image"]);
 	assert.equal(resolved.defaultMaxTokens, 16_000);
-	// A model the catalog filtered out falls back to static/defaults.
 	const missing = await adapter.resolveModel("copilot", "policy-disabled");
 	assert.equal(missing.context?.contextWindow, 128_000);
 	assert.deepEqual(missing.inputModalities, ["text"]);
@@ -2637,8 +2569,6 @@ void test("copilot listModels without discovery serves the static catalog", asyn
 });
 
 void test("a member adapter keeps catalog rows and delegates pooled / extra ids", async () => {
-	// Account pools reuse the catalog wire id; configured tiers append extra
-	// picker rows. resolve/stream for an owned id go to the pool.
 	const delegated: string[] = [];
 	const fakePool = {
 		modelsForProvider: (provider: string) =>
@@ -3030,10 +2960,6 @@ const STALE_CODEX_SNAPSHOT: CatalogSnapshot = {
 };
 
 void test("codex discovery failure serves the last discovered catalog instead of the built-in one", async () => {
-	// The default account's persisted snapshot is stale (TTL lapsed), so the
-	// list refetches; the network is down. The account listed gpt-6-astra
-	// last time, and the built-in catalog does not know that model at all:
-	// demoting to it would fail every request with "No eligible account".
 	const warnings: string[] = [];
 	const { fetchFn } = fakeFetch({ error: "boom" }, 500);
 	const adapter = new CodexAdapter({
@@ -3065,9 +2991,6 @@ void test("codex discovery failure serves the last discovered catalog instead of
 });
 
 void test("codex hides an account whose token is rejected again after a forced refresh", async () => {
-	// A revoked login: the refresh grant still answers, but /models rejects
-	// the new token too. Listing the built-in catalog would route requests to
-	// the dead account and show phantom rows in the picker.
 	const warnings: string[] = [];
 	const { fetchFn, calls } = fakeFetch(
 		{ error: { code: "token_revoked" } },
@@ -3119,7 +3042,6 @@ void test("codex persists a non-default account catalog and reads it back when d
 		catalogStore: memoryCatalogStore(),
 		accountCatalogStore: storeFor,
 	});
-	// 'other' is not the default ('acct'), so its snapshot lands in its own store.
 	const discovered = await live.listOwnModels("codex", "other");
 	assert.ok(discovered.length > 0);
 	assert.deepEqual(
@@ -3135,8 +3057,6 @@ void test("codex persists a non-default account catalog and reads it back when d
 		"the default account keeps using the provider entry",
 	);
 
-	// A restart with the network down: the persisted snapshot is stale, the
-	// refetch fails, and the account still lists what it listed before.
 	const warnings: string[] = [];
 	const otherStore = stores.get("other");
 	assert.ok(otherStore);
@@ -3163,7 +3083,6 @@ void test("codex persists a non-default account catalog and reads it back when d
 	assert.ok(warning);
 	assert.match(warning, /last discovered catalog/);
 
-	// Logging the account out drops its snapshot from disk as well.
 	restarted.clearAccountCatalog("other");
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(stores.get("other")?.saved(), undefined);
@@ -3197,9 +3116,6 @@ void test("oauthEndpointError reads the code from both the RFC 6749 and the Open
 	assert.match(rfc.message, /HTTP 400\): gone/);
 	assert.equal(isCodexPermanentRefreshError(rfc), true);
 
-	// auth.openai.com answers a burned refresh token like this (observed
-	// 2026-09-24); the plugin must log the account out instead of retrying
-	// "token refresh failed" forever.
 	const envelope = await oauthEndpointError(
 		new Response(
 			JSON.stringify({
@@ -3233,7 +3149,6 @@ void test("oauthEndpointError reads the code from both the RFC 6749 and the Open
 	);
 	assert.equal(isCodexPermanentRefreshError(ended), true);
 
-	// A transient rejection or an unparsable body stays non-permanent.
 	const transient = await oauthEndpointError(
 		new Response(JSON.stringify({ error: { code: "token_expired" } }), {
 			status: 401,

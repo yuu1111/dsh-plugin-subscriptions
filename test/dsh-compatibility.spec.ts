@@ -73,7 +73,6 @@ void test("Cordis and Schemastery peers admit their prereleases", () => {
 	);
 });
 
-// DSH app-boot sets includePrerelease while npm/pnpm do not, so exercise both evaluators.
 for (const includePrerelease of [false, true]) {
 	const mode = includePrerelease ? "DSH" : "npm";
 	const options = { includePrerelease };

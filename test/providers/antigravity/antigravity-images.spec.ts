@@ -1,5 +1,3 @@
-/** #186: injected upstream, real adapter/pool and host chunk assembly; no credentials. */
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";

@@ -86,7 +86,6 @@ void test("error event: the nested error payload is what reaches the thrown erro
 				code: string;
 				failure: { providerRetryAfterMs?: number };
 			};
-			// The old code produced 'the provider reported a failed response' here.
 			assert.equal(
 				llmError.message,
 				"Our servers are currently overloaded. Please try again later.",

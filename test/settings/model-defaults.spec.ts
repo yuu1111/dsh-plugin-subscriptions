@@ -1,9 +1,3 @@
-/**
- * Unit tests for the per-model default-effort overrides: the durable store
- * (`model-defaults.json` at a redirected DSH_HOME) and the reasoning-block
- * merge helper shared by the four adapters.
- */
-
 import assert from "node:assert/strict";
 import {
 	mkdtempSync,
@@ -44,8 +38,6 @@ const { effortDisplayName, mergeReasoning } = await import(
  */
 async function fresh(): Promise<void> {
 	process.env.DSH_HOME = HOME;
-	// Assert rather than trust: were the path ever captured at import time, this
-	// suite would silently start writing somewhere else again.
 	assert.ok(
 		modelDefaultsFilePath().startsWith(HOME),
 		"the store resolves inside this spec's temp home",
@@ -88,7 +80,6 @@ void test("setDefaultEffort persists the override and serves it from memory", as
 		JSON.parse(readFileSync(path, "utf8")).claude["claude-sonnet-5"],
 		"high",
 	);
-	// Owner-only permissions, matching the rest of the plugin's durable state.
 	if (process.platform !== "win32") {
 		assert.equal(statSync(path).mode & 0o777, 0o600);
 	}
@@ -129,10 +120,8 @@ void test("a malformed entry is skipped, the rest of its section survives", asyn
 	);
 	await resetModelDefaultsForTests();
 	await loadModelDefaults();
-	// One bad value must not un-configure the sibling that was fine.
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), "high");
 	assert.equal(defaultEffortOf("codex", "gpt-5.6-sol"), "low");
-	// The skip is surfaced, not silent.
 	assert.match(String(modelDefaultsLoadError()), /malformed/);
 	assert.match(String(modelDefaultsLoadError()), /broken/);
 });
@@ -159,10 +148,6 @@ void test("mergeReasoning: a configured default wins over the advertised one", (
 });
 
 void test("mergeReasoning: a configured default outside a discovered set is dropped", () => {
-	// The base is the provider's live catalog, i.e. what the model actually
-	// accepts. Honouring a level it no longer lists would put an unsupported
-	// effort on every request instead of letting the harness reject it before
-	// provider I/O.
 	const base = {
 		efforts: [
 			{ id: ReasoningEffortId("low"), name: "Low" },
@@ -183,9 +168,6 @@ void test("mergeReasoning: a configured default outside a discovered set is drop
 });
 
 void test("mergeReasoning: an extendable base accepts a configured level it omits", () => {
-	// `extendable` marks a built-in fallback list that is known to trail the
-	// backend (codex without a discovered catalog), where a newly shipped tier
-	// has to remain selectable.
 	const base = {
 		efforts: [
 			{ id: ReasoningEffortId("low"), name: "Low" },
@@ -227,11 +209,7 @@ void test("mergeReasoning: no configured default returns the advertised block (f
 });
 
 void test("mergeReasoning: without a base, a configured default claims no capability", () => {
-	// No capability information at all (catalog unavailable, or a model it does
-	// not cover): inventing a reasoning block would advertise something no
-	// provider ever confirmed.
 	assert.equal(mergeReasoning("high", undefined), undefined);
-	// A fallback-based provider is the one exception.
 	const extended = mergeReasoning("high", undefined, { extendable: true });
 	assert.equal(extended?.defaultEffort, "high");
 	assert.deepEqual(
@@ -246,10 +224,6 @@ void test("mergeReasoning: nothing configured, nothing discovered, nothing retur
 
 void test("a model named after an Object.prototype member has no configured default", async () => {
 	await fresh();
-	// Model ids are provider-supplied catalog data used as object keys, so a
-	// plain index would inherit from Object.prototype and hand a *function* to
-	// mergeReasoning, which then throws and breaks that model's resolution.
-	// Reachable only once the provider has any override at all (section exists).
 	await setDefaultEffort("codex", "gpt-5.6-sol", "high");
 	for (const inherited of [
 		"toString",
@@ -276,11 +250,6 @@ void test("a model named after an Object.prototype member has no configured defa
 });
 
 void test("mergeReasoning keeps defaultEffort ∈ efforts through the pool intersection", () => {
-	// The DSH runtime rejects an unknown default with INVALID_MODEL_REASONING,
-	// and a pooled model's block is the *intersection* across members — so a
-	// configured level that only one member advertises must not survive as the
-	// pool's default. Mirrors intersectReasoning from providers/pool.ts, which
-	// is module-private.
 	const intersect = (
 		members: readonly ReturnType<typeof mergeReasoning>[],
 	): ReturnType<typeof mergeReasoning> => {
@@ -358,9 +327,6 @@ void test("a hostile file cannot pollute Object.prototype or smuggle in a provid
 
 void test("overlapping saves do not lose either update", async () => {
 	await fresh();
-	// The UI disables only the row being saved, so two fast saves can overlap.
-	// The write chain must serialise them: neither update may be computed from
-	// a snapshot taken before the other landed.
 	await Promise.all([
 		setDefaultEffort("codex", "model-a", "high"),
 		setDefaultEffort("codex", "model-b", "low"),
@@ -370,7 +336,6 @@ void test("overlapping saves do not lose either update", async () => {
 		codex: { "model-a": "high", "model-b": "low" },
 		claude: { "model-c": "max" },
 	});
-	// And both survive on disk, not just in memory.
 	assert.deepEqual(JSON.parse(readFileSync(modelDefaultsFilePath(), "utf8")), {
 		codex: { "model-a": "high", "model-b": "low" },
 		claude: { "model-c": "max" },
@@ -389,9 +354,7 @@ void test("a failed save propagates and does not wedge later saves", async () =>
 		() => setDefaultEffort("codex", "x", "high"),
 		/injected persist failure/,
 	);
-	// The failed write must not leave the live state ahead of the file.
 	assert.equal(defaultEffortOf("codex", "x"), undefined);
-	// fresh() restores the real persist; the chain survives the failure.
 	await fresh();
 	await setDefaultEffort("codex", "model-a", "high");
 	assert.equal(defaultEffortOf("codex", "model-a"), "high");

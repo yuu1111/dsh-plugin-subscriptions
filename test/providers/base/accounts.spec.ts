@@ -1,9 +1,3 @@
-/**
- * AccountTokenManager: one lazily-built TokenManager per account, so refresh
- * coalescing and permanent-failure removal stay scoped to a single account.
- * All tests run over an in-memory store backend (the `io` seam).
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
@@ -105,7 +99,7 @@ void test("concurrent refreshes of one account coalesce; accounts refresh indepe
 	let calls = 0;
 	const { tokens, refreshes } = harness({
 		accounts: {
-			a1: session("at-1", 1000), // inside the preempt window → refreshes
+			a1: session("at-1", 1000),
 			a2: session("at-2", 1000),
 		},
 		refresh: async (_account, current) => {
@@ -204,7 +198,6 @@ void test("a permanent refresh failure removes only that account and notifies on
 	assert.deepEqual(notified, ["a1"]);
 	assert.equal(stored.has("a1"), false);
 	assert.equal(stored.has("a2"), true, "the sibling account is untouched");
-	// The survivor still serves.
 	assert.equal((await tokens.session("a2")).accessToken, "at-2");
 });
 

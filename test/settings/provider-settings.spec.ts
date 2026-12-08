@@ -171,7 +171,6 @@ void test("provider selections survive refresh-independent reloads and concurren
 		assert.equal(reload.visible("codex", "future-model"), false);
 		assert.equal(reload.visible("grok", "grok-4"), false);
 		assert.equal(reload.contextWindow("codex", "gpt-6-astra"), 512000);
-		// Grok shares the mechanism (issue #149), in its own provider bucket.
 		assert.equal(reload.contextWindow("grok", "grok-4.7"), 500000);
 		assert.equal(reload.contextWindow("grok", "grok-4.6"), undefined);
 		assert.equal(reload.contextWindow("codex", "grok-4.7"), undefined);
@@ -248,7 +247,6 @@ void test("provider settings reject invalid contexts and unsupported tools; ids 
 			validatePreferences("codex", { contextWindows: { model: value } }),
 		);
 	}
-	// Grok accepts the same per-model override now; every other provider still refuses it.
 	assert.equal(
 		validatePreferences("grok", { contextWindows: { "grok-4.7": 500000 } })
 			.contextWindows?.["grok-4.7"],
@@ -290,7 +288,6 @@ void test("failed persistence leaves live settings unchanged and permits a later
 	const dir = await mkdtemp(join(tmpdir(), "provider-failure-"));
 	const { mkdir } = await import("node:fs/promises");
 	const store = new ProviderSettingsStore(join(dir, "settings.json"));
-	// Put a directory at the target after construction to force atomic rename failure.
 	await mkdir(store.path);
 	try {
 		await assert.rejects(store.set("codex", { visibleModels: [] }));

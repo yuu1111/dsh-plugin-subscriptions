@@ -28,7 +28,6 @@ export function antigravityCatalog() {
 				],
 			},
 		],
-		// Categories outside the native roster must not manufacture picker entries.
 		tieredModelIds: {
 			pro: ["gemini-3.8-flash-tiered"],
 			flashLite: ["gemini-3.5-flash-lite"],

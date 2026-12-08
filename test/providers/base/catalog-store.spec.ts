@@ -1,10 +1,3 @@
-/**
- * The durable model-catalog store: per-provider round-trips over one file,
- * tolerance for missing/corrupt files, and strict snapshot validation (a
- * malformed persisted entry must read as absent, never flow into
- * resolveModel).
- */
-
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -85,11 +78,9 @@ void test("catalog store round-trips per-provider snapshots in one file", async 
 	assert.equal((await codex.load())?.models[0]?.name, "GPT-5.2 Codex");
 	assert.equal((await codex.load())?.models[0]?.maxContextWindow, 872000);
 
-	// Clearing one provider keeps the other.
 	await grok.clear();
 	assert.equal(await grok.load(), undefined);
 	assert.equal((await codex.load())?.at, 456);
-	// The file itself stays valid JSON (parse throws otherwise).
 	JSON.parse(await readFile(path, "utf8"));
 });
 
@@ -155,13 +146,10 @@ void test("sanitizeSnapshot rejects invalid output token limits", () => {
 void test("catalog store tolerates missing and corrupt files", async () => {
 	const path = await tempStorePath();
 	const store = catalogStore("grok", path);
-	// Missing file reads as absent; clear on a missing file is a no-op.
 	assert.equal(await store.load(), undefined);
 	await store.clear();
-	// Corrupt JSON reads as absent instead of throwing.
 	await writeFile(path, "not json");
 	assert.equal(await store.load(), undefined);
-	// A corrupt file is still writable: save rebuilds it from scratch.
 	await store.save({ at: 2, models: [{ id: "g", name: "G" }] });
 	assert.equal((await store.load())?.at, 2);
 });
@@ -169,7 +157,6 @@ void test("catalog store tolerates missing and corrupt files", async () => {
 void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 	const model = { id: "g", name: "G" };
 	const efforts = [{ id: "high", name: "High" }];
-	// A valid snapshot passes through.
 	assert.notEqual(sanitizeSnapshot({ at: 1, models: [model] }), undefined);
 	assert.notEqual(
 		sanitizeSnapshot({
@@ -178,7 +165,6 @@ void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 		}),
 		undefined,
 	);
-	// The codex fast-tier flag round-trips; a non-boolean one drops the snapshot.
 	assert.equal(
 		sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: true }] })
 			?.models[0]?.fastTier,
@@ -188,7 +174,6 @@ void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 		sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: "yes" }] }),
 		undefined,
 	);
-	// Copilot per-model modalities round-trip; malformed ones drop the snapshot.
 	assert.deepEqual(
 		sanitizeSnapshot({
 			at: 1,
@@ -207,9 +192,6 @@ void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 		}),
 		undefined,
 	);
-	// The Copilot wire choice and dual-protocol flag round-trip (a snapshot
-	// losing them would route every restarted model to the chat wire); a
-	// malformed value drops the snapshot.
 	const copilot = sanitizeSnapshot({
 		at: 1,
 		models: [{ ...model, copilotWire: "responses", copilotResponses: true }],
@@ -235,7 +217,7 @@ void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 		{ at: 1, models: [] },
 		{ at: 1, models: [{ id: "", name: "G" }] },
 		{ at: 1, models: [{ id: "g", name: "" }] },
-		{ at: 1, models: [model, model] }, // duplicate ids
+		{ at: 1, models: [model, model] },
 		{ at: 1, models: [{ ...model, contextWindow: -5 }] },
 		{ at: 1, models: [{ ...model, description: 42 }] },
 		{ at: 1, models: [{ ...model, reasoning: { efforts: [] } }] },
@@ -258,7 +240,7 @@ void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 		{
 			at: 1,
 			models: [{ ...model, reasoning: { efforts: [...efforts, ...efforts] } }],
-		}, // duplicate efforts
+		},
 	]) {
 		assert.equal(
 			sanitizeSnapshot(malformed),
@@ -315,9 +297,6 @@ void test("account catalog store keeps per-account snapshots apart from the prov
 });
 
 void test("concurrent provider and account saves on one file never lose a sibling snapshot (issue #129)", async () => {
-	// A cold boot discovers every account's catalog in parallel; with whole-file
-	// read-modify-write the saves used to race (last writer wins, dropping the
-	// `accounts` section). Writes are serialized per path, so every entry lands.
 	const snapshot = { at: 1, models: [{ id: "gpt-x", name: "GPT X" }] };
 	const accounts = ["acc1", "acc2", "acc3", "acc4", "acc5"];
 	for (let round = 0; round < 10; round++) {

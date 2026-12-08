@@ -116,7 +116,6 @@ void test("native registry can list and resolve cached account models before a s
 	const ctx = new Context();
 	const llm = new LlmRuntime(ctx);
 	llm.registerAdapter(["antigravity"], route);
-	// Startup/hourly discovery is independent of menu reads.
 	const refreshes = ["a", "b"].map((key) =>
 		raw.listOwnModels("antigravity", key),
 	);

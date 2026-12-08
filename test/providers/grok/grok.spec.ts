@@ -1,11 +1,3 @@
-/**
- * Grok request-shape tests: the Responses body carries `prompt_cache_key`
- * (xAI's cache-affinity hint — the Responses-API equivalent of the
- * `x-grok-conv-id` header) exactly when the harness supplies a session id,
- * mirroring the codex route. Without it, xAI routes repeat requests to
- * arbitrary shards and every cache hit is luck — see issue #49.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
@@ -26,7 +18,6 @@ const grokSession: GrokSession = {
 	tokenEndpoint: "https://auth.x.ai/token",
 };
 
-/** An AccountTokenManager over an in-memory session; refresh never fires here. */
 function memoryTokens(initial: GrokSession): AccountTokenManager<GrokSession> {
 	let stored: GrokSession | undefined = initial;
 	return new AccountTokenManager<GrokSession>({

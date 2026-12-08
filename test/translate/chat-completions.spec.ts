@@ -1,10 +1,3 @@
-/**
- * Pure-function tests for the chat completions wire translator (Copilot
- * provider): request assembly (harness messages → chat messages/tools) and
- * the push-model SSE state machine (parsed chunks → StreamChunk sequences).
- * No network.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
@@ -111,8 +104,6 @@ void test("toChatMessages: system-role messages become a system message unless o
 });
 
 void test("toChatMessages: resolved images become image_url parts, text first", () => {
-	// The adapter resolves attachment refs to inline base64 BEFORE translation,
-	// so the translator sees ResolvedImageParts (not harness ImageBlocks).
 	const resolved: TranslatableMessage[] = [
 		{
 			role: "user",
@@ -243,7 +234,6 @@ void test("translator: text deltas, finish armed, usage chunk emits usage then f
 		{ type: "text-delta", index: 0, text: "lo" },
 		{ type: "block-end", index: 0, block: { type: "text", text: "Hello" } },
 	]);
-	// The finish only arms; the usage-only chunk drains usage before finish.
 	assert.equal(translator.terminated, false);
 	const terminal = translator.push({
 		choices: [],
@@ -350,10 +340,6 @@ void test("translator: reasoning_content becomes a reasoning block", () => {
 });
 
 void test("translator: Copilot Gemini streams (usage on every chunk) keep their deltas", () => {
-	// Regression: Copilot's Gemini models attach a zero `usage` object to every
-	// chunk and stream thinking as `reasoning_text`; the real usage rides the
-	// finish chunk itself. The old early-return on usage-bearing chunks
-	// swallowed every delta, leaving an empty response with usage only.
 	const translator = new ChatCompletionsStreamTranslator();
 	const mid = drain(translator, [
 		{
@@ -379,7 +365,6 @@ void test("translator: Copilot Gemini streams (usage on every chunk) keep their 
 			usage: { prompt_tokens: 0, completion_tokens: 0 },
 		},
 	]);
-	// The mid-stream zero-usage chunks emit no usage of their own.
 	assert.deepEqual(mid, [
 		{ type: "block-start", index: 0, blockType: "reasoning" },
 		{ type: "reasoning-delta", index: 0, text: "greeting…" },
@@ -387,7 +372,6 @@ void test("translator: Copilot Gemini streams (usage on every chunk) keep their 
 		{ type: "text-delta", index: 1, text: "Hello, how are you today?" },
 	]);
 	assert.equal(translator.terminated, false);
-	// The finish chunk carries finish_reason AND the real usage together.
 	const terminal = translator.push({
 		choices: [
 			{
@@ -434,7 +418,6 @@ void test("translator: a finish chunk without usage still arms until flush", () 
 		{ choices: [{ delta: { content: "hi" } }] },
 		{ choices: [{ delta: {}, finish_reason: "stop" }] },
 	]);
-	// No usage anywhere: [DONE] (flush) releases the finish alone.
 	assert.deepEqual(translator.flush(), [
 		{ type: "finish", reason: { kind: "stop" } },
 	]);
@@ -513,9 +496,6 @@ void test("streamChatCompletions consumes an SSE stream through [DONE]", async (
 });
 
 void test("streamChatCompletions: a Copilot Gemini SSE stream yields text and terminates", async () => {
-	// Raw shape captured from api.githubcopilot.com with gemini-3.5-flash:
-	// every data frame carries a (zero) usage object; the terminal frame folds
-	// the real usage into the finish chunk; [DONE] follows.
 	const stream = byteStream([
 		frame({
 			choices: [

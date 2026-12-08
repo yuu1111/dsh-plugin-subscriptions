@@ -1,10 +1,3 @@
-/**
- * Subscription usage lookups: fetchCodexUsage / fetchClaudeUsage payload
- * mapping (via an injected fetch, no network) and the `/subscriptions-auth`
- * `usage` endpoint answering `{ supported: false }` for providers without a
- * usage fetcher and an error result for a logged-out provider.
- */
-
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,7 +19,6 @@ import { requestUrl } from "../support/request-info.js";
 
 process.env.DSH_HOME ??= mkdtempSync(join(tmpdir(), "router-usage-test-"));
 
-// Imports after the env override so the store path resolves under the temp home.
 const { fetchCodexUsage, fetchCodexResetCredits } = await import(
 	"../../src/providers/codex/adapter.js"
 );
@@ -375,7 +367,7 @@ void test("fetchClaudeUsage prefers the modern limits array when present", async
 				resets_at: "2026-04-14T16:59:59Z",
 				scope: { model: { display_name: "Opus" } },
 			},
-			{ kind: "weekly_scoped" }, // no percent → skipped
+			{ kind: "weekly_scoped" },
 		],
 	});
 	const usage = await fetchClaudeUsage(claudeSession, fetchFn);
@@ -466,9 +458,7 @@ void test("grokTierName maps the JWT tier claim to display names", () => {
 	assert.equal(grokTierName(unsignedJwt({ tier: 1 })), "SuperGrok");
 	assert.equal(grokTierName(unsignedJwt({ tier: 3 })), "X Premium");
 	assert.equal(grokTierName(unsignedJwt({ tier: 5 })), "SuperGrok Heavy");
-	// Unknown numeric tiers surface as the raw number.
 	assert.equal(grokTierName(unsignedJwt({ tier: 42 })), "42");
-	// Missing/non-numeric claims and non-JWT tokens yield nothing.
 	assert.equal(grokTierName(unsignedJwt({})), undefined);
 	assert.equal(grokTierName(unsignedJwt({ tier: "pro" })), undefined);
 	assert.equal(grokTierName("opaque-token"), undefined);
@@ -533,7 +523,6 @@ async function mount(): Promise<ConnectionRpcHandler> {
 
 void test("usage endpoint: provider without a usage fetcher answers supported:false", async () => {
 	const handler = await mount();
-	// Only codex is registered, so grok never got a usage fetcher.
 	const result = await handler(
 		"usage",
 		{ provider: "grok", account: "a1" },
@@ -581,14 +570,6 @@ void test("usage endpoint: payload validation rejects a non-boolean force flag",
 		assert.equal(result.error.code, "bad-request");
 	}
 });
-
-// SubscriptionsAuthController.usage(): delegation to the pool's usage cache.
-// The RPC and mount() tests above only exercise the "no pool tracker yet"
-// (logged-out) path; these construct the controller directly, the way
-// login.spec.ts does, to prove the actual wiring fixed by issue #46 — a
-// failing usage fetch must not be retried through an active cooldown, and a
-// manual (forced) refresh must bypass a fresh cache without bypassing that
-// cooldown.
 
 /** A usage fetcher the delegation tests assert is never reached once a pool tracker is wired in. */
 function unreachableFetcher(): Promise<ProviderUsage> {

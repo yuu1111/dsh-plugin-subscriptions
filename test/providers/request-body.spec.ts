@@ -1,10 +1,3 @@
-/**
- * Request-body construction for the two Responses-wire providers: the tool
- * trio (`tools` / `tool_choice` / `parallel_tool_calls`) must render together
- * or not at all. These offline tests verify emitted requests, not the
- * acceptance policy of a live provider endpoint.
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";

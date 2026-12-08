@@ -29,7 +29,6 @@ const withoutId = (item: Item): Item => {
 	delete copy.id;
 	return copy;
 };
-// A gateway can send a non-string text; the typed event shape cannot say so.
 const wireItem = (json: string): Item => JSON.parse(json);
 const done = (item: Item): ResponsesStreamEvent => ({
 	type: "response.output_item.done",

@@ -1,5 +1,3 @@
-/** Exercise real plugin RPC, agent lookup, account routing, and intercepted Codex requests. */
-
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -256,19 +254,19 @@ void test("main speed and per-model subagent defaults stay independent through R
 			).value.tier,
 			"standard",
 		);
-		await host.stream("parent", "priority"); // remembered composer model choice survives
-		await host.stream("child", "priority"); // saved child default stays independent
+		await host.stream("parent", "priority");
+		await host.stream("child", "priority");
 		await host.stream("child", "priority", accountModelId("a", "fast-model"));
 		supportsFast = false;
 		await host.call("providerSettings", { provider: "codex", force: true });
-		await host.stream("child", undefined); // retained setting cannot bypass current capability
+		await host.stream("child", undefined);
 		await host.runtime.dispose();
 		supportsFast = true;
 		host = await mount(false);
 		await host.call("providerSettings", { provider: "codex", force: true });
-		await host.stream("child", "priority"); // minimal host uses the saved composer preference
+		await host.stream("child", "priority");
 		await host.setSpeed("child", "fast");
-		await host.stream("child", "priority"); // existing explicit speed still works
+		await host.stream("child", "priority");
 	} finally {
 		await host?.runtime.dispose();
 		if (previous === undefined) {

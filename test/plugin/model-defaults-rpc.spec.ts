@@ -1,11 +1,3 @@
-/**
- * Unit tests for the `modelDefaults` / `setModelDefault` endpoints: payload
- * validation, the catalog shape served to the Settings page, and the
- * durable round trip through the per-model defaults store. Drives the real
- * plugin wiring with a fake host connection and a fake llm catalog;
- * DSH_HOME is redirected to a temp dir so the store file never leaks.
- */
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,8 +55,6 @@ async function mount(
 	};
 	const ctx = new Context();
 	const listed = [{ id: "gpt-5.6-sol", name: "GPT-5.6-Sol" }];
-	// A configured tier appears in the picker catalog the same way the pool
-	// contributes it, so the settings catalog has to recognise and skip it.
 	if (options.tier !== undefined) {
 		listed.push({ id: options.tier, name: options.tier });
 	}
@@ -180,7 +170,6 @@ void test("setModelDefault persists and the next modelDefaults reports it", asyn
 		effort: "high",
 	});
 	assert.deepEqual(set, { ok: true, value: { ok: true } });
-	// The route re-announces so the model picker re-queries the catalog.
 	assert.deepEqual(fake.replaced, ["codex"]);
 	const view = await call(handler, "modelDefaults", {});
 	assert.equal(view.ok, true);
@@ -242,7 +231,6 @@ void test("setModelDefault rejects unknown providers and empty efforts", async (
 
 void test("setModelDefault rejects an effort the model catalog does not advertise", async () => {
 	const { handler } = await mount();
-	// The fake catalog advertises low/high only; max must not be accepted.
 	const result = await call(handler, "setModelDefault", {
 		provider: "codex",
 		model: "gpt-5.6-sol",
@@ -255,7 +243,6 @@ void test("setModelDefault rejects an effort the model catalog does not advertis
 			/does not advertise a "max" reasoning effort/,
 		);
 	}
-	// And nothing was persisted.
 	const view = await call(handler, "modelDefaults", {});
 	assert.equal(view.ok, true);
 	if (!view.ok) {
@@ -283,9 +270,6 @@ void test("setModelDefault accepts an advertised effort and clears with no effor
 });
 
 void test("modelDefaults leaves out configured tier rows", async () => {
-	// A tier resolves through the pool, which intersects its members' own
-	// capabilities and never consults the override for the tier id. Offering the
-	// row would save cleanly and change nothing the user can observe.
 	const { handler } = await mount({ tier: "smart-tier" });
 	const result = await call(handler, "modelDefaults", {});
 	assert.equal(result.ok, true);

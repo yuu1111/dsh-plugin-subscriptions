@@ -1,5 +1,3 @@
-/** Antigravity OAuth, catalog/quota, request conversion, and stream tests. */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
@@ -1231,7 +1229,6 @@ void test("Antigravity custom tools widen alternatives instead of rejecting the 
 	const parameters = {
 		type: "object",
 		properties: {
-			// DSH spreadsheet/document tools declare cell values like this.
 			cell: {
 				description: "value",
 				oneOf: [
@@ -1300,13 +1297,11 @@ void test("Antigravity custom tools widen alternatives instead of rejecting the 
 		const properties = (
 			declaration.parameters as { properties: Record<string, unknown> }
 		).properties;
-		// Heterogeneous alternatives are unconstrained rather than narrowed to one branch.
 		assert.deepEqual(properties.cell, { description: "value" });
 		assert.deepEqual(properties.count, { type: "number" });
 		assert.deepEqual(properties.loose, {});
 		assert.deepEqual(properties.label, { type: "string" });
 		assert.deepEqual(properties.ids, { type: "array", items: {} });
-		// Object alternatives keep every property, a discriminator's choices, and only shared requirements.
 		assert.deepEqual(properties.source, {
 			type: "object",
 			properties: {
@@ -1316,7 +1311,6 @@ void test("Antigravity custom tools widen alternatives instead of rejecting the 
 			},
 			required: ["kind"],
 		});
-		// An intersection keeps every member's properties and requirements.
 		assert.deepEqual(properties.range, {
 			type: "object",
 			properties: { start: { type: "integer" }, end: { type: "integer" } },
@@ -1739,7 +1733,6 @@ void test("replaying a tool call from another model to Gemini 4 carries the sign
 	assert.ok(firstCall);
 	assert.ok(secondCall);
 	assert.equal(firstCall.thoughtSignature, "skip_thought_signature_validator");
-	// Only the first call of a step is validated, so the second stays as it is.
 	assert.equal(secondCall.thoughtSignature, undefined);
 });
 
@@ -1796,7 +1789,6 @@ void test("the placeholder follows the model version, not the block shape", () =
 		signatureFor("gemini-3-pro-preview"),
 		"skip_thought_signature_validator",
 	);
-	// Preserve older models and unverified aliases without adding a placeholder.
 	assert.equal(signatureFor("gemini-2.5-flash"), undefined);
 	assert.equal(signatureFor("gemini-pro"), undefined);
 });
@@ -1834,8 +1826,6 @@ void test("the model match is case-insensitive and ignores surrounding space", (
 		return parts.find((part) => part.functionCall !== undefined)
 			?.thoughtSignature;
 	};
-	// Model ids arrive from a catalog, but nothing guarantees their casing — a case-sensitive
-	// match would silently drop the placeholder and bring the 400 back.
 	assert.equal(
 		signatureFor("GEMINI-4-ARGON-LOW"),
 		"skip_thought_signature_validator",
@@ -1856,7 +1846,6 @@ void test("the model match is case-insensitive and ignores surrounding space", (
 		signatureFor("gemini-4-pro "),
 		"skip_thought_signature_validator",
 	);
-	// The version boundary: `4x` is not a major version, and 2.x/1.x never asked for one.
 	assert.equal(signatureFor("gemini-4x"), undefined);
 	assert.equal(signatureFor("gemini-2.5-pro"), undefined);
 	assert.equal(signatureFor("GEMINI-2.5-PRO"), undefined);
