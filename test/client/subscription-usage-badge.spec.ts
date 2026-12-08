@@ -4,22 +4,22 @@ import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/clie
 import { PartialArguments } from "@deepseek-ai/dsh-util-values";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ProviderUsageDisplay } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
+import { AccountWindows } from "../../src/client/components/badge/AccountWindows.js";
+import { CodexExhaustionNotice } from "../../src/client/components/badge/CodexExhaustionNotice.js";
+import { usageBadgeIcon } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
+import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
+import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
+import { createCurrentModelReader } from "../../src/client/lib/current-model-reader.js";
 import {
-	AccountWindows,
-	CodexExhaustionNotice,
 	collapsedDisplays,
 	compactSegment,
-	createCurrentModelReader,
 	enabledBadgeRoster,
 	expandedDisplays,
 	previewWindows,
 	retainSubscriptionSelection,
-	usageBadgeIcon,
-} from "../../src/client/components/badge/SubscriptionUsageBadge.js";
-import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
-import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
-import { en, zh } from "../../src/client/i18n/locales.js";
+} from "../../src/client/lib/usage-badge-display.js";
+import type { ProviderUsageDisplay } from "../../src/client/lib/usage-badge-types.js";
 import { visibleUsageWindows } from "../../src/client/lib/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
 import { defined } from "../../src/core/defined.js";

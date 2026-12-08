@@ -14,6 +14,7 @@
 //   fails the result (SVC-ERRORS).
 import { isAbsolute, join, relative, sep } from "node:path";
 import { parseJsonText } from "../core/json-text.js";
+import { parseClosed } from "./closed-lines.js";
 import { type TrackedProvider, USAGE_FILES } from "./constants.js";
 import type { PreTracking, PreTrackingStatus } from "./pre-tracking.js";
 import {
@@ -29,7 +30,7 @@ import {
 	parseOpenFile,
 	parsePreTracking,
 } from "./usage-schema.js";
-import { parseClosed, type WindowStore } from "./window-store.js";
+import type { WindowStore } from "./window-store.js";
 import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
 import {
 	buildUsageView,

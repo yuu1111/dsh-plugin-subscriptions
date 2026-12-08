@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { SubscriptionsAuthController as AuthControllerType } from "../../src/auth/controller.js";
-import type { ProviderStatus } from "../../src/auth/rpc.js";
+import type { ProviderStatus } from "../../src/auth/rpc-types.js";
 import type { RpcResult } from "../../src/core/compat.js";
 import { isRecord } from "../../src/core/is-record.js";
 import type { ProviderId } from "../../src/core/provider-id.js";

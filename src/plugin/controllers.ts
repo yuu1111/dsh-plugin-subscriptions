@@ -1,11 +1,11 @@
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
+import { BadRequest } from "../auth/rpc-errors.js";
 import type {
 	ModelDefaultsCatalog,
 	ModelDefaultsController,
 	ModelDefaultView,
 	SpeedController,
-} from "../auth/rpc.js";
-import { BadRequest } from "../auth/rpc.js";
+} from "../auth/rpc-types.js";
 import {
 	accountModelId,
 	parseAccountModelId,

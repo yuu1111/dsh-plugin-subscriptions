@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
-import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc.js";
+import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
 import type { RpcResult } from "../../src/core/compat.js";
 import { noop } from "../../src/core/noop.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";

@@ -29,14 +29,14 @@ import { accountOf, planOf } from "./accounts.js";
 import { readClaudeCodeCredentials } from "./claude-code-creds.js";
 import type { DeviceAttempt, DeviceFlowManager } from "./device-flow.js";
 import type { FlowSpec, OAuthAttempt, OAuthFlowManager } from "./oauth-flow.js";
+import { BadRequest } from "./rpc-errors.js";
 import type {
 	AuthController,
 	ImageBytesResult,
 	LoginMethod,
 	ProviderStatus,
 	VideoBytesResult,
-} from "./rpc.js";
-import { BadRequest } from "./rpc.js";
+} from "./rpc-types.js";
 import type { ClaudeSession, StoredSession } from "./store.js";
 import {
 	accountKeyOf,

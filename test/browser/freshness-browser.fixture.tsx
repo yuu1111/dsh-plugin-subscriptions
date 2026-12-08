@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import type { SubscriptionUsageBadgeInjected } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import { SubscriptionUsageBadge } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
+import type { SubscriptionUsageBadgeInjected } from "../../src/client/lib/usage-badge-types.js";
 import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 

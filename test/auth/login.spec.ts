@@ -8,7 +8,7 @@ import { readClaudeCodeCredentials } from "../../src/auth/claude-code-creds.js";
 import { SubscriptionsAuthController } from "../../src/auth/controller.js";
 import { DeviceFlowManager } from "../../src/auth/device-flow.js";
 import { OAuthFlowManager } from "../../src/auth/oauth-flow.js";
-import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc.js";
+import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
 import type { ClaudeSession, StoredSession } from "../../src/auth/store.js";
 import {
 	accountKeyOf,

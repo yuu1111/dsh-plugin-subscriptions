@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { SubscriptionUsageBadgeInjected } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import { SubscriptionUsageBadge } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
 import { en, zh } from "../../src/client/i18n/locales.js";
 import { notifyDisplayNameChange } from "../../src/client/lib/display-name-events.js";
 import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js";
+import type { SubscriptionUsageBadgeInjected } from "../../src/client/lib/usage-badge-types.js";
 import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 import { noop } from "../../src/core/noop.js";

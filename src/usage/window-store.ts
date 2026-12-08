@@ -25,6 +25,22 @@ import { parseJsonText } from "../core/json-text.js";
 import type { RequestEnd } from "../core/request-end.js";
 import type { ProviderUsage } from "../core/usage-types.js";
 import {
+	aggregateDelta,
+	heldKey,
+	heldState,
+	mergeHeldAccounts,
+	mergeQuotaFields,
+	pickAggregate,
+	stateUnderClear,
+	withSums,
+} from "./aggregate-merge.js";
+import {
+	type ClosedLine,
+	dropUnreferenced,
+	parseClosed,
+	reclassifyLines,
+} from "./closed-lines.js";
+import {
 	type TrackedProvider,
 	USAGE_ADVANCE_INTERVAL_MS,
 	USAGE_DIR_SEGMENTS,
@@ -35,13 +51,26 @@ import {
 	USAGE_TRACKED_PROVIDERS,
 } from "./constants.js";
 import { requestCounts, servedModel } from "./request-counts.js";
+import type {
+	Aggregate,
+	ClosedWrite,
+	Held,
+	SaveOutcome,
+	WindowStoreOptions,
+} from "./store-types.js";
+import {
+	closeAtDiscovery,
+	finishesWithin,
+	getOrCreate,
+	isAccount,
+	isEntry,
+} from "./store-util.js";
 import { emptyCounts, validCounts } from "./token-counts.js";
 import {
 	errorCode,
 	nodeUsageFileSystem,
 	readOptional,
 	readUsageMeta,
-	sleep,
 	type UsageFileSystem,
 	type UsageLock,
 	usageLock,
@@ -50,88 +79,23 @@ import {
 } from "./usage-files.js";
 import {
 	closedYear,
-	combineDays,
-	combineModels,
 	type DaySums,
 	type ModelSums,
 	type OpenFile,
 	parseOpenFile,
-	pruneModels,
 	sanitizeAccount,
 	sanitizeEntry,
 	type UsageMeta,
-	zeroModels,
 } from "./usage-schema.js";
 import { isTrackedProvider } from "./window-classify.js";
 import { WindowTracker } from "./window-tracker.js";
-import {
-	type AccountState,
-	type EntryKind,
-	type SeriesState,
-	SPLIT_BUCKETS,
-	type TokenCounts,
-	type TrackerState,
-	type WindowUsageEntry,
+import type {
+	AccountState,
+	EntryKind,
+	TrackerState,
+	WindowUsageEntry,
 } from "./window-types.js";
-
-/**
- * WindowStore の生成オプション
- */
-export interface WindowStoreOptions {
-	// The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction.
-	dir?: string;
-	fs?: UsageFileSystem;
-	// The clock for tracking start, lock age, the timer-driven advance and dispose.
-	now?: () => number;
-	onWarn?: (message: string) => void;
-	saveDelayMs?: number;
-	lockStaleMs?: number;
-	advanceIntervalMs?: number;
-}
-
-/** How one provider's save ended. */
-type SaveOutcome = "saved" | "held" | "failed";
-
-type Aggregate = Pick<WindowUsageEntry, "models" | "days">;
-
-type Held = NonNullable<SeriesState["held"]>;
-
-/** A closed entry on its way to its year file: its final copy is `base` (the stored one) plus `delta`. */
-interface ClosedWrite {
-	entry: WindowUsageEntry;
-	delta: Aggregate;
-	// Still open here but already closed by another process: only the delta is added, the stored line's fields stay.
-	intoExisting?: true;
-}
-
-/** What one provider's save writes: the open entries that stay open, and the entries that close. */
-interface WritePlan {
-	open: Map<string, WindowUsageEntry>;
-	closed: ClosedWrite[];
-}
-
-/** Inputs to {@link planWrite}: this process's view and what is on disk. */
-interface WriteInput {
-	inMemory: readonly WindowUsageEntry[];
-	closing: readonly WindowUsageEntry[];
-	fileEntries: readonly WindowUsageEntry[];
-	stored: ReadonlyMap<string, WindowUsageEntry>;
-	stale: ReadonlySet<string>;
-	cutoff: number;
-	baseline: ReadonlyMap<string, Aggregate>;
-	transfers: ReadonlyMap<string, Aggregate>;
-	closedElsewhere: ReadonlySet<string>;
-}
-
-/**
- * One line of a closed file, parsed when it is a valid entry; other lines are kept verbatim.
- */
-export interface ClosedLine {
-	text: string;
-	entry?: WindowUsageEntry;
-	// 1-based line number in the file as read; absent on a line this process built.
-	line?: number;
-}
+import { planWrite } from "./write-plan.js";
 
 /**
  * プロバイダーごとの使用量ウィンドウを日次ファイルに記録するストア
@@ -1361,580 +1325,5 @@ export class WindowStore {
 				throw error;
 			}
 		}
-	}
-}
-
-/**
- * The non-blank lines of a closed file, each with its line number: parsed and
- * allowlisted when it is a valid entry, kept verbatim with no
- * `entry` otherwise.
- *
- * @param provider - 追跡対象のプロバイダー
- * @param text - 閉じたファイルの全文
- * @returns 行番号つきの行の一覧
- */
-export function parseClosed(
-	provider: TrackedProvider,
-	text: string,
-): ClosedLine[] {
-	return text.split("\n").flatMap((line, index) => {
-		if (line.trim() === "") {
-			return [];
-		}
-		try {
-			const entry = sanitizeEntry(provider, parseJsonText(line));
-			return [
-				entry === undefined
-					? { text: line, line: index + 1 }
-					: { text: line, entry, line: index + 1 },
-			];
-		} catch {
-			return [{ text: line, line: index + 1 }];
-		}
-	});
-}
-
-/**
- * 復元できるエントリを指さない参照を、アカウントの状態から取り除く
- *
- * @param accounts - 復元するアカウントの状態(参照の除去で書き換える)
- * @param entries - 復元できる開いたエントリ
- * @returns 参照されているエントリの ID
- */
-function dropUnreferenced(
-	accounts: AccountState[],
-	entries: ReadonlyMap<string, WindowUsageEntry>,
-): Set<string> {
-	const referred = new Set<string>();
-	const refer = (id: string): boolean => {
-		if (!entries.has(id)) {
-			return false;
-		}
-		referred.add(id);
-		return true;
-	};
-	for (const account of accounts) {
-		if (account.pending !== undefined && !refer(account.pending)) {
-			delete account.pending;
-		}
-		for (const series of account.series) {
-			if (series.open !== undefined && !refer(series.open)) {
-				delete series.open;
-			}
-			if (series.window0 !== undefined && !refer(series.window0)) {
-				delete series.window0;
-			}
-		}
-	}
-	return referred;
-}
-
-/**
- * 保存済みの行のうち、種別が変わったものを書き換える
- *
- * @param lines - 閉じたファイルの行
- * @param reclassified - 種別が変わったエントリの ID と新しい種別
- * @returns 1 行でも書き換えたなら true
- */
-function reclassifyLines(
-	lines: ClosedLine[],
-	reclassified: ReadonlyMap<string, EntryKind>,
-): boolean {
-	let changed = false;
-	for (const line of lines) {
-		const kind =
-			line.entry === undefined ? undefined : reclassified.get(line.entry.id);
-		if (
-			line.entry === undefined ||
-			kind === undefined ||
-			line.entry.kind === kind
-		) {
-			continue;
-		}
-		line.entry = { ...line.entry, kind };
-		line.text = JSON.stringify(line.entry);
-		changed = true;
-	}
-	return changed;
-}
-
-/**
- * メモリ上のエントリと閉じ待ちのエントリを、書き出す内容へ振り分ける
- *
- * @param input - このプロセスの見方とディスク上の状態
- * @returns 開いたままにするエントリと、閉じて書くエントリ
- */
-function planWrite(input: WriteInput): WritePlan {
-	const plan: WritePlan = { open: new Map(), closed: [] };
-	const { inMemory, closing, cutoff, baseline, transfers } = input;
-	const deltaOf = (entry: WindowUsageEntry): Aggregate =>
-		mergeAggregates(
-			aggregateDelta(entry, baseline.get(entry.id)),
-			transfers.get(entry.id),
-		);
-	for (const entry of inMemory) {
-		if (entry.countedFrom >= cutoff) {
-			planInMemoryEntry(plan, input, entry, deltaOf(entry));
-		}
-	}
-	for (const entry of closing) {
-		if (entry.countedFrom >= cutoff) {
-			plan.closed.push({ entry, delta: deltaOf(entry) });
-		}
-	}
-	planFileOnlyEntries(plan, input);
-	return plan;
-}
-
-/**
- * メモリ上のエントリ 1 つを、開いたまま書くか閉じて書くかに振り分ける
- *
- * @param plan - 振り分け先
- * @param input - このプロセスの見方とディスク上の状態
- * @param entry - 振り分けるエントリ
- * @param delta - 未保存の増分
- */
-function planInMemoryEntry(
-	plan: WritePlan,
-	input: WriteInput,
-	entry: WindowUsageEntry,
-	delta: Aggregate,
-): void {
-	if (input.closedElsewhere.has(entry.id)) {
-		plan.closed.push({ entry, delta, intoExisting: true });
-		return;
-	}
-	const gone = !input.stored.has(entry.id) && input.baseline.has(entry.id);
-	// Gone with no closed line (a corrupt file moved aside): write this process's whole view.
-	if (gone) {
-		plan.open.set(
-			entry.id,
-			withSums(entry, entry, input.transfers.get(entry.id) ?? { models: {} }),
-		);
-		return;
-	}
-	plan.open.set(entry.id, withSums(entry, input.stored.get(entry.id), delta));
-}
-
-/**
- * ディスクにだけあるエントリのうち、書き戻すものを振り分ける
- *
- * @param plan - 振り分け先
- * @param input - このプロセスの見方とディスク上の状態
- */
-function planFileOnlyEntries(plan: WritePlan, input: WriteInput): void {
-	const mine = new Set(
-		[...input.inMemory, ...input.closing].map((entry) => entry.id),
-	);
-	for (const entry of input.fileEntries) {
-		if (
-			mine.has(entry.id) ||
-			input.stale.has(entry.id) ||
-			entry.countedFrom < input.cutoff
-		) {
-			continue;
-		}
-		const kept = keptFileEntry(
-			entry,
-			input.baseline.get(entry.id),
-			input.transfers,
-		);
-		if (kept !== undefined) {
-			plan.open.set(entry.id, kept);
-		}
-	}
-}
-
-/**
- * ディスクにだけ残っているエントリを、書き戻す内容にする
- *
- * @param entry - ディスク上のエントリ
- * @param share - このプロセスが保存済みの取り分
- * @param transfers - エントリへ振り替える保持分の合計
- * @returns 書き戻すエントリ(残すものが無ければ undefined)
- */
-function keptFileEntry(
-	entry: WindowUsageEntry,
-	share: Aggregate | undefined,
-	transfers: ReadonlyMap<string, Aggregate>,
-): WindowUsageEntry | undefined {
-	if (share === undefined) {
-		return withSums(entry, entry, transfers.get(entry.id) ?? { models: {} });
-	}
-	// Saved earlier and no longer held: the pending Window 0, whose
-	// counts moved into per-kind Window 0 copies. Without taking
-	// this process's share out, those counts would be stored twice.
-	const left = aggregateDelta(entry, share);
-	if (zeroModels(left.models)) {
-		return undefined;
-	}
-	return { ...entry, ...left, models: pruneModels(left.models) };
-}
-
-/**
- * The window state of `file` if it was written under the clear `cutoff`
- * excludes snapshots taken before that clear, which anchor windows to
- * snapshots taken before it, which must not re-open after it.
- */
-function stateUnderClear(file: OpenFile, cutoff: number): AccountState[] {
-	return (file.clearedAt ?? Number.NEGATIVE_INFINITY) === cutoff
-		? file.accounts
-		: [];
-}
-
-interface QuotaLatest {
-	quotaUsedPercent?: number | undefined;
-	quotaObservedAt?: number | undefined;
-}
-
-/**
- * 2 つの写しのうち、新しく観測された使用率を選ぶ
- *
- * @param a - 一方の写し
- * @param b - もう一方の写し(無ければ undefined)
- * @returns 採用する使用率とその観測時刻
- */
-function latestQuota(
-	a: Pick<WindowUsageEntry, "quotaUsedPercent" | "quotaObservedAt">,
-	b: Pick<WindowUsageEntry, "quotaUsedPercent" | "quotaObservedAt"> | undefined,
-): QuotaLatest {
-	const aObs = a.quotaObservedAt;
-	const bObs = b?.quotaObservedAt;
-	if (b?.quotaUsedPercent === undefined) {
-		return a.quotaUsedPercent === undefined
-			? {}
-			: { quotaUsedPercent: a.quotaUsedPercent, quotaObservedAt: aObs };
-	}
-	const takeB =
-		a.quotaUsedPercent === undefined ||
-		(aObs === undefined
-			? bObs !== undefined
-			: bObs !== undefined && bObs > aObs);
-	return takeB
-		? { quotaUsedPercent: b.quotaUsedPercent, quotaObservedAt: bObs }
-		: { quotaUsedPercent: a.quotaUsedPercent, quotaObservedAt: aObs };
-}
-
-/** Reconcile latest & peak observed quota utilization across two copies of one entry. */
-function mergeQuotaFields(
-	a: Pick<
-		WindowUsageEntry,
-		"quotaUsedPercent" | "quotaPeakPercent" | "quotaObservedAt"
-	>,
-	b:
-		| Pick<
-				WindowUsageEntry,
-				"quotaUsedPercent" | "quotaPeakPercent" | "quotaObservedAt"
-		  >
-		| undefined,
-): Pick<
-	WindowUsageEntry,
-	"quotaUsedPercent" | "quotaPeakPercent" | "quotaObservedAt"
-> {
-	const peaks = [
-		a.quotaPeakPercent,
-		a.quotaUsedPercent,
-		b?.quotaPeakPercent,
-		b?.quotaUsedPercent,
-	].filter((v): v is number => v !== undefined);
-	const quotaPeakPercent = peaks.length === 0 ? undefined : Math.max(...peaks);
-
-	const { quotaUsedPercent, quotaObservedAt } = latestQuota(a, b);
-
-	return {
-		...(quotaUsedPercent === undefined ? {} : { quotaUsedPercent }),
-		...(quotaPeakPercent === undefined ? {} : { quotaPeakPercent }),
-		...(quotaObservedAt === undefined ? {} : { quotaObservedAt }),
-	};
-}
-
-/** `entry` (this process's view) with the stored copy's sums plus `delta`, reconciled quota %, and the later `lastAddedAt`. */
-function withSums(
-	entry: WindowUsageEntry,
-	stored: WindowUsageEntry | undefined,
-	delta: Aggregate,
-): WindowUsageEntry {
-	const lastAddedAt = Math.max(
-		entry.lastAddedAt ?? Number.NEGATIVE_INFINITY,
-		stored?.lastAddedAt ?? Number.NEGATIVE_INFINITY,
-	);
-	const {
-		days: _localDays,
-		quotaUsedPercent: _lu,
-		quotaPeakPercent: _lp,
-		quotaObservedAt: _lo,
-		...base
-	} = entry;
-	const days = combineDays(stored?.days, delta.days);
-	const quota = mergeQuotaFields(entry, stored);
-	return {
-		...base,
-		models: combineModels(stored?.models ?? {}, delta.models),
-		...(Object.keys(days).length === 0 ? {} : { days }),
-		...(Number.isFinite(lastAddedAt) ? { lastAddedAt } : {}),
-		...quota,
-	};
-}
-
-function pickAggregate(entry: Aggregate): Aggregate {
-	return {
-		models: entry.models,
-		...(entry.days === undefined ? {} : { days: entry.days }),
-	};
-}
-
-function aggregateDelta(
-	entry: Aggregate,
-	baseline: Aggregate | undefined,
-): Aggregate {
-	return {
-		models: combineModels(entry.models, baseline?.models ?? {}, -1),
-		days: combineDays(entry.days, baseline?.days, -1),
-	};
-}
-
-function heldKey(account: string, series: string): string {
-	return JSON.stringify([account, series]);
-}
-
-function heldState(accounts: readonly AccountState[]): Map<string, Held> {
-	return new Map(
-		accounts.flatMap((account) =>
-			account.series.flatMap((series) =>
-				series.held === undefined
-					? []
-					: [
-							[
-								heldKey(account.account, series.key),
-								structuredClone(series.held),
-							] as const,
-						],
-			),
-		),
-	);
-}
-
-function mergeAggregates(a: Aggregate, b: Aggregate | undefined): Aggregate {
-	if (b === undefined) {
-		return a;
-	}
-	return {
-		models: combineModels(a.models, b.models),
-		days: combineDays(a.days, b.days),
-	};
-}
-
-function clampNonNegativeModels(models: ModelSums): ModelSums {
-	const clamped: ModelSums = {};
-	for (const [model, counts] of Object.entries(models)) {
-		const next: TokenCounts = {
-			inputTokens: Math.max(0, counts.inputTokens),
-			outputTokens: Math.max(0, counts.outputTokens),
-			cacheReadTokens: Math.max(0, counts.cacheReadTokens),
-			cacheWriteTokens: Math.max(0, counts.cacheWriteTokens),
-			reasoningTokens: Math.max(0, counts.reasoningTokens),
-		};
-		for (const bucket of SPLIT_BUCKETS) {
-			if (counts[bucket] !== undefined) {
-				next[bucket] = Math.max(0, counts[bucket]);
-			}
-		}
-		if (!zeroModels({ next })) {
-			clamped[model] = next;
-		}
-	}
-	return clamped;
-}
-
-function clampNonNegativeDays(days: DaySums | undefined): DaySums | undefined {
-	if (days === undefined) {
-		return undefined;
-	}
-	const clamped: DaySums = {};
-	for (const [day, models] of Object.entries(days)) {
-		const sums = clampNonNegativeModels(models);
-		if (!zeroModels(sums)) {
-			clamped[day] = sums;
-		}
-	}
-	return Object.keys(clamped).length === 0 ? undefined : clamped;
-}
-
-/**
- * A held sum is shared on disk, but each process holds its own snapshot of
- * it. Merge just the unsaved model/day deltas. If a peer has already moved
- * this held period into an open successor, route stale-process deltas to
- * that successor and keep the disk series. Otherwise, when this process
- * promoted its held sum into a tracked entry id, route the disk held
- * adjustment to that exact entry (even if it already closed before flush),
- * never into an unrelated newer open window.
- */
-function mergeHeldAccounts(
-	own: readonly AccountState[],
-	stored: readonly AccountState[],
-	baseline: ReadonlyMap<string, Held> | undefined,
-	promotions: ReadonlyMap<string, string> | undefined,
-	entries: ReadonlyMap<string, WindowUsageEntry>,
-): { accounts: AccountState[]; transfers: ReadonlyMap<string, Aggregate> } {
-	const current = new Map(
-		stored.map((account) => [
-			account.account,
-			new Map(account.series.map((series) => [series.key, series])),
-		]),
-	);
-	const transfers = new Map<string, Aggregate>();
-	const transfer = (id: string, sums: Aggregate) =>
-		transfers.set(
-			id,
-			mergeAggregates(transfers.get(id) ?? { models: {} }, sums),
-		);
-	const accounts = own.map((account) => ({
-		...account,
-		series: account.series.map((series) => {
-			const key = heldKey(account.account, series.key);
-			return mergeHeldSeries({
-				series,
-				disk: current.get(account.account)?.get(series.key),
-				previous: baseline?.get(key),
-				promotedId: promotions?.get(key),
-				entries,
-				transfer,
-			});
-		}),
-	}));
-	return { accounts, transfers };
-}
-
-/** Inputs to {@link mergeHeldSeries}: one series as this process holds it and as the disk holds it. */
-interface HeldSeriesInput {
-	series: SeriesState;
-	disk: SeriesState | undefined;
-	previous: Held | undefined;
-	promotedId: string | undefined;
-	entries: ReadonlyMap<string, WindowUsageEntry>;
-	transfer: (id: string, sums: Aggregate) => void;
-}
-
-/**
- * 1 つの系列について、このプロセスの保持分とディスク上の保持分を統合する
- *
- * @param input - 系列の両方の見方と、振り替えの記録先
- * @returns ディスクへ書く系列
- */
-function mergeHeldSeries(input: HeldSeriesInput): SeriesState {
-	const { series, disk, previous, promotedId, entries, transfer } = input;
-	const other = disk?.held;
-	const local = series.held;
-	const diskOpen =
-		disk?.open === undefined ? undefined : entries.get(disk.open);
-
-	if (
-		local !== undefined &&
-		diskOpen !== undefined &&
-		diskOpen.countedFrom >= (series.lastEnd ?? local.countedFrom)
-	) {
-		transfer(diskOpen.id, aggregateDelta(local, previous));
-		return disk ?? series;
-	}
-	if (
-		local === undefined &&
-		promotedId !== undefined &&
-		(other !== undefined || previous !== undefined)
-	) {
-		// The local tracker already included `previous` in `promotedId` (which
-		// may still be open or may have closed before this flush). Replace that
-		// committed snapshot with the current disk allocation, which is empty if
-		// another process already promoted the same hold.
-		transfer(promotedId, aggregateDelta(other ?? { models: {} }, previous));
-		return series;
-	}
-	return withMergedHeld(series, local, other, previous);
-}
-
-/**
- * 保持分の増分をディスク上の保持分へ足した系列を作る
- *
- * @param series - このプロセスの系列
- * @param local - このプロセスの保持分
- * @param other - ディスク上の保持分
- * @param previous - 前回保存した保持分
- * @returns 保持分を更新した系列(保持分が無ければ held を外す)
- */
-function withMergedHeld(
-	series: SeriesState,
-	local: Held | undefined,
-	other: Held | undefined,
-	previous: Held | undefined,
-): SeriesState {
-	const delta = aggregateDelta(local ?? { models: {} }, previous);
-	const models = clampNonNegativeModels(
-		combineModels(other?.models ?? {}, delta.models),
-	);
-	const days = clampNonNegativeDays(combineDays(other?.days, delta.days));
-	const output = { ...series };
-	if ((local === undefined && other === undefined) || zeroModels(models)) {
-		delete output.held;
-		return output;
-	}
-	output.held = {
-		countedFrom: Math.min(
-			local?.countedFrom ?? Infinity,
-			other?.countedFrom ?? Infinity,
-		),
-		lastAddedAt: Math.max(
-			local?.lastAddedAt ?? -Infinity,
-			other?.lastAddedAt ?? -Infinity,
-		),
-		models,
-		...(days === undefined ? {} : { days }),
-	};
-	return output;
-}
-
-/** an entry this process stops following at `at`; a Window 0 closes, a real entry ends early as detected. */
-function closeAtDiscovery(
-	entry: WindowUsageEntry,
-	at: number,
-): WindowUsageEntry {
-	return entry.window0 === undefined
-		? { ...entry, status: "ended-early", endedAt: at, endReason: "detected" }
-		: { ...entry, status: "closed", endedAt: at };
-}
-
-function getOrCreate<K, V>(map: Map<K, V>, key: K, create: () => V): V {
-	let value = map.get(key);
-	if (value === undefined) {
-		value = create();
-		map.set(key, value);
-	}
-	return value;
-}
-
-function isEntry(
-	entry: WindowUsageEntry | undefined,
-): entry is WindowUsageEntry {
-	return entry !== undefined;
-}
-
-function isAccount(account: AccountState | undefined): account is AccountState {
-	return account !== undefined;
-}
-
-/** Whether `work` settles within `ms`; the bound's timer is cleared as soon as it does. */
-async function finishesWithin(
-	work: Promise<unknown>,
-	ms: number,
-): Promise<boolean> {
-	const bound = sleep(ms);
-	try {
-		return await Promise.race([
-			work.then(
-				() => true,
-				() => true,
-			),
-			bound.then(() => false),
-		]);
-	} finally {
-		bound.cancel();
 	}
 }

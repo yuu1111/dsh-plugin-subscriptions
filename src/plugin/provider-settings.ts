@@ -1,8 +1,8 @@
 import type { LlmModelInfo } from "@deepseek-ai/dsh-llm";
 import { accountOf } from "../auth/accounts.js";
 import type { OAuthFlowManager } from "../auth/oauth-flow.js";
-import type { ProviderSettingsController } from "../auth/rpc.js";
-import { BadRequest } from "../auth/rpc.js";
+import { BadRequest } from "../auth/rpc-errors.js";
+import type { ProviderSettingsController } from "../auth/rpc-types.js";
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../core/async.js";
 import type { ProviderId } from "../core/provider-id.js";
 import {

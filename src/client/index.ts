@@ -27,11 +27,7 @@ import {
 	createSpeedSetter,
 	SpeedSelect,
 } from "./components/badge/SpeedSelect.js";
-import type { SubscriptionUsageBadgeInjected } from "./components/badge/SubscriptionUsageBadge.js";
-import {
-	createCurrentModelReader,
-	SubscriptionUsageBadge,
-} from "./components/badge/SubscriptionUsageBadge.js";
+import { SubscriptionUsageBadge } from "./components/badge/SubscriptionUsageBadge.js";
 import { SubscriptionNavIcon } from "./components/common/SubscriptionNavIcon.js";
 import type { ImageGenerateToolviewInjected } from "./components/toolviews/ImageGenerateToolview.js";
 import {
@@ -45,7 +41,9 @@ import {
 } from "./components/toolviews/VideoGenerateToolview.js";
 import type { SubscriptionsKey } from "./i18n/locales.js";
 import { en, zh } from "./i18n/locales.js";
+import { createCurrentModelReader } from "./lib/current-model-reader.js";
 import { fastCommandDescription } from "./lib/fast-command.js";
+import type { SubscriptionUsageBadgeInjected } from "./lib/usage-badge-types.js";
 import type { SubscriptionsPageInjected } from "./pages/SubscriptionsPage.js";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
 // `.js` extension: this package's tsconfig lacks the reference repo's
@@ -64,10 +62,7 @@ export type {
 	SpeedState,
 	SpeedTier,
 } from "./components/badge/SpeedSelect.js";
-export type {
-	SubscriptionUsageBadgeInjected,
-	SubscriptionUsageBadgeProps,
-} from "./components/badge/SubscriptionUsageBadge.js";
+export type { SubscriptionUsageBadgeProps } from "./components/badge/SubscriptionUsageBadge.js";
 export type {
 	ImageGenerateToolviewInjected,
 	ImageGenerateToolviewProps,
@@ -81,6 +76,7 @@ export type {
 	UsageDashboardProps,
 } from "./components/usage/UsageDashboard.js";
 export type { SubscriptionsKey } from "./i18n/locales.js";
+export type { SubscriptionUsageBadgeInjected } from "./lib/usage-badge-types.js";
 export type {
 	SubscriptionsPageInjected,
 	SubscriptionsPageProps,

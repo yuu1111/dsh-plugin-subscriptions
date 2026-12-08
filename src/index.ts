@@ -43,7 +43,7 @@ import { loadModelDefaults } from "./settings/model-defaults.js";
 import { ProviderSettingsStore } from "./settings/provider-settings.js";
 import { createUsageHistoryController } from "./usage/usage-rpc.js";
 
-export type { ProviderStatus } from "./auth/rpc.js";
+export type { ProviderStatus } from "./auth/rpc-types.js";
 export type {
 	AntigravitySession,
 	ClaudeSession,

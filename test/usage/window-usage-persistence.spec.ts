@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { defined } from "../../src/core/defined.js";
+import { parseClosed } from "../../src/usage/closed-lines.js";
 import {
 	nodeUsageFileSystem,
 	type UsageFileSystem,
 } from "../../src/usage/usage-files.js";
 import { parseOpenFile } from "../../src/usage/usage-schema.js";
-import { parseClosed, WindowStore } from "../../src/usage/window-store.js";
+import { WindowStore } from "../../src/usage/window-store.js";
 import type { WindowUsageEntry } from "../../src/usage/window-types.js";
 
 const t0 = Date.UTC(2026, 0, 1, 22);

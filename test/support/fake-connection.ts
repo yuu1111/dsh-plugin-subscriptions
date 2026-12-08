@@ -1,4 +1,4 @@
-import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc.js";
+import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
 import type { RpcResult } from "../../src/core/compat.js";
 import { isRecord } from "../../src/core/is-record.js";
 
