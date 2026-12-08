@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AntigravityQuotaSummary } from "../../src/client/components/common/AntigravityQuotaSummary.js";
 import { en } from "../../src/client/i18n/en.js";
+import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import { parseAntigravityQuotaSummary } from "../../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "../fixtures/antigravity-quota-summary.js";
@@ -58,7 +59,7 @@ void test("quota bars use the same horizontal track and follow used/remaining di
 });
 
 void test("mixed summary keeps explicit model quotas visible without inventing a weekly window in both modes", () => {
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		const windows = [
@@ -98,7 +99,7 @@ void test("mixed summary keeps explicit model quotas visible without inventing a
 
 void test("summary renders the three provider groups with accessible indicators for both used and remaining modes", () => {
 	const windows = parseAntigravityQuotaSummary(antigravityQuotaSummary());
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		const usedHtml = renderToStaticMarkup(

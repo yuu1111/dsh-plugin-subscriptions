@@ -10,6 +10,7 @@ import { usageBadgeIcon } from "../../src/client/components/badge/SubscriptionUs
 import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
 import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
 import { en } from "../../src/client/i18n/en.js";
+import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import { createCurrentModelReader } from "../../src/client/lib/current-model-reader.js";
 import {
@@ -180,7 +181,7 @@ void test("Codex exhaustion notice renders localized credits and reset guidance 
 		isDefault: false,
 		windows: [{ kind: "session", usedPercent: 105 }],
 	});
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const translate = (key: keyof typeof en) => dictionary[key];
 		const render = () =>
 			renderToStaticMarkup(
@@ -242,7 +243,7 @@ void test("native shared account panel follows used/remaining quota display mode
 		shared,
 		"model visibility does not hide account-wide shared quotas",
 	);
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const translate = (
 			key: keyof typeof en,
 			params?: Record<string, unknown>,
@@ -392,7 +393,7 @@ void test("preview promotes current-model windows without losing, merging, or mu
 });
 
 void test("rendered account keeps other windows in a closed native disclosure with localized labels", () => {
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const translate = (
 			key: keyof typeof en,
 			params?: Record<string, unknown>,
@@ -432,7 +433,7 @@ void test("Google dialog previews and disclosure counts only include selected mo
 	assert.ok(html.includes(translate("usageBadgeMoreWindows", { count: 1 })));
 	assert.ok(!html.includes("gemini-model-58"));
 	assert.equal(windows.length, 60);
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const empty = renderToStaticMarkup(
 			createElement(AccountWindows, {
 				windows: [],

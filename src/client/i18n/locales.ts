@@ -1,4 +1,5 @@
 import { en } from "./en.js";
+import { ja } from "./ja.js";
 import { zh } from "./zh.js";
 
 /**
@@ -9,4 +10,4 @@ export type SubscriptionsKey = keyof typeof en;
 /**
  * Locale dictionaries registered under the Subscriptions namespace.
  */
-export const subscriptionsLocales = { zh, en };
+export const subscriptionsLocales = { zh, en, ja };

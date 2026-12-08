@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { en } from "../../src/client/i18n/en.js";
+import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import { visibleUsageWindows } from "../../src/client/lib/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
@@ -65,7 +66,7 @@ void test("visibility never removes account-wide windows or other providers fami
 });
 
 void test("filtered-empty usage has distinct bilingual copy from missing upstream quotas", () => {
-	for (const locale of [en, zh]) {
+	for (const locale of [en, zh, ja]) {
 		assert.ok(locale.usageNoVisibleModels);
 		assert.notEqual(locale.usageNoVisibleModels, locale.usageEmpty);
 	}

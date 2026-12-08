@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
 import { en } from "../../src/client/i18n/en.js";
+import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import {
 	readQuotaDisplayMode,
@@ -60,7 +61,7 @@ function withBrowser(run: (browser: Browser) => void): void {
 void test("display preference defaults safely without a browser and renders bilingual settings", () => {
 	assert.equal(readUsageBadgeMode(), "recent");
 	assert.equal(readSidebarEntry(), "shown");
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const html = renderToStaticMarkup(
 			createElement(UsageBadgeDisplaySetting, { t: (key) => dictionary[key] }),
 		);
@@ -76,7 +77,7 @@ void test("display preference defaults safely without a browser and renders bili
 		assert.ok(!html.includes(dictionary.openUsageDashboard));
 		assert.ok(html.includes("<label"));
 	}
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const html = renderToStaticMarkup(
 			createElement(UsageBadgeDisplaySetting, {
 				t: (key) => dictionary[key],

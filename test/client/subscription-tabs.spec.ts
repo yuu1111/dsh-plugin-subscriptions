@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AntigravityRiskNotice } from "../../src/client/components/section/StatusNotices.js";
 import { en } from "../../src/client/i18n/en.js";
+import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import { sortedSubscriptionProviders } from "../../src/client/lib/providers.js";
 import type { ProviderStatus } from "../../src/client/types.js";
@@ -67,7 +68,7 @@ void test("disabled Antigravity sorts after enabled providers even with saved ac
 		}),
 		["grok", "claude", "codex", "copilot", "antigravity"],
 	);
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const html = renderToStaticMarkup(
 			createElement(AntigravityRiskNotice, { t: (key) => dictionary[key] }),
 		);

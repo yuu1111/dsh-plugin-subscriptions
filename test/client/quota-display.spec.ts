@@ -9,6 +9,7 @@ import {
 	quotaText,
 } from "../../src/client/components/common/quota-display.js";
 import { en } from "../../src/client/i18n/en.js";
+import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js";
 import {
@@ -36,7 +37,7 @@ void test("used/remaining handles bounds and unknown telemetry without inventing
 	for (const value of [undefined, null, NaN, Infinity, -Infinity, "0", false]) {
 		assert.equal(quotaPercent(value, "used"), undefined);
 		assert.equal(quotaPercent(value, "remaining"), undefined);
-		for (const dictionary of [en, zh]) {
+		for (const dictionary of [en, zh, ja]) {
 			assert.equal(
 				quotaText(value, "remaining", (key) => dictionary[key]),
 				dictionary.quotaUnknown,
@@ -49,7 +50,7 @@ void test("credit balance formatting stays separate from reset cards and both lo
 	assert.equal(formatCreditBalance("13677.112136"), "13,677.11");
 	assert.equal(formatCreditBalance("12.00"), "12");
 	assert.equal(formatCreditBalance("not-a-number"), "not-a-number");
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		assert.equal(creditBalanceText(undefined, t), undefined);
@@ -211,7 +212,7 @@ void test("freshness messages distinguish unsupported, empty, failed and legacy 
 		"../../src/client/components/common/quota-display.js"
 	);
 	const windows = [{ kind: "weekly" as const, usedPercent: 28 }];
-	for (const dictionary of [en, zh]) {
+	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		assert.equal(
