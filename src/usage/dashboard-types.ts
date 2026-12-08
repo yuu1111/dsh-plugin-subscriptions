@@ -2,7 +2,7 @@ import type { TrackedProvider } from "./constants.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
 import type { StoredSummary } from "./service.js";
 import type { LoggedInAccount } from "./usage-rpc.js";
-import type { ObservedWindow, WindowUsageEntry } from "./window-tracker.js";
+import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
 import type { ViewKind, ViewMarker } from "./window-view.js";
 
 /**

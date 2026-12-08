@@ -35,6 +35,7 @@ import {
 	USAGE_TRACKED_PROVIDERS,
 } from "./constants.js";
 import { requestCounts, servedModel } from "./request-counts.js";
+import { emptyCounts, validCounts } from "./token-counts.js";
 import {
 	errorCode,
 	nodeUsageFileSystem,
@@ -61,19 +62,17 @@ import {
 	type UsageMeta,
 	zeroModels,
 } from "./usage-schema.js";
+import { isTrackedProvider } from "./window-classify.js";
+import { WindowTracker } from "./window-tracker.js";
 import {
 	type AccountState,
 	type EntryKind,
-	emptyCounts,
-	isTrackedProvider,
 	type SeriesState,
 	SPLIT_BUCKETS,
 	type TokenCounts,
 	type TrackerState,
-	validCounts,
-	WindowTracker,
 	type WindowUsageEntry,
-} from "./window-tracker.js";
+} from "./window-types.js";
 
 /**
  * WindowStore の生成オプション

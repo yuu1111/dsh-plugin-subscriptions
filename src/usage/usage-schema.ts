@@ -4,23 +4,23 @@
 // loaded value is validated, so a field the schema does not name (a prompt,
 // a token, a per-request time) can never reach a file, and a damaged file
 // cannot feed the tracker malformed state.
+
+import type { WindowKind } from "./constants.js";
 import {
 	CACHE_WRITE_SPLIT_PROVIDER,
 	type TrackedProvider,
 } from "./constants.js";
-
+import { isTrackedProvider } from "./window-classify.js";
 import {
 	type AccountState,
 	type EntryKind,
-	isTrackedProvider,
 	REQUIRED_BUCKETS,
 	type SeriesState,
 	SPLIT_BUCKETS,
 	type StartSource,
 	type TokenCounts,
-	type WindowKind,
 	type WindowUsageEntry,
-} from "./window-tracker.js";
+} from "./window-types.js";
 
 export type { TrackedProvider } from "./constants.js";
 

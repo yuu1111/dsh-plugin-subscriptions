@@ -1,5 +1,5 @@
 import type { DashboardRange, TokenTotals } from "./dashboard-types.js";
-import type { TokenCounts } from "./window-tracker.js";
+import type { TokenCounts } from "./window-types.js";
 import type { ViewKind } from "./window-view.js";
 
 /**

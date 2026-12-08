@@ -15,18 +15,18 @@ import type { SpeedTier } from "../core/speed-tier.js";
 import type { ProviderUsage } from "../core/usage-types.js";
 import type { CliVersion } from "../providers/base/npm-cli-version.js";
 import type { TrackedProvider } from "../usage/constants.js";
-import { UsageUnavailable } from "../usage/service.js";
 import {
 	DASHBOARD_RANGES,
 	type DashboardRange,
 	type UsageDashboardPayload,
 } from "../usage/dashboard-types.js";
+import { UsageUnavailable } from "../usage/service.js";
 import {
 	type AccountUsagePayload,
 	type UsageHistoryController,
 	UsageQueryRejected,
 } from "../usage/usage-rpc.js";
-import { isTrackedProvider } from "../usage/window-tracker.js";
+import { isTrackedProvider } from "../usage/window-classify.js";
 import { VIEW_KINDS } from "../usage/window-view.js";
 
 /**

@@ -9,7 +9,7 @@ import {
 	createUsageHistoryController,
 	UsageQueryRejected,
 } from "../../src/usage/usage-rpc.js";
-import type { WindowUsageEntry } from "../../src/usage/window-tracker.js";
+import type { WindowUsageEntry } from "../../src/usage/window-types.js";
 import { buildUsageView } from "../../src/usage/window-view.js";
 
 const started = Date.UTC(2026, 10, 20, 19);

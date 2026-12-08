@@ -14,7 +14,7 @@ import type { PreTrackingStatus } from "./pre-tracking.js";
 import { summarizeStored } from "./service.js";
 import type { LoggedInAccount } from "./usage-rpc.js";
 import type { DaySums } from "./usage-schema.js";
-import type { ObservedWindow, WindowUsageEntry } from "./window-tracker.js";
+import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
 import type { ViewKind } from "./window-view.js";
 
 /**

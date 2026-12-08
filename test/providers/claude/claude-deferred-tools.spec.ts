@@ -21,15 +21,15 @@ import {
 	ClaudeAdapter,
 	claudeRequestBody,
 } from "../../../src/providers/claude/adapter.js";
+import { AnthropicStreamTranslator } from "../../../src/translate/anthropic-stream.js";
+import { parseStreamEvent } from "../../../src/translate/anthropic-stream-events.js";
 import {
-	AnthropicStreamTranslator,
 	matchesDeferPattern,
-	parseStreamEvent,
 	TOOL_SEARCH_TOOL_NAME,
 	TOOL_SEARCH_TOOL_TYPE,
 	toAnthropicTools,
 	toAnthropicToolsDeferred,
-} from "../../../src/translate/anthropic.js";
+} from "../../../src/translate/anthropic-tools.js";
 import { claudeToolSearchStream } from "../../fixtures/claude-tool-search-stream.js";
 import { requestBody } from "../../support/request-info.js";
 

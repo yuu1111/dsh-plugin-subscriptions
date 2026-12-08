@@ -8,6 +8,7 @@
 // client owns the words.
 
 import { defined } from "../core/defined.js";
+import type { WindowKind } from "./constants.js";
 import { RESET_MATCH_TOLERANCE_MS, type TrackedProvider } from "./constants.js";
 import type { PreTrackingStatus } from "./pre-tracking.js";
 import {
@@ -16,11 +17,7 @@ import {
 	type DaySums,
 	type ModelSums,
 } from "./usage-schema.js";
-import type {
-	ObservedWindow,
-	WindowKind,
-	WindowUsageEntry,
-} from "./window-tracker.js";
+import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
 
 /**
  * 表示するウィンドウの種別

@@ -14,7 +14,7 @@ import { WindowStore } from "../../src/usage/window-store.js";
 import type {
 	TokenCounts,
 	WindowUsageEntry,
-} from "../../src/usage/window-tracker.js";
+} from "../../src/usage/window-types.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 
 const DAY_MS = 24 * 60 * 60_000;

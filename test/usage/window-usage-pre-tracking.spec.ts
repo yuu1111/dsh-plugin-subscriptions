@@ -11,7 +11,7 @@ import {
 } from "../../src/usage/pre-tracking.js";
 import { buildUsageDashboard } from "../../src/usage/usage-dashboard.js";
 import { parsePreTracking } from "../../src/usage/usage-schema.js";
-import type { TokenCounts } from "../../src/usage/window-tracker.js";
+import type { TokenCounts } from "../../src/usage/window-types.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const START = Date.UTC(2026, 4, 1, 0, 0, 0); // 2026-05-01T00:00:00Z

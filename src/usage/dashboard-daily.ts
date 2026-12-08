@@ -11,7 +11,7 @@ import type {
 	TokenTotals,
 } from "./dashboard-types.js";
 import { combineModels, type DaySums, type ModelSums } from "./usage-schema.js";
-import type { TokenCounts, WindowUsageEntry } from "./window-tracker.js";
+import type { TokenCounts, WindowUsageEntry } from "./window-types.js";
 import type { ViewKind } from "./window-view.js";
 
 /**

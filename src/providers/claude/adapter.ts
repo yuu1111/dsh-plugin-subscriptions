@@ -46,20 +46,20 @@ import {
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
 import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";
-import type {
-	PromptCacheTtl,
-	ThinkingBinding,
-} from "../../translate/anthropic.js";
+import type { PromptCacheTtl } from "../../translate/anthropic-cache.js";
+import { requestBaseDigest } from "../../translate/anthropic-digest.js";
 import {
 	assembleAnthropicMessages,
-	isRefusedThinkingError,
 	markMessageCache,
-	requestBaseDigest,
-	streamAnthropic,
-	toAnthropicSystem,
+} from "../../translate/anthropic-messages.js";
+import { streamAnthropic } from "../../translate/anthropic-stream.js";
+import { toAnthropicSystem } from "../../translate/anthropic-system.js";
+import { isRefusedThinkingError } from "../../translate/anthropic-thinking.js";
+import {
 	toAnthropicTools,
 	toAnthropicToolsDeferred,
-} from "../../translate/anthropic.js";
+} from "../../translate/anthropic-tools.js";
+import type { ThinkingBinding } from "../../translate/anthropic-types.js";
 import type {
 	HostPathMapper,
 	ImageRequestLimit,

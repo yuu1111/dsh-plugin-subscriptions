@@ -30,7 +30,7 @@ import {
 	parsePreTracking,
 } from "./usage-schema.js";
 import { parseClosed, type WindowStore } from "./window-store.js";
-import type { ObservedWindow, WindowUsageEntry } from "./window-tracker.js";
+import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
 import {
 	buildUsageView,
 	type UsageView,

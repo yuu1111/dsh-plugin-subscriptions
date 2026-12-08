@@ -15,19 +15,19 @@ import type {
 	CompatibleMessage as Message,
 } from "../../src/core/compat.js";
 import { ToolCallId } from "../../src/core/compat.js";
-import type {
-	AnthropicMessage,
-	AnthropicStreamEvent,
-} from "../../src/translate/anthropic.js";
 import {
-	AnthropicStreamTranslator,
 	CLAUDE_CODE_IDENTITY,
 	cacheControl,
+} from "../../src/translate/anthropic-cache.js";
+import {
 	markMessageCache,
 	toAnthropicMessages,
-	toAnthropicSystem,
-	toAnthropicTools,
-} from "../../src/translate/anthropic.js";
+} from "../../src/translate/anthropic-messages.js";
+import { AnthropicStreamTranslator } from "../../src/translate/anthropic-stream.js";
+import type { AnthropicStreamEvent } from "../../src/translate/anthropic-stream-events.js";
+import { toAnthropicSystem } from "../../src/translate/anthropic-system.js";
+import { toAnthropicTools } from "../../src/translate/anthropic-tools.js";
+import type { AnthropicMessage } from "../../src/translate/anthropic-types.js";
 import { toChatMessages } from "../../src/translate/chat-completions.js";
 import {
 	resolveImages,

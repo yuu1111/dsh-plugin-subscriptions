@@ -10,7 +10,7 @@ import {
 } from "../../src/usage/usage-files.js";
 import { parseOpenFile } from "../../src/usage/usage-schema.js";
 import { parseClosed, WindowStore } from "../../src/usage/window-store.js";
-import type { WindowUsageEntry } from "../../src/usage/window-tracker.js";
+import type { WindowUsageEntry } from "../../src/usage/window-types.js";
 
 const t0 = Date.UTC(2026, 0, 1, 22);
 const hour = 3_600_000;

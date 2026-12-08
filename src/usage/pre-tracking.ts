@@ -32,6 +32,12 @@ import {
 } from "./host-events.js";
 import { servedModel, usageCounts } from "./request-counts.js";
 import {
+	addModel,
+	emptyCounts,
+	overflows,
+	validCounts,
+} from "./token-counts.js";
+import {
 	errorCode,
 	nodeUsageFileSystem,
 	readOptional,
@@ -51,14 +57,8 @@ import {
 	pruneModels,
 	type UsageMeta,
 } from "./usage-schema.js";
-import {
-	addModel,
-	emptyCounts,
-	isTrackedProvider,
-	overflows,
-	type TokenCounts,
-	validCounts,
-} from "./window-tracker.js";
+import { isTrackedProvider } from "./window-classify.js";
+import type { TokenCounts } from "./window-types.js";
 
 export type { PreTrackingTotal } from "./usage-schema.js";
 

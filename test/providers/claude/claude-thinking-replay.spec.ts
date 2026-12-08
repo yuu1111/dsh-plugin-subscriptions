@@ -44,18 +44,18 @@ import { poolKey } from "../../../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
+import { REDACTED_THINKING_TEXT } from "../../../src/translate/anthropic-digest.js";
+import {
+	markMessageCache,
+	toAnthropicMessages,
+} from "../../../src/translate/anthropic-messages.js";
+import { AnthropicStreamTranslator } from "../../../src/translate/anthropic-stream.js";
+import type { AnthropicStreamEvent } from "../../../src/translate/anthropic-stream-events.js";
+import { isRefusedThinkingError } from "../../../src/translate/anthropic-thinking.js";
 import type {
 	AnthropicMessage,
-	AnthropicStreamEvent,
 	ThinkingBinding,
-} from "../../../src/translate/anthropic.js";
-import {
-	AnthropicStreamTranslator,
-	isRefusedThinkingError,
-	markMessageCache,
-	REDACTED_THINKING_TEXT,
-	toAnthropicMessages,
-} from "../../../src/translate/anthropic.js";
+} from "../../../src/translate/anthropic-types.js";
 import type { TranslatableMessage } from "../../../src/translate/resolved.js";
 
 const MODEL = "claude-opus-5-5";
