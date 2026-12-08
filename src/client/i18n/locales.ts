@@ -1,5 +1,3 @@
-/** Copy dictionaries for the Subscriptions settings section. */
-
 import { en } from "./en.js";
 import { zh } from "./zh.js";
 

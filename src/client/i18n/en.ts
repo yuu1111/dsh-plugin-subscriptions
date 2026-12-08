@@ -1,5 +1,3 @@
-/** English copy dictionary for the Subscriptions settings section. */
-
 /**
  * English strings (the key-set source of truth for this pair).
  */

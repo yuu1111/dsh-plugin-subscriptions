@@ -1,5 +1,3 @@
-/** Chinese copy dictionary for the Subscriptions settings section. */
-
 import type { en } from "./en.js";
 
 /**
