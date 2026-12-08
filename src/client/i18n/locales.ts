@@ -3,11 +3,11 @@ import { ja } from "./ja.js";
 import { zh } from "./zh.js";
 
 /**
- * The Subscriptions namespace key union (en is the key-set source of truth).
+ * Subscriptions 名前空間のキーのユニオン型。キー集合の基準は en。
  */
 export type SubscriptionsKey = keyof typeof en;
 
 /**
- * Locale dictionaries registered under the Subscriptions namespace.
+ * Subscriptions 名前空間に登録するロケール辞書。
  */
 export const subscriptionsLocales = { zh, en, ja };

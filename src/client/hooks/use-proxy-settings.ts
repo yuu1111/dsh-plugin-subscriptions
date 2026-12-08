@@ -6,22 +6,20 @@ import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import type { ProxyConfigView, ProxyTestResult } from "../types.js";
 
 /**
- * Proxy settings state: the loaded config, the dialog drafts, and the save/test actions.
+ * プロキシ設定の状態を管理する。読み込み済みの設定、ダイアログの下書き、保存・接続テストの操作を持つ。
  *
- * @param rpc - the logical-RPC caller, absent while the face is missing.
- * @param t - section translate.
- * @returns the state and handlers the proxy card and dialog render from.
+ * @param rpc - 論理 RPC の呼び出し関数。face がない間は undefined
+ * @param t - セクション用の翻訳関数
+ * @returns プロキシカードとダイアログの描画に使う状態とハンドラー
  */
 export function useProxySettings(
 	rpc: ConnectionHandle["rpc"] | undefined,
 	t: SectionTranslate,
 ) {
-	// Proxy config as last answered by `proxyGet`/`proxySet`.
 	const [proxy, setProxy] = useState<ProxyConfigView | undefined>(undefined);
 	const [proxyLoadError, setProxyLoadError] = useState<string | undefined>(
 		undefined,
 	);
-	// Proxy dialog state (draft fields; the password never pre-fills).
 	const [proxyOpen, setProxyOpen] = useState(false);
 	const [proxyEnabled, setProxyEnabled] = useState(false);
 	const [proxyUrl, setProxyUrl] = useState("");
@@ -37,7 +35,6 @@ export function useProxySettings(
 	const [proxyTestResult, setProxyTestResult] = useState<
 		ProxyTestResult | undefined
 	>(undefined);
-	// Proxy configuration: load once on mount; the dialog drives proxySet/proxyTest.
 	useEffect(() => {
 		if (rpc === undefined) {
 			return;
@@ -140,8 +137,6 @@ export function useProxySettings(
 		setProxyTesting(true);
 		setProxyTestResult(undefined);
 		try {
-			// Test the dialog's current inputs (they do not need to be saved first);
-			// the host builds a throwaway agent for the probe.
 			setProxyTestResult(
 				await callSubscriptionsAuth<ProxyTestResult>(rpc, "proxyTest", {
 					proxy: {

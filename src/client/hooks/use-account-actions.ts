@@ -108,7 +108,6 @@ export function useAccountActions(options: {
 					typeof response.authorizeUrl === "string" &&
 					response.authorizeUrl === ""
 				) {
-					// Instant login (e.g. imported from Claude Code credentials)
 					await refresh();
 					return;
 				}
@@ -123,8 +122,6 @@ export function useAccountActions(options: {
 				if (deviceCode === undefined) {
 					window.open(response.authorizeUrl, "_blank", "noopener");
 				} else {
-					// Device flow: show the code card instead of opening the page blind —
-					// the user copies the code first, then opens the verification page.
 					setDeviceCodes((prev) => ({ ...prev, [provider]: deviceCode }));
 				}
 				startPolling(provider);

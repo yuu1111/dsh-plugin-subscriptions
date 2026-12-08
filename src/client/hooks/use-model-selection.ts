@@ -5,7 +5,6 @@ import type {
 	SubscriptionUsageBadgeInjected,
 } from "../lib/usage-badge-types.js";
 
-/** How often the badge re-reads the session's current model (model switches arrive only by asking). */
 const MODEL_POLL_INTERVAL_MS = 3000;
 
 /**
@@ -26,7 +25,6 @@ export function useModelSelection(
 	const [lastSubscription, setLastSubscription] = useState<
 		ModelSelection | undefined
 	>(undefined);
-	// re-render; the model poll mounts once and reads through this ref.
 	const currentRef = useRef(currentModel);
 	currentRef.current = currentModel;
 
@@ -54,7 +52,7 @@ export function useModelSelection(
 						setSelection(model);
 					},
 					() => {
-						/* keep the last known provider; the next tick retries */
+						/* 直近に判明したプロバイダーを保持する。次の周期で再試行する */
 					},
 				)
 				.finally(() => {

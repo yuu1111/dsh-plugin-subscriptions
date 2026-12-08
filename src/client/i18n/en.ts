@@ -1,5 +1,5 @@
 /**
- * English strings (the key-set source of truth for this pair).
+ * 英語の文言。この対のキー集合の基準。
  */
 export const en = {
 	accountsManage: "Manage",

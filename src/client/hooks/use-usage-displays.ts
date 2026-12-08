@@ -14,7 +14,6 @@ import { subscribeUsage } from "../lib/usage-cache.js";
 import type { UsageBadgeMode } from "../state/usage-badge-preferences.js";
 import type { ProviderUsage, SubscriptionProvider } from "../types.js";
 
-/** How often the badge re-reads usage; the server also shares its own cache/negative-cache across UI surfaces. */
 const USAGE_POLL_INTERVAL_MS = 15 * 60_000;
 
 /**
@@ -35,9 +34,6 @@ export function useUsageDisplays(
 	const inflightRef = useRef(false);
 	const cacheSyncRequested = useRef(false);
 	const mountedRef = useRef(true);
-	// across a failed poll (e.g. a 429 during the server's own negative-cache
-	// cooldown) so a row doesn't flicker away — it only disappears once the
-	// account logs out. A successful unsupported response replaces old windows.
 	const lastKnownRef = useRef(new Map<string, ProviderUsage>());
 	const failedAccountsRef = useRef(new Set<string>());
 	const namesRevision = useRef(0);
@@ -136,7 +132,6 @@ export function useUsageDisplays(
 		};
 	}, []);
 
-	// Hidden renders nothing, so it polls nothing; showing it again refreshes at once.
 	useEffect(() => {
 		if (displayMode === "hidden") {
 			return;

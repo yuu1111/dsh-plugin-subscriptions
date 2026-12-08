@@ -12,7 +12,6 @@ import type {
 export function useAccountDrafts() {
 	const [displayName, setDisplayName] = useState("");
 	const [nameDirty, setNameDirty] = useState(false);
-	// '' follows the plugin config; otherwise an explicit TTL.
 	const [cacheTtl, setCacheTtl] = useState<PromptCacheTtlSetting | "">("");
 	const [cacheTtlDirty, setCacheTtlDirty] = useState(false);
 	const [contextWindow, setContextWindow] = useState("");
@@ -21,7 +20,6 @@ export function useAccountDrafts() {
 	const [reserveDirty, setReserveDirty] = useState(false);
 	const initialized = useRef(false);
 	const initialize = useCallback((settings: ProviderPreferences) => {
-		// Keep all drafts when another client connects or disconnects an account.
 		if (!initialized.current) {
 			setDisplayName(settings.displayName ?? "");
 			setCacheTtl(settings.promptCacheTtl ?? "");

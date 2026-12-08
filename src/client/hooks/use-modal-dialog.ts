@@ -2,10 +2,10 @@ import type { RefObject } from "react";
 import { useEffect } from "react";
 
 /**
- * Keep a `<dialog>` modal while `open` holds and closed otherwise.
+ * `open` が true の間は `<dialog>` をモーダルとして表示し、false なら閉じる。
  *
- * @param ref - the dialog element.
- * @param open - whether the dialog should be shown.
+ * @param ref - ダイアログ要素の参照
+ * @param open - ダイアログを表示するか
  */
 export function useModalDialog(
 	ref: RefObject<HTMLDialogElement>,

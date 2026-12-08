@@ -24,11 +24,9 @@ export function useProviderUsage(
 	statuses: Partial<Record<SubscriptionProvider, ProviderStatus>>,
 	mountedRef: RefObject<boolean>,
 ) {
-	// Usage snapshots keyed `${provider}:${accountKey}` — every account tracks its own windows.
 	const [usages, setUsages] = useState<Record<string, ProviderUsage>>({});
 	const [usageErrors, setUsageErrors] = useState<Record<string, string>>({});
 	const [usageLoading, setUsageLoading] = useState<Record<string, boolean>>({});
-	/** Accounts with a `usage` call in flight; guards the auto-fetch effect against re-entry. */
 	const usageInflightRef = useRef(new Set<string>());
 	const loadUsage = useCallback(
 		async (
@@ -71,7 +69,6 @@ export function useProviderUsage(
 		[rpc, mountedRef],
 	);
 
-	// Synchronize existing telemetry without polling providers or invoking routing.
 	useEffect(() => {
 		if (!rpc) {
 			return;
@@ -114,9 +111,6 @@ export function useProviderUsage(
 		};
 	}, [rpc, statuses]);
 
-	// Fetch usage once an account is logged in; drop the snapshots of accounts
-	// that vanished so a re-login refetches. A failed lookup does not auto-retry
-	// — the per-account Refresh button is the retry path.
 	useEffect(() => {
 		const live = new Set<string>();
 		for (const { id } of PROVIDERS) {

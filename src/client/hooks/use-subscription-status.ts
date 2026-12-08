@@ -34,7 +34,6 @@ export function useSubscriptionStatus(
 	const [statuses, setStatuses] = useState<
 		Partial<Record<SubscriptionProvider, ProviderStatus>>
 	>({});
-	// Undefined until a status snapshot arrives or the user chooses a tab.
 	const [selectedProvider, setSelectedProvider] =
 		useState<SubscriptionProvider>();
 	const tabRefs = useRef<
@@ -52,7 +51,6 @@ export function useSubscriptionStatus(
 	const [errors, setErrors] = useState<
 		Partial<Record<SubscriptionProvider, string>>
 	>({});
-	// Pending device-flow codes (copilot), shown while the attempt polls.
 	const [deviceCodes, setDeviceCodes] = useState<
 		Partial<
 			Record<
@@ -91,7 +89,6 @@ export function useSubscriptionStatus(
 		}
 	}, []);
 
-	/** Refetch every provider's status; stop a provider's poller once its attempt settles. */
 	const refresh = useCallback(async (): Promise<void> => {
 		if (rpc === undefined) {
 			return;
@@ -100,9 +97,6 @@ export function useSubscriptionStatus(
 		try {
 			response = await callSubscriptionsAuth<StatusResponse>(rpc, "status", {});
 		} catch (error) {
-			// A failed poll must not kill the page; busy providers keep polling and
-			// the action paths report their own errors. But staying silent turns a
-			// persistent failure into an endless "Checking…" — show it instead.
 			const message = messageOf(error);
 			for (const { id } of PROVIDERS) {
 				setProviderError(id, message);
@@ -118,13 +112,11 @@ export function useSubscriptionStatus(
 			(current) =>
 				current ?? sortedSubscriptionProviders(response.providers)[0].id,
 		);
-		// The poll recovered: drop any error line a previous failed poll left.
 		for (const { id } of PROVIDERS) {
 			setProviderError(id, undefined);
 		}
 		for (const id of settledProviders(response.providers)) {
 			stopPolling(id);
-			// The attempt settled (success, timeout, or cancel): drop the code card.
 			setDeviceCodes((prev) => withoutDeviceCode(prev, id));
 		}
 	}, [rpc, stopPolling, setProviderError]);
@@ -144,8 +136,6 @@ export function useSubscriptionStatus(
 		[refresh],
 	);
 
-	// Initial load; every busy provider (e.g. an attempt started before a page
-	// reload) resumes polling. Teardown clears pollers and the mounted guard.
 	useEffect(() => {
 		mountedRef.current = true;
 		void refresh().then(() => {
