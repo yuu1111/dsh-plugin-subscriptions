@@ -140,7 +140,6 @@ void test("device flow: cancel rejects waitToken and frees the provider slot", a
 	assert.equal(manager.isBusy("copilot"), false);
 	assert.equal(manager.pending("copilot"), undefined);
 
-	// A fresh attempt may start right away for the same provider.
 	const again = await manager.start("copilot", spec(fetchFn));
 	assert.equal(again.userCode, "ABCD-1234");
 	again.cancel();
@@ -177,7 +176,6 @@ void test("device flow: a transport failure before the device code is retried", 
 	const manager = new DeviceFlowManager();
 	const attempt = await manager.start("copilot", spec(fetchFn));
 
-	// The dropped request is re-sent; the second one mints the code.
 	assert.equal(bodies(DEVICE_CODE_URL).length, 2);
 	assert.equal(attempt.userCode, "ABCD-1234");
 	assert.equal(await attempt.waitToken(), "gh-token");
@@ -190,7 +188,6 @@ void test("device flow: an HTTP error response is not retried", async () => {
 	const manager = new DeviceFlowManager();
 
 	await assert.rejects(manager.start("copilot", spec(fetchFn)), /HTTP 403/);
-	// A response, even a failing one, is an answer: retrying would mint an orphan code.
 	assert.equal(bodies(DEVICE_CODE_URL).length, 1);
 });
 
@@ -223,6 +220,5 @@ void test("device flow: a transport failure while polling does not end the login
 	const manager = new DeviceFlowManager();
 	const attempt = await manager.start("copilot", spec(fetchFn));
 
-	// A dropped poll is not an answer from GitHub, so the login keeps polling.
 	assert.equal(await attempt.waitToken(), "gh-token");
 });

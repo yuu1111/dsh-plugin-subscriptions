@@ -58,7 +58,6 @@ const CLAUDE: ClaudeSession = {
 void test("accountKeyOf keys on the stable identity", () => {
 	assert.equal(accountKeyOf("codex", CODEX), "acct-1");
 	assert.equal(accountKeyOf("claude", CLAUDE), "alice@example.com");
-	// Sessions without an identity field fall back to a refresh-token hash.
 	assert.match(
 		accountKeyOf("claude", { ...CLAUDE, emailAddress: undefined }),
 		/^token-[0-9a-f]{16}$/,
@@ -296,7 +295,6 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 	assert.equal((await tokens.session()).accessToken, "fresh-login");
 	assert.equal((await originalManager.peek())?.accessToken, "fresh-login");
 
-	// Force concurrent calls to exercise the same refresh lock after rekeying.
 	const refreshed = await Promise.all([
 		tokens.session(undefined, true),
 		tokens.session(userKey, true),
@@ -349,9 +347,6 @@ void test("Codex migration does not overwrite a colliding canonical entry", asyn
 });
 
 void test("two providers refreshing at once both keep their session", async () => {
-	// The shape of a real double refresh: each adapter saves its own provider,
-	// neither knows about the other. Unserialized, both read the same store and
-	// the second write drops the first provider's entry.
 	const path = storePath();
 	await Promise.all([
 		saveAccountSession("codex", "acct-1", CODEX, path),
@@ -477,7 +472,6 @@ void test("the first account is the default; deleting it shifts the badge", asyn
 
 void test("a single-account store migrates on read, preserving every field", async () => {
 	const path = storePath();
-	// The pre-multi-account durable shape: the bare session keyed by provider.
 	writeFileSync(
 		path,
 		JSON.stringify({
@@ -507,12 +501,10 @@ void test("a single-account store migrates on read, preserving every field", asy
 		default: "alice@example.com",
 		accounts: { "alice@example.com": CLAUDE },
 	});
-	// The migrated shape drives the new API directly.
 	assert.equal(
 		(await getAccountSession("codex", undefined, path))?.accessToken,
 		CODEX.accessToken,
 	);
-	// …and the next write persists the new shape on disk.
 	await saveAccountSession("codex", "acct-1", CODEX, path);
 	const onDisk = readStoreFile(path);
 	const codexOnDisk = onDisk.codex;
@@ -539,7 +531,6 @@ void test("saveAccountSession rejects an empty-token session before it can poiso
 				/missing accessToken\/refreshToken\/expiresAt/,
 			),
 	);
-	// The store survives intact: the earlier valid account is still readable.
 	assert.equal(
 		(await getAccountSession("codex", undefined, path))?.accessToken,
 		CODEX.accessToken,
@@ -548,7 +539,6 @@ void test("saveAccountSession rejects an empty-token session before it can poiso
 
 void test("one corrupt provider entry does not blind the other providers", async () => {
 	const path = storePath();
-	// The exact corruption seen in the wild: empty tokens under a claude key.
 	writeFileSync(
 		path,
 		JSON.stringify({
@@ -562,10 +552,8 @@ void test("one corrupt provider entry does not blind the other providers", async
 		}),
 		{ mode: 0o600 },
 	);
-	// Codex keeps its account; the corrupt claude entry is skipped, not fatal.
 	assert.equal((await listAccounts("codex", path)).length, 1);
 	assert.equal((await listAccounts("claude", path)).length, 0);
-	// …and the next write persists the store without the corrupt entry.
 	await saveAccountSession("codex", "acct-1", CODEX, path);
 	const onDisk = readStoreFile(path);
 	assert.equal(
