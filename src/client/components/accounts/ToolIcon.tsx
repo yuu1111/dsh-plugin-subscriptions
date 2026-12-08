@@ -1,4 +1,4 @@
-import type { SubscriptionTool } from "../../../settings/provider-settings.js";
+import type { SubscriptionTool } from "../../../settings/preferences-types.js";
 
 /**
  * ツールごとの図形を返す

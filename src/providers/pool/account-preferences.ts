@@ -23,10 +23,8 @@ import {
 } from "../../core/async.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { RequestEndObserver } from "../../core/request-end.js";
-import type {
-	AccountPreferences,
-	ProviderSettingsStore,
-} from "../../settings/provider-settings.js";
+import type { AccountPreferences } from "../../settings/preferences-types.js";
+import type { ProviderSettingsStore } from "../../settings/provider-settings.js";
 import type { AccountAwareAdapter } from "../base/accounts.js";
 import { streamAccountWithReplay } from "../base/replay.js";
 import type { PoolAdapter } from "./adapter.js";

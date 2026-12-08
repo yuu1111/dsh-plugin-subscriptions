@@ -2,7 +2,7 @@ import type {
 	AccountPreferences,
 	PromptCacheTtlSetting,
 	ProviderPreferences,
-} from "../../settings/provider-settings.js";
+} from "../../settings/preferences-types.js";
 import type { SubscriptionProvider } from "../types.js";
 import type { AccountCatalogRow } from "./account-preferences.js";
 

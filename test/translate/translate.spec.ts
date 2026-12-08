@@ -28,7 +28,7 @@ import type { AnthropicStreamEvent } from "../../src/translate/anthropic-stream-
 import { toAnthropicSystem } from "../../src/translate/anthropic-system.js";
 import { toAnthropicTools } from "../../src/translate/anthropic-tools.js";
 import type { AnthropicMessage } from "../../src/translate/anthropic-types.js";
-import { toChatMessages } from "../../src/translate/chat-completions.js";
+import { toChatMessages } from "../../src/translate/chat-completions-messages.js";
 import {
 	resolveImages,
 	type TranslatableMessage,
@@ -38,7 +38,7 @@ import {
 	toResponsesInput,
 	toResponsesTools,
 } from "../../src/translate/responses.js";
-import type { ResponsesStreamEvent } from "../../src/translate/responses-stream.js";
+import type { ResponsesStreamEvent } from "../../src/translate/responses-events.js";
 import { ResponsesStreamTranslator } from "../../src/translate/responses-stream.js";
 
 let messageCounter = 0;

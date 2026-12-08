@@ -1,7 +1,7 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useId, useRef, useState } from "react";
 import { CODEX_DEFAULT_MAX_TOKENS } from "../../../settings/codex-budget-defaults.js";
-import type { AccountPreferences } from "../../../settings/provider-settings.js";
+import type { AccountPreferences } from "../../../settings/preferences-types.js";
 import { useAccountCatalog } from "../../hooks/use-account-catalog.js";
 import { useAccountDrafts } from "../../hooks/use-account-drafts.js";
 import { useManagerDialog } from "../../hooks/use-manager-dialog.js";

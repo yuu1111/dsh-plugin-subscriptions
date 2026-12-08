@@ -37,10 +37,8 @@ import {
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
-import {
-	streamChatCompletions,
-	toChatMessages,
-} from "../../translate/chat-completions.js";
+import { streamChatCompletions } from "../../translate/chat-completions.js";
+import { toChatMessages } from "../../translate/chat-completions-messages.js";
 import type {
 	TranslatableBlock,
 	TranslatableMessage,

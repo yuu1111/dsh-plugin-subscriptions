@@ -9,10 +9,8 @@ import {
 	defaultEffortOf,
 	loadModelDefaults,
 } from "../settings/model-defaults.js";
-import {
-	PROVIDER_TOOLS,
-	validatePreferences,
-} from "../settings/provider-settings.js";
+import { PROVIDER_TOOLS } from "../settings/preferences-types.js";
+import { validatePreferences } from "../settings/preferences-validate.js";
 import type { Runtime } from "./runtime.js";
 
 interface GrokContext {

@@ -3,19 +3,27 @@ import type {
 	DashboardDailyBucket,
 	DashboardModelSummary,
 	DashboardProviderBreakdown,
-	TokenTotals,
 } from "../../../usage/dashboard-types.js";
 import {
 	computeNiceTicks,
 	formatCompactTokens,
-	formatPercent,
 	formatShortUtcDate,
 	formatTokens,
-	providerAccentColor,
-	providerDisplayName,
 	type Translate,
 } from "../../lib/usage-format.js";
+import {
+	CHART_H,
+	CHART_W,
+	PAD_LEFT,
+	PAD_RIGHT,
+	PAD_TOP,
+	PLOT_H,
+	PLOT_W,
+	tickAnchor,
+	xTickIndicesFor,
+} from "../../lib/usage-trend-chart-layout.js";
 import type { DistributionMode } from "../../state/usage-dashboard-state.js";
+import { DistributionChart } from "./DistributionChart.js";
 
 interface Props {
 	daily: readonly DashboardDailyBucket[];
@@ -25,57 +33,6 @@ interface Props {
 	onDistributionMode: (mode: DistributionMode) => void;
 	onSelectDate?: (date: string) => void;
 	t: Translate;
-}
-
-const CHART_W = 580;
-const CHART_H = 224;
-const PAD_LEFT = 48;
-const PAD_RIGHT = 12;
-const PAD_TOP = 12;
-const PAD_BOTTOM = 28;
-const PLOT_W = CHART_W - PAD_LEFT - PAD_RIGHT;
-const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
-
-/**
- * X 軸に目盛りを置く日のインデックスを均等に選ぶ
- *
- * @param length - 日数
- * @returns 目盛りを置くインデックスの昇順配列
- */
-function xTickIndicesFor(length: number): number[] {
-	const indices: number[] = [];
-	if (length === 0) {
-		return indices;
-	}
-	const target = Math.min(6, length);
-	if (target === 1) {
-		indices.push(0);
-		return indices;
-	}
-	for (let i = 0; i < target; i++) {
-		const idx = Math.round((i * (length - 1)) / (target - 1));
-		if (indices[indices.length - 1] !== idx) {
-			indices.push(idx);
-		}
-	}
-	return indices;
-}
-
-/**
- * X 軸ラベルのテキストアンカーを位置から決める
- *
- * @param idx - 日のインデックス
- * @param length - 日数
- * @returns 先頭は start、末尾は end、それ以外は middle
- */
-function tickAnchor(idx: number, length: number): "start" | "end" | "middle" {
-	if (idx === 0) {
-		return "start";
-	}
-	if (idx === length - 1) {
-		return "end";
-	}
-	return "middle";
 }
 
 function DailyTrendChart({
@@ -362,228 +319,6 @@ function DailyTrendChart({
 								</div>
 							)}
 						</div>
-					)}
-				</div>
-			)}
-		</section>
-	);
-}
-
-function TokenProgressBar({
-	totals,
-	maxTokens,
-}: {
-	totals: TokenTotals;
-	maxTokens: number;
-}) {
-	if (maxTokens <= 0 || totals.totalTokens <= 0) {
-		return <div className="dsh-usage-dist-track" aria-hidden="true" />;
-	}
-	const widthPct = (value: number) => `${(value / maxTokens) * 100}%`;
-	return (
-		<div className="dsh-usage-dist-track" aria-hidden="true">
-			{totals.inputTokens > 0 && (
-				<div
-					style={{
-						width: widthPct(totals.inputTokens),
-						background: "var(--dsh-tok-input)",
-					}}
-				/>
-			)}
-			{totals.outputTokens > 0 && (
-				<div
-					style={{
-						width: widthPct(totals.outputTokens),
-						background: "var(--dsh-tok-output)",
-					}}
-				/>
-			)}
-			{totals.cacheReadTokens > 0 && (
-				<div
-					style={{
-						width: widthPct(totals.cacheReadTokens),
-						background: "var(--dsh-tok-cache-read)",
-					}}
-				/>
-			)}
-			{totals.cacheWriteTokens > 0 && (
-				<div
-					style={{
-						width: widthPct(totals.cacheWriteTokens),
-						background: "var(--dsh-tok-cache-write)",
-					}}
-				/>
-			)}
-		</div>
-	);
-}
-
-function DistributionChart({
-	models,
-	providerBreakdown,
-	mode,
-	onMode,
-	t,
-}: {
-	models: readonly DashboardModelSummary[];
-	providerBreakdown: readonly DashboardProviderBreakdown[];
-	mode: DistributionMode;
-	onMode: (mode: DistributionMode) => void;
-	t: Translate;
-}) {
-	const [expanded, setExpanded] = useState(false);
-	const MAX_VISIBLE = 7;
-
-	const rows = mode === "model" ? models : providerBreakdown;
-	const visibleRows =
-		mode === "model" && !expanded ? models.slice(0, MAX_VISIBLE) : rows;
-	const maxTokens = rows[0]?.totalTokens ?? 0;
-
-	return (
-		<section
-			className="dsh-usage-card"
-			aria-label={t("usageDistributionTitle")}
-		>
-			<div className="dsh-usage-card-header">
-				<h2 className="dsh-usage-card-title">{t("usageDistributionTitle")}</h2>
-				<fieldset
-					className="dsh-usage-segmented dsh-usage-segmented-compact"
-					style={{ margin: 0, minInlineSize: 0 }}
-					aria-label={t("usageDistributionTitle")}
-				>
-					<button
-						type="button"
-						className="dsh-usage-pill"
-						aria-pressed={mode === "model"}
-						onClick={() => onMode("model")}
-					>
-						{t("usageByModel")}
-					</button>
-					<button
-						type="button"
-						className="dsh-usage-pill"
-						aria-pressed={mode === "provider"}
-						onClick={() => onMode("provider")}
-					>
-						{t("usageByProvider")}
-					</button>
-				</fieldset>
-			</div>
-
-			{rows.length === 0 ? (
-				<p
-					className="dsh-usage-card-subtitle"
-					style={{ margin: "24px 0", textAlign: "center" }}
-				>
-					{t("usageDistributionEmpty")}
-				</p>
-			) : (
-				<div className="dsh-usage-dist-list">
-					{mode === "model"
-						? (visibleRows as readonly DashboardModelSummary[]).map((entry) => (
-								<div
-									key={`${entry.provider}:${entry.model}`}
-									className="dsh-usage-dist-row"
-								>
-									<div className="dsh-usage-dist-head">
-										<span
-											className="dsh-usage-dist-label"
-											title={`${providerDisplayName(entry.provider)} · ${entry.model}`}
-										>
-											<span
-												className="dsh-usage-dot"
-												style={{
-													background: providerAccentColor(entry.provider),
-												}}
-											/>
-											<span>{entry.model}</span>
-										</span>
-										<span
-											className="dsh-usage-dist-val"
-											title={formatTokens(entry.totalTokens)}
-										>
-											<strong>{formatCompactTokens(entry.totalTokens)}</strong>{" "}
-											· {formatPercent(entry.share)}
-										</span>
-									</div>
-									<TokenProgressBar totals={entry} maxTokens={maxTokens} />
-									<div className="dsh-usage-dist-sub">
-										{providerDisplayName(entry.provider)} ·{" "}
-										{t("usageKpiInputShort")}{" "}
-										{formatCompactTokens(entry.inputTokens)}
-										{" · "}
-										{t("usageKpiOutputShort")}{" "}
-										{formatCompactTokens(entry.outputTokens)}
-										{" · "}
-										{t("usageKpiCacheReadShort")}{" "}
-										{formatCompactTokens(entry.cacheReadTokens)}
-										{entry.cacheWriteTokens > 0 &&
-											` · ${t("usageKpiCacheWriteShort")} ${formatCompactTokens(entry.cacheWriteTokens)}`}
-										{entry.reasoningTokens > 0 &&
-											` · ${t("usageKpiReasoning", { count: formatCompactTokens(entry.reasoningTokens) })}`}
-									</div>
-								</div>
-							))
-						: (visibleRows as readonly DashboardProviderBreakdown[]).map(
-								(entry) => (
-									<div key={entry.provider} className="dsh-usage-dist-row">
-										<div className="dsh-usage-dist-head">
-											<span className="dsh-usage-dist-label">
-												<span
-													className="dsh-usage-dot"
-													style={{
-														background: providerAccentColor(entry.provider),
-													}}
-												/>
-												<span>{providerDisplayName(entry.provider)}</span>
-											</span>
-											<span
-												className="dsh-usage-dist-val"
-												title={formatTokens(entry.totalTokens)}
-											>
-												<strong>
-													{formatCompactTokens(entry.totalTokens)}
-												</strong>{" "}
-												· {formatPercent(entry.share)}
-											</span>
-										</div>
-										<TokenProgressBar totals={entry} maxTokens={maxTokens} />
-										<div className="dsh-usage-dist-sub">
-											{t("usageKpiModelsCount", { count: entry.activeModels })}
-											{" · "}
-											{t("usageKpiAccountsCount", {
-												accounts: entry.activeAccounts,
-											})}
-											{" · "}
-											{t("usageKpiInputShort")}{" "}
-											{formatCompactTokens(entry.inputTokens)}
-											{" · "}
-											{t("usageKpiOutputShort")}{" "}
-											{formatCompactTokens(entry.outputTokens)}
-											{" · "}
-											{t("usageKpiCacheReadShort")}{" "}
-											{formatCompactTokens(entry.cacheReadTokens)}
-										</div>
-									</div>
-								),
-							)}
-					{mode === "model" && models.length > MAX_VISIBLE && (
-						<button
-							type="button"
-							className="dsh-usage-btn dsh-usage-btn-quiet"
-							style={{
-								alignSelf: "flex-start",
-								padding: "0 6px",
-								minHeight: 26,
-							}}
-							onClick={() => setExpanded((prev) => !prev)}
-						>
-							{expanded
-								? t("usageDistributionShowLess")
-								: t("usageDistributionShowMore", {
-										count: models.length - MAX_VISIBLE,
-									})}
-						</button>
 					)}
 				</div>
 			)}

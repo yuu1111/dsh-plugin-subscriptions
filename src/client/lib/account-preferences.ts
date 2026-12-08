@@ -3,7 +3,7 @@ import type { ProviderId } from "../../core/provider-id.js";
 import type {
 	AccountPreferences,
 	ProviderPreferences,
-} from "../../settings/provider-settings.js";
+} from "../../settings/preferences-types.js";
 
 /**
  * アカウントごとのモデルカタログ行

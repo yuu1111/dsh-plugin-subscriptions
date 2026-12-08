@@ -1,7 +1,7 @@
 import type {
 	ProviderPreferences,
 	SubagentSpeedTier,
-} from "../../../settings/provider-settings.js";
+} from "../../../settings/preferences-types.js";
 import type { ModelRow } from "../../lib/model-editor-draft.js";
 import {
 	hasGrokContextOverride,

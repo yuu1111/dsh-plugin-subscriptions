@@ -1,4 +1,4 @@
-import type { AccountPreferences } from "../../../settings/provider-settings.js";
+import type { AccountPreferences } from "../../../settings/preferences-types.js";
 import type { AccountCatalogRow } from "../../lib/account-preferences.js";
 import {
 	accountModelRows,

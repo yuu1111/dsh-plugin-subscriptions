@@ -2,7 +2,7 @@ import type {
 	ProviderPreferences,
 	SubagentSpeedTier,
 	SubscriptionTool,
-} from "../../settings/provider-settings.js";
+} from "../../settings/preferences-types.js";
 import type { SubscriptionsKey } from "../i18n/locales.js";
 import type { SubscriptionProvider } from "../types.js";
 import type { AccountCatalogRow } from "./account-preferences.js";

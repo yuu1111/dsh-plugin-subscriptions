@@ -4,10 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { defined } from "../../src/core/defined.js";
-import {
-	ProviderSettingsStore,
-	validatePreferences,
-} from "../../src/settings/provider-settings.js";
+import { validatePreferences } from "../../src/settings/preferences-validate.js";
+import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 
 void test("display names persist per provider, trim whitespace and clear back to defaults", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "display-names-"));

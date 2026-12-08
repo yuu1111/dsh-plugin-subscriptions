@@ -45,9 +45,9 @@ import {
 	copilotRequestWire,
 	copilotWireFor,
 } from "../../../src/providers/copilot/wire.js";
-import { toChatMessages } from "../../../src/translate/chat-completions.js";
+import { toChatMessages } from "../../../src/translate/chat-completions-messages.js";
 import type { ReasoningReplayItem } from "../../../src/translate/responses.js";
-import type { ResponsesStreamEvent } from "../../../src/translate/responses-stream.js";
+import type { ResponsesStreamEvent } from "../../../src/translate/responses-events.js";
 import { streamResponses } from "../../../src/translate/responses-stream.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
 import { CopilotResponsesItemNormalizer } from "../../../src/providers/copilot/responses-normalizer.js";
-import type { ResponsesStreamEvent } from "../../../src/translate/responses-stream.js";
+import type { ResponsesStreamEvent } from "../../../src/translate/responses-events.js";
 import {
 	ResponsesStreamTranslator,
 	streamResponses,

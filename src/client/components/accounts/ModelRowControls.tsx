@@ -1,4 +1,4 @@
-import type { SubagentSpeedTier } from "../../../settings/provider-settings.js";
+import type { SubagentSpeedTier } from "../../../settings/preferences-types.js";
 import type { ModelRow } from "../../lib/model-editor-draft.js";
 import { codexContextPlaceholder } from "../../lib/model-editor-draft.js";
 import {

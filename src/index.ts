@@ -58,7 +58,7 @@ export type { ModelEntry } from "./providers/base/models.js";
 export type {
 	AccountPreferences,
 	ProviderPreferences,
-} from "./settings/provider-settings.js";
+} from "./settings/preferences-types.js";
 
 /**
  * プラグインの設定スキーマ

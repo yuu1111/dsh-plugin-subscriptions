@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type {
 	PromptCacheTtlSetting,
 	ProviderPreferences,
-} from "../../settings/provider-settings.js";
+} from "../../settings/preferences-types.js";
 
 /**
  * アカウント管理ダイアログの入力欄の下書きと変更フラグを保持する

@@ -1,4 +1,4 @@
-import type { PromptCacheTtlSetting } from "../../../settings/provider-settings.js";
+import type { PromptCacheTtlSetting } from "../../../settings/preferences-types.js";
 import type { Translate } from "../../lib/usage-format.js";
 import { dialogLayout } from "../../styles/provider-settings-styles.js";
 import { SettingHelp } from "../common/SettingHelp.js";

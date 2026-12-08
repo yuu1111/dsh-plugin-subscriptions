@@ -2,7 +2,7 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type {
 	AccountPreferences,
 	ProviderPreferences,
-} from "../../settings/provider-settings.js";
+} from "../../settings/preferences-types.js";
 import type { SubscriptionProvider } from "../types.js";
 import type {
 	AccountManagerCatalog,

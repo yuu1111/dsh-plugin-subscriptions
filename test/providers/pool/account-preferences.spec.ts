@@ -27,10 +27,8 @@ import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import { buildAccountPools } from "../../../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
-import {
-	ProviderSettingsStore,
-	validatePreferences,
-} from "../../../src/settings/provider-settings.js";
+import { validatePreferences } from "../../../src/settings/preferences-validate.js";
+import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
 
 class Raw extends LlmAdapter {
 	calls: string[] = [];

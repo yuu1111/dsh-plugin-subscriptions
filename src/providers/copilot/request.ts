@@ -1,5 +1,5 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import { toChatTools } from "../../translate/chat-completions.js";
+import { toChatTools } from "../../translate/chat-completions-messages.js";
 import {
 	isCopilotGeminiModel,
 	sanitizeCopilotGeminiChatTools,

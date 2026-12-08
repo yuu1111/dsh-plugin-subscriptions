@@ -12,9 +12,11 @@ import {
 	ChatCompletionsStreamTranslator,
 	mapChatCompletionsUsage,
 	streamChatCompletions,
+} from "../../src/translate/chat-completions.js";
+import {
 	toChatMessages,
 	toChatTools,
-} from "../../src/translate/chat-completions.js";
+} from "../../src/translate/chat-completions-messages.js";
 import type { TranslatableMessage } from "../../src/translate/resolved.js";
 import { drain as drainStream } from "../support/drain.js";
 

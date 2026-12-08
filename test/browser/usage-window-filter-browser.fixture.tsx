@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 import { parseAntigravityQuotaSummary } from "../../src/providers/antigravity/usage.js";
-import type { ProviderPreferences } from "../../src/settings/provider-settings.js";
+import type { ProviderPreferences } from "../../src/settings/preferences-types.js";
 import { antigravityQuotaSummary } from "../fixtures/antigravity-quota-summary.js";
 
 const summaryMode = location.search.includes("summary=1");

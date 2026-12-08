@@ -6,7 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { ProviderPreferences } from "../../settings/provider-settings.js";
+import type { ProviderPreferences } from "../../settings/preferences-types.js";
 import type { SubscriptionsKey } from "../i18n/locales.js";
 import type { AccountManagerCatalog } from "../lib/account-manager-state.js";
 import { errorText, focusInAccount } from "../lib/account-manager-state.js";
