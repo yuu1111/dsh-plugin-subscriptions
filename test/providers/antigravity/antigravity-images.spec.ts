@@ -18,7 +18,10 @@ import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.j
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import { poolKey } from "../../../src/providers/pool/family.js";
-import { memberKey, PoolHealthRegistry } from "../../../src/providers/pool/health.js";
+import {
+	memberKey,
+	PoolHealthRegistry,
+} from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import type {
 	AntigravityPart,

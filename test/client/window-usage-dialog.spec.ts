@@ -2,17 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ActiveWindowsPanel } from "../../src/client/ActiveWindowsPanel.js";
-import { ClearUsageHistoryDialog } from "../../src/client/ClearUsageHistoryDialog.js";
-import { en, type SubscriptionsKey, zh } from "../../src/client/locales.js";
-import { UsageDashboardView } from "../../src/client/UsageDashboard.js";
-import { UsageNavIcon } from "../../src/client/UsageNavIcon.js";
+import { UsageNavIcon } from "../../src/client/components/common/UsageNavIcon.js";
+import { ActiveWindowsPanel } from "../../src/client/components/usage/ActiveWindowsPanel.js";
+import { ClearUsageHistoryDialog } from "../../src/client/components/usage/ClearUsageHistoryDialog.js";
+import { UsageDashboardView } from "../../src/client/components/usage/UsageDashboard.js";
 import {
-	CLEAR_CONFIRM_OPEN,
-	clearConfirmReducer,
-	initialUsageDashboardState,
-	usageDashboardReducer as reduce,
-} from "../../src/client/usage-dashboard-state.js";
+	en,
+	type SubscriptionsKey,
+	zh,
+} from "../../src/client/i18n/locales.js";
 import {
 	buildHeatmapWeeks,
 	computeNiceTicks,
@@ -23,16 +21,22 @@ import {
 	formatRelativeDuration,
 	heatmapLevel,
 	quotaProgressTone,
-} from "../../src/client/usage-format.js";
+} from "../../src/client/lib/usage-format.js";
+import {
+	CLEAR_CONFIRM_OPEN,
+	clearConfirmReducer,
+	initialUsageDashboardState,
+	usageDashboardReducer as reduce,
+} from "../../src/client/state/usage-dashboard-state.js";
 import { noop } from "../../src/core/noop.js";
 import type { UsageDashboardResponse } from "../../src/usage/usage-dashboard.js";
 import { interpolate } from "../support/interpolate.js";
 
 const { SubscriptionsPage } = await import(
-	"../../src/client/SubscriptionsPage.js"
+	"../../src/client/pages/SubscriptionsPage.js"
 );
 const { SubscriptionsSection } = await import(
-	"../../src/client/SubscriptionsSection.js"
+	"../../src/client/pages/SubscriptionsSection.js"
 );
 
 const tEn = (key: SubscriptionsKey, params: Record<string, unknown> = {}) =>

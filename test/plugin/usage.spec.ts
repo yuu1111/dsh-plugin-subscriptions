@@ -30,7 +30,9 @@ process.env.DSH_HOME ??= mkdtempSync(join(tmpdir(), "router-usage-test-"));
 const { fetchCodexUsage, fetchCodexResetCredits } = await import(
 	"../../src/providers/codex/adapter.js"
 );
-const { fetchClaudeUsage } = await import("../../src/providers/claude/adapter.js");
+const { fetchClaudeUsage } = await import(
+	"../../src/providers/claude/adapter.js"
+);
 const { fetchGrokUsage, grokTierName } = await import(
 	"../../src/providers/grok/adapter.js"
 );

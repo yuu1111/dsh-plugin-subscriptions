@@ -1095,11 +1095,15 @@ void test("Antigravity preserves tool-result images after parallel tool response
 
 void test("Antigravity fails over between accounts through the shared pool before emitting content", async () => {
 	const { tokens } = accountTokens();
-	const { PoolAdapter } = await import("../../../src/providers/pool/adapter.js");
+	const { PoolAdapter } = await import(
+		"../../../src/providers/pool/adapter.js"
+	);
 	const { PoolHealthRegistry } = await import(
 		"../../../src/providers/pool/health.js"
 	);
-	const { PoolUsageTracker } = await import("../../../src/providers/pool/usage.js");
+	const { PoolUsageTracker } = await import(
+		"../../../src/providers/pool/usage.js"
+	);
 	const { poolKey } = await import("../../../src/providers/pool/family.js");
 	const visited: string[] = [];
 	let pool: InstanceType<typeof PoolAdapter> | undefined;

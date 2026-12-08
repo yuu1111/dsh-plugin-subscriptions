@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { en, zh } from "../../src/client/locales.js";
-import { UsageBadgeDisplaySetting } from "../../src/client/UsageBadgeDisplaySetting.js";
+import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
 import {
 	readQuotaDisplayMode,
 	readSidebarEntry,
@@ -14,7 +14,7 @@ import {
 	subscribeQuotaDisplayMode,
 	subscribeSidebarEntry,
 	subscribeUsageBadgeMode,
-} from "../../src/client/usage-badge-preferences.js";
+} from "../../src/client/state/usage-badge-preferences.js";
 import { noop } from "../../src/core/noop.js";
 
 const key = "dsh.subscriptions.usageBadgeMode";

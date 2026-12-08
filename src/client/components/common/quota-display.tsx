@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { defined } from "../core/defined.js";
-import type { SubscriptionsKey } from "./locales.js";
-import type { CreditBalance, ProviderUsage } from "./types.js";
-import type { QuotaDisplayMode } from "./usage-badge-preferences.js";
+import { defined } from "../../../core/defined.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
+import type { CreditBalance, ProviderUsage } from "../../types.js";
 
 type Translate = (
 	key: SubscriptionsKey,

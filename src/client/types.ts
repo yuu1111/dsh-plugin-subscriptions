@@ -45,7 +45,9 @@ export interface ProviderStatus {
  */
 export type ClientVersionSource = "npm" | "local" | "fallback" | "config";
 
-/** `status` endpoint value: the node half owns this shape. */
+/**
+ * `status` endpoint value: the node half owns this shape.
+ */
 export interface StatusResponse {
 	providers: Record<SubscriptionProvider, ProviderStatus>;
 }
@@ -127,7 +129,9 @@ export interface ProxyTestResult {
 	error?: string;
 }
 
-/** `login` endpoint value: the URL the user completes OAuth at. */
+/**
+ * `login` endpoint value: the URL the user completes OAuth at.
+ */
 export interface LoginResponse {
 	authorizeUrl: string;
 	// Device-flow providers (copilot): the code the user types at authorizeUrl.

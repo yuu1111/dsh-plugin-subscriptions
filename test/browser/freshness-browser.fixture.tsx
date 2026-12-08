@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
-import { SubscriptionsSection } from "../../src/client/SubscriptionsSection.js";
-import type { SubscriptionUsageBadgeInjected } from "../../src/client/SubscriptionUsageBadge.js";
-import { SubscriptionUsageBadge } from "../../src/client/SubscriptionUsageBadge.js";
+import type { SubscriptionUsageBadgeInjected } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
+import { SubscriptionUsageBadge } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
+import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 
 const rpc = {

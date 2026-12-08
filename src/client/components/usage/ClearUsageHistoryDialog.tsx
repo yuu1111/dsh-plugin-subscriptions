@@ -1,20 +1,20 @@
 import { useEffect, useId, useRef } from "react";
-import type { DashboardClearInfo } from "../usage/usage-dashboard.js";
-import type { TrackedProvider } from "../usage/usage-schema.js";
-import {
-	dialogLayout,
-	providerSettingsCss,
-} from "./provider-settings-styles.js";
-import type {
-	ClearConfirmState,
-	ProviderFilter,
-} from "./usage-dashboard-state.js";
+import type { DashboardClearInfo } from "../../../usage/usage-dashboard.js";
+import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import {
 	formatInstant,
 	providerDisplayName,
 	TRACKED_PROVIDERS,
 	type Translate,
-} from "./usage-format.js";
+} from "../../lib/usage-format.js";
+import type {
+	ClearConfirmState,
+	ProviderFilter,
+} from "../../state/usage-dashboard-state.js";
+import {
+	dialogLayout,
+	providerSettingsCss,
+} from "../../styles/provider-settings-styles.js";
 
 interface Props {
 	target: ProviderFilter;

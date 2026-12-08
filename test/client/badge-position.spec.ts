@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { badgePosition } from "../../src/client/use-badge-position.js";
+import { badgePosition } from "../../src/client/hooks/use-badge-position.js";
 
 void test("badge panel prefers above and clamps to viewport edges", () => {
 	assert.deepEqual(

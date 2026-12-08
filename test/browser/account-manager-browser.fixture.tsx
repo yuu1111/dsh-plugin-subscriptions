@@ -1,7 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { en, zh } from "../../src/client/locales.js";
-import { ProviderAccountManager } from "../../src/client/ProviderAccountManager.js";
+import { ProviderAccountManager } from "../../src/client/components/accounts/ProviderAccountManager.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
 import { defined } from "../../src/core/defined.js";
 
 type ManagerProps = ComponentProps<typeof ProviderAccountManager>;

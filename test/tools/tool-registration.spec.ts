@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { defined } from "../../src/core/defined.js";
-import { registerWithAlias, TOOL_ALIASES } from "../../src/tools/registration.js";
+import {
+	registerWithAlias,
+	TOOL_ALIASES,
+} from "../../src/tools/registration.js";
 
 function definition(name: string): ToolDefinition {
 	return {

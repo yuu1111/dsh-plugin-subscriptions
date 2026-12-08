@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resetActionBlock } from "../../src/client/reset-action.js";
+import { resetActionBlock } from "../../src/client/lib/reset-action.js";
 
 const now = 1000;
 

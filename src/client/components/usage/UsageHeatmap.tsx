@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import type { DashboardDailyBucket } from "../usage/usage-dashboard.js";
-import type { TrackedProvider } from "../usage/usage-schema.js";
-import { withOccurrenceKeys } from "./stable-keys.js";
+import type { DashboardDailyBucket } from "../../../usage/usage-dashboard.js";
+import type { TrackedProvider } from "../../../usage/usage-schema.js";
+import { withOccurrenceKeys } from "../../lib/stable-keys.js";
 import {
 	buildHeatmapWeeks,
 	formatCompactTokens,
@@ -9,7 +9,7 @@ import {
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "./usage-format.js";
+} from "../../lib/usage-format.js";
 
 interface Props {
 	days: readonly DashboardDailyBucket[];

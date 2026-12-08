@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { hostIcon } from "../../src/client/host-icons.js";
+import { hostIcon } from "../../src/client/lib/host-icons.js";
 
 void test("host icons resolve the DSH 0.1.7 name, the older 16px name, or render nothing", () => {
 	const modern = () => createElement("svg", { "data-version": "modern" });

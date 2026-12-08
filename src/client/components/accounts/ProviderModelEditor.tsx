@@ -13,20 +13,20 @@ import type {
 	ProviderPreferences,
 	SubagentSpeedTier,
 	SubscriptionTool,
-} from "../settings/provider-settings.js";
-import type { AccountCatalogRow } from "./account-preferences.js";
-import type { SubscriptionsKey } from "./locales.js";
+} from "../../../settings/provider-settings.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { AccountCatalogRow } from "../../lib/account-preferences.js";
 import {
 	contextWindowChoice,
 	formatWindowLabel,
 	modelEditorState,
 	pruneDefaultContextOverrides,
 	savedModelIds,
-} from "./model-filter.js";
-import { ProviderRefreshButton } from "./ProviderRefreshButton.js";
-import { SettingHelp } from "./SettingHelp.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
-import type { SubscriptionProvider } from "./types.js";
+} from "../../lib/model-filter.js";
+import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
+import type { SubscriptionProvider } from "../../types.js";
+import { ProviderRefreshButton } from "../common/ProviderRefreshButton.js";
+import { SettingHelp } from "../common/SettingHelp.js";
 
 interface ModelRow {
 	id: string;

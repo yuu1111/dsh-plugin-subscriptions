@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { en, zh } from "../../src/client/locales.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
 import {
 	contextWindowChoice,
 	contextWindowTiers,
@@ -10,7 +10,7 @@ import {
 	modelListState,
 	pruneDefaultContextOverrides,
 	savedModelIds,
-} from "../../src/client/model-filter.js";
+} from "../../src/client/lib/model-filter.js";
 
 void test("a provider without rows reports provider-empty, not an empty filter result", () => {
 	assert.equal(modelListState(0, 0), "provider-empty");

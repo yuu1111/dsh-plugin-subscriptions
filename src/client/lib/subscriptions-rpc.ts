@@ -2,7 +2,7 @@ import type {
 	ConnectionHandle,
 	RpcResult,
 } from "@deepseek-ai/dsh-api-remotes/client";
-import type { ProviderStatus, ProviderUsage } from "./types.js";
+import type { ProviderStatus, ProviderUsage } from "../types.js";
 import { failUsage, publishUsage, retainUsageAccounts } from "./usage-cache.js";
 
 /**

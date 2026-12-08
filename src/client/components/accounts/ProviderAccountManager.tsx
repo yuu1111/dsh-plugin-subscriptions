@@ -7,32 +7,32 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { defined } from "../core/defined.js";
-import { CODEX_DEFAULT_MAX_TOKENS } from "../settings/codex-budget-defaults.js";
+import { defined } from "../../../core/defined.js";
+import { CODEX_DEFAULT_MAX_TOKENS } from "../../../settings/codex-budget-defaults.js";
 import type {
 	AccountPreferences,
 	PromptCacheTtlSetting,
 	ProviderPreferences,
-} from "../settings/provider-settings.js";
-import type { AccountCatalogRow } from "./account-preferences.js";
+} from "../../../settings/provider-settings.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { AccountCatalogRow } from "../../lib/account-preferences.js";
 import {
 	accountModelRows,
 	accountPoolSelection,
 	mergeAccountChanges,
 	mergeLatestAccounts,
-} from "./account-preferences.js";
-import { notifyDisplayNameChange } from "./display-name-events.js";
-import type { SubscriptionsKey } from "./locales.js";
-import type { ProviderModelEditorHandle } from "./ProviderModelEditor.js";
-import { ProviderModelEditor } from "./ProviderModelEditor.js";
+} from "../../lib/account-preferences.js";
+import { notifyDisplayNameChange } from "../../lib/display-name-events.js";
+import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 import {
 	dialogLayout,
 	providerSettingsCss,
-} from "./provider-settings-styles.js";
-import { SettingHelp } from "./SettingHelp.js";
-import { SubscriptionTabs } from "./SubscriptionTabs.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
-import type { SubscriptionProvider } from "./types.js";
+} from "../../styles/provider-settings-styles.js";
+import type { SubscriptionProvider } from "../../types.js";
+import { SettingHelp } from "../common/SettingHelp.js";
+import { SubscriptionTabs } from "../common/SubscriptionTabs.js";
+import type { ProviderModelEditorHandle } from "./ProviderModelEditor.js";
+import { ProviderModelEditor } from "./ProviderModelEditor.js";
 
 interface Catalog {
 	settings: ProviderPreferences;

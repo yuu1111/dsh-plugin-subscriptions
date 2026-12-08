@@ -1,7 +1,7 @@
-import type { DashboardDailyBucket } from "../usage/usage-dashboard.js";
-import type { TrackedProvider } from "../usage/usage-schema.js";
-import type { KindOption, ViewMarker } from "../usage/window-view.js";
-import type { SubscriptionsKey } from "./locales.js";
+import type { DashboardDailyBucket } from "../../usage/usage-dashboard.js";
+import type { TrackedProvider } from "../../usage/usage-schema.js";
+import type { KindOption, ViewMarker } from "../../usage/window-view.js";
+import type { SubscriptionsKey } from "../i18n/locales.js";
 
 /**
  * ローカライズ関数の型

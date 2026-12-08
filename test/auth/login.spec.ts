@@ -10,7 +10,11 @@ import { DeviceFlowManager } from "../../src/auth/device-flow.js";
 import { OAuthFlowManager } from "../../src/auth/oauth-flow.js";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc.js";
 import type { ClaudeSession, StoredSession } from "../../src/auth/store.js";
-import { accountKeyOf, authFilePath, listAccounts } from "../../src/auth/store.js";
+import {
+	accountKeyOf,
+	authFilePath,
+	listAccounts,
+} from "../../src/auth/store.js";
 import type { RpcResult } from "../../src/core/compat.js";
 import { defined } from "../../src/core/defined.js";
 import { noop } from "../../src/core/noop.js";

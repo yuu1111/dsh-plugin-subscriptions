@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { en, zh } from "../../src/client/i18n/locales.js";
 import {
 	accountModelRows,
 	accountPoolSelection,
 	mergeAccountChanges,
 	mergeLatestAccounts,
-} from "../../src/client/account-preferences.js";
-import { en, zh } from "../../src/client/locales.js";
+} from "../../src/client/lib/account-preferences.js";
 
 const models = [
 	{ id: "a", name: "Alpha" },

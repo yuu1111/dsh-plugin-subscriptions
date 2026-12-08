@@ -61,8 +61,6 @@ void test("a 403 for a terms-of-service violation surfaces as a suspended accoun
 		new Response(SUSPENDED_BODY, { status: 403 }),
 		"antigravity",
 	);
-	// A ban is not an auth failure: the chat surface renders `AUTH` as an invalid
-	// API key, which hid the real reason and sent users into re-login loops.
 	assert.equal(error.code, ACCOUNT_SUSPENDED_CODE);
 	assert.equal(error.code, "ACCOUNT_SUSPENDED");
 	assert.equal(error.failure.status, 403);
@@ -73,8 +71,6 @@ void test("a 403 for a terms-of-service violation surfaces as a suspended accoun
 });
 
 void test("a suspension past the displayed prefix is still classified", async () => {
-	// The message is truncated for display, so classification must read the whole
-	// body: here the reason sits beyond the first 500 characters.
 	const padded = `{"error":{"message":"${"x".repeat(600)}","details":[{"reason":"TOS_VIOLATION"}]}}`;
 	const error = await httpLlmError(
 		new Response(padded, { status: 403 }),
@@ -97,8 +93,6 @@ void test("a 403 without the ToS reason stays an auth failure", async () => {
 });
 
 void test("a 401 stays an auth failure whatever its body says", async () => {
-	// A disabled account answers 403; an unauthorized credential answers 401 and
-	// keeps the auth classification even when its body echoes the ToS wording.
 	const error = await httpLlmError(
 		new Response(SUSPENDED_BODY, { status: 401 }),
 		"antigravity",

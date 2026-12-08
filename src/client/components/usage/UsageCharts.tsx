@@ -4,8 +4,7 @@ import type {
 	DashboardModelSummary,
 	DashboardProviderBreakdown,
 	TokenTotals,
-} from "../usage/usage-dashboard.js";
-import type { DistributionMode } from "./usage-dashboard-state.js";
+} from "../../../usage/usage-dashboard.js";
 import {
 	computeNiceTicks,
 	formatCompactTokens,
@@ -15,7 +14,8 @@ import {
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "./usage-format.js";
+} from "../../lib/usage-format.js";
+import type { DistributionMode } from "../../state/usage-dashboard-state.js";
 
 interface Props {
 	daily: readonly DashboardDailyBucket[];

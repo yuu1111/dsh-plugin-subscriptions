@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fastCommandDescription } from "../../src/client/fast-command.js";
+import { fastCommandDescription } from "../../src/client/lib/fast-command.js";
 
 void test("/fast description is a callable locale resolver", () => {
 	let locale = "commandFast";

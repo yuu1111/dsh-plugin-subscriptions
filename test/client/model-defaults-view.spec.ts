@@ -9,12 +9,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ModelDefaultsFetchInput } from "../../src/client/SubscriptionsSection.js";
+import type { ModelDefaultsFetchInput } from "../../src/client/pages/SubscriptionsSection.js";
 import {
 	deriveModelDefaultsView,
 	modelDefaultsSignature,
 	shouldFetchModelDefaults,
-} from "../../src/client/SubscriptionsSection.js";
+} from "../../src/client/pages/SubscriptionsSection.js";
 import type {
 	ModelDefaultView,
 	ProviderStatus,

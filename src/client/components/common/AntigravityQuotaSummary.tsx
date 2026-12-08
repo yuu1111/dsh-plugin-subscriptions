@@ -1,16 +1,16 @@
 import {
 	ANTIGRAVITY_QUOTA_SCOPES,
 	antigravityQuotaScope,
-} from "../core/antigravity-model-id.js";
-import { usageBarColor } from "./lib/usage-bar.js";
-import type { SubscriptionsKey } from "./locales.js";
-import { quotaPercent, quotaText } from "./quota-display.js";
-import { withOccurrenceKeys } from "./stable-keys.js";
-import type { UsageWindow } from "./types.js";
+} from "../../../core/antigravity-model-id.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import { withOccurrenceKeys } from "../../lib/stable-keys.js";
+import { usageBarColor } from "../../lib/usage-bar.js";
 import {
 	type QuotaDisplayMode,
 	useQuotaDisplayMode,
-} from "./usage-badge-preferences.js";
+} from "../../state/usage-badge-preferences.js";
+import type { UsageWindow } from "../../types.js";
+import { quotaPercent, quotaText } from "./quota-display.js";
 
 type Translate = (
 	key: SubscriptionsKey,

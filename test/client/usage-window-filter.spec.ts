@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { en, zh } from "../../src/client/locales.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
+import { visibleUsageWindows } from "../../src/client/lib/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
-import { visibleUsageWindows } from "../../src/client/usage-window-filter.js";
 
 const windows: UsageWindow[] = [
 	{ kind: "other", scope: "gemini-3-flash", usedPercent: 20, resetsAt: 123 },

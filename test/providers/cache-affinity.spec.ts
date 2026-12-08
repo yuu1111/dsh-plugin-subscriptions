@@ -7,7 +7,10 @@ import { MessageId } from "@deepseek-ai/dsh-llm";
 import { defined } from "../../src/core/defined.js";
 import { noopAsync } from "../../src/core/noop.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
-import { CODEX_API_URL, CodexAdapter } from "../../src/providers/codex/adapter.js";
+import {
+	CODEX_API_URL,
+	CodexAdapter,
+} from "../../src/providers/codex/adapter.js";
 import { deterministicSessionId } from "../../src/providers/codex/session-id.js";
 import { GROK_API_URL, GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { drain as drainStream } from "../support/drain.js";

@@ -208,7 +208,9 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 			throw new Error("unused");
 		},
 	};
-	const { nodeUsageFileSystem } = await import("../../src/usage/usage-files.js");
+	const { nodeUsageFileSystem } = await import(
+		"../../src/usage/usage-files.js"
+	);
 	const service = new UsageService({
 		store,
 		fs: {

@@ -27,7 +27,10 @@ import type {
 	PoolMemberRef,
 	ProviderPoolSource,
 } from "../../../src/providers/pool/family.js";
-import { buildAccountPools, poolKey } from "../../../src/providers/pool/family.js";
+import {
+	buildAccountPools,
+	poolKey,
+} from "../../../src/providers/pool/family.js";
 import {
 	accountKey,
 	memberKey,

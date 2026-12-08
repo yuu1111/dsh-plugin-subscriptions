@@ -18,17 +18,17 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type { CSSProperties } from "react";
-import { hostIcon } from "./host-icons.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import { en } from "../../i18n/locales.js";
+import { hostIcon } from "../../lib/host-icons.js";
+import { mediaArguments } from "../../lib/media-arguments.js";
+import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 import type {
 	ImageAttachmentRef,
 	ImageLoader,
 	MessageImageLabels,
 } from "./ImageGallery.js";
 import { ImageGallery } from "./ImageGallery.js";
-import type { SubscriptionsKey } from "./locales.js";
-import { en } from "./locales.js";
-import { mediaArguments } from "./media-arguments.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
 
 /** DSH 0.1.7 renamed IconSparkle16; resolving it by name keeps older hosts working too. */
 const SparkleIcon = hostIcon(primitives, "Sparkle");

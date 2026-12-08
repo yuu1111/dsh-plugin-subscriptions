@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { SubscriptionsSection } from "../../src/client/SubscriptionsSection.js";
+import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 
 // Synthetic RPC only: hold the first status so tests can choose a tab before it arrives.

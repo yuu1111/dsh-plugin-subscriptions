@@ -4,12 +4,12 @@ import type {
 } from "@deepseek-ai/dsh-api-remotes/client";
 import { createRef } from "react";
 import { createRoot } from "react-dom/client";
-import { en } from "../../src/client/locales.js";
 import {
 	ProviderModelEditor,
 	type ProviderModelEditorHandle,
-} from "../../src/client/ProviderModelEditor.js";
-import { providerSettingsCss } from "../../src/client/provider-settings-styles.js";
+} from "../../src/client/components/accounts/ProviderModelEditor.js";
+import { en } from "../../src/client/i18n/locales.js";
+import { providerSettingsCss } from "../../src/client/styles/provider-settings-styles.js";
 import { defined } from "../../src/core/defined.js";
 
 const style = document.createElement("style");

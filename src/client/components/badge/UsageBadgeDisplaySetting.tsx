@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import { useId, useState } from "react";
-import type { SubscriptionsKey } from "./locales.js";
-import { SettingHelp } from "./SettingHelp.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
 import {
 	setQuotaDisplayMode,
 	setSidebarEntry,
@@ -9,7 +8,8 @@ import {
 	useQuotaDisplayMode,
 	useSidebarEntry,
 	useUsageBadgeMode,
-} from "./usage-badge-preferences.js";
+} from "../../state/usage-badge-preferences.js";
+import { SettingHelp } from "../common/SettingHelp.js";
 
 type Translate = (
 	key: SubscriptionsKey,

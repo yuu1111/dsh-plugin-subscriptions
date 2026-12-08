@@ -1,4 +1,4 @@
-import type { SubagentSpeedTier } from "../settings/provider-settings.js";
+import type { SubagentSpeedTier } from "../../settings/provider-settings.js";
 import type { AccountCatalogRow } from "./account-preferences.js";
 
 /**

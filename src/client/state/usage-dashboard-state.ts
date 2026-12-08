@@ -1,8 +1,8 @@
 import type {
 	DashboardRange,
 	UsageDashboardResponse,
-} from "../usage/usage-dashboard.js";
-import type { TrackedProvider } from "../usage/usage-schema.js";
+} from "../../usage/usage-dashboard.js";
+import type { TrackedProvider } from "../../usage/usage-schema.js";
 
 /**
  * プロバイダー絞り込みの選択値

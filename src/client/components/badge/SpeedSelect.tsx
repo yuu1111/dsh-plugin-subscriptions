@@ -19,10 +19,10 @@ import type {
 } from "@deepseek-ai/dsh-client-ui-slots";
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SubscriptionsKey } from "./locales.js";
-import { en } from "./locales.js";
-import { subscriptionChromeCss } from "./provider-settings-styles.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import { en } from "../../i18n/locales.js";
+import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
+import { subscriptionChromeCss } from "../../styles/provider-settings-styles.js";
 
 /**
  * One session's speed choice: standard routing or the fast (priority) tier.

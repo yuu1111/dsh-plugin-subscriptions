@@ -1,9 +1,9 @@
-import { antigravitySelectionId } from "../core/antigravity-model-id.js";
-import type { ProviderId } from "../core/provider-id.js";
+import { antigravitySelectionId } from "../../core/antigravity-model-id.js";
+import type { ProviderId } from "../../core/provider-id.js";
 import type {
 	AccountPreferences,
 	ProviderPreferences,
-} from "../settings/provider-settings.js";
+} from "../../settings/provider-settings.js";
 
 /**
  * アカウントごとのモデルカタログ行

@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
-import { en, zh } from "../../src/client/locales.js";
 import {
 	creditBalanceText,
 	formatCreditBalance,
 	quotaIsStale,
 	quotaPercent,
 	quotaText,
-} from "../../src/client/quota-display.js";
-import { callSubscriptionsAuth } from "../../src/client/subscriptions-rpc.js";
+} from "../../src/client/components/common/quota-display.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
+import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js";
 import {
 	readUsageCache,
 	subscribeUsage,
-} from "../../src/client/usage-cache.js";
+} from "../../src/client/lib/usage-cache.js";
 import { defined } from "../../src/core/defined.js";
 import { interpolate } from "../support/interpolate.js";
 
@@ -207,7 +207,7 @@ void test("shared usage reads and notifications do not issue RPCs; failures reta
 
 void test("freshness messages distinguish unsupported, empty, failed and legacy data in both locales", async () => {
 	const { usageFreshnessText } = await import(
-		"../../src/client/quota-display.js"
+		"../../src/client/components/common/quota-display.js"
 	);
 	const windows = [{ kind: "weekly" as const, usedPercent: 28 }];
 	for (const dictionary of [en, zh]) {

@@ -12,7 +12,10 @@ import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../../../src/auth/store.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
-import { GROK_API_URL, GrokAdapter } from "../../../src/providers/grok/adapter.js";
+import {
+	GROK_API_URL,
+	GrokAdapter,
+} from "../../../src/providers/grok/adapter.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 

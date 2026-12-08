@@ -1,12 +1,12 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { en, type SubscriptionsKey } from "./locales.js";
-import { SubscriptionNavIcon } from "./SubscriptionNavIcon.js";
+import { SubscriptionNavIcon } from "../components/common/SubscriptionNavIcon.js";
+import { UsageNavIcon } from "../components/common/UsageNavIcon.js";
+import { UsageDashboard } from "../components/usage/UsageDashboard.js";
+import { en, type SubscriptionsKey } from "../i18n/locales.js";
+import type { Translate } from "../lib/usage-format.js";
+import { usageDashboardCss } from "../styles/usage-dashboard-styles.js";
 import { SubscriptionsSection } from "./SubscriptionsSection.js";
-import { UsageDashboard } from "./UsageDashboard.js";
-import { UsageNavIcon } from "./UsageNavIcon.js";
-import { usageDashboardCss } from "./usage-dashboard-styles.js";
-import type { Translate } from "./usage-format.js";
 
 /**
  * Subscriptions ページの上部タブ識別子

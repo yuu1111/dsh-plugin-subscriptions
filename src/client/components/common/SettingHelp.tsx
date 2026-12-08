@@ -1,5 +1,5 @@
 import { Tooltip } from "@deepseek-ai/dsh-client-ui-primitives/client";
-import type { SubscriptionsKey } from "./locales.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
 
 type Translate = (
 	key: SubscriptionsKey,

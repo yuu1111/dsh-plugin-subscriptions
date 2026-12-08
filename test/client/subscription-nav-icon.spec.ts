@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SubscriptionNavIcon } from "../../src/client/SubscriptionNavIcon.js";
+import { SubscriptionNavIcon } from "../../src/client/components/common/SubscriptionNavIcon.js";
 
 void test("settings navigation icon follows host sizing and uses current color", () => {
 	for (const active of [false, true]) {

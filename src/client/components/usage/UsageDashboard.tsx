@@ -1,17 +1,20 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useEffect, useReducer, useRef, useState } from "react";
-import type { ClearResult } from "../usage/service.js";
+import type { ClearResult } from "../../../usage/service.js";
 import type {
 	DashboardRange,
 	UsageDashboardResponse,
-} from "../usage/usage-dashboard.js";
-import type { TrackedProvider } from "../usage/usage-schema.js";
-import { ActiveWindowsPanel } from "./ActiveWindowsPanel.js";
-import { ClearUsageHistoryDialog } from "./ClearUsageHistoryDialog.js";
-import { en, type SubscriptionsKey } from "./locales.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
-import { UsageCharts } from "./UsageCharts.js";
-import { UsageHeatmap } from "./UsageHeatmap.js";
+} from "../../../usage/usage-dashboard.js";
+import type { TrackedProvider } from "../../../usage/usage-schema.js";
+import { en, type SubscriptionsKey } from "../../i18n/locales.js";
+import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
+import {
+	formatCompactTokens,
+	formatTokens,
+	providerDisplayName,
+	TRACKED_PROVIDERS,
+	type Translate,
+} from "../../lib/usage-format.js";
 import {
 	CLEAR_CONFIRM_OPEN,
 	type ClearConfirmState,
@@ -21,15 +24,12 @@ import {
 	type UsageDashboardAction,
 	type UsageDashboardState,
 	usageDashboardReducer,
-} from "./usage-dashboard-state.js";
-import { usageDashboardCss } from "./usage-dashboard-styles.js";
-import {
-	formatCompactTokens,
-	formatTokens,
-	providerDisplayName,
-	TRACKED_PROVIDERS,
-	type Translate,
-} from "./usage-format.js";
+} from "../../state/usage-dashboard-state.js";
+import { usageDashboardCss } from "../../styles/usage-dashboard-styles.js";
+import { ActiveWindowsPanel } from "./ActiveWindowsPanel.js";
+import { ClearUsageHistoryDialog } from "./ClearUsageHistoryDialog.js";
+import { UsageCharts } from "./UsageCharts.js";
+import { UsageHeatmap } from "./UsageHeatmap.js";
 
 /**
  * Injected dependencies of {@link UsageDashboard} (slot `main` inject).

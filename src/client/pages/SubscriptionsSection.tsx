@@ -22,29 +22,36 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { antigravityQuotaScope } from "../core/antigravity-model-id.js";
-import { AntigravityQuotaSummary } from "./AntigravityQuotaSummary.js";
-import { usageBarColor } from "./lib/usage-bar.js";
-import type { SubscriptionsKey } from "./locales.js";
-import { en } from "./locales.js";
-import { ProviderAccountManager } from "./ProviderAccountManager.js";
-import { ProviderActionIcon } from "./ProviderActionIcon.js";
-import { ProviderRefreshButton } from "./ProviderRefreshButton.js";
-import { providerSettingsCss } from "./provider-settings-styles.js";
+import { antigravityQuotaScope } from "../../core/antigravity-model-id.js";
+import { ProviderAccountManager } from "../components/accounts/ProviderAccountManager.js";
+import { UsageBadgeDisplaySetting } from "../components/badge/UsageBadgeDisplaySetting.js";
+import { AntigravityQuotaSummary } from "../components/common/AntigravityQuotaSummary.js";
+import { ProviderActionIcon } from "../components/common/ProviderActionIcon.js";
+import { ProviderRefreshButton } from "../components/common/ProviderRefreshButton.js";
 import {
 	creditBalanceText,
 	quotaPercent,
 	quotaText,
 	UsageFreshness,
 	useQuotaClock,
-} from "./quota-display.js";
-import { resetActionBlock } from "./reset-action.js";
-import { SettingHelp } from "./SettingHelp.js";
-import { SubscriptionTabs } from "./SubscriptionTabs.js";
+} from "../components/common/quota-display.js";
+import { SettingHelp } from "../components/common/SettingHelp.js";
+import { SubscriptionTabs } from "../components/common/SubscriptionTabs.js";
+import type { SubscriptionsKey } from "../i18n/locales.js";
+import { en } from "../i18n/locales.js";
+import { resetActionBlock } from "../lib/reset-action.js";
 import {
 	callSubscriptionsAuth,
 	SubscriptionsAuthError,
-} from "./subscriptions-rpc.js";
+} from "../lib/subscriptions-rpc.js";
+import { usageBarColor } from "../lib/usage-bar.js";
+import { readUsageCache, subscribeUsage } from "../lib/usage-cache.js";
+import { visibleUsageWindows } from "../lib/usage-window-filter.js";
+import {
+	type QuotaDisplayMode,
+	useQuotaDisplayMode,
+} from "../state/usage-badge-preferences.js";
+import { providerSettingsCss } from "../styles/provider-settings-styles.js";
 import type {
 	AccountStatus,
 	ClientVersionSource,
@@ -57,14 +64,7 @@ import type {
 	StatusResponse,
 	SubscriptionProvider,
 	UsageWindow,
-} from "./types.js";
-import { UsageBadgeDisplaySetting } from "./UsageBadgeDisplaySetting.js";
-import {
-	type QuotaDisplayMode,
-	useQuotaDisplayMode,
-} from "./usage-badge-preferences.js";
-import { readUsageCache, subscribeUsage } from "./usage-cache.js";
-import { visibleUsageWindows } from "./usage-window-filter.js";
+} from "../types.js";
 
 /** Poll cadence while a provider login attempt is busy. */
 const POLL_INTERVAL_MS = 2000;

@@ -37,18 +37,38 @@ import { createPortal } from "react-dom";
 import {
 	antigravityQuotaApplies,
 	antigravityQuotaScope,
-} from "../core/antigravity-model-id.js";
-import { defined } from "../core/defined.js";
-import { AntigravityQuotaSummary } from "./AntigravityQuotaSummary.js";
+} from "../../../core/antigravity-model-id.js";
+import { defined } from "../../../core/defined.js";
+import { useBadgePosition } from "../../hooks/use-badge-position.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import { en } from "../../i18n/locales.js";
 import {
 	DISPLAY_NAME_CHANGED,
 	type DisplayNameChange,
-} from "./display-name-events.js";
-import { hostIcon } from "./host-icons.js";
-import { usageBarColor } from "./lib/usage-bar.js";
-import type { SubscriptionsKey } from "./locales.js";
-import { en } from "./locales.js";
-import { subscriptionChromeCss } from "./provider-settings-styles.js";
+} from "../../lib/display-name-events.js";
+import { hostIcon } from "../../lib/host-icons.js";
+import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
+import { usageBarColor } from "../../lib/usage-bar.js";
+import {
+	failUsage,
+	readUsageCache,
+	subscribeUsage,
+} from "../../lib/usage-cache.js";
+import { visibleUsageWindows } from "../../lib/usage-window-filter.js";
+import {
+	type QuotaDisplayMode,
+	useQuotaDisplayMode,
+	useUsageBadgeMode,
+} from "../../state/usage-badge-preferences.js";
+import { subscriptionChromeCss } from "../../styles/provider-settings-styles.js";
+import type {
+	AccountStatus,
+	ProviderStatus,
+	ProviderUsage,
+	SubscriptionProvider,
+	UsageWindow,
+} from "../../types.js";
+import { AntigravityQuotaSummary } from "../common/AntigravityQuotaSummary.js";
 import {
 	creditBalanceText,
 	quotaPercent,
@@ -56,24 +76,8 @@ import {
 	quotaUnavailableText,
 	UsageFreshness,
 	useQuotaClock,
-} from "./quota-display.js";
+} from "../common/quota-display.js";
 import type { ModelDirectoriesLike } from "./SpeedSelect.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
-import type {
-	AccountStatus,
-	ProviderStatus,
-	ProviderUsage,
-	SubscriptionProvider,
-	UsageWindow,
-} from "./types.js";
-import {
-	type QuotaDisplayMode,
-	useQuotaDisplayMode,
-	useUsageBadgeMode,
-} from "./usage-badge-preferences.js";
-import { failUsage, readUsageCache, subscribeUsage } from "./usage-cache.js";
-import { visibleUsageWindows } from "./usage-window-filter.js";
-import { useBadgePosition } from "./use-badge-position.js";
 
 /**
  * DSH renamed the data icon in 0.1.7; retain older supported hosts too.

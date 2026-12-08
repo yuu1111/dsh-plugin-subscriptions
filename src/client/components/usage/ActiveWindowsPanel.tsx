@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { DashboardActiveWindow } from "../usage/usage-dashboard.js";
+import type { DashboardActiveWindow } from "../../../usage/usage-dashboard.js";
 import {
 	computeNiceTicks,
 	formatCompactTokens,
@@ -14,7 +14,7 @@ import {
 	providerDisplayName,
 	quotaProgressTone,
 	type Translate,
-} from "./usage-format.js";
+} from "../../lib/usage-format.js";
 
 /**
  * アクティブウィンドウ一覧の周期種別フィルター

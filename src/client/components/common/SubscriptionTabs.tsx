@@ -1,6 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { defined } from "../core/defined.js";
+import { defined } from "../../../core/defined.js";
 
 /**
  * サブスクリプションタブ 1 件の定義

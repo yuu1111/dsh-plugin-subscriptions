@@ -3,11 +3,11 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { en, zh } from "../../src/client/locales.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
 import {
 	AntigravityRiskNotice,
 	sortedSubscriptionProviders,
-} from "../../src/client/SubscriptionsSection.js";
+} from "../../src/client/pages/SubscriptionsSection.js";
 import type { ProviderStatus } from "../../src/client/types.js";
 
 const connected = (displayName?: string): ProviderStatus => ({

@@ -4,9 +4,7 @@ import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/clie
 import { PartialArguments } from "@deepseek-ai/dsh-util-values";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ImageGenerateToolview } from "../../src/client/ImageGenerateToolview.js";
-import { en, zh } from "../../src/client/locales.js";
-import type { ProviderUsageDisplay } from "../../src/client/SubscriptionUsageBadge.js";
+import type { ProviderUsageDisplay } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import {
 	AccountWindows,
 	CodexExhaustionNotice,
@@ -18,10 +16,12 @@ import {
 	previewWindows,
 	retainSubscriptionSelection,
 	usageBadgeIcon,
-} from "../../src/client/SubscriptionUsageBadge.js";
+} from "../../src/client/components/badge/SubscriptionUsageBadge.js";
+import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
+import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
+import { en, zh } from "../../src/client/i18n/locales.js";
+import { visibleUsageWindows } from "../../src/client/lib/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
-import { visibleUsageWindows } from "../../src/client/usage-window-filter.js";
-import { VideoGenerateToolview } from "../../src/client/VideoGenerateToolview.js";
 import { defined } from "../../src/core/defined.js";
 import { interpolate } from "../support/interpolate.js";
 

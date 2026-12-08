@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
-import { SubscriptionsSection } from "../../src/client/SubscriptionsSection.js";
+import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 import { parseAntigravityQuotaSummary } from "../../src/providers/antigravity/usage.js";
 import type { ProviderPreferences } from "../../src/settings/provider-settings.js";

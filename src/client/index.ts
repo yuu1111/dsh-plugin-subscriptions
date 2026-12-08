@@ -18,78 +18,78 @@ import type {} from "@deepseek-ai/dsh-client-ui-conversation/client";
 import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
 // Type-only: pulls the shell's SlotMap merge (the 'settings.section' entry).
 import type {} from "@deepseek-ai/dsh-client-ui-settings/client";
-import { fastCommandDescription } from "./fast-command.js";
-import type { ImageGenerateToolviewInjected } from "./ImageGenerateToolview.js";
-import {
-	createImageLoader,
-	ImageGenerateToolview,
-} from "./ImageGenerateToolview.js";
-import type { SubscriptionsKey } from "./locales.js";
-import { en, zh } from "./locales.js";
 import type {
 	ModelDirectoriesLike,
 	SpeedSelectInjected,
-} from "./SpeedSelect.js";
+} from "./components/badge/SpeedSelect.js";
 import {
 	createSpeedLoader,
 	createSpeedSetter,
 	SpeedSelect,
-} from "./SpeedSelect.js";
-import { SubscriptionNavIcon } from "./SubscriptionNavIcon.js";
-import type { SubscriptionsPageInjected } from "./SubscriptionsPage.js";
-import { SubscriptionsPage } from "./SubscriptionsPage.js";
-import type { SubscriptionsSectionInjected } from "./SubscriptionsSection.js";
-// `.js` extension: this package's tsconfig lacks the reference repo's
-// allowImportingTsExtensions/rewriteRelativeImportExtensions pair; under
-// nodenext the .js specifier resolves to the .tsx source (see README note).
-import { SubscriptionsSection } from "./SubscriptionsSection.js";
-import type { SubscriptionUsageBadgeInjected } from "./SubscriptionUsageBadge.js";
+} from "./components/badge/SpeedSelect.js";
+import type { SubscriptionUsageBadgeInjected } from "./components/badge/SubscriptionUsageBadge.js";
 import {
 	createCurrentModelReader,
 	SubscriptionUsageBadge,
-} from "./SubscriptionUsageBadge.js";
+} from "./components/badge/SubscriptionUsageBadge.js";
+import { SubscriptionNavIcon } from "./components/common/SubscriptionNavIcon.js";
+import type { ImageGenerateToolviewInjected } from "./components/toolviews/ImageGenerateToolview.js";
 import {
-	readSidebarEntry,
-	subscribeSidebarEntry,
-} from "./usage-badge-preferences.js";
-import type { VideoGenerateToolviewInjected } from "./VideoGenerateToolview.js";
+	createImageLoader,
+	ImageGenerateToolview,
+} from "./components/toolviews/ImageGenerateToolview.js";
+import type { VideoGenerateToolviewInjected } from "./components/toolviews/VideoGenerateToolview.js";
 import {
 	createVideoLoader,
 	VideoGenerateToolview,
-} from "./VideoGenerateToolview.js";
+} from "./components/toolviews/VideoGenerateToolview.js";
+import type { SubscriptionsKey } from "./i18n/locales.js";
+import { en, zh } from "./i18n/locales.js";
+import { fastCommandDescription } from "./lib/fast-command.js";
+import type { SubscriptionsPageInjected } from "./pages/SubscriptionsPage.js";
+import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
+import type { SubscriptionsSectionInjected } from "./pages/SubscriptionsSection.js";
+// `.js` extension: this package's tsconfig lacks the reference repo's
+// allowImportingTsExtensions/rewriteRelativeImportExtensions pair; under
+// nodenext the .js specifier resolves to the .tsx source (see README note).
+import { SubscriptionsSection } from "./pages/SubscriptionsSection.js";
+import {
+	readSidebarEntry,
+	subscribeSidebarEntry,
+} from "./state/usage-badge-preferences.js";
 
-export type {
-	ImageGenerateToolviewInjected,
-	ImageGenerateToolviewProps,
-} from "./ImageGenerateToolview.js";
-export type { SubscriptionsKey } from "./locales.js";
 export type {
 	SpeedSelectInjected,
 	SpeedSelectProps,
 	SpeedState,
 	SpeedTier,
-} from "./SpeedSelect.js";
+} from "./components/badge/SpeedSelect.js";
+export type {
+	SubscriptionUsageBadgeInjected,
+	SubscriptionUsageBadgeProps,
+} from "./components/badge/SubscriptionUsageBadge.js";
+export type {
+	ImageGenerateToolviewInjected,
+	ImageGenerateToolviewProps,
+} from "./components/toolviews/ImageGenerateToolview.js";
+export type {
+	VideoGenerateToolviewInjected,
+	VideoGenerateToolviewProps,
+} from "./components/toolviews/VideoGenerateToolview.js";
+export type {
+	UsageDashboardInjected,
+	UsageDashboardProps,
+} from "./components/usage/UsageDashboard.js";
+export type { SubscriptionsKey } from "./i18n/locales.js";
 export type {
 	SubscriptionsPageInjected,
 	SubscriptionsPageProps,
 	SubscriptionsPageTab,
-} from "./SubscriptionsPage.js";
+} from "./pages/SubscriptionsPage.js";
 export type {
 	SubscriptionsSectionInjected,
 	SubscriptionsSectionProps,
-} from "./SubscriptionsSection.js";
-export type {
-	SubscriptionUsageBadgeInjected,
-	SubscriptionUsageBadgeProps,
-} from "./SubscriptionUsageBadge.js";
-export type {
-	UsageDashboardInjected,
-	UsageDashboardProps,
-} from "./UsageDashboard.js";
-export type {
-	VideoGenerateToolviewInjected,
-	VideoGenerateToolviewProps,
-} from "./VideoGenerateToolview.js";
+} from "./pages/SubscriptionsSection.js";
 
 declare module "@deepseek-ai/dsh-client-ui-slots" {
 	// DSH 0.2.2 exposes these optional sidebar/icon slots; older hosts simply never declare them.

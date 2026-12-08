@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 
 const { createSpeedLoader, createSpeedSetter } = await import(
-	"../../src/client/SpeedSelect.js"
+	"../../src/client/components/badge/SpeedSelect.js"
 );
 
 void test("Speed selector resolves a child default for the current model and rechecks model switches", async () => {
