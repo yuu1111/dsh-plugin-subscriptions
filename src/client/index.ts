@@ -48,11 +48,11 @@ import { en, zh } from "./i18n/locales.js";
 import { fastCommandDescription } from "./lib/fast-command.js";
 import type { SubscriptionsPageInjected } from "./pages/SubscriptionsPage.js";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
-import type { SubscriptionsSectionInjected } from "./pages/SubscriptionsSection.js";
 // `.js` extension: this package's tsconfig lacks the reference repo's
 // allowImportingTsExtensions/rewriteRelativeImportExtensions pair; under
 // nodenext the .js specifier resolves to the .tsx source (see README note).
 import { SubscriptionsSection } from "./pages/SubscriptionsSection.js";
+import type { SubscriptionsSectionInjected } from "./pages/section-props.js";
 import {
 	readSidebarEntry,
 	subscribeSidebarEntry,
@@ -89,7 +89,7 @@ export type {
 export type {
 	SubscriptionsSectionInjected,
 	SubscriptionsSectionProps,
-} from "./pages/SubscriptionsSection.js";
+} from "./pages/section-props.js";
 
 declare module "@deepseek-ai/dsh-client-ui-slots" {
 	// DSH 0.2.2 exposes these optional sidebar/icon slots; older hosts simply never declare them.

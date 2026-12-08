@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-
+import { AntigravityRiskNotice } from "../../src/client/components/section/StatusNotices.js";
 import { en, zh } from "../../src/client/i18n/locales.js";
-import {
-	AntigravityRiskNotice,
-	sortedSubscriptionProviders,
-} from "../../src/client/pages/SubscriptionsSection.js";
+import { sortedSubscriptionProviders } from "../../src/client/lib/providers.js";
 import type { ProviderStatus } from "../../src/client/types.js";
 
 const connected = (displayName?: string): ProviderStatus => ({

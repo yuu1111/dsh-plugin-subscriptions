@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { DashboardActiveWindow } from "../../../usage/usage-dashboard.js";
+import type { DashboardActiveWindow } from "../../../usage/dashboard-types.js";
 import {
 	computeNiceTicks,
 	formatCompactTokens,

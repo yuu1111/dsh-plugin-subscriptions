@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import type { DashboardClearInfo } from "../../../usage/usage-dashboard.js";
+import type { DashboardClearInfo } from "../../../usage/dashboard-types.js";
 import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import {
 	formatInstant,

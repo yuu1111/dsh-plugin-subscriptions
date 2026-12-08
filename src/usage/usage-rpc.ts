@@ -1,16 +1,16 @@
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "./constants.js";
 import type {
+	UsageDashboardPayload,
+	UsageDashboardResponse,
+} from "./dashboard-types.js";
+import type {
 	AccountUsageQuery,
 	ClearResult,
 	ProviderUsageSnapshot,
 	StoredSummary,
 	UsageService,
 } from "./service.js";
-import {
-	buildUsageDashboard,
-	type UsageDashboardPayload,
-	type UsageDashboardResponse,
-} from "./usage-dashboard.js";
+import { buildUsageDashboard } from "./usage-dashboard.js";
 import {
 	buildUsageView,
 	type UsageView,

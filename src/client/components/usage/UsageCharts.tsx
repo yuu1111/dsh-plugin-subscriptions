@@ -4,7 +4,7 @@ import type {
 	DashboardModelSummary,
 	DashboardProviderBreakdown,
 	TokenTotals,
-} from "../../../usage/usage-dashboard.js";
+} from "../../../usage/dashboard-types.js";
 import {
 	computeNiceTicks,
 	formatCompactTokens,

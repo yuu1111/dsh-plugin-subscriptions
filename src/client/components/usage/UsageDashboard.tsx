@@ -1,10 +1,10 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useEffect, useReducer, useRef, useState } from "react";
-import type { ClearResult } from "../../../usage/service.js";
 import type {
 	DashboardRange,
 	UsageDashboardResponse,
-} from "../../../usage/usage-dashboard.js";
+} from "../../../usage/dashboard-types.js";
+import type { ClearResult } from "../../../usage/service.js";
 import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import { en, type SubscriptionsKey } from "../../i18n/locales.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";

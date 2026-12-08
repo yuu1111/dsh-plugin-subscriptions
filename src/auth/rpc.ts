@@ -20,7 +20,7 @@ import {
 	DASHBOARD_RANGES,
 	type DashboardRange,
 	type UsageDashboardPayload,
-} from "../usage/usage-dashboard.js";
+} from "../usage/dashboard-types.js";
 import {
 	type AccountUsagePayload,
 	type UsageHistoryController,

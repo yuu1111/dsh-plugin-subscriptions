@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ClientVersionTag } from "../../src/client/components/section/StatusNotices.js";
 import { en, zh } from "../../src/client/i18n/locales.js";
-import { ClientVersionTag } from "../../src/client/pages/SubscriptionsSection.js";
 import { interpolate } from "../support/interpolate.js";
 
 const translator =

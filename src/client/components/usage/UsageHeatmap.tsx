@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { DashboardDailyBucket } from "../../../usage/usage-dashboard.js";
+import type { DashboardDailyBucket } from "../../../usage/dashboard-types.js";
 import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import { withOccurrenceKeys } from "../../lib/stable-keys.js";
 import {
