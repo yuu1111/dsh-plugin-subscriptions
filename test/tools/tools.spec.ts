@@ -10,15 +10,15 @@ import type { FetchFn } from "../../src/core/async.js";
 
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import { codexProfileClaims } from "../../src/providers/codex/oauth.js";
+import { createImageGenerateTool } from "../../src/tools/image-generate.js";
 import {
 	buildGrokImageGenerateBody,
 	buildImageGenerateBody,
-	createImageGenerateTool,
 	GROK_IMAGE_EDIT_URL,
 	IMAGE_EDIT_URL,
 	parseImageGenerateResponse,
 	sniffImageMediaType,
-} from "../../src/tools/image-generate.js";
+} from "../../src/tools/image-generate-wire.js";
 import {
 	buildVideoGenerateBody,
 	createVideoGenerateTool,

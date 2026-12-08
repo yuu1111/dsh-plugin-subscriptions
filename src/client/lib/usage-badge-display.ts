@@ -4,7 +4,8 @@ import {
 	quotaText,
 	quotaUnavailableText,
 } from "../components/common/quota-display.js";
-import { en, type SubscriptionsKey } from "../i18n/locales.js";
+import { en } from "../i18n/en.js";
+import type { SubscriptionsKey } from "../i18n/locales.js";
 import type { QuotaDisplayMode } from "../state/usage-badge-preferences.js";
 import type {
 	AccountStatus,

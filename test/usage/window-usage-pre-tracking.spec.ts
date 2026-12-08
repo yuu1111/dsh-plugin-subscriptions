@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import type { HostSessionLog } from "../../src/usage/host-events.js";
+import { PreTracking } from "../../src/usage/pre-tracking.js";
 import {
 	foldSessions,
-	PreTracking,
 	PreTrackingFolder,
-} from "../../src/usage/pre-tracking.js";
+} from "../../src/usage/pre-tracking-fold.js";
 import { buildUsageDashboard } from "../../src/usage/usage-dashboard.js";
 import { parsePreTracking } from "../../src/usage/usage-schema.js";
 import type { TokenCounts } from "../../src/usage/window-types.js";

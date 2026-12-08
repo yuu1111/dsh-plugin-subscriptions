@@ -8,7 +8,7 @@ import {
 	ProviderModelEditor,
 	type ProviderModelEditorHandle,
 } from "../../src/client/components/accounts/ProviderModelEditor.js";
-import { en } from "../../src/client/i18n/locales.js";
+import { en } from "../../src/client/i18n/en.js";
 import { providerSettingsCss } from "../../src/client/styles/provider-settings-styles.js";
 import { defined } from "../../src/core/defined.js";
 

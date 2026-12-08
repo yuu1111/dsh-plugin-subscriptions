@@ -18,10 +18,8 @@ import { poolKey } from "../../../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
-import {
-	AntigravityStreamTranslator,
-	toAntigravityContents,
-} from "../../../src/translate/antigravity/translate.js";
+import { AntigravityStreamTranslator } from "../../../src/translate/antigravity/stream.js";
+import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} routes retain signed replay only for the originating account and model`, async () => {

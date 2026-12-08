@@ -1,7 +1,5 @@
-import type {
-	ReasoningReplayItem,
-	ResponsesStreamEvent,
-} from "../../translate/responses.js";
+import type { ReasoningReplayItem } from "../../translate/responses.js";
+import type { ResponsesStreamEvent } from "../../translate/responses-stream.js";
 
 /**
  * The replayable form of one completed reasoning item: the COMPLETE item as

@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
-import { en, zh } from "../../src/client/i18n/locales.js";
+import { en } from "../../src/client/i18n/en.js";
+import { zh } from "../../src/client/i18n/zh.js";
 import { defined } from "../../src/core/defined.js";
 
 const dictionary = location.search.includes("locale=zh") ? zh : en;

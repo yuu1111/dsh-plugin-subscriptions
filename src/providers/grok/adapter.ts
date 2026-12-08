@@ -29,10 +29,8 @@ import {
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
 import { resolveImages } from "../../translate/resolved.js";
-import {
-	streamResponses,
-	toResponsesInput,
-} from "../../translate/responses.js";
+import { toResponsesInput } from "../../translate/responses.js";
+import { streamResponses } from "../../translate/responses-stream.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";
 import {

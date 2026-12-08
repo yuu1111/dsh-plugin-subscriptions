@@ -19,8 +19,8 @@ import type {
 } from "@deepseek-ai/dsh-client-ui-slots";
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { en } from "../../i18n/en.js";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
-import { en } from "../../i18n/locales.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 import { subscriptionChromeCss } from "../../styles/provider-settings-styles.js";
 

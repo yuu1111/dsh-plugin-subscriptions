@@ -8,7 +8,8 @@ import {
 	quotaPercent,
 	quotaText,
 } from "../../src/client/components/common/quota-display.js";
-import { en, zh } from "../../src/client/i18n/locales.js";
+import { en } from "../../src/client/i18n/en.js";
+import { zh } from "../../src/client/i18n/zh.js";
 import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js";
 import {
 	readUsageCache,

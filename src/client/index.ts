@@ -40,15 +40,12 @@ import {
 	VideoGenerateToolview,
 } from "./components/toolviews/VideoGenerateToolview.js";
 import type { SubscriptionsKey } from "./i18n/locales.js";
-import { en, zh } from "./i18n/locales.js";
+import { subscriptionsLocales } from "./i18n/locales.js";
 import { createCurrentModelReader } from "./lib/current-model-reader.js";
 import { fastCommandDescription } from "./lib/fast-command.js";
 import type { SubscriptionUsageBadgeInjected } from "./lib/usage-badge-types.js";
 import type { SubscriptionsPageInjected } from "./pages/SubscriptionsPage.js";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
-// `.js` extension: this package's tsconfig lacks the reference repo's
-// allowImportingTsExtensions/rewriteRelativeImportExtensions pair; under
-// nodenext the .js specifier resolves to the .tsx source (see README note).
 import { SubscriptionsSection } from "./pages/SubscriptionsSection.js";
 import type { SubscriptionsSectionInjected } from "./pages/section-props.js";
 import {
@@ -88,7 +85,6 @@ export type {
 } from "./pages/section-props.js";
 
 declare module "@deepseek-ai/dsh-client-ui-slots" {
-	// DSH 0.2.2 exposes these optional sidebar/icon slots; older hosts simply never declare them.
 	interface SlotMap {
 		"settings.section.icon": {
 			kind: "list";
@@ -105,7 +101,6 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 	}
 
 	interface LocaleNamespaceMap {
-		// The Subscriptions settings page and Usage Dashboard copy.
 		"settings.subscriptions": SubscriptionsKey;
 	}
 }
@@ -164,7 +159,7 @@ function isClientConnection(
  */
 export function apply(ctx: ClientContext): void {
 	ctx.effect(
-		() => ctx.locale.register(NS, { zh, en }),
+		() => ctx.locale.register(NS, subscriptionsLocales),
 		"dsh-plugin-subscriptions: copy dictionaries",
 	);
 	// Settings-shell nudge: the panel (nav title + header row + section body)

@@ -37,8 +37,8 @@ import type { CatalogSnapshot } from "../../../src/providers/base/catalog-cache.
 import {
 	AntigravityStreamTranslator,
 	streamAntigravity,
-	toAntigravityRequest,
-} from "../../../src/translate/antigravity/translate.js";
+} from "../../../src/translate/antigravity/stream.js";
+import { toAntigravityRequest } from "../../../src/translate/antigravity/translate.js";
 import type { TranslatableMessage } from "../../../src/translate/resolved.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { en, zh } from "../../src/client/i18n/locales.js";
+import { en } from "../../src/client/i18n/en.js";
+import { zh } from "../../src/client/i18n/zh.js";
 import { visibleUsageWindows } from "../../src/client/lib/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
 

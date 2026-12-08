@@ -33,15 +33,13 @@ import {
 	resolveImages,
 	type TranslatableMessage,
 } from "../../src/translate/resolved.js";
-import type {
-	ReasoningReplayItem,
-	ResponsesStreamEvent,
-} from "../../src/translate/responses.js";
+import type { ReasoningReplayItem } from "../../src/translate/responses.js";
 import {
-	ResponsesStreamTranslator,
 	toResponsesInput,
 	toResponsesTools,
 } from "../../src/translate/responses.js";
+import type { ResponsesStreamEvent } from "../../src/translate/responses-stream.js";
+import { ResponsesStreamTranslator } from "../../src/translate/responses-stream.js";
 
 let messageCounter = 0;
 

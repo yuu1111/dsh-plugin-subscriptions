@@ -20,13 +20,13 @@ import {
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
-import { antigravityReasoning } from "../../translate/antigravity/thinking.js";
 import {
 	parseAntigravityEvent,
 	parseAntigravityResponse,
 	streamAntigravity,
-	toAntigravityRequest,
-} from "../../translate/antigravity/translate.js";
+} from "../../translate/antigravity/stream.js";
+import { antigravityReasoning } from "../../translate/antigravity/thinking.js";
+import { toAntigravityRequest } from "../../translate/antigravity/translate.js";
 import { resolveImages } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";

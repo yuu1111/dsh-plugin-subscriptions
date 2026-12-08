@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
-import { en, zh } from "../../src/client/i18n/locales.js";
+import { en } from "../../src/client/i18n/en.js";
+import { zh } from "../../src/client/i18n/zh.js";
 import {
 	readQuotaDisplayMode,
 	readSidebarEntry,

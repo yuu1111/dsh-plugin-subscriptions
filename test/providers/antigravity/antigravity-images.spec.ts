@@ -21,15 +21,13 @@ import {
 	PoolHealthRegistry,
 } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
-import type {
-	AntigravityPart,
-	AntigravityResponseEvent,
-} from "../../../src/translate/antigravity/translate.js";
+import type { AntigravityResponseEvent } from "../../../src/translate/antigravity/stream.js";
 import {
 	AntigravityStreamTranslator,
 	streamAntigravity,
-	toAntigravityContents,
-} from "../../../src/translate/antigravity/translate.js";
+} from "../../../src/translate/antigravity/stream.js";
+import type { AntigravityPart } from "../../../src/translate/antigravity/translate.js";
+import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { requestUrl } from "../../support/request-info.js";
 

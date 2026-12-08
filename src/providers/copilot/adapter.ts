@@ -47,10 +47,8 @@ import type {
 } from "../../translate/resolved.js";
 import { resolveImages } from "../../translate/resolved.js";
 import type { ReasoningReplayItem } from "../../translate/responses.js";
-import {
-	streamResponses,
-	toResponsesInput,
-} from "../../translate/responses.js";
+import { toResponsesInput } from "../../translate/responses.js";
+import { streamResponses } from "../../translate/responses-stream.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";
 import {

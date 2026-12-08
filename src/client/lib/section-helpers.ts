@@ -1,6 +1,6 @@
 import type { SectionTranslate } from "../components/section/translate.js";
+import { en } from "../i18n/en.js";
 import type { SubscriptionsKey } from "../i18n/locales.js";
-import { en } from "../i18n/locales.js";
 import type {
 	LoginResponse,
 	ProviderStatus,

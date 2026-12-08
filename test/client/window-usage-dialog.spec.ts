@@ -5,12 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { UsageNavIcon } from "../../src/client/components/common/UsageNavIcon.js";
 import { ActiveWindowsPanel } from "../../src/client/components/usage/ActiveWindowsPanel.js";
 import { ClearUsageHistoryDialog } from "../../src/client/components/usage/ClearUsageHistoryDialog.js";
-import { UsageDashboardView } from "../../src/client/components/usage/UsageDashboard.js";
-import {
-	en,
-	type SubscriptionsKey,
-	zh,
-} from "../../src/client/i18n/locales.js";
+import { UsageDashboardView } from "../../src/client/components/usage/UsageDashboardView.js";
+import { en } from "../../src/client/i18n/en.js";
+import type { SubscriptionsKey } from "../../src/client/i18n/locales.js";
+import { zh } from "../../src/client/i18n/zh.js";
 import {
 	buildHeatmapWeeks,
 	computeNiceTicks,

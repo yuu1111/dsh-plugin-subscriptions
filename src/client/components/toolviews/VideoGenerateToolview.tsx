@@ -19,8 +19,8 @@ import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/clie
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
+import { en } from "../../i18n/en.js";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
-import { en } from "../../i18n/locales.js";
 import { hostIcon } from "../../lib/host-icons.js";
 import { mediaArguments } from "../../lib/media-arguments.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";

@@ -9,7 +9,8 @@ import { CodexExhaustionNotice } from "../../src/client/components/badge/CodexEx
 import { usageBadgeIcon } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
 import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
-import { en, zh } from "../../src/client/i18n/locales.js";
+import { en } from "../../src/client/i18n/en.js";
+import { zh } from "../../src/client/i18n/zh.js";
 import { createCurrentModelReader } from "../../src/client/lib/current-model-reader.js";
 import {
 	collapsedDisplays,

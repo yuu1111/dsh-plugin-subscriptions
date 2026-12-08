@@ -3,11 +3,11 @@ import { test } from "node:test";
 import type { StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
 import { CopilotResponsesItemNormalizer } from "../../../src/providers/copilot/responses-normalizer.js";
-import type { ResponsesStreamEvent } from "../../../src/translate/responses.js";
+import type { ResponsesStreamEvent } from "../../../src/translate/responses-stream.js";
 import {
 	ResponsesStreamTranslator,
 	streamResponses,
-} from "../../../src/translate/responses.js";
+} from "../../../src/translate/responses-stream.js";
 
 type Item = NonNullable<ResponsesStreamEvent["item"]>;
 

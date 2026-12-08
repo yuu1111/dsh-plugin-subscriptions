@@ -4,11 +4,11 @@ import {
 	CONTEXT_WINDOW_EXCEEDED_CODE,
 	QUOTA_EXCEEDED_CODE,
 } from "@deepseek-ai/dsh-llm";
-import type { ResponsesStreamEvent } from "../../src/translate/responses.js";
+import type { ResponsesStreamEvent } from "../../src/translate/responses-stream.js";
 import {
 	ResponsesStreamTranslator,
 	responsesFailure,
-} from "../../src/translate/responses.js";
+} from "../../src/translate/responses-stream.js";
 
 /** The exact payload shape observed from chatgpt.com/backend-api/codex. */
 const OVERLOADED_EVENT: ResponsesStreamEvent = {
