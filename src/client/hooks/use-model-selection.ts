@@ -52,7 +52,7 @@ export function useModelSelection(
 						setSelection(model);
 					},
 					() => {
-						/* 直近に判明したプロバイダーを保持する。次の周期で再試行する */
+						/* 直近に判明したプロバイダーを保持し、次の周期で再試行する */
 					},
 				)
 				.finally(() => {

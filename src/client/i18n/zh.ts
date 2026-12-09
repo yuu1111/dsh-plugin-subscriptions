@@ -1,7 +1,7 @@
 import type { en } from "./en.js";
 
 /**
- * 中国語の文言。{@link en} のキーごとに1つずつ持つ。
+ * 中国語の文言（{@link en} のキーごとに1つずつ持つ）
  */
 export const zh = {
 	accountsManage: "管理",

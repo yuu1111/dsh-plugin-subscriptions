@@ -6,9 +6,9 @@ import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import type { ProxyConfigView, ProxyTestResult } from "../types.js";
 
 /**
- * プロキシ設定の状態を管理する。読み込み済みの設定、ダイアログの下書き、保存・接続テストの操作を持つ。
+ * プロキシ設定の状態を管理する（読み込み済みの設定、ダイアログの下書き、保存・接続テストの操作を持つ）
  *
- * @param rpc - 論理 RPC の呼び出し関数。face がない間は undefined
+ * @param rpc - 論理 RPC の呼び出し関数（face がない間は undefined）
  * @param t - セクション用の翻訳関数
  * @returns プロキシカードとダイアログの描画に使う状態とハンドラー
  */

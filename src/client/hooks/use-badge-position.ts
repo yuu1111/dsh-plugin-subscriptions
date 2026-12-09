@@ -2,8 +2,8 @@ import type { RefObject } from "react";
 import { useLayoutEffect, useState } from "react";
 
 /**
- * ポータルをトリガーの上に配置し、ビューポート内に収まるよう位置を制限する。
- * 上に収まらない場合はトリガーの下に配置する。
+ * ポータルをトリガーの上に配置し、ビューポート内に収まるよう位置を制限する
+ * 上に収まらない場合はトリガーの下に配置する
  *
  * @param anchor - トリガー要素の矩形
  * @param panel - パネルの寸法
@@ -30,7 +30,7 @@ export function badgePosition(
 }
 
 /**
- * 描画前に位置を計測し、スクロール・ビューポート・内容サイズの変化に追従する。
+ * 描画前に位置を計測し、スクロール・ビューポート・内容サイズの変化に追従する
  *
  * @param open - パネルが開いているか
  * @param anchorRef - トリガー要素の参照

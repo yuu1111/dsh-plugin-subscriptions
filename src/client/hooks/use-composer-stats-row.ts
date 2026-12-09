@@ -35,12 +35,12 @@ export function useComposerStatsRow(
 }
 
 /**
- * ドックの座席要素から最も近い、ホストの統計行を含みうる祖先（コンポーザーバー）を返す。
+ * ドックの座席要素から最も近い、ホストの統計行を含みうる祖先（コンポーザーバー）を返す
  * 探索は4階層までに制限し、見慣れないレイアウトでバッジが他のコンポーザーのピルを
- * 取り込まないようにする。
+ * 取り込まないようにする
  *
  * @param seat - ドック内の不可視の座席要素
- * @returns 統計行を含む祖先要素。見つからなければ座席の親要素
+ * @returns 統計行を含む祖先要素（見つからなければ座席の親要素）
  */
 function statsScopeOf(seat: HTMLElement): HTMLElement | null {
 	let node: HTMLElement | null = seat.parentElement;
