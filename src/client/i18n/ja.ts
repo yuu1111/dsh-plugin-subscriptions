@@ -402,7 +402,7 @@ export const ja = {
 	quotaSignedIn: "サインイン済みのアカウント {count} 件",
 	quotaDefaultAccount: "既定のアカウント",
 	quotaAccountsHint:
-		"サインイン済みのアカウントが、現在のモデルプールのメンバーとは限りません。「既定」は、このセッションを処理しているアカウントを示すものではありません。",
+		"サインイン済みのアカウントの一覧です。モデルプールの構成や、このセッションが使うアカウントとは限りません。",
 	quotaExpiredWindow: "リセット時刻を過ぎました。更新を待っています",
 	usageBadgeTitle: "サブスクリプションの使用量",
 	usageBadgeDisplay: "ステータスバーのクォータ表示",
