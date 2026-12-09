@@ -11,6 +11,7 @@ import {
 	LlmError,
 	QUOTA_EXCEEDED_CODE,
 } from "@deepseek-ai/dsh-llm";
+import { isAbsent } from "../core/is-absent.js";
 import { isRecord } from "../core/is-record.js";
 
 /**
@@ -164,7 +165,7 @@ function hasWrongType(
 ): boolean {
 	return Object.entries(record).some(
 		([key, value]) =>
-			keys.includes(key) && value !== undefined && typeof value !== type,
+			keys.includes(key) && !isAbsent(value) && typeof value !== type,
 	);
 }
 
@@ -184,8 +185,8 @@ function isStreamItem(value: unknown): boolean {
 			],
 			"string",
 		) &&
-		(value.summary === undefined || Array.isArray(value.summary)) &&
-		(value.content === undefined || Array.isArray(value.content))
+		(isAbsent(value.summary) || Array.isArray(value.summary)) &&
+		(isAbsent(value.content) || Array.isArray(value.content))
 	);
 }
 
@@ -195,9 +196,9 @@ function isStreamResponse(value: unknown): boolean {
 	}
 	const { output, usage } = value;
 	return (
-		(output === undefined ||
+		(isAbsent(output) ||
 			(Array.isArray(output) && output.every(isStreamItem))) &&
-		(usage === undefined ||
+		(isAbsent(usage) ||
 			(isRecord(usage) &&
 				!hasWrongType(usage, ["input_tokens", "output_tokens"], "number")))
 	);
@@ -224,7 +225,7 @@ export function isResponsesStreamEvent(
 			["output_index", "content_index", "summary_index"],
 			"number",
 		) &&
-		(value.item === undefined || isStreamItem(value.item)) &&
-		(value.response === undefined || isStreamResponse(value.response))
+		(isAbsent(value.item) || isStreamItem(value.item)) &&
+		(isAbsent(value.response) || isStreamResponse(value.response))
 	);
 }

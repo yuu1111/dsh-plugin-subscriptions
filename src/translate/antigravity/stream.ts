@@ -11,6 +11,7 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
 import { ToolCallId } from "../../core/compat.js";
+import { isAbsent } from "../../core/is-absent.js";
 import { isRecord } from "../../core/is-record.js";
 import { parseSse } from "../sse.js";
 import { AntigravityOutputImages } from "./images.js";
@@ -54,7 +55,7 @@ function hasOnly(
 ): boolean {
 	return Object.entries(record).every(
 		([key, value]) =>
-			!keys.includes(key) || value === undefined || typeof value === type,
+			!keys.includes(key) || isAbsent(value) || typeof value === type,
 	);
 }
 
@@ -68,7 +69,7 @@ function isResponsePart(value: unknown): value is AntigravityResponsePart {
 	}
 	const { functionCall } = value;
 	return (
-		functionCall === undefined ||
+		isAbsent(functionCall) ||
 		(isRecord(functionCall) && hasOnly(functionCall, ["id", "name"], "string"))
 	);
 }
@@ -78,14 +79,14 @@ function isCandidate(value: unknown): boolean {
 		return false;
 	}
 	const { content } = value;
-	if (content === undefined) {
+	if (isAbsent(content)) {
 		return true;
 	}
 	if (!isRecord(content)) {
 		return false;
 	}
 	return (
-		content.parts === undefined ||
+		isAbsent(content.parts) ||
 		(Array.isArray(content.parts) && content.parts.every(isResponsePart))
 	);
 }
@@ -98,7 +99,7 @@ function isAntigravityResponseEvent(
 		return false;
 	}
 	const { response } = value;
-	if (response === undefined) {
+	if (isAbsent(response)) {
 		return true;
 	}
 	if (!isRecord(response)) {
@@ -106,9 +107,9 @@ function isAntigravityResponseEvent(
 	}
 	const { candidates, usageMetadata } = response;
 	return (
-		(candidates === undefined ||
+		(isAbsent(candidates) ||
 			(Array.isArray(candidates) && candidates.every(isCandidate))) &&
-		(usageMetadata === undefined ||
+		(isAbsent(usageMetadata) ||
 			(isRecord(usageMetadata) &&
 				hasOnly(
 					usageMetadata,
