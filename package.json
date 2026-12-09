@@ -85,7 +85,7 @@
 		"@yuu1111/biome-config": "^3.1.0",
 		"@yuu1111/knip-config": "^2.1.0",
 		"@yuu1111/oxc-config": "^0.2.0",
-		"@yuu1111/quality-check": "^8.1.0",
+		"@yuu1111/quality-check": "^8.1.1",
 		"@yuu1111/tsconfig": "^1.1.0",
 		"knip": "^6.53.0",
 		"oxfmt": "^0.82.0",

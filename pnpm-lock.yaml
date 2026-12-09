@@ -111,8 +111,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0(oxfmt@0.82.0)(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))
       '@yuu1111/quality-check':
-        specifier: ^8.1.0
-        version: 8.1.0
+        specifier: ^8.1.1
+        version: 8.1.1
       '@yuu1111/tsconfig':
         specifier: ^1.1.0
         version: 1.1.0
@@ -1420,8 +1420,8 @@ packages:
       oxlint:
         optional: true
 
-  '@yuu1111/quality-check@8.1.0':
-    resolution: {integrity: sha512-yY9HRujGB4HBp9EF7lCcDN1+OJ8maNDcMHvGkip2rrK5q8B0Bk9YPXrbQGUTlwEcu4v+9YX2ScCr1PA3X4ymaQ==}
+  '@yuu1111/quality-check@8.1.1':
+    resolution: {integrity: sha512-28qoE1ppmq5smEfoAnJ1pMqYTjELunLdLZAtwLLkNeqdjSw+KjCB3v1T1GTiPnZI7rT1/nXVBnZz0MgB6ogjpQ==}
     hasBin: true
 
   '@yuu1111/tsconfig@1.1.0':
@@ -2929,7 +2929,7 @@ snapshots:
       oxfmt: 0.82.0
       oxlint: 1.97.0(oxlint-tsgolint@7.0.2009)
 
-  '@yuu1111/quality-check@8.1.0':
+  '@yuu1111/quality-check@8.1.1':
     dependencies:
       oxc-parser: 0.162.0
 
