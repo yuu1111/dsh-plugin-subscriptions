@@ -22,12 +22,20 @@ const CLIENT_EXTERNALS: readonly string[] = [
 	"react-dom/client",
 	"@deepseek-ai/cordis",
 	"@deepseek-ai/dsh-client-ui-slots",
-	"@deepseek-ai/dsh-client-web-react",
 	"@deepseek-ai/dsh-client-ui-primitives",
-	"@deepseek-ai/dsh-client-ui-primitives/client",
-	"@deepseek-ai/dsh-client-ui-attachment",
-	"@deepseek-ai/dsh-client-schema-form",
 ];
+
+/**
+ * The shell's module table is keyed by the bare package id: its `require`
+ * looks the raw specifier up before anything else, so a `/client` subpath
+ * throws "missed the module table" at load and no part of the plugin mounts.
+ * Sources import the `/client` entry (types and tests resolve through it);
+ * the bundle asks for the bare id the table answers.
+ */
+const PLATFORM_ALIASES: Readonly<Record<string, string>> = {
+	"@deepseek-ai/dsh-client-ui-primitives/client":
+		"@deepseek-ai/dsh-client-ui-primitives",
+};
 
 /**
  * Wire/type layers a client bundle may inline: browser-safe contracts
@@ -76,6 +84,10 @@ const client = defineConfig({
 			resolveId(source: string) {
 				if (!source.startsWith("@deepseek-ai/")) {
 					return null;
+				}
+				const alias = PLATFORM_ALIASES[source];
+				if (alias !== undefined) {
+					return { id: alias, external: true };
 				}
 				if (CLIENT_EXTERNALS.includes(source)) {
 					return null; // platform module: external wins
