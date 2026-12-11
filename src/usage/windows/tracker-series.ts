@@ -29,9 +29,6 @@ import type {
  * 系列の対応付け・リセット適用・時間経過による遷移を担う中間クラス
  */
 export abstract class SeriesLayer extends TargetsLayer {
-	// Move the clock to `now` (never backwards) and apply what became due. A
-	// non-finite instant is ignored: `+Infinity` would close every window at
-	// once, and the clock could never come back from it.
 	protected advanceTo(now: number): number {
 		if (!Number.isFinite(now)) {
 			return this.now;
@@ -45,20 +42,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		return this.now;
 	}
 
-	// Pair each window of a snapshot with the account's existing series.
-	//
-	// A series is identified by the provider's kind and scope ({@link seriesKey}).
-	// Keying by order or by disclosed class instead would re-key a series when
-	// a provider reorders windows or starts or stops disclosing `durationMs`
-	// (Grok's legacy billing never does), and the abandoned series would keep
-	// counting: one request in two windows, which no per-request record could
-	// undo. Several windows with one key in a snapshot (two unscoped
-	// `other` windows, from Claude's unknown `limits[]` kinds or Codex's odd
-	// lengths) are paired with that key's series as a whole, best pair first
-	// ({@link pairScore}), so a newly reported window cannot take an existing
-	// window's series and read as its early reset. Windows left over get
-	// new series.
-	// @returns the windows with their series; `undefined` where a new series is needed.
 	protected matchSeries(
 		state: AccountState,
 		windows: readonly UsageWindow[],
@@ -89,7 +72,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		}));
 	}
 
-	// Create the series of one reported window if needed, and record what this snapshot says about it.
 	protected upsertSeries(
 		state: AccountState,
 		window: UsageWindow,
