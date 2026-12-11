@@ -17,7 +17,9 @@ export interface KindOption {
 }
 
 /**
- * Marker ids, in display order. There is no "estimated" marker and no rolling period.
+ * 表示順に並べたマーカー ID
+ *
+ * "estimated" マーカーもローリング期間もない
  */
 export const VIEW_MARKERS = [
 	"window0-tracking-start",
@@ -121,7 +123,9 @@ export interface UsageView {
 }
 
 /**
- * Every view kind, in selector order; a pending Window 0 is listed last ("Not observed yet").
+ * セレクターの順に並べた全表示種別
+ *
+ * 観測待ちのウィンドウ 0 は最後に表示する（"Not observed yet"）
  */
 export const VIEW_KINDS: readonly ViewKind[] = [
 	"5h",

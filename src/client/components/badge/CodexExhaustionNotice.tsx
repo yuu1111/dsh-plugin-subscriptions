@@ -4,7 +4,11 @@ import type {
 	ProviderUsageDisplay,
 } from "../../lib/usage-badge-types.js";
 
-/** Display-only warning; does not infer model eligibility or uncached accounts. */
+/**
+ * 表示専用の警告
+ *
+ * モデルを利用できるかどうかや、キャッシュにないアカウントについては推定しない
+ */
 function accountWindowExhausted(account: AccountUsageDisplay): boolean {
 	return account.windows.some(
 		(window) =>
@@ -15,7 +19,7 @@ function accountWindowExhausted(account: AccountUsageDisplay): boolean {
 }
 
 /**
- * True when the displayed snapshot still has spendable Codex credits.
+ * 表示中のスナップショットをもとに、使用できる Codex クレジットが残っているかを判定する
  *
  * @param account - 表示中のアカウント使用状況
  * @returns 使えるクレジットが残っていれば true

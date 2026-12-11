@@ -2,7 +2,9 @@ import { RESET_MATCH_TOLERANCE_MS } from "./constants.js";
 import type { WindowUsageEntry } from "./window-types.js";
 
 /**
- * One presented window before presentation: one stored entry, or several merged.
+ * 表示前の 1 ウィンドウ
+ *
+ * 保存済みのエントリ 1 件か、複数のエントリを統合したもの
  */
 export interface Group {
 	entries: WindowUsageEntry[];
@@ -108,7 +110,9 @@ function mergedStatus(a: Group, b: Group): Group["status"] {
 }
 
 /**
- * C2 merge on read: earliest start and `countedFrom`, latest reset and end, open wins.
+ * 読み込み時の統合（C2）
+ *
+ * 開始時刻と `countedFrom` は最も早い値、リセット時刻と終了時刻は最も遅い値を採用し、状態は開いているものを優先する
  *
  * @param a - 一方のグループ
  * @param b - 他方のグループ
@@ -144,8 +148,10 @@ export function merge(a: Group, b: Group): Group {
 }
 
 /**
- * One way to merge a list of windows as intervals: each group's interval,
- * and the largest gap at which two intervals still merge.
+ * ウィンドウの一覧を区間として統合する規則
+ *
+ * 各グループの区間の取り方と、
+ * 2 区間を統合できる最大の間隔を定める
  */
 export interface MergeRule {
 	interval: (group: Group) => [number, number] | undefined;
@@ -154,7 +160,9 @@ export interface MergeRule {
 }
 
 /**
- * Real windows merge when their reset ranges are within the tolerance, inclusive; one with no reset never merges.
+ * 実ウィンドウはリセット時刻の範囲どうしの間隔が許容差以下なら統合する
+ *
+ * リセット時刻がないものは統合しない
  */
 export const REAL_MERGE: MergeRule = {
 	interval: (group) => group.range,
@@ -162,7 +170,9 @@ export const REAL_MERGE: MergeRule = {
 };
 
 /**
- * Window 0 entries merge when `[countedFrom, endedAt)` overlap; an open one has no end.
+ * ウィンドウ 0 のエントリは `[countedFrom, endedAt)` が重なるときに統合する
+ *
+ * 開いているものには終了時刻がない
  */
 export const WINDOW0_MERGE: MergeRule = {
 	interval: (group) => [
@@ -175,9 +185,9 @@ export const WINDOW0_MERGE: MergeRule = {
 };
 
 /**
- * Merge overlapping intervals transitively in one sweep over the groups
- * sorted by interval start: O(n log n), so years of stored windows stay
- * cheap to present on every read.
+ * 区間の開始時刻で並べたグループを 1 回走査し、間接的に重なる区間もまとめて統合する
+ * 計算量は O(n log n) なので、数年分のウィンドウを保存していても、
+ * 読み込みごとの表示処理にかかる負荷を抑えられる
  *
  * @param groups - 統合するグループ
  * @param rule - 区間の取り方と統合する間隔の規則
@@ -228,11 +238,10 @@ export function endOf(group: Group): number | undefined {
 }
 
 /**
- * Windows that start counting at the same instant are presented as one
- *. A window is
- * addressed by an instant, so two windows sharing `countedFrom` could
- * not both be reached and Previous would loop. The groups are sorted by
- * `countedFrom`, so equal starts are adjacent.
+ * 同じ時刻に集計を始めたウィンドウは 1 つにまとめて表示する
+ * ウィンドウは時刻で指定するため、`countedFrom` が同じウィンドウを
+ * 別々に表示すると両方を選ぶことができず、「前へ」の操作がループする
+ * グループは `countedFrom` 順なので、開始時刻が同じものは隣り合う
  *
  * @param sorted - `countedFrom` で並べたグループ
  * @returns 開始が同じグループを統合した一覧

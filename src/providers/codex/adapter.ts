@@ -1,7 +1,9 @@
 /**
- * ChatGPT/Codex subscription provider: OAuth against auth.openai.com with the
- * Codex CLI client id, and streaming against the ChatGPT backend Responses
- * endpoint.
+ * ChatGPT/Codex サブスクリプションのプロバイダー
+ *
+ * Codex CLI のクライアント ID で
+ * auth.openai.com に OAuth 認証し、ChatGPT バックエンドの Responses エンドポイントから
+ * 応答をストリーミングする
  */
 
 import type {
@@ -62,11 +64,13 @@ const CODEX_EFFORTS = [
 	{ id: ReasoningEffortId("xhigh"), name: "Extra High" },
 ] as const;
 const CODEX_DEFAULT_EFFORT = ReasoningEffortId("high");
-/** Every gpt-5.x codex model accepts image input. */
+/** gpt-5.x の Codex モデルはすべて画像入力に対応する */
 const CODEX_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**
- * Codex wire adapter: one instance serves the `codex` provider route.
+ * Codex の通信アダプター
+ *
+ * `codex` プロバイダールートを 1 インスタンスで処理する
  */
 export class CodexAdapter extends LlmAdapter {
 	private readonly catalogs: AccountCatalogSet;

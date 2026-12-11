@@ -6,29 +6,32 @@ import type { ProviderStatus, ProviderUsage } from "../types.js";
 import { failUsage, publishUsage, retainUsageAccounts } from "./usage-cache.js";
 
 /**
- * The node half mounts every endpoint as an exact POST route on the shared
- * `/api` channel (`/api/subscriptions-auth.<endpoint>`), so the browser
- * reaches it through the `/api` channel with a prefixed endpoint name.
- * A dedicated channel is no longer used: since dsh 0.1.5 `rpc.handle`
- * cannot register one from a plugin (see `src/auth/rpc.ts`).
+ * Node 側では、すべてのエンドポイントを共有の `/api` チャネルに完全一致の POST ルート
+ * （`/api/subscriptions-auth.<endpoint>`）として登録する
+ *
+ * ブラウザーからは `/api` チャネルに
+ * プレフィックス付きのエンドポイント名を渡して呼び出す
+ *
+ * 専用チャネルは使わない
+ * dsh 0.1.5 以降、プラグインから `rpc.handle` で専用チャネルを登録できないため（`src/auth/rpc.ts` を参照）
  */
 const SUBSCRIPTIONS_AUTH_CHANNEL = "/api";
 const SUBSCRIPTIONS_AUTH_PREFIX = "subscriptions-auth.";
 
 /**
- * Business error returned by a `subscriptions-auth` endpoint (error branch message).
+ * `subscriptions-auth` のエンドポイントが返す処理エラー（エラー応答のメッセージ）
  */
 export class SubscriptionsAuthError extends Error {}
 
 /**
- * Call one `subscriptions-auth` endpoint and unwrap the business result.
- * Shared by the settings section, the composer Speed toggle, the usage
- * badge, and the image/video toolviews.
+ * `subscriptions-auth` のエンドポイントを 1 つ呼び出し、処理結果から成功値を取り出す
+ * 設定セクション、入力欄の速度切り替え、使用量バッジ、画像・動画のツールビューで共用する
  *
- * @param rpc - Connection RPC caller.
- * @param endpoint - endpoint name (`status`, `usage`, `image`, ...).
- * @param payload - endpoint-owned request payload.
- * @returns the success value, cast by the caller to the endpoint's shape.
+ * @param rpc - 接続の RPC 呼び出し口
+ * @param endpoint - エンドポイント名（`status`, `usage`, `image`, ...）
+ * @param payload - エンドポイントで定義されたリクエストのペイロード
+ * @returns 成功時の値
+ *   呼び出し元がエンドポイントの型にキャストする
  * @typeParam T - エンドポイントが返す成功値の型
  */
 export async function callSubscriptionsAuth<T>(

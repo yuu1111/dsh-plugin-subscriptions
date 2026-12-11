@@ -21,10 +21,12 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 const now = 1_800_000_000_000;
 
 /**
- * Wait for a condition that depends on real libuv file I/O (auth/catalog
- * stores) while fake timers mock `Date` and `setTimeout`. A fixed count of
- * `setImmediate` ticks can finish in under 2ms on a loaded CI runner before the fs
- * threadpool responds, so bound by real monotonic wall time instead.
+ * `Date` と `setTimeout` を偽のタイマーに置き換えたまま、libuv による実際のファイル I/O
+ * （認証情報やカタログの保存）に依存する条件を待つ
+ *
+ * 負荷の高い CI では、固定回数の
+ * `setImmediate` が 2 ミリ秒未満で終わり、I/O の完了が間に合わないことがあるため、
+ * 単調時計で測った実経過時間で待機の上限を決める
  */
 async function waitUntil(
 	predicate: () => boolean,

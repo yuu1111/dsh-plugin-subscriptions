@@ -47,11 +47,12 @@ import {
 } from "./store.js";
 
 /**
- * Auth operations behind the `/subscriptions-auth` RPC channel: start/complete
- * OAuth attempts in the background, feed pasted codes, cancel, log out, and
- * answer usage lookups.
+ * `/subscriptions-auth` RPC チャネルが提供する認証操作
  *
- * @internal Exported for tests only; not part of the plugin's public surface.
+ * バックグラウンドで OAuth の認証試行を開始・完了するほか、貼り付けたコードの受け付け、キャンセル、ログアウト、使用量の照会を処理する
+ *
+ * @internal テスト用にのみエクスポートする
+ *   プラグインの公開 API には含まれない
  */
 export class SubscriptionsAuthController implements AuthController {
 	// Last login failure per provider, surfaced as `detail` until the next success.

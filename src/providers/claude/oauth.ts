@@ -16,7 +16,7 @@ import {
 } from "./constants.js";
 
 /**
- * Static claude flow facts for the OAuth flow engine.
+ * OAuth フローエンジンに渡す Claude 固有の固定設定
  */
 export const claudeFlow: FlowSpec = {
 	callbackPath: CLAUDE_CALLBACK_PATH,
@@ -37,7 +37,7 @@ export const claudeFlow: FlowSpec = {
 	},
 };
 
-/** Token endpoint response shape (subset). */
+/** トークンエンドポイントの応答形式（使用する部分のみ） */
 interface ClaudeTokenResponse {
 	access_token?: string;
 	refresh_token?: string;
@@ -45,7 +45,7 @@ interface ClaudeTokenResponse {
 	scope?: string;
 }
 
-/** Keep only the token fields that arrived with their expected type. */
+/** 想定した型で返されたトークンのフィールドだけを残す */
 function parseTokenResponse(value: unknown): ClaudeTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -64,7 +64,11 @@ function parseTokenResponse(value: unknown): ClaudeTokenResponse {
 	};
 }
 
-/** Best-effort account profile; login must not fail when this does. */
+/**
+ * アカウントのプロフィールは取得できるときだけ使う
+ *
+ * 取得できなくてもログインは失敗させない
+ */
 async function fetchClaudeProfile(
 	accessToken: string,
 ): Promise<Pick<ClaudeSession, "emailAddress" | "subscriptionType">> {
@@ -103,7 +107,7 @@ async function fetchClaudeProfile(
 	}
 }
 
-/** Build a session from a token response. */
+/** トークン応答からセッションを組み立てる */
 async function claudeSession(
 	tokens: ClaudeTokenResponse,
 	fallbackRefreshToken: string | undefined,
@@ -135,13 +139,13 @@ async function claudeSession(
 }
 
 /**
- * Exchange an authorization code for a claude session (JSON grant).
+ * 認可コードを Claude のセッションに交換する（グラントは JSON 形式）
  *
- * @param code - the authorization code from the callback.
- * @param verifier - the PKCE verifier minted for the attempt.
- * @param redirectUri - the attempt's redirect URI.
- * @param state - the attempt's state (echoed to the token endpoint).
- * @returns the session to store.
+ * @param code - コールバックで受け取った認可コード
+ * @param verifier - この認可リクエスト用に生成した PKCE 検証子
+ * @param redirectUri - この認可リクエストのリダイレクト URI
+ * @param state - この認可リクエストの state（トークンエンドポイントにも渡す）
+ * @returns 保存するセッション
  */
 export async function exchangeClaudeCode(
 	code: string,
@@ -172,10 +176,10 @@ export async function exchangeClaudeCode(
 }
 
 /**
- * Refresh a claude session (JSON grant echoing the issued scope).
+ * Claude のセッションを更新する（発行時のスコープを JSON 形式のグラントで送り返す）
  *
- * @param session - the stored session.
- * @returns the fresh session to store.
+ * @param session - 保存済みのセッション
+ * @returns 保存する更新後のセッション
  */
 export async function refreshClaude(
 	session: ClaudeSession,
@@ -210,10 +214,10 @@ export async function refreshClaude(
 }
 
 /**
- * Whether a claude refresh failure means the login is permanently gone.
+ * Claude のセッション更新に失敗し、再ログインが必要かを判定する
  *
- * @param error - the thrown refresh error.
- * @returns true when re-login is the only fix.
+ * @param error - 更新時に送出されたエラー
+ * @returns 再ログイン以外に復旧手段がなければ true
  */
 export function isClaudePermanentRefreshError(error: unknown): boolean {
 	return (

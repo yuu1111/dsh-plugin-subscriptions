@@ -42,7 +42,7 @@ function toolGlyph(tool: SubscriptionTool) {
 }
 
 /**
- * Decorative symbols complement the existing translated labels.
+ * 翻訳済みのラベルに添える装飾アイコン
  */
 export function ToolIcon({ tool }: { tool: SubscriptionTool }) {
 	return (

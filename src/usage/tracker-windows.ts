@@ -15,7 +15,7 @@ export interface Start {
 	startSource: StartSource;
 }
 
-/** Entry id format (see `WindowTracker.create`). */
+/** エントリ ID の形式（`WindowTracker.create` を参照） */
 const ENTRY_ID = {
 	// Joins the URI-encoded parts, so no part can contain it.
 	separator: "/",

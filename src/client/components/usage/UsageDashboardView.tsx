@@ -27,7 +27,9 @@ export interface UsageDashboardViewProps {
 }
 
 /**
- * Presentational dashboard view (pure & SSR-testable without RPC or browser DOM).
+ * 表示に専念する副作用のないダッシュボード
+ *
+ * RPC やブラウザーの DOM がなくても SSR でテストできる
  */
 export function UsageDashboardView({
 	state,

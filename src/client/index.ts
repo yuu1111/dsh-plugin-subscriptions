@@ -105,17 +105,17 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 	}
 }
 
-/** Dictionary namespace owned by this plugin. */
+/** このプラグインが管理する辞書の名前空間 */
 const NS = "settings.subscriptions";
 
-/** Sidebar panel id shared between `sidebar.panellist` and `main` slots. */
+/** `sidebar.panellist` と `main` スロットで共通のサイドバーパネル ID */
 const SUBSCRIPTIONS_PANEL_ID = "subscriptions";
 
 /**
- * Structural slice of the shell's optional `layout` service. Older hosts (and
- * shells without a panel frame) may not provide it, so it stays a lazy
- * optional read: a required `layout` inject would fail the whole client
- * plugin on those hosts.
+ * シェルが提供する任意の `layout` サービスのうち、ここで使う部分の型
+ * 古いホストやパネル枠のないシェルでは、このサービスがない場合がある
+ * `layout` を必須の依存関係にすると、該当するホストではクライアントプラグイン全体が
+ * 動かなくなるため、必要になった時点で取得する
  */
 interface PanelNavigation {
 	readonly panelInfo: {
@@ -124,15 +124,14 @@ interface PanelNavigation {
 	selectPanel(panelId: string | null): void;
 }
 
-/** Resolve the optional panel navigation service at call time. */
+/** 任意のパネル遷移サービスを呼び出し時に取得する */
 function panelNavigation(ctx: ClientContext): PanelNavigation | undefined {
 	return ctx.get("layout") as PanelNavigation | undefined;
 }
 
 /**
- * Required services (cordis fiber inject): `slots` carries the registration
- * seat, `connection` the `/subscriptions-auth` RPC caller, and `locale` the copy
- * dictionaries.
+ * 必須サービス（cordis fiber の inject）: `slots` は登録先となるスロット、
+ * `connection` は `/subscriptions-auth` の RPC 呼び出し口、`locale` は文言辞書を提供する
  */
 export const inject = ["slots", "connection", "locale"];
 
@@ -151,11 +150,11 @@ function isClientConnection(
 }
 
 /**
- * Register the Subscriptions section once the `settings.section` declaration
- * is on the ledger (the shell's apply order relative to this one is NOT
- * constrained; registration depends on the slot through `slots.inject()`).
+ * スロット台帳に `settings.section` が宣言されてから Subscriptions セクションを登録する
+ * シェルとこのプラグインの apply の順序には依存せず、`slots.inject()` で
+ * スロットへの依存関係を指定する
  *
- * @param ctx - client root context.
+ * @param ctx - クライアントのルートコンテキスト
  */
 export function apply(ctx: ClientContext): void {
 	ctx.effect(

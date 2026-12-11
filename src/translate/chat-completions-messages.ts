@@ -1,6 +1,6 @@
 /**
- * Convert harness messages and tool schemas into the OpenAI chat completions
- * request wire format.
+ * ハーネスのメッセージとツールスキーマを OpenAI Chat Completions リクエストの
+ * ワイヤ形式に変換する
  */
 
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
@@ -11,7 +11,7 @@ import type {
 } from "./resolved.js";
 import { withToolResultImages } from "./resolved.js";
 
-/** Flatten a tool result's content to plain text for a `tool` message. */
+/** `tool` メッセージ用に、ツール結果の内容をプレーンテキストにまとめる */
 function toolResultText(block: ResolvedToolResultBlock): string {
 	return block.content
 		.map((part) => (part.type === "text" ? part.text : ""))
@@ -21,10 +21,10 @@ function toolResultText(block: ResolvedToolResultBlock): string {
 type ChatMessage = Record<string, unknown>;
 
 /**
- * Turn a tool-role message into one `tool` wire message.
+ * ツールロールのメッセージを1件の `tool` ワイヤメッセージに変換する
  *
- * @param message - the tool-role message.
- * @returns the wire message.
+ * @param message - ツールロールのメッセージ
+ * @returns ワイヤメッセージ
  */
 function toolRoleMessage(message: TranslatableMessage): ChatMessage {
 	const callId =
@@ -46,10 +46,11 @@ function toolRoleMessage(message: TranslatableMessage): ChatMessage {
 }
 
 /**
- * Turn a developer-role message into a `developer` wire message.
+ * 開発者ロールのメッセージを `developer` ワイヤメッセージに変換する
  *
- * @param message - the developer-role message.
- * @returns the wire message, or undefined when it carries no text.
+ * @param message - 開発者ロールのメッセージ
+ * @returns ワイヤメッセージ
+ *   テキストがなければ undefined
  */
 function developerRoleMessage(
 	message: TranslatableMessage,
@@ -62,12 +63,14 @@ function developerRoleMessage(
 }
 
 /**
- * Turn a user-role message into wire messages. Tool results ride inside
- * user-role messages; they become their own `tool` messages while ordinary
- * blocks accumulate into one user entry.
+ * ユーザーロールのメッセージをワイヤメッセージに変換する
  *
- * @param message - the user-role message.
- * @returns the wire messages in order.
+ * ユーザーロールのメッセージに
+ * 含まれるツール結果はそれぞれ独立した `tool` メッセージにし、通常のブロックはユーザー
+ * メッセージ1件にまとめる
+ *
+ * @param message - ユーザーロールのメッセージ
+ * @returns 順序を保ったワイヤメッセージ
  */
 function userRoleMessages(message: TranslatableMessage): ChatMessage[] {
 	const out: ChatMessage[] = [];
@@ -121,11 +124,14 @@ function userRoleMessages(message: TranslatableMessage): ChatMessage[] {
 }
 
 /**
- * Turn an assistant message into a wire message: text becomes content, tool
- * calls become the tool_calls array.
+ * アシスタントメッセージをワイヤメッセージに変換する
  *
- * @param message - the assistant message.
- * @returns the wire message, or undefined when it carries neither.
+ * テキストは本文に、
+ * ツール呼び出しは tool_calls 配列に入れる
+ *
+ * @param message - アシスタントメッセージ
+ * @returns ワイヤメッセージ
+ *   テキストもツール呼び出しもなければ undefined
  */
 function assistantRoleMessage(
 	message: TranslatableMessage,
@@ -160,10 +166,10 @@ function assistantRoleMessage(
 }
 
 /**
- * Collect the text blocks of a system-role message.
+ * システムロールのメッセージからテキストブロックを集める
  *
- * @param message - the system-role message.
- * @returns its text blocks in order.
+ * @param message - システムロールのメッセージ
+ * @returns 元の順序に並んだテキストブロック
  */
 function systemMessageTexts(message: TranslatableMessage): string[] {
 	const texts: string[] = [];
@@ -176,10 +182,11 @@ function systemMessageTexts(message: TranslatableMessage): string[] {
 }
 
 /**
- * Turn one non-system message into its wire messages.
+ * システムロール以外のメッセージ1件をワイヤメッセージに変換する
  *
- * @param message - a tool, developer, user or assistant message.
- * @returns the wire messages in order (possibly none).
+ * @param message - ツール、開発者、ユーザー、またはアシスタントのメッセージ
+ * @returns 順序を保ったワイヤメッセージ
+ *   0件の場合もある
  */
 function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
 	if (message.role === "tool") {
@@ -196,17 +203,30 @@ function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
 }
 
 /**
- * Convert harness messages into chat completions `messages`. System-role
- * messages become one leading `system` message; an explicit `system` argument
- * wins over them when both exist. Reasoning blocks are not replayed (matching
- * the Responses translator). Images must arrive pre-resolved; an unresolved
- * ImageBlock is skipped because its bytes are unreachable here. A user message
- * carrying only text collapses to a plain string body (some endpoints still
- * reject content-part arrays); tool results become separate `tool` messages.
+ * ハーネスのメッセージを Chat Completions の `messages` に変換する
  *
- * @param messages - ordered conversation messages with resolved images.
- * @param system - explicit system prompt, which takes precedence.
- * @returns the wire `messages` array.
+ * システムロールの
+ * メッセージは先頭の `system` メッセージ1件にまとめる
+ *
+ * 明示的な `system` 引数もある場合は
+ * そちらを優先する
+ *
+ * 推論ブロックは Responses の変換と同様に再送しない
+ *
+ * 画像は事前に解決
+ * しておく必要があり、未解決の ImageBlock はここで画像のバイト列を取得できないため
+ * スキップする
+ *
+ * 一部のエンドポイントではコンテンツパーツの配列がまだ拒否されるため、
+ * テキストだけのユーザーメッセージの本文は単一の文字列にまとめる
+ *
+ * ツール結果は独立した
+ * `tool` メッセージに変換する
+ *
+ * @param messages - 会話順に並んだメッセージ
+ *   画像は解決済み
+ * @param system - 優先して使う明示的なシステムプロンプト
+ * @returns ワイヤ形式の `messages` 配列
  */
 export function toChatMessages(
 	messages: readonly TranslatableMessage[],
@@ -230,10 +250,14 @@ export function toChatMessages(
 }
 
 /**
- * Minimal, non-mutating parameter schema hygiene for Chat Completions gateways:
- * strip top-level JSON Schema meta-keywords (`$schema`, `$id`) and default a
- * missing root `type` to `'object'` so strict backends (Gemini/Claude via
- * Copilot) do not reject valid tool definitions.
+ * 入力を変更せず、Chat Completions ゲートウェイ向けにパラメータースキーマを最小限
+ * 整える
+ *
+ * トップレベルの JSON Schema メタキーワード（`$schema`、`$id`）を除き、
+ * ルートに `type` がなければ `'object'` を補う
+ *
+ * これにより、厳格なバックエンド
+ * （Copilot 経由の Gemini や Claude）でも有効なツール定義が拒否されない
  */
 function sanitizeChatToolParameters(
 	parameters: Record<string, unknown>,
@@ -257,10 +281,10 @@ function sanitizeChatToolParameters(
 }
 
 /**
- * Map harness tool schemas to chat completions function tools.
+ * ハーネスのツールスキーマを Chat Completions の関数ツールに変換する
  *
- * @param tools - tool schemas from the request.
- * @returns the wire `tools` array.
+ * @param tools - リクエストのツールスキーマ
+ * @returns ワイヤ形式の `tools` 配列
  */
 export function toChatTools(
 	tools: readonly ToolSchema[],

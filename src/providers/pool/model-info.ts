@@ -6,13 +6,13 @@ import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import type { PoolDefinition } from "./family.js";
 
 /**
- * Build the pool's model info from the intersection of its members' capabilities.
+ * 各メンバーが共通して対応する機能から、プールのモデル情報を組み立てる
  *
- * @param provider - the pool's provider route
- * @param model - the pool model id
- * @param definition - the pool definition
- * @param resolved - the resolved info of every usable member
- * @returns the conservative pool model info
+ * @param provider - プールのプロバイダールート
+ * @param model - プールのモデル ID
+ * @param definition - プール定義
+ * @param resolved - 利用可能な全メンバーについて解決したモデル情報
+ * @returns 全メンバーで使える範囲に絞ったプールのモデル情報
  */
 export function poolModelInfo(
 	provider: string,
@@ -50,7 +50,11 @@ function isNumber(value: number | undefined): value is number {
 	return value !== undefined;
 }
 
-/** Reasoning efforts every member supports (id intersection, first member's order). */
+/**
+ * 全メンバーに共通の推論の努力度
+ *
+ * 共通する ID だけを、先頭メンバーと同じ順に並べる
+ */
 function intersectReasoning(
 	resolved: readonly LlmResolvedModelInfo[],
 ): LlmResolvedModelInfo["reasoning"] | undefined {
@@ -76,7 +80,11 @@ function intersectReasoning(
 	return { efforts, ...(defaultEffort === undefined ? {} : { defaultEffort }) };
 }
 
-/** Modalities all members accept; undefined when any member leaves it unknown. */
+/**
+ * 全メンバーが受け付けるモダリティ
+ *
+ * モダリティが不明なメンバーが 1 件でもあれば `undefined`
+ */
 function intersectModalities(
 	resolved: readonly LlmResolvedModelInfo[],
 ): LlmResolvedModelInfo["inputModalities"] | undefined {

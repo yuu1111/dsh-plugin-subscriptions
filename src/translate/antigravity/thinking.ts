@@ -1,10 +1,12 @@
-/** Cloud Code Assist thinking budgets, matched to the runtime model family. */
+/** 実行時のモデルファミリーに応じた Cloud Code Assist の思考トークン予算 */
 
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
 /**
- * Efforts supported by the known Antigravity runtime families. Unknown models keep upstream defaults.
+ * 既知の Antigravity 実行時モデルファミリーが対応する努力度
+ *
+ * 未知のモデルでは上流の既定値を維持する
  *
  * @param model - 実行時のモデル名
  * @returns 対応する推論設定(未知のモデルなら undefined)
@@ -117,7 +119,9 @@ function assertSupportedEffort(model: string, effort: string): void {
 }
 
 /**
- * Build the v1internal thinking config; do not forward arbitrary DSH effort strings.
+ * v1internal の思考設定を組み立てる
+ *
+ * DSH の努力度の文字列を無条件に転送しない
  *
  * @param model - 実行時のモデル名
  * @param effort - 推論の努力度

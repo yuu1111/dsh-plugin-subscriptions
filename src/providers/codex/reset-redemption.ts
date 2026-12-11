@@ -12,7 +12,9 @@ export interface ResetConfirmation {
 }
 
 /**
- * Manual-only redemption. Tickets are single-use; uncertain submissions park the account.
+ * リセットクレジットは手動でのみ消費できる
+ *
+ * チケットは 1 回限りで、送信結果が不明ならアカウントを保留にする
  */
 export class ResetRedemption {
 	private tickets = new Map<

@@ -32,10 +32,12 @@ interface Props {
 }
 
 /**
- * Pure-SVG Dual-Axis Combo Chart for Quota Cycles:
- * - Left Y-axis + rounded bars: Cycle Token Usage (`totalTokens`), colored by provider
- * - Right Y-axis (0–100%) + line & semantic dots: Quota Utilization % (`quotaUsedPercent`), breaking cleanly across missing gaps
- * - Top clickable strip for active (`isCurrent`) cycles + click-to-pin inline Cycle Inspector strip below
+ * クォータサイクルを SVG のみで描く 2 軸の複合チャート
+ * - 左の Y 軸と角丸の棒：サイクルのトークン使用量（`totalTokens`）
+ * 色はプロバイダー別
+ * - 右の Y 軸（0–100%）、折れ線、状態を示す点：クォータ使用率（`quotaUsedPercent`）
+ * 欠損区間は線でつながない
+ * - 上段のストリップには進行中（`isCurrent`）のサイクルが並び、クリックすると下段のサイクルインスペクターに固定表示する
  */
 export function ActiveWindowsPanel({
 	windows,

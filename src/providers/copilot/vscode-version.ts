@@ -8,13 +8,18 @@ let vscodeVersionCache: { version: string; at: number } | undefined;
 let vscodeVersionInflight: Promise<string> | undefined;
 
 /**
- * Resolve the VS Code version presented as Editor-Version: the latest stable
- * from the update feed, cached for a day, falling back to a pinned version
- * when the feed fails. Concurrent resolves coalesce behind one fetch.
+ * Editor-Version として提示する VS Code のバージョンを解決する
  *
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param forceRefresh - bypass the cache (a 401 `IDE token expired` retry).
- * @returns a `major.minor.patch` version string.
+ * 更新フィードから最新の安定版を取得し、
+ * 1 日間キャッシュする
+ *
+ * フィードから取得できなければ固定のバージョンを使う
+ *
+ * 並行する解決処理は 1 回の取得にまとめる
+ *
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param forceRefresh - キャッシュを使わずに取得する（401 `IDE token expired` 後の再試行用）
+ * @returns `major.minor.patch` 形式のバージョン文字列
  */
 export async function latestVsCodeVersion(
 	fetchFn: FetchFn = proxiedFetch,

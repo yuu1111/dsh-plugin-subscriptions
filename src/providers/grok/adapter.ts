@@ -1,7 +1,7 @@
 /**
- * Grok (X Premium / xAI) subscription provider: OIDC-discovered OAuth against
- * auth.x.ai with the Grok CLI client id, and streaming against the xAI
- * Responses-style endpoint.
+ * Grok（X Premium / xAI）サブスクリプションのプロバイダー
+ * OIDC ディスカバリーで得た auth.x.ai のエンドポイントに Grok CLI のクライアント ID で
+ * OAuth 認証し、xAI の Responses 形式のエンドポイントから応答をストリーミングする
  */
 
 import type {
@@ -52,14 +52,16 @@ import type { GrokAdapterOptions } from "./options.js";
 import { grokRequestBody } from "./request.js";
 
 /**
- * Input modalities for one grok model: chat models (grok-4 family) accept
- * images; code and embedding models are text-only.
+ * Grok モデルごとの入力モダリティ
+ *
+ * チャットモデル（grok-4 ファミリー）は画像に対応し、
+ * コードモデルと埋め込みモデルはテキストのみを受け付ける
  */
 function grokModalities(id: string): readonly ("text" | "image")[] {
 	return /code|embed/i.test(id) ? ["text"] : ["text", "image"];
 }
 
-/** Advertised default window, largest selectable tier, and tiers for one resolved model. */
+/** 解決済みのモデルが公開する既定のコンテキストウィンドウ、選択可能な最大サイズ、選択肢の一覧 */
 function grokContextBounds(
 	discovered: DiscoveredModel | undefined,
 	configured: ModelEntry | undefined,
@@ -77,7 +79,9 @@ function grokContextBounds(
 }
 
 /**
- * Grok wire adapter: one instance serves the `grok` provider route.
+ * Grok の通信アダプター
+ *
+ * `grok` プロバイダールートを 1 インスタンスで処理する
  */
 export class GrokAdapter extends LlmAdapter {
 	private readonly catalogs: AccountCatalogSet;

@@ -15,7 +15,7 @@ import type {
 export type { TrackedProvider } from "./constants.js";
 
 /**
- * Per-model sums of one entry.
+ * 1 エントリのモデル別合計
  */
 export type ModelSums = Record<string, TokenCounts>;
 
@@ -34,7 +34,9 @@ export interface UsageMeta {
 }
 
 /**
- * `<provider>/open.json`: open entries plus the tracker's window state of the provider's accounts.
+ * `<provider>/open.json`
+ *
+ * 開いているエントリと、トラッカーが保持する対象プロバイダーのアカウント別のウィンドウ状態
  */
 export interface OpenFile {
 	v: 1;
@@ -48,15 +50,23 @@ export interface OpenFile {
 }
 
 /**
- * `<provider>/pre-tracking.json`: one provider's usage from before
- * `trackingStartedAt`, per UTC day and model. It holds the disjoint buckets
- * only: DSH logs never record the cache-write duration, so there is no
- * split, Claude included, and no account or session.
+ * `<provider>/pre-tracking.json`
  *
- * A version 2 file stores only `days`; `models` is their sum, derived on read
- * so the two can never disagree. A version 1 file (one total per model, no
- * days) still reads, so its earlier-history total stays visible, and the scan
- * runs again to fill in the days.
+ * プロバイダー 1 件の `trackingStartedAt` より前の
+ * 使用量を、UTC の日付・モデルごとに保持する
+ *
+ * 保存するのは重複しない集計区分だけ
+ * DSH のログにはキャッシュ書き込みの保持期間がないため、Claude も含めて
+ * 期間別の内訳は持たず、アカウントやセッションも保持しない
+ *
+ * バージョン 2 のファイルには `days` だけを保存する
+ *
+ * `models` は読み込み時にその合計を
+ * 求めるので、両者が食い違うことはない
+ *
+ * バージョン 1 のファイル（モデルごとの合計だけで、
+ * 日別データはない）も読み込めるため、以前の履歴の合計は引き続き表示される
+ * 日別データを補うためにスキャンを再実行する
  */
 export interface PreTrackingTotal {
 	v: 1 | 2;

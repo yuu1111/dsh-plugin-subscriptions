@@ -1,17 +1,23 @@
 /**
- * Keyed toolview for the `video_generate` tool: renders the generated video
- * inline in the conversation. The row shows the call's prompt while running
- * and after settling; a settled success loads the MP4 bytes through the node
- * half's `/subscriptions-auth` `video` endpoint (by bare file name), builds a
- * Blob URL, and plays it in a native `<video controls>` element. The file
- * name comes from the result's presentation meta when the dispatch was
- * top-level, and is recovered from the "Saved video to …" text line for
- * nested (Code Mode) dispatches, where the harness computes no meta. A result
- * with neither renders its text; an error result renders the first error line.
+ * `video_generate` ツールのキー付き toolview
  *
- * The 'tool.call.toolview' SlotMap entry is declared by
- * ImageGenerateToolview.tsx in this same package (one declaration per
- * augmentation), so this file only mirrors the owner-props shape.
+ * 生成した動画を会話内に表示する
+ * 呼び出し行には実行中も完了後もプロンプトを表示する
+ *
+ * 正常に完了すると、
+ * Node 側の `/subscriptions-auth` の `video` エンドポイントにファイル名だけを渡して
+ * MP4 データを取得し、Blob URL を作ってブラウザー標準の `<video controls>` 要素で
+ * 再生する
+ *
+ * トップレベルの呼び出しでは結果の表示用メタデータからファイル名を取得する
+ * ネストされた呼び出し（Code Mode）ではハーネスがメタデータを生成しないため、
+ * "Saved video to …" のテキスト行からファイル名を取得する
+ * どちらからも取得できなければ結果のテキストを表示する
+ * エラーの結果では、最初のエラー行を表示する
+ *
+ * 'tool.call.toolview' の SlotMap エントリーは、同じパッケージの
+ * ImageGenerateToolview.tsx で宣言する（型の拡張ごとに 1 宣言）
+ * このファイルでは所有側のプロパティの構造だけを合わせる
  */
 
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
@@ -25,10 +31,10 @@ import { hostIcon } from "../../lib/host-icons.js";
 import { mediaArguments } from "../../lib/media-arguments.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 
-/** DSH 0.1.7 renamed IconSparkle16; resolving it by name keeps older hosts working too. */
+/** DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する */
 const SparkleIcon = hostIcon(primitives, "Sparkle");
 
-/** Mirror of ui-tool's ToolCallOwnerProps (see ImageGenerateToolview). */
+/** ui-tool の ToolCallOwnerProps に構造を合わせた型（ImageGenerateToolview を参照） */
 interface ToolCallOwnerProps {
 	callId: string;
 	toolName: string;
@@ -39,7 +45,7 @@ interface ToolCallOwnerProps {
 }
 
 /**
- * Decoded video bytes as the node half's `video` endpoint answers them.
+ * Node 側の `video` エンドポイントが返す、デコード後の動画データ
  */
 export interface VideoBytes {
 	mediaType: string;
@@ -47,7 +53,7 @@ export interface VideoBytes {
 }
 
 /**
- * Injected dependencies of {@link VideoGenerateToolview} (slot `inject`).
+ * {@link VideoGenerateToolview} に注入する依存関係（スロット `inject`）
  */
 export interface VideoGenerateToolviewInjected {
 	// Loads one generated video's bytes by bare file name.
@@ -55,8 +61,10 @@ export interface VideoGenerateToolviewInjected {
 }
 
 /**
- * Props delivered by the toolview outlet: the owner share plus the inject
- * face and the framework locale seat, spread flat.
+ * toolview の描画側から受け取るプロパティ
+ *
+ * 所有側の共有プロパティ、
+ * 注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
  */
 export type VideoGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	Partial<VideoGenerateToolviewInjected> & {
@@ -66,10 +74,10 @@ export type VideoGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	};
 
 /**
- * Build the video loader over the `/subscriptions-auth` `video` endpoint.
+ * `/subscriptions-auth` の `video` エンドポイントを使う動画ローダーを作る
  *
- * @param rpc - Connection RPC caller.
- * @returns loader resolving a bare file name to the decoded bytes.
+ * @param rpc - 接続の RPC 呼び出し関数
+ * @returns パスを含まないファイル名からデコード後のデータを取得するローダー
  */
 export function createVideoLoader(
 	rpc: ConnectionHandle["rpc"],
@@ -78,8 +86,8 @@ export function createVideoLoader(
 }
 
 /**
- * English-dictionary fallback for a missing locale seat (standalone renders);
- * the framework always supplies the namespace-bound one.
+ * 単独描画時にロケール情報が渡されない場合に使う英語の代替辞書
+ * フレームワークは常に名前空間に紐づく翻訳関数を渡す
  */
 function fallbackTranslate(
 	key: SubscriptionsKey,
@@ -92,7 +100,7 @@ function fallbackTranslate(
 	return text;
 }
 
-/** Flatten a settled result's text blocks (the fallback body and the error line). */
+/** 実行完了後の結果にあるテキストブロックをまとめる（代替の本文とエラー行に使用） */
 function resultText(block: ToolCallBlock): string {
 	if (!("kind" in block)) {
 		return "";
@@ -110,9 +118,11 @@ function resultText(block: ToolCallBlock): string {
 }
 
 /**
- * The generated video's bare file name: presentation meta first (top-level
- * dispatches), then the render text's "Saved video to …" line (nested
- * dispatches compute no meta).
+ * 生成した動画のファイル名（パスを含まない）
+ *
+ * 表示用メタデータ（トップレベルの呼び出し）を
+ * 優先し、なければ表示用テキストの "Saved video to …" 行から取得する
+ * ネストされた呼び出しではメタデータが生成されない
  */
 function resolveFileName(block: ToolCallBlock): string | undefined {
 	if (!("kind" in block)) {
@@ -133,7 +143,7 @@ function resolveFileName(block: ToolCallBlock): string | undefined {
 	return path.slice(path.lastIndexOf("/") + 1);
 }
 
-/** Decode a base64 payload into bytes (browser-side; no Buffer). */
+/** ブラウザー側で Buffer を使わず、base64 のデータをバイト列にデコードする */
 function base64Bytes(dataBase64: string): Uint8Array {
 	const binary = atob(dataBase64);
 	const bytes = new Uint8Array(binary.length);
@@ -143,7 +153,7 @@ function base64Bytes(dataBase64: string): Uint8Array {
 	return bytes;
 }
 
-/** Loading lifecycle of the Blob URL. */
+/** Blob URL の読み込み状態 */
 type LoadState =
 	| { phase: "loading" }
 	| { phase: "ready"; url: string }
@@ -200,10 +210,11 @@ const styles: Record<string, CSSProperties> = {
 };
 
 /**
- * The `video_generate` keyed toolview component.
+ * `video_generate` のキー付き toolview コンポーネント
  *
- * @param props - owner share, inject face, and locale seat (spread flat).
- * @returns the call row plus, once settled, the player / text / error body.
+ * @param props - 所有側の共有プロパティ、注入用インターフェース、ロケール情報（同じ階層に展開済み）
+ * @returns 呼び出し行
+ *   完了後はプレーヤー、テキスト、エラー本文のいずれかを含む
  */
 export function VideoGenerateToolview(props: VideoGenerateToolviewProps) {
 	const { block, loadVideo } = props;

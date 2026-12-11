@@ -52,7 +52,7 @@ import { streamResponses } from "../../../src/translate/responses-stream.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
-/** Parse a request body the code under test sent; a non-object body is a failure of that code. */
+/** テスト対象が送ったリクエスト本文を解析し、オブジェクトでなければテストを失敗させる */
 function parseJsonObject(text: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(text);
 	assert.ok(isRecord(parsed), "request body must be a JSON object");
@@ -68,7 +68,7 @@ function recordField(
 	return value;
 }
 
-/** The `id`s of a message's `tool_calls`. */
+/** メッセージの `tool_calls` に含まれる `id` の一覧 */
 function toolCallIds(message: Record<string, unknown> | undefined): string[] {
 	const calls = message?.tool_calls;
 	assert.ok(Array.isArray(calls), "message must carry tool_calls");
@@ -81,7 +81,7 @@ function toolCallIds(message: Record<string, unknown> | undefined): string[] {
 	});
 }
 
-/** A fetch implementation routing canned responses by URL; records request headers. */
+/** URL ごとに用意した応答を返し、リクエストのヘッダーを記録する fetch の実装 */
 function fakeFetch(
 	routes: Record<string, { payload: unknown; status?: number } | Error>,
 ): {
@@ -718,7 +718,11 @@ const copilotSession: CopilotSession = {
 	expiresAt: Date.now() + 3_600_000,
 };
 
-/** An AccountTokenManager over an in-memory session; refresh never fires here. */
+/**
+ * メモリ上のセッションを使う `AccountTokenManager`
+ *
+ * ここではトークンを更新しない
+ */
 function memoryTokens(
 	initial: CopilotSession,
 ): AccountTokenManager<CopilotSession> {
@@ -750,12 +754,20 @@ function memoryTokens(
 }
 
 /**
- * Record-and-replay stub for the AMBIENT generation fetch: the adapter sends
- * provider traffic through global fetch (the repo-wide adapter pattern; only
- * discovery takes an injected fetchFn), so adapter-level stream tests patch
- * the global and restore it in a finally. node:test runs one file's tests
- * sequentially, so the patch window is race-free. Each queued SSE payload
- * answers one request in call order; request url + parsed body are recorded.
+ * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
+ *
+ * アダプターは
+ * プロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのは
+ * モデル検出だけである
+ *
+ * ストリームのテストではグローバルを差し替え、
+ * `finally` で元に戻す
+ *
+ * `node:test` は同じファイル内のテストを順番に実行するため、
+ * 差し替え中に別のテストと競合しない
+ *
+ * 各リクエストには SSE をキューの順に 1 件ずつ返し、
+ * リクエスト URL と解析済みの本文を記録する
  */
 function recordingSseFetch(queuedResponses: string[]): {
 	calls: { url: string; body: Record<string, unknown> }[];
@@ -785,7 +797,7 @@ function recordingSseFetch(queuedResponses: string[]): {
 	};
 }
 
-/** A minimal completed Responses SSE payload (one text item, then finish). */
+/** テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード */
 const COMPLETED_SSE = sseBody([
 	{
 		type: "response.output_item.added",
@@ -807,7 +819,7 @@ const COMPLETED_SSE = sseBody([
 	},
 ]);
 
-/** Minimal generate options for adapter.stream() calls. */
+/** `adapter.stream()` の呼び出しに必要な最小限の生成オプション */
 const STREAM_OPTIONS: GenerateOptions = {
 	provider: "copilot",
 	model: "gpt-5.6-sol",
@@ -970,10 +982,12 @@ void test("CopilotResponsesItemNormalizer does not capture without both sides of
 });
 
 /**
- * SSE payload for the adapter-level capture tests: the model reasons (the
- * reasoning done carries the COMPLETE item — id, summary, status, and the
- * encrypted blob — when `encrypted` is given) and issues one tool call whose
- * arguments arrive whole on done.
+ * アダプターが受信した内容を記録するテスト用の SSE ペイロード
+ *
+ * モデルは推論してから
+ * ツールを 1 回呼び出し、その引数は完了イベントでまとめて届く
+ * `encrypted` を指定した場合、推論の完了イベントには ID、要約、状態、暗号化済みデータが
+ * そろった項目が含まれる
  */
 function reasoningToolCallSse(
 	encrypted: string | undefined,
@@ -1028,7 +1042,11 @@ function reasoningToolCallSse(
 	]);
 }
 
-/** A second response's SSE: reasoning (ENC2) followed by a call to `call_B`. */
+/**
+ * 2 番目の応答の SSE
+ *
+ * 推論（ENC2）の後に `call_B` の呼び出しが続く
+ */
 function secondReasoningToolCallSse(): string {
 	return sseBody([
 		{
@@ -1081,7 +1099,7 @@ function secondReasoningToolCallSse(): string {
 	]);
 }
 
-/** The conversation handed back for the second request after the call ran. */
+/** ツール実行後に 2 番目のリクエストへ渡す会話履歴 */
 function toolRoundTripHistory(callId = "call_A"): GenerateOptions["messages"] {
 	return [
 		{
@@ -1108,7 +1126,11 @@ function toolRoundTripHistory(callId = "call_A"): GenerateOptions["messages"] {
 	];
 }
 
-/** A two-round tool-chain history: call_A and its result, then call_B and its result. */
+/**
+ * ツールを 2 回呼び出した履歴
+ *
+ * `call_A` とその結果、`call_B` とその結果の順に並ぶ
+ */
 function twoRoundHistory(): GenerateOptions["messages"] {
 	return [
 		...toolRoundTripHistory("call_A"),
@@ -1136,7 +1158,7 @@ function twoRoundHistory(): GenerateOptions["messages"] {
 	];
 }
 
-/** A wire-forced responses adapter with no discovery, over the global fetch stub. */
+/** 通信形式を Responses に固定し、モデル検出を行わずにグローバルの fetch スタブを使うアダプター */
 function responsesAdapter(
 	tokens: AccountTokenManager<CopilotSession> = memoryTokens(copilotSession),
 ): CopilotAdapter {
@@ -1148,7 +1170,7 @@ function responsesAdapter(
 	});
 }
 
-/** An AccountTokenManager over a session the test can swap (the relogin path). */
+/** 再ログインを再現するため、テストからセッションを差し替えられる `AccountTokenManager` */
 function swappableTokens(initial: CopilotSession): {
 	tokens: AccountTokenManager<CopilotSession>;
 	swap: (next: CopilotSession) => void;
@@ -1186,11 +1208,11 @@ function swappableTokens(initial: CopilotSession): {
 	};
 }
 
-/** Brand a string as a GenerateOptions sessionId (the loop-stamped session identity). */
+/** 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子） */
 const SessionId = (id: string): NonNullable<GenerateOptions["sessionId"]> =>
 	id as NonNullable<GenerateOptions["sessionId"]>;
 
-/** The input items of one recorded request body. */
+/** 記録したリクエスト本文 1 件の入力項目 */
 function inputOf(
 	calls: { url: string; body: Record<string, unknown> }[],
 	index: number,
@@ -1198,7 +1220,7 @@ function inputOf(
 	return calls[index]?.body.input as Record<string, unknown>[];
 }
 
-/** The encrypted payloads of the reasoning items inside one request input. */
+/** リクエスト 1 件の入力に含まれる推論項目の暗号化済みペイロード */
 function replayedEncrypted(input: Record<string, unknown>[]): string[] {
 	return input
 		.filter((item) => item.type === "reasoning")
@@ -1206,10 +1228,11 @@ function replayedEncrypted(input: Record<string, unknown>[]): string[] {
 }
 
 /**
- * The violation of a `message` input item.
+ * `message` の入力項目がスキーマに違反していないか調べる
  *
- * @param item - the input item
- * @returns the violation message, or undefined when the item is valid.
+ * @param item - 検証する入力項目
+ * @returns 違反内容を示すメッセージ
+ *   入力が有効なら `undefined`
  */
 function messageViolation(item: Record<string, unknown>): string | undefined {
 	if (typeof item.role !== "string" || item.role.length === 0) {
@@ -1231,10 +1254,11 @@ function messageViolation(item: Record<string, unknown>): string | undefined {
 }
 
 /**
- * The violation of a `reasoning` input item.
+ * `reasoning` の入力項目がスキーマに違反していないか調べる
  *
- * @param item - the input item
- * @returns the violation message, or undefined when the item is valid.
+ * @param item - 検証する入力項目
+ * @returns 違反内容を示すメッセージ
+ *   入力が有効なら `undefined`
  */
 function reasoningViolation(item: Record<string, unknown>): string | undefined {
 	if (typeof item.id !== "string" || item.id.length === 0) {
@@ -1253,10 +1277,11 @@ function reasoningViolation(item: Record<string, unknown>): string | undefined {
 }
 
 /**
- * The violation of a `function_call` input item.
+ * `function_call` の入力項目がスキーマに違反していないか調べる
  *
- * @param item - the input item
- * @returns the violation message, or undefined when the item is valid.
+ * @param item - 検証する入力項目
+ * @returns 違反内容を示すメッセージ
+ *   入力が有効なら `undefined`
  */
 function functionCallViolation(
 	item: Record<string, unknown>,
@@ -1279,10 +1304,11 @@ function functionCallViolation(
 }
 
 /**
- * The violation of a `function_call_output` input item.
+ * `function_call_output` の入力項目がスキーマに違反していないか調べる
  *
- * @param item - the input item
- * @returns the violation message, or undefined when the item is valid.
+ * @param item - 検証する入力項目
+ * @returns 違反内容を示すメッセージ
+ *   入力が有効なら `undefined`
  */
 function functionCallOutputViolation(
 	item: Record<string, unknown>,
@@ -1297,16 +1323,21 @@ function functionCallOutputViolation(
 }
 
 /**
- * STRICT Responses-input item validation for the round-trip tests: every
- * item must satisfy its wire schema — in particular a replayed reasoning
- * item REQUIRES a non-empty id and encrypted_content (the pre-fix bare
- * `{ type, encrypted_content }` shape is invalid input), a function_call
- * requires call_id/name/JSON-parsable arguments, and a function_call_output
- * requires call_id/output. Mock fetches cannot catch this; the validator
- * stands in for the real gateway's schema check.
+ * 往復テスト用に Responses の入力項目を実際の通信スキーマで検証する
  *
- * @param item - the input item
- * @returns the violation message, or undefined when the item is valid.
+ * 再送する推論項目には
+ * 空でない `id` と `encrypted_content` が必須で、修正前の `{ type, encrypted_content }`
+ * だけの形式は無効
+ *
+ * `function_call` には `call_id`、`name`、JSON として解析可能な引数が、
+ * `function_call_output` には `call_id` と `output` が必要となる
+ *
+ * fetch のモックだけでは
+ * 違反を検出できないため、この関数で実際のゲートウェイのスキーマ検証を代替する
+ *
+ * @param item - 検証する入力項目
+ * @returns 違反内容を示すメッセージ
+ *   入力が有効なら `undefined`
  */
 function responsesInputViolation(
 	item: Record<string, unknown>,
@@ -1808,7 +1839,7 @@ void test("hand-built requests anchor replay on the first message id", async () 
 	}
 });
 
-/** Encode chat-completions SSE frames as one stream body. */
+/** Chat Completions の SSE フレームを 1 つのストリーム本文にエンコードする */
 function chatSseBody(text = "ok"): string {
 	const frames = [
 		{ choices: [{ index: 0, delta: { role: "assistant", content: text } }] },
@@ -1818,7 +1849,7 @@ function chatSseBody(text = "ok"): string {
 	return `${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")}data: [DONE]\n\n`;
 }
 
-/** Global fetch stub that captures URL, headers, and parsed JSON body per call. */
+/** 呼び出しごとに URL、ヘッダー、解析済みの JSON 本文を記録するグローバルの fetch スタブ */
 function recordingHeaderFetch(
 	queued: Array<{
 		body: string;

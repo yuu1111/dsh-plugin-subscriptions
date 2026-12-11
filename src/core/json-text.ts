@@ -1,5 +1,5 @@
 /**
- * Read plugin-owned JSON saved with or without a leading UTF-8 byte order mark.
+ * プラグインが保存した JSON を、先頭の UTF-8 バイトオーダーマークの有無にかかわらず読み取る
  *
  * @param text - JSON 文字列
  * @returns パース結果

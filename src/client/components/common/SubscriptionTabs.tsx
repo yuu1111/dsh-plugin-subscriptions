@@ -67,7 +67,9 @@ function Chevron({ direction }: { direction: -1 | 1 }) {
 }
 
 /**
- * Automatic-activation horizontal tabs, shared by provider and account settings.
+ * プロバイダー設定とアカウント設定で共用する横並びのタブ
+ *
+ * タブはフォーカスを受けると切り替わる
  *
  * @typeParam T - タブのキーを表す文字列型
  */

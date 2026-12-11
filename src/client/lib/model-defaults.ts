@@ -6,13 +6,14 @@ import type {
 import { PROVIDERS } from "./providers.js";
 
 /**
- * Model count above which the expanded default-effort list also offers a name
- * filter; below it the list is short enough to scan.
+ * 既定の努力度の一覧を展開したとき、名前の絞り込み欄を表示するモデル数のしきい値
+ *
+ * この数を超えなければ一覧を見渡せるため、絞り込み欄は出さない
  */
 export const MODEL_FILTER_THRESHOLD = 8;
 
 /**
- * What one provider's collapsible default-effort section renders.
+ * プロバイダーごとの折りたたみ可能な既定の努力度セクションに表示する内容
  */
 export interface ModelDefaultsView {
 	// Models with reasoning levels, after the name filter — one row each.
@@ -28,14 +29,15 @@ export interface ModelDefaultsView {
 }
 
 /**
- * Derive one provider's default-effort section from its catalog and filter.
- * Pure so the collapsed-header counts and the filter stay testable without a
- * DOM: rows come only from models that advertise levels, the count of the rest
- * rides as one line, and the filter matches display name or model id.
+ * プロバイダーのカタログと絞り込みの入力から、既定の努力度セクションの表示内容を組み立てる
+ * 折りたたみ時の見出しに出す件数と絞り込みを DOM なしでテストできるよう、純粋関数にする
+ * 努力度の段階が公開されているモデルだけを行に表示し、残りは件数だけを 1 行にまとめる
+ * 表示名またはモデル ID で絞り込む
  *
- * @param models - the provider's catalog models, or undefined while loading.
- * @param filter - the raw filter input (trimmed and lowercased here).
- * @returns the section's rows and header counts.
+ * @param models - プロバイダーのカタログにあるモデル
+ *   読み込み中は undefined
+ * @param filter - 絞り込み欄の入力値（ここで前後の空白を除いて小文字にする）
+ * @returns セクションに表示する行と、見出しに表示する件数
  */
 export function deriveModelDefaultsView(
 	models: readonly ModelDefaultView[] | undefined,
@@ -63,7 +65,7 @@ export function deriveModelDefaultsView(
 }
 
 /**
- * Inputs of the default-effort fetch decision (see {@link shouldFetchModelDefaults}).
+ * 既定の努力度を取得するかどうかの判定に使う入力（{@link shouldFetchModelDefaults} を参照）
  */
 export interface ModelDefaultsFetchInput {
 	// Providers that currently have at least one account.
@@ -79,17 +81,18 @@ export interface ModelDefaultsFetchInput {
 }
 
 /**
- * Whether the default-effort catalog needs (re)fetching.
+ * 既定の努力度のカタログを取得または再取得する必要があるか判定する
  *
- * Fetching is gated on an *attempt* signature rather than on the payload
- * being empty: an empty answer is a legitimate result (a narrowed
- * `config.providers`, or a catalog that is momentarily unavailable), and
- * treating it as "not loaded yet" re-ran this effect forever. The signature
- * also covers the accounts, so logging a second provider in refetches
- * instead of leaving that card on the previous answer.
+ * 取得結果が空かどうかではなく、*取得を試みた時点*のシグネチャで判断する
+ * `config.providers` で対象が絞られている場合や、一時的にカタログを利用できない場合は、
+ * 空の応答も正当な結果だからだ
  *
- * @param input - the decision inputs.
- * @returns true when the caller should start a fetch.
+ * 空を未取得とみなすと、この副作用が実行され続ける
+ * シグネチャにはアカウントも含めるため、別のプロバイダーにログインすると再取得し、
+ * そのカードに古い結果を残さない
+ *
+ * @param input - 判定に必要な入力
+ * @returns 呼び出し元が取得を始めるべきなら true
  */
 export function shouldFetchModelDefaults(
 	input: ModelDefaultsFetchInput,
@@ -108,12 +111,12 @@ export function shouldFetchModelDefaults(
 }
 
 /**
- * Stable signature of the accounts a catalog answer depends on. A change
- * means a previous answer is stale (an account arrived or left), so the next
- * open disclosure refetches.
+ * カタログの応答が依存するアカウントのシグネチャ
  *
- * @param statuses - the per-provider status snapshot.
- * @returns a signature string, stable across renders with equal accounts.
+ * アカウントが増減してシグネチャが変わると前回の応答は古くなるため、次にセクションを開いたときに再取得する
+ *
+ * @param statuses - プロバイダーごとの状態スナップショット
+ * @returns アカウントが同じならレンダー間で変わらないシグネチャ文字列
  */
 export function modelDefaultsSignature(
 	statuses: Partial<Record<SubscriptionProvider, ProviderStatus>>,

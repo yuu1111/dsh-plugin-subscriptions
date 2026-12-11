@@ -10,9 +10,9 @@ import {
 } from "./window-types.js";
 
 /**
- * The window state of `file` if it was written under the clear `cutoff`
- * excludes snapshots taken before that clear, which anchor windows to
- * snapshots taken before it, which must not re-open after it.
+ * `file` がクリア時刻 `cutoff` と同じ条件で保存された場合に、そのウィンドウの状態を返す
+ * クリア前のスナップショットを除外することで、それを起点とするクリア前の
+ * ウィンドウがクリア後に再び開かないようにする
  *
  * @param file - 開いたファイルの内容
  * @param cutoff - クリアの時刻
@@ -61,7 +61,7 @@ function latestQuota(
 }
 
 /**
- * Reconcile latest & peak observed quota utilization across two copies of one entry.
+ * 同じエントリの 2 つのコピーから、観測したクォータ使用率の最新値と最大値を決める
  *
  * @param a - 一方の写し
  * @param b - もう一方の写し(無ければ undefined)
@@ -100,7 +100,7 @@ export function mergeQuotaFields(
 }
 
 /**
- * `entry` (this process's view) with the stored copy's sums plus `delta`, reconciled quota %, and the later `lastAddedAt`.
+ * `entry`（このプロセスが保持する状態）に、保存済みの合計へ `delta` を加えた値、調整後のクォータ使用率、より新しい `lastAddedAt` を反映する
  *
  * @param entry - このプロセスの見方のエントリ
  * @param stored - 保存済みの写し(無ければ undefined)
@@ -257,13 +257,19 @@ function clampNonNegativeDays(days: DaySums | undefined): DaySums | undefined {
 }
 
 /**
- * A held sum is shared on disk, but each process holds its own snapshot of
- * it. Merge just the unsaved model/day deltas. If a peer has already moved
- * this held period into an open successor, route stale-process deltas to
- * that successor and keep the disk series. Otherwise, when this process
- * promoted its held sum into a tracked entry id, route the disk held
- * adjustment to that exact entry (even if it already closed before flush),
- * never into an unrelated newer open window.
+ * 保持分の合計はディスク上で共有するが、各プロセスは独自のスナップショットを持つ
+ * 統合するのは、モデル別・日別の未保存の増分だけ
+ *
+ * 別のプロセスがこの期間の保持分を
+ * すでに後続の開いているエントリに移していれば、古い状態を持つプロセスの増分を
+ * そのエントリに振り替え、ディスク上の系列を維持する
+ *
+ * そうでなく、このプロセスが
+ * 保持分を追跡対象のエントリに昇格させた場合は、ディスク上の保持分の調整を
+ * その ID のエントリにだけ反映する
+ *
+ * 保存前にそのエントリが閉じていても、
+ * 後で開いた無関係なウィンドウには振り替えない
  *
  * @param own - このプロセスのアカウントの状態
  * @param stored - ディスク上のアカウントの状態
@@ -308,7 +314,11 @@ export function mergeHeldAccounts(
 	return { accounts, transfers };
 }
 
-/** Inputs to {@link mergeHeldSeries}: one series as this process holds it and as the disk holds it. */
+/**
+ * {@link mergeHeldSeries} の入力
+ *
+ * 1 つの系列について、このプロセスが保持する状態とディスク上の状態を渡す
+ */
 interface HeldSeriesInput {
 	series: SeriesState;
 	disk: SeriesState | undefined;

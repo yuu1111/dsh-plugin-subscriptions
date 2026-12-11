@@ -17,13 +17,17 @@ import type {
 } from "../../translate/resolved.js";
 
 /**
- * Anthropic rejects any image edge over 2000px once a request carries many
- * images, and every later turn resends the history, so one oversized
- * screenshot would fail the session for good (#110). Images are sent within
- * this cap; 3.75MB encoded stays under the 5MB base64 per-image limit.
- * Images over 1MB are re-encoded at their own size too: a lossless 2–4MB
- * screenshot would otherwise let only five or six images fit the request
- * image budget below before older ones are offloaded.
+ * 多数の画像を含むリクエストでは、1 辺でも 2000px を超える画像があると Anthropic が拒否する
+ * 以降のターンでも履歴を送るため、上限を超えるスクリーンショットが 1 枚あるだけで
+ * そのセッションを使い続けられなくなる（#110）
+ *
+ * 画像はこの上限内で送り、
+ * エンコードした画像を 3.75MB に抑えることで、画像ごとの base64 上限である 5MB を超えないようにする
+ * 1MB を超える画像は寸法を変えずに再エンコードする
+ *
+ * そうしないと、2〜4MB の可逆圧縮の
+ * スクリーンショットは、下記の画像用の容量枠に 5〜6 枚しか収まらず、古い画像から
+ * テキスト化することになる
  */
 export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = {
 	maxEdge: 2000,
@@ -32,27 +36,29 @@ export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = {
 };
 
 /**
- * Inline image data a Claude request may carry, in base64 bytes. Every turn
- * resends the history, so screenshots accumulate until the request passes the
- * API's 32MB body limit and every later turn and compaction fails with HTTP
- * 413 `request_too_large`. Past this budget the host offloads the oldest
- * images to text and retries; the remaining 12MB holds prompts, tools, and text.
+ * Claude のリクエストに埋め込める画像データの上限（base64 エンコード後のバイト数）
+ * ターンごとに履歴を送るため、スクリーンショットが増えて API の本文上限 32MB を超えると、
+ * 以降のターンも履歴の圧縮も HTTP 413 `request_too_large` で失敗する
+ * 上限を超えた場合は、ホストが古い画像からテキストに置き換えて再試行する
+ * 残りの 12MB はプロンプト、ツール、テキスト用に確保する
  */
 export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
 
 /**
- * Beta that lets a request choose what happens to a replayed thinking block
- * whose prefix no longer matches, and makes the API report every dropped
- * block in `input_transformations`. Claude Code sends it.
+ * 再送した thinking ブロックのプレフィックスが一致しない場合の処理を指定し、
+ * 破棄された全ブロックを `input_transformations` で報告させるベータ機能
+ * Claude Code もこの指定を送る
  * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#preserved-thinking-controls
  */
 export const CLAUDE_THINKING_BINDING_BETA =
 	"thinking-binding-controls-2026-08-01";
 
 /**
- * Whether a model checks a replayed thinking block's prefix: Claude 5.1 and
- * later. Ids spell the version as `-<major>-<minor>` (`claude-opus-5-5`,
- * `claude-fable-5-1`); a bare major (`claude-opus-5`) or a date suffix is x.0.
+ * 再送した thinking ブロックのプレフィックスをモデルが検査するかを判定する
+ *
+ * 対象は Claude 5.1 以降
+ * ID ではバージョンを `-<major>-<minor>`（`claude-opus-5-5`、`claude-fable-5-1`）で表す
+ * メジャー番号だけの ID（`claude-opus-5`）や日付を添えた ID は x.0 と扱う
  *
  * @param model - モデル ID
  * @returns プレフィックスを検査するなら true
@@ -68,20 +74,29 @@ export function checksThinkingPrefix(model: string): boolean {
 }
 
 /**
- * The request's `thinking` parameter with `block_binding` set to drop, not
- * reject, a replayed block that no longer matches its prefix.
+ * 再送ブロックのプレフィックスが一致しないときに、リクエストを拒否せずブロックを破棄するよう、
+ * `block_binding` を設定したリクエストの `thinking` パラメーター
  *
- * The plugin only replays blocks whose recorded prefix still matches, so this
- * is a backstop for a mismatch it cannot see. Accounts created on or after
- * 2026-08-31 otherwise get an HTTP 400 for it. It is sent only to models that
- * run the check ({@link checksThinkingPrefix}), only alongside
- * {@link CLAUDE_THINKING_BINDING_BETA} (without which the API rejects the
- * field), and only on adaptive thinking, which Sonnet and Haiku 5.5 require
- * for it.
+ * 記録済みのプレフィックスが今も一致するブロックだけを再送するため、この指定はプラグインで
+ * 検出できない不一致に備えるもの
  *
- * @param model - the concrete model.
- * @param thinking - the thinking parameter the model takes, if any.
- * @returns the parameter to send.
+ * 指定しないと、2026-08-31 以降に作成されたアカウントでは
+ * 不一致時に HTTP 400 になる
+ *
+ * 検査するモデル（{@link checksThinkingPrefix}）にのみ、
+ * {@link CLAUDE_THINKING_BINDING_BETA} と一緒に送る
+ *
+ * このベータ指定がなければ API は
+ * フィールドを拒否する
+ *
+ * また、適応型 thinking の場合だけ送る
+ *
+ * Sonnet と Haiku 5.5 では
+ * この指定に適応型 thinking が必要である
+ *
+ * @param model - 対象のモデル
+ * @param thinking - モデルが受け付ける thinking パラメーター（対応している場合）
+ * @returns 送信するパラメーター
  */
 export function withThinkingBinding(
 	model: string,
@@ -122,25 +137,32 @@ function buildAnthropicTools(
 }
 
 /**
- * Assemble the Anthropic request body.
+ * Anthropic に送るリクエスト本文を組み立てる
  *
- * Extracted from the adapter so the wire shape — cache breakpoints above all —
- * is testable without a network round trip. The message array is marked before
- * it is placed so the breakpoints land on the blocks the body ships: one on the
- * last `system` block (covering `tools` + `system`, which render ahead of it)
- * and up to three across the history, Anthropic's four-slot maximum.
+ * 通信形式、とくにキャッシュのブレークポイントを API に接続せずにテストできるよう、
+ * アダプターから切り出している
  *
- * @param options - the generate request.
- * @param messages - conversation messages with images already resolved.
- * @param maxTokens - the resolved output cap.
- * @param thinking - the thinking parameter, when the model takes one.
- * @param effort - the reasoning effort, when the model advertises efforts.
- * @param cacheTtl - lifetime of every cache breakpoint; defaults to five minutes.
- * @param deferToolPatterns - tool-name patterns to send deferred (see {@link toAnthropicToolsDeferred}); empty keeps the body unchanged.
- * Requests that carry a `purpose` (compaction, session titles) always use five
- * minutes to preserve their existing auxiliary-request behavior. A five-minute
- * mark can still read an entry a one-hour mark wrote.
- * @returns the JSON body to POST.
+ * 実際に送信するブロックに印を付けられるよう、
+ * 本文に格納する前にメッセージ配列へ設定する
+ *
+ * 最後の `system` ブロックに 1 つ
+ * （先に配置される `tools` と `system` をまとめてカバー）、履歴に最大 3 つで、
+ * Anthropic の上限である計 4 つに収める
+ *
+ * @param options - 生成リクエスト
+ * @param messages - 画像を解決済みの会話メッセージ
+ * @param maxTokens - 決定済みの出力上限
+ * @param thinking - モデルが受け付ける場合の thinking パラメーター
+ * @param effort - モデルが公開している場合の推論強度
+ * @param cacheTtl - 各キャッシュのブレークポイントの有効期間
+ *   既定値は 5 分
+ * @param deferToolPatterns - 遅延読み込みにするツール名のパターン（{@link toAnthropicToolsDeferred} を参照）
+ *   空なら本文は変更しない
+ * `purpose` が指定されたリクエスト（履歴圧縮、セッションタイトルの生成）は、従来どおりに
+ * 補助リクエストを処理するため、常に 5 分を使う
+ *   5 分の指定でも、1 時間の指定で書き込んだ
+ * キャッシュを読み出せる
+ * @returns POST する JSON 本文
  */
 export function claudeRequestBody(
 	options: GenerateOptions<string>,
@@ -164,7 +186,7 @@ export function claudeRequestBody(
 }
 
 /**
- * {@link claudeRequestBody} plus the binding the response to it must record.
+ * {@link claudeRequestBody} の結果と、その応答に記録する必要がある束縛情報を返す
  *
  * @param options - 生成オプション
  * @param messages - 変換済みメッセージ
@@ -172,9 +194,9 @@ export function claudeRequestBody(
  * @param thinking - thinking 設定
  * @param effort - 推論強度
  * @param cacheTtl - プロンプトキャッシュの TTL
- * @param replayThinking - false sends no replayed thinking (the fallback after
- * the API refused a replayed block).
- * @param deferToolPatterns - tool-name patterns to send deferred (see {@link toAnthropicToolsDeferred}); empty keeps the body unchanged.
+ * @param replayThinking - false なら thinking を再送しない（API が再送ブロックを拒否した場合のフォールバック）
+ * @param deferToolPatterns - 遅延読み込みにするツール名のパターン（{@link toAnthropicToolsDeferred} を参照）
+ *   空なら本文は変更しない
  * @returns リクエスト本文・thinking の束縛・再送した thinking 数
  */
 export function claudeRequest(

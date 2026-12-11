@@ -1,12 +1,16 @@
 /**
- * Failure of an OAuth token or device-code endpoint, with the Retry-After it disclosed.
+ * OAuth トークンまたはデバイスコードのエンドポイントで発生したエラー
+ *
+ * 通知された Retry-After も保持する
  */
 
 import { parseRetryAfterMs } from "./errors.js";
 import { isRecord } from "./is-record.js";
 
 /**
- * OAuth token-endpoint failure carrying the provider's `error` code when it sent one.
+ * OAuth トークンエンドポイントのエラー
+ *
+ * プロバイダーが送信した場合は `error` コードも保持する
  */
 export class OAuthEndpointError extends Error {
 	// HTTP status of the token endpoint response.
@@ -65,16 +69,16 @@ function readOAuthErrorBody(parsed: Record<string, unknown>): {
 }
 
 /**
- * Read an OAuth JSON error body into an {@link OAuthEndpointError}. Two body
- * shapes are understood: RFC 6749 (`{ error: "invalid_grant", error_description }`)
- * and the OpenAI API envelope the auth.openai.com token endpoint now answers
- * with (`{ error: { code: "refresh_token_reused", message } }`). The code
- * must land in `oauthCode` either way — the permanent-failure classifiers
- * key on it, and an unrecognized shape would keep a dead login forever.
+ * OAuth の JSON エラーボディーを読み取り、{@link OAuthEndpointError} に変換する
  *
- * @param response - the failed token-endpoint response.
- * @param label - diagnostic prefix naming the provider.
- * @returns the error to throw.
+ * 対応する形式は、RFC 6749（`{ error: "invalid_grant", error_description }`）と、現在 auth.openai.com のトークンエンドポイントが返す OpenAI API のエンベロープ（`{ error: { code: "refresh_token_reused", message } }`）の 2 種類
+ * 恒久的な失敗の判定は `oauthCode` を使うため、どちらの形式でもエラーコードをここに設定する必要がある
+ *
+ * 形式を認識できないと、無効になったログインが削除されずに残り続ける
+ *
+ * @param response - トークンエンドポイントの失敗レスポンス
+ * @param label - 診断情報の接頭辞に使うプロバイダー名
+ * @returns 投げるエラー
  */
 export async function oauthEndpointError(
 	response: Response,

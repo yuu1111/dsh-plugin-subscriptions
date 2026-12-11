@@ -6,7 +6,7 @@ import {
 } from "./window-types.js";
 
 /**
- * The sums of every day, per model.
+ * 日ごとの合計を全日分足し合わせたモデル別の合計
  *
  * @param days - 日ごとの合計
  * @returns モデル別の合計
@@ -23,7 +23,7 @@ export function modelsOfDays(days: DaySums): ModelSums {
 }
 
 /**
- * `a + sign × b`, bucket by bucket and model by model, as a new object.
+ * モデル・集計区分ごとに `a + sign × b` を求め、新しいオブジェクトとして返す
  *
  * @param a - 基準となる合計
  * @param b - 加減する合計
@@ -68,7 +68,7 @@ function zeroLike(counts: TokenCounts): TokenCounts {
 }
 
 /**
- * Every bucket of every model zero (or no model at all).
+ * すべてのモデルの全区分が 0、またはモデルが 1 つもないかを判定する
  *
  * @param models - モデル別の合計
  * @returns すべて 0 なら true
@@ -82,7 +82,7 @@ export function zeroModels(models: ModelSums): boolean {
 }
 
 /**
- * Drop models whose sums are all zero, so a subtracted share leaves no empty rows.
+ * 全区分の合計が 0 のモデルを除き、取り分を差し引いた後に空行が残らないようにする
  *
  * @param models - モデル別の合計
  * @returns 空行を除いた合計
@@ -94,7 +94,9 @@ export function pruneModels(models: ModelSums): ModelSums {
 }
 
 /**
- * Daywise addition/subtraction, preserving unallocated legacy window counts separately.
+ * 日ごとに加算・減算する
+ *
+ * 旧形式のウィンドウの集計のうち、日付が割り当てられていない分は別に保持する
  *
  * @param a - 基準となる日別合計
  * @param b - 加減する日別合計

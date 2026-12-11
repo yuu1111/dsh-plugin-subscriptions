@@ -2,7 +2,7 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { SubscriptionsKey } from "../i18n/locales.js";
 
 /**
- * Injected dependencies of {@link SubscriptionsSection} (slot `inject`).
+ * {@link SubscriptionsSection} に注入する依存関係（スロット `inject`）
  */
 export interface SubscriptionsSectionInjected {
 	// Generic logical-RPC caller over the Connection transport.
@@ -14,8 +14,10 @@ export interface SubscriptionsSectionInjected {
 }
 
 /**
- * Props delivered by the slot outlet: the inject face spread flat (the
- * renderer erases the share boundary at the render call).
+ * スロットの描画側が渡すプロパティ
+ *
+ * 描画時に共有プロパティの区切りが
+ * なくなるため、注入用インターフェースの各プロパティが同じ階層に並ぶ
  */
 export type SubscriptionsSectionProps =
 	Partial<SubscriptionsSectionInjected> & {

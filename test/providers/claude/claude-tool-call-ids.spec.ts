@@ -1,12 +1,18 @@
 /**
- * Tool-call ids on the Claude wire. A session can switch providers mid-way,
- * so a Claude request may carry calls another route produced: the OpenAI
- * Codex route records ids as `call_…|fc_…`, which the Messages API refuses
- * (HTTP 400, "tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'").
- * The request builder must send such ids in an accepted form, keep every
- * tool_result paired with its tool_use, never let two ids collide, leave
- * accepted ids untouched, and send the same form on every request so the
- * cached prefix and Claude's thinking replay keep working. No network.
+ * Claude に送るツール呼び出し ID の検証
+ *
+ * セッションの途中でプロバイダーを切り替えると、
+ * 別の経路で生成した呼び出しが Claude のリクエストに含まれる
+ *
+ * OpenAI Codex が記録する
+ * `call_…|fc_…` 形式の ID は Messages API に拒否される
+ * （HTTP 400、"tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'"）
+ * リクエストを組み立てる際は、受理可能な形式に直して ID の衝突を避け、
+ * `tool_result` と `tool_use` の対応を保つ
+ *
+ * 有効な ID は変更せず、変換した ID も
+ * 毎回同じ形式で送信し、キャッシュ済みの接頭部と Claude の思考ブロックの再送を維持する
+ * ネットワークは使わない
  */
 
 import assert from "node:assert/strict";
@@ -27,7 +33,7 @@ import type {
 	TranslatableMessage,
 } from "../../../src/translate/resolved.js";
 
-/** What the Messages API accepts in `tool_use.id` and `tool_result.tool_use_id`, as its 400 states. */
+/** Messages API の 400 応答が示す、`tool_use.id` と `tool_result.tool_use_id` に使える形式 */
 const ACCEPTED_ID = /^[a-zA-Z0-9_-]+$/;
 const MODEL = "claude-opus-5-5";
 const ADAPTIVE = { type: "adaptive", display: "summarized" };
@@ -44,7 +50,11 @@ const CODEX = {
 	model: "gpt-6.1-sol",
 };
 
-/** An id in the shape the OpenAI Codex route records: `call_<32>|fc_<50>`, 91 characters. */
+/**
+ * OpenAI Codex が記録する形式の ID
+ *
+ * `call_<32>|fc_<50>` の 91 文字
+ */
 function codexCallId(n: number): string {
 	return `call_${`Ab${n}`.padEnd(32, "x")}|fc_${`68ac${n}`.padEnd(50, "0")}`;
 }
@@ -70,7 +80,11 @@ function call(id: string, args = '{"cmd":"ls"}'): TranslatableBlock {
 	};
 }
 
-/** A tool result as current DSH stores it: a tool-role message naming its call in both places. */
+/**
+ * 現在の DSH が保存する形式のツール結果
+ *
+ * ツールロールのメッセージ内の 2 箇所に呼び出し ID を持つ
+ */
 function toolMessage(id: string, text: string): TranslatableMessage {
 	return {
 		role: "tool",
@@ -90,7 +104,7 @@ function options(): GenerateOptions {
 	};
 }
 
-/** The request the Claude (Subscription) route sends for this history, plus its thinking binding. */
+/** この会話履歴を Claude（サブスクリプション）に送るリクエストと、思考ブロックの対応情報 */
 function claude(messages: readonly TranslatableMessage[]) {
 	return claudeRequest(options(), messages, 32_000, ADAPTIVE);
 }
@@ -99,7 +113,7 @@ function wire(body: Record<string, unknown>): AnthropicMessage[] {
 	return body.messages as AnthropicMessage[];
 }
 
-/** Every tool_use id and tool_result reference of a request, in wire order. */
+/** リクエストの `tool_use` ID と `tool_result` の参照を送信順に並べた一覧 */
 function toolIds(messages: readonly AnthropicMessage[]): {
 	uses: string[];
 	results: string[];
@@ -127,7 +141,11 @@ function assertAccepted(messages: readonly AnthropicMessage[]): void {
 	}
 }
 
-/** The pairing the API enforces: a user message's tool_result answers a tool_use of the assistant message before it. */
+/**
+ * API が要求する対応関係
+ *
+ * ユーザーメッセージの `tool_result` は直前のアシスタントメッセージ内の `tool_use` に応答する
+ */
 function assertPaired(messages: readonly AnthropicMessage[]): void {
 	for (const [index, message] of messages.entries()) {
 		const answered = message.content
@@ -154,7 +172,11 @@ function assertPaired(messages: readonly AnthropicMessage[]): void {
 	}
 }
 
-/** Cache markers move as the conversation grows; the prefix check and the cache read compare everything else. */
+/**
+ * 会話が進むとキャッシュマーカーの位置が変わる
+ *
+ * 接頭部の検証とキャッシュの読み出しでは、マーカーを除いた部分を比較する
+ */
 function withoutCacheMarks(
 	messages: readonly AnthropicMessage[],
 ): AnthropicMessage[] {
@@ -164,7 +186,7 @@ function withoutCacheMarks(
 	}));
 }
 
-/** Stream one Claude answer (signed thinking, then a call of its own) and store it as the harness does. */
+/** Claude の応答 1 件（署名付きの思考ブロックに続くツール呼び出し）をストリームで処理し、Harness と同じ方法で保存する */
 function claudeAnswer(
 	binding: ThinkingBinding,
 	callId: string,

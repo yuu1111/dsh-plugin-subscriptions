@@ -16,7 +16,7 @@ export interface AntigravityModelGroup extends DiscoveredModel {
 }
 
 /**
- * Internal completion routes and retired/non-chat ids observed in upstream PR #165.
+ * 上流の PR #165 で確認された内部の補完用ルートと、廃止済みまたはチャット用ではないモデル ID を除外する
  *
  * @param id - モデル ID
  * @returns チャット用モデルなら true
@@ -127,7 +127,7 @@ function finalizeVariantGroup(
 }
 
 /**
- * Keep unknown ids distinct; tieredModelIds keys are categories, not model identities.
+ * `tieredModelIds` のキーはモデルを識別する ID ではなく分類を表すため、未知の ID は別々のモデルとして扱う
  *
  * @param models - 検出したモデルの一覧
  * @returns 努力度別の派生をまとめたモデル群
@@ -168,7 +168,9 @@ export function groupAntigravityModels(
 }
 
 /**
- * Resolve only variants advertised by this account. Old concrete ids remain callable.
+ * このアカウントが提示する派生モデルだけを選ぶ
+ *
+ * 以前からある個別のモデル ID も引き続き呼び出せる
  *
  * @param group - モデル群
  * @param effort - 要求された推論の努力度

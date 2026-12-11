@@ -1,5 +1,5 @@
 /**
- * Synthetic values matching the five-window structure shown in the reference image.
+ * 参照画像と同じく利用枠を 5 つ持つテスト用データ
  */
 export function antigravityQuotaSummary() {
 	const weekly = new Date(Date.now() + (24 + 23) * 3600000).toISOString();

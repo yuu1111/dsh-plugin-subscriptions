@@ -1,12 +1,14 @@
 import { noop } from "../../core/noop.js";
 
 /**
- * Model catalogs refresh at startup, then one hour after each run completes.
+ * モデルカタログは起動時に更新し、以後は前回の更新が終わってから 1 時間後に更新する
  */
 export const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
 
 /**
- * Start a non-overlapping, disposable loop; failures wait for the next interval.
+ * 更新が重複せず、停止できるループを開始する
+ *
+ * 失敗した場合は次の実行時刻まで待つ
  *
  * @param refresh - カタログを更新する処理
  * @param onError - 更新失敗の通知先

@@ -43,9 +43,13 @@ function sameOption(
 }
 
 /**
- * This account's entries a reader may show: none counted before the clear
- *, and one copy per id, the closed copy winning over a stale open one
- * left by a crash between the two writes (STORE-DEDUP).
+ * 読み取り側が表示できる、このアカウントのエントリ
+ *
+ * クリア前に計上したものは除き、
+ * 同じ ID は 1 件だけ残す
+ *
+ * 2 回の書き込みの間に異常終了し、開いたままの古いコピーが
+ * 残っていた場合は、閉じた方を優先する（STORE-DEDUP）
  */
 function visibleEntries(input: ViewInput): WindowUsageEntry[] {
 	const byId = new Map<string, WindowUsageEntry>();
@@ -87,7 +91,7 @@ function kindOptions(
 	);
 }
 
-/** The windows of one kind and scope, oldest first. */
+/** 同じ種別・スコープのウィンドウを古い順に並べた一覧 */
 function windowsOf(
 	entries: readonly WindowUsageEntry[],
 	option: KindOption,
@@ -114,7 +118,11 @@ function windowsOf(
 	);
 }
 
-/** `[countedFrom, end)`; a zero-length window still answers for its own instant, so it stays reachable. */
+/**
+ * `[countedFrom, end)`
+ *
+ * 長さが 0 のウィンドウも、その時刻を指定すれば選択できる
+ */
 function contains(group: Group, at: number): boolean {
 	const end = endOf(group) ?? Number.POSITIVE_INFINITY;
 	return (
@@ -271,10 +279,12 @@ function windowIndexAt(
 }
 
 /**
- * Build the view of one account for one query: the kinds it can
- * show, the selected window with markers and token totals, and the navigation
- * facts. Without a query it is the default view: the current window of the
- * first kind that has one.
+ * 1 件の問い合わせに対し、1 アカウント分の表示を組み立てる
+ *
+ * 表示できる種別、
+ * マーカーとトークン合計を含む選択ウィンドウ、前後の移動に必要な情報を含む
+ * 問い合わせ条件がなければ、現在のウィンドウがある先頭の種別から
+ * そのウィンドウを選んで表示する
  *
  * @param input - 表示を組み立てる入力
  * @param query - 表示するウィンドウの条件
@@ -338,9 +348,11 @@ export function buildUsageView(
 }
 
 /**
- * Every merged window (current and historical) for every reported or stored
- * (kind, scope) of one account. Reuses {@link windowsOf} and {@link presentWindow}
- * so each returned cycle has exact deduped totals, markers, and quota %.
+ * 1 アカウントについて、報告済みまたは保存済みの (kind, scope) の全組み合わせから、
+ * 統合済みウィンドウ（現在分と履歴）をすべて返す
+ *
+ * {@link windowsOf} と {@link presentWindow} を
+ * 再利用し、各サイクルに重複を除いた正確な合計、マーカー、クォータ使用率を含める
  *
  * @param input - 表示を組み立てる入力
  * @returns 全ウィンドウの一覧

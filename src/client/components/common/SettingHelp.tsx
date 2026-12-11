@@ -7,7 +7,7 @@ type Translate = (
 ) => string;
 
 /**
- * A separate button avoids nesting interactive help inside a control label.
+ * 操作できるヘルプを入力コントロールのラベル内に入れず、独立したボタンにする
  */
 export function SettingHelp({
 	title,

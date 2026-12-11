@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Display-only preference: no credentials or account history are stored.
+ * 表示だけを変える設定
+ *
+ * 認証情報やアカウント履歴は保存しない
  */
 export type UsageBadgeMode = "recent" | "hidden";
 
@@ -9,7 +11,9 @@ const MODE_KEY = "dsh.subscriptions.usageBadgeMode";
 const MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
 
 /**
- * Read the browser preference; blocked storage retains the default display.
+ * ブラウザーに保存した設定を読む
+ *
+ * ストレージへのアクセスが拒否されたら既定の表示を維持する
  *
  * @returns 現在の表示モード
  */
@@ -30,7 +34,9 @@ export function readUsageBadgeMode(): UsageBadgeMode {
 }
 
 /**
- * Save first, then notify; the settings control reports a rejected write.
+ * 保存してから変更を通知する
+ *
+ * 書き込みが拒否された場合は、設定欄でその旨を知らせる
  *
  * @param mode - 保存する表示モード
  */
@@ -43,7 +49,7 @@ export function setUsageBadgeMode(mode: UsageBadgeMode): void {
 }
 
 /**
- * Same-tab writes need a custom event; other tabs use the storage event.
+ * 同じタブからの書き込みにはカスタムイベントを使い、別のタブからの書き込みには storage イベントを使う
  *
  * @param notify - 変更時に呼ぶコールバック
  * @returns 購読を解除する関数
@@ -63,7 +69,7 @@ export function subscribeUsageBadgeMode(notify: () => void): () => void {
 }
 
 /**
- * Shared React snapshot used by the settings control and every mounted badge.
+ * 設定欄とマウント済みのすべてのバッジで共用する React のスナップショット
  *
  * @returns 現在の表示モード
  */
@@ -76,7 +82,9 @@ export function useUsageBadgeMode(): UsageBadgeMode {
 }
 
 /**
- * Independent of badge visibility; defaults preserve existing used semantics.
+ * バッジの表示・非表示とは独立した設定
+ *
+ * 既定では従来どおり使用済みの割合を表示する
  */
 export type QuotaDisplayMode = "used" | "remaining";
 
@@ -84,7 +92,9 @@ const QUOTA_KEY = "dsh.subscriptions.quotaDisplayMode";
 const QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
 
 /**
- * Read the browser preference; blocked storage retains the default display.
+ * ブラウザーに保存した設定を読む
+ *
+ * ストレージへのアクセスが拒否されたら既定の表示を維持する
  *
  * @returns 現在の表示モード
  */
@@ -105,7 +115,9 @@ export function readQuotaDisplayMode(): QuotaDisplayMode {
 }
 
 /**
- * Save first, then notify; the settings control reports a rejected write.
+ * 保存してから変更を通知する
+ *
+ * 書き込みが拒否された場合は、設定欄でその旨を知らせる
  *
  * @param mode - 保存する表示モード
  */
@@ -118,7 +130,7 @@ export function setQuotaDisplayMode(mode: QuotaDisplayMode): void {
 }
 
 /**
- * Same-tab writes need a custom event; other tabs use the storage event.
+ * 同じタブからの書き込みにはカスタムイベントを使い、別のタブからの書き込みには storage イベントを使う
  *
  * @param notify - 変更時に呼ぶコールバック
  * @returns 購読を解除する関数
@@ -138,7 +150,7 @@ export function subscribeQuotaDisplayMode(notify: () => void): () => void {
 }
 
 /**
- * Shared React snapshot used by the settings control and every mounted badge.
+ * 設定欄とマウント済みのすべてのバッジで共用する React のスナップショット
  *
  * @returns 現在の表示モード
  */
@@ -151,8 +163,10 @@ export function useQuotaDisplayMode(): QuotaDisplayMode {
 }
 
 /**
- * Sidebar launcher visibility. Hiding removes only the sidebar row: the page
- * stays registered and Settings → Subscriptions can still open it.
+ * サイドバーの起動項目を表示するかどうかの設定
+ *
+ * 非表示にしても消えるのはサイドバーの項目だけで、
+ * ページの登録は残るため、「設定 → Subscriptions」から開ける
  */
 export type SidebarEntryMode = "shown" | "hidden";
 
@@ -160,7 +174,9 @@ const SIDEBAR_KEY = "dsh.subscriptions.sidebarEntry";
 const SIDEBAR_EVENT = "dsh:subscriptions:sidebar-entry";
 
 /**
- * Read the browser preference; blocked storage keeps the default launcher.
+ * ブラウザーに保存した設定を読む
+ *
+ * ストレージへのアクセスが拒否されたら、起動項目は既定の表示のままにする
  *
  * @returns 現在のサイドバー表示モード
  */
@@ -181,7 +197,9 @@ export function readSidebarEntry(): SidebarEntryMode {
 }
 
 /**
- * Save first, then notify; the settings control reports a rejected write.
+ * 保存してから変更を通知する
+ *
+ * 書き込みが拒否された場合は、設定欄でその旨を知らせる
  *
  * @param mode - 保存するサイドバー表示モード
  */
@@ -194,7 +212,7 @@ export function setSidebarEntry(mode: SidebarEntryMode): void {
 }
 
 /**
- * Same-tab writes need a custom event; other tabs use the storage event.
+ * 同じタブからの書き込みにはカスタムイベントを使い、別のタブからの書き込みには storage イベントを使う
  *
  * @param notify - 変更時に呼ぶコールバック
  * @returns 購読を解除する関数
@@ -214,7 +232,7 @@ export function subscribeSidebarEntry(notify: () => void): () => void {
 }
 
 /**
- * Shared React snapshot used by the settings control.
+ * 設定欄で使う共有 React スナップショット
  *
  * @returns 現在のサイドバー表示モード
  */

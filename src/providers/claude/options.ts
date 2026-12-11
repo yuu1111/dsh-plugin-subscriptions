@@ -10,7 +10,7 @@ import type { ModelEntry } from "../base/models.js";
 import type { PoolAdapter } from "../pool/adapter.js";
 
 /**
- * Constructor dependencies for {@link ClaudeAdapter}.
+ * {@link ClaudeAdapter} のコンストラクターが受け取る依存オブジェクト
  */
 export interface ClaudeAdapterOptions {
 	models: readonly ModelEntry[];

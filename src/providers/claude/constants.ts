@@ -52,7 +52,7 @@ export const CLAUDE_CONTEXT_WINDOW = 200_000;
 export const CLAUDE_DEFAULT_MAX_TOKENS = 32_000;
 
 /**
- * Refresh when the access token has less than this much life left.
+ * アクセストークンの残り有効期間がこの値を下回ったら更新する
  */
 export const CLAUDE_PREEMPT_MS = 5 * 60_000;
 

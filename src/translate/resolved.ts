@@ -1,9 +1,14 @@
 /**
- * Resolved-image plumbing for the wire translators. ImageBlocks carry only an
- * attachment reference; the bytes live in the attachment service, which is
- * async I/O. Adapters resolve images BEFORE calling the (pure, synchronous)
- * translators, so the translators see {@link ResolvedImagePart}s with inline
- * base64 data.
+ * ワイヤ形式への変換に先立ち、画像の添付参照を解決する
+ *
+ * ImageBlocks が持つのは添付参照
+ * だけで、画像のバイト列は非同期 I/O が必要な添付サービスにある
+ *
+ * アダプターは純粋かつ
+ * 同期的な変換処理を呼ぶ前に画像を解決する
+ *
+ * これにより、変換処理ではインラインの base64
+ * データを含む {@link ResolvedImagePart} を扱える
  */
 
 import type {
@@ -20,7 +25,7 @@ import { defined } from "../core/defined.js";
 import { llmErrorFromFailure } from "../core/errors.js";
 
 /**
- * An image block with its bytes resolved to inline base64 for the wire.
+ * 送信用に、画像のバイト列をインラインの base64 データに解決済みの画像ブロック
  */
 export interface ResolvedImagePart {
 	type: "image";
@@ -31,7 +36,9 @@ export interface ResolvedImagePart {
 }
 
 /**
- * Translator input block: a harness block, with images pre-resolved.
+ * 変換処理への入力ブロック
+ *
+ * 画像を事前に解決したハーネスのブロック
  */
 export type TranslatableBlock =
 	| Exclude<ContentBlock, ToolResultBlock>
@@ -39,7 +46,7 @@ export type TranslatableBlock =
 	| ResolvedToolResultBlock;
 
 /**
- * Tool results may themselves carry attachment-backed images.
+ * ツール結果にも、添付サービスに保存された画像が含まれる場合がある
  */
 export interface ResolvedToolResultBlock
 	extends Omit<ToolResultBlock, "content"> {
@@ -74,10 +81,12 @@ function toolResultImageBlocks(
 }
 
 /**
- * Wires with text-only tool outputs receive images in a following user turn.
- * Defer that turn until all consecutive user messages have been processed:
- * parallel tool results can arrive in separate harness messages, and a user
- * image message must not interrupt their tool-call/output pairing.
+ * ツール出力がテキスト専用のワイヤ形式では、画像を後続のユーザーターンに入れる
+ * 連続するすべてのユーザーメッセージを処理するまでそのターンを送らない
+ *
+ * 並列実行した
+ * ツールの結果は別々のハーネスメッセージで届くことがあり、画像入りのユーザー
+ * メッセージをツール呼び出しと結果の対応の途中に挟んではならないため
  *
  * @param messages - 変換対象のメッセージ
  * @returns 画像を後続のユーザーターンへ移したメッセージ
@@ -114,7 +123,9 @@ export function withToolResultImages(
 }
 
 /**
- * Translator input message: role plus resolved blocks.
+ * 変換処理への入力メッセージ
+ *
+ * ロールと、画像を解決済みのブロックで構成する
  */
 export interface TranslatableMessage {
 	role: "system" | "developer" | "user" | "assistant" | "tool";
@@ -129,7 +140,9 @@ export interface TranslatableMessage {
 }
 
 /**
- * A route's cap on outgoing image size; stored attachments are never changed.
+ * ルートごとの送信画像サイズの上限
+ *
+ * 保存済みの添付ファイルは変更しない
  */
 export interface ImageRequestLimit {
 	// Longest edge in pixels an image may be sent at.
@@ -146,28 +159,32 @@ export interface ImageRequestLimit {
 }
 
 /**
- * Execution-world read path of one image, as the host's offload placeholder names it.
+ * ホストのオフロード用プレースホルダーに記載する、画像1件のツール実行環境での読み取りパス
  */
 export interface ImageAccess {
 	readonlyPath: string;
 }
 
 /**
- * Maps one absolute host path into the current tool execution world.
+ * ホスト上の絶対パス1件を現在のツール実行環境のパスに変換する
  */
 export type HostPathMapper = (hostPath: string) => string | undefined;
 
 /**
- * Failure code a host's image-offload executor answers by replacing the oldest
- * retained images with text and retrying (`IMAGE_OFFLOAD_REQUIRED_CODE` in
- * dsh-llm 0.2+). Spelled out so the build links against older hosts too.
+ * ホストの画像オフロード実行処理が、保持している最も古い画像をテキストに置き換えて
+ * 再試行する失敗コード（dsh-llm 0.2+ の `IMAGE_OFFLOAD_REQUIRED_CODE`）
+ * 古いホストでもビルド時にリンクできるよう、値を直接記述する
  */
 export const IMAGE_OFFLOAD_REQUIRED = "IMAGE_OFFLOAD_REQUIRED";
 
 /**
- * Whether the installed host records image offloads. Hosts that predate the
- * executor never mark images `offloaded`, so asking them to would fail every
- * later request instead of shrinking it.
+ * インストール済みのホストが画像のオフロードを記録できるかどうか
+ *
+ * 実行処理の追加前の
+ * ホストは画像に `offloaded` を記録しない
+ *
+ * そのようなホストにオフロードを求めると、
+ * 画像データは減らず、後続のリクエストがすべて失敗する
  *
  * @returns ホストが画像オフロードに対応していれば true
  */
@@ -182,13 +199,17 @@ export function hostSupportsImageOffload(): boolean {
 }
 
 /**
- * How many of the oldest images still sent inline must be offloaded before
- * the resolved request fits `maxBase64Bytes` of image data; zero when it fits.
- * Images are counted depth-first in request order, skipping assistant
- * messages, the same order the host's executor selects occurrences in.
+ * 解決済みリクエストの画像データを `maxBase64Bytes` に収めるために、引き続きインラインで
+ * 送信している画像のうち古いものから何件オフロードする必要があるかを求める
  *
- * @param messages - the resolved request, after {@link resolveImages}.
- * @param maxBase64Bytes - the route's budget for all inline image data.
+ * 収まって
+ * いればゼロ
+ *
+ * アシスタントメッセージを除き、リクエスト内を深さ優先でたどって数える
+ * この順序は、ホストの実行処理が画像を選ぶ順序と同じ
+ *
+ * @param messages - {@link resolveImages} で解決済みのリクエスト
+ * @param maxBase64Bytes - ルートで送信できるインライン画像データの合計上限
  * @returns オフロードが必要な画像の数
  */
 export function requiredImageOffloadCount(
@@ -220,7 +241,7 @@ export function requiredImageOffloadCount(
 }
 
 /**
- * Request-image target carrying every host generation's fields.
+ * 各世代のホストで使うフィールドをすべて含む、リクエスト画像の変換設定
  */
 export interface ImageRequestProjection {
 	width: number;
@@ -236,15 +257,26 @@ export interface ImageRequestProjection {
 }
 
 /**
- * The request projection for one oversized image, or undefined when it fits.
- * An image is oversized when its long edge exceeds `maxEdge`, or when its
- * stored bytes exceed `softBytes`; the latter keeps its dimensions and is only
- * re-encoded. Hosts before DSH 0.1.7 read a pixel budget (`maxPixels`), later
- * ones the target edges (`width`/`height`). DSH 0.2.3 split the byte budget
- * into a hard cap (`maxImageBytes`) and a preferred target
- * (`imageTargetBytes`) and rejects a target that lacks them; hosts before it
- * read the single `maxBytes`. Each host validates only its own fields, so one
- * projection carries all of them.
+ * サイズが上限を超えた画像1件のリクエスト用の射影
+ *
+ * 収まる場合は undefined
+ * 画像の長辺が `maxEdge` を超えるか、保存済みのバイト数が `softBytes` を超えると上限超過と
+ * 判定する
+ *
+ * 後者では画像の縦横のサイズを維持して再エンコードだけ行う
+ *
+ * DSH 0.1.7 より前の
+ * ホストは画素数の上限（`maxPixels`）を、それ以降は目標の縦横サイズ（`width`/`height`）を
+ * 読み取る
+ *
+ * DSH 0.2.3 ではバイト数の設定を厳密な上限（`maxImageBytes`）と目安になる
+ * 目標値（`imageTargetBytes`）に分け、これらが欠けた変換設定を拒否する
+ *
+ * それ以前のホストは
+ * 単一の `maxBytes` を読み取る
+ *
+ * 各ホストは自分が使うフィールドだけを検証するので、
+ * 1つの射影にすべてのフィールドを含める
  *
  * @param ref - 画像参照
  * @param limit - ルートの画像制限
@@ -286,11 +318,17 @@ export function imageRequestTarget(
 }
 
 /**
- * Read path of one stored image for the offload placeholder, so the model can
- * reopen an omitted image with its own tools as on the host's built-in routes.
- * Undefined when the host predates `resolveImageAttachmentAccess`, no mapper
- * is mounted, or the reference cannot be resolved: the placeholder then keeps
- * its no-path wording rather than failing the request.
+ * オフロード用プレースホルダーに載せる保存済み画像1件の読み取りパス
+ *
+ * ホストの組み込み
+ * ルートと同様に、モデルが省略された画像をツールで開き直せるようにする
+ *
+ * ホストが
+ * `resolveImageAttachmentAccess` の追加前のものだったり、マッパーが設定されていなかったり、
+ * 参照を解決できなかったりした場合は undefined
+ *
+ * この場合、リクエストを失敗させず、
+ * プレースホルダーにはパスなしの文言を使う
  *
  * @param attachments - 添付ストア
  * @param mapHostPath - ホストパスのマッパー
@@ -325,19 +363,23 @@ export function offloadedImageAccess(
 }
 
 /**
- * Resolve every ImageBlock's attachment reference to inline base64 bytes.
- * Messages without images pass through unchanged. A request carrying an image
- * with no attachment service available fails loudly rather than silently
- * dropping the image.
+ * すべての ImageBlock の添付参照をインラインの base64 バイト列に解決する
+ * 画像を含まないメッセージは変更せずに渡す
  *
- * @param messages - the request's conversation messages.
- * @param attachments - the deployment's attachment service, when mounted.
- * @param signal - cancellation for the storage reads.
- * @param limit - the route's outgoing image cap; oversized images are sent
- *   downscaled while the stored attachment and history stay untouched.
- * @param mapHostPath - the mounted filesystem's host-path mapping; when
- *   present, offload placeholders name a read-only copy the model can reopen.
- * @returns the same messages with image blocks resolved for the translators.
+ * 画像を含むリクエストで添付サービスを
+ * 利用できない場合は、通知なしに画像を除くのではなく、明示的にエラーにする
+ *
+ * @param messages - リクエストの会話メッセージ
+ * @param attachments - デプロイ先で設定された添付サービス
+ *   利用できる場合のみ
+ * @param signal - ストレージからの読み取りを中止するためのシグナル
+ * @param limit - ルートごとの送信画像サイズの上限
+ *   超過した画像は縮小して送信し、
+ *   保存済みの添付ファイルや履歴は変更しない
+ * @param mapHostPath - マウントしたファイルシステムのホストパスの変換関数
+ *   指定されていれば、
+ *   オフロード用プレースホルダーにモデルが開き直せる読み取り専用コピーのパスを記載する
+ * @returns 変換処理向けに画像ブロックを解決した、同じメッセージ
  */
 export async function resolveImages(
 	messages: readonly Message[],

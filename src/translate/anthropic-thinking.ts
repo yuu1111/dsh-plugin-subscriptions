@@ -7,13 +7,16 @@ import type {
 import type { TranslatableMessage } from "./resolved.js";
 
 /**
- * How one request replays thinking: the route and concrete model it targets
- * and the {@link requestBaseDigest} of its own `system` and `tools`.
+ * 1件のリクエストで推論を再送するための情報
  *
- * This plugin conservatively replays thinking only to the same concrete
- * provider, account and model that produced it (the account through
- * {@link streamAccountWithReplay}). Some models support cross-model thinking
- * replay; this plugin does not enable it.
+ * 送信先のルートと具体的なモデル、および
+ * 当該リクエストの `system` と `tools` の {@link requestBaseDigest} を含む
+ *
+ * このプラグインでは安全側に倒し、推論が生成されたときと同一のプロバイダー、アカウント、
+ * モデルにだけ再送する
+ *
+ * アカウントは {@link streamAccountWithReplay} で扱う
+ * モデルをまたいだ推論の再送に対応するモデルもあるが、このプラグインでは有効にしない
  */
 export interface ThinkingReplayContext {
 	provider: string;
@@ -23,7 +26,7 @@ export interface ThinkingReplayContext {
 	disabled?: boolean;
 }
 
-/** One stored reasoning block that could be replayed. */
+/** 保存済みで、再送の候補になる推論ブロック1件 */
 interface ThinkingCandidate {
 	// The wire block to send.
 	block: Record<string, unknown>;
@@ -34,7 +37,11 @@ interface ThinkingCandidate {
 	response: number;
 }
 
-/** One stored response of this route and model with a readable envelope. */
+/**
+ * このルートとモデルの保存済みレスポンス1件
+ *
+ * エンベロープを読み取れるものに限る
+ */
 interface StoredResponse {
 	binding: Partial<ThinkingBinding>;
 	// The response's own content is what it was when its thinking was produced.
@@ -57,7 +64,7 @@ export interface ReplayHistory {
 	slots: Map<number, Map<number, number>>;
 }
 
-/** The envelope of one assistant message, once it is known to belong to this route and model. */
+/** このルートとモデルのものと確認済みのアシスタントメッセージ1件のエンベロープ */
 interface ReadableEnvelope {
 	binding: Partial<ThinkingBinding>;
 	contentIntact: boolean;
@@ -65,12 +72,13 @@ interface ReadableEnvelope {
 }
 
 /**
- * Read the replay envelope of an assistant message of the request's own route
- * and model.
+ * 今回のリクエストと同じルートおよびモデルのアシスタントメッセージから、リプレイ用の
+ * エンベロープを読み取る
  *
- * @param message - one history message.
- * @param replay - the request's route and model.
- * @returns the readable envelope, or undefined when the message has none.
+ * @param message - 履歴内のメッセージ1件
+ * @param replay - リクエストのルートとモデル
+ * @returns 読み取れるエンベロープ
+ *   メッセージに含まれなければ undefined
  */
 function readEnvelope(
 	message: TranslatableMessage,
@@ -125,11 +133,12 @@ function readEnvelope(
 }
 
 /**
- * Build the wire block and digest one stored reasoning entry replays as.
+ * 保存済みの推論エントリ1件を再送するためのワイヤブロックとダイジェストを作る
  *
- * @param entry - the stored replay entry of the block.
- * @param text - the reasoning text as received.
- * @returns the wire block and its digest, or undefined for an unsigned block.
+ * @param entry - ブロックの保存済みリプレイ用エントリ
+ * @param text - 受信時の推論テキスト
+ * @returns ワイヤブロックとそのダイジェスト
+ *   署名がないブロックなら undefined
  */
 function replayWire(
 	entry: Record<string, unknown> | null | undefined,
@@ -155,13 +164,15 @@ function replayWire(
 }
 
 /**
- * Register the replayable reasoning blocks of one response as candidates.
+ * 1件のレスポンスのうち、再送可能な推論ブロックを候補として登録する
  *
- * @param history - the history under assembly, extended in place.
- * @param message - the assistant message.
- * @param envelope - the message's readable envelope.
- * @param responseIndex - the index of the message's response record.
- * @returns the candidate index of each replayable block, by content position.
+ * @param history - 組み立て中の履歴
+ *   元のオブジェクトに追加する
+ * @param message - アシスタントメッセージ
+ * @param envelope - メッセージから読み取ったエンベロープ
+ * @param responseIndex - メッセージのレスポンス記録のインデックス
+ * @returns 再送可能な各ブロックの候補インデックス
+ *   キーはコンテンツ内の位置
  */
 function registerCandidates(
 	history: ReplayHistory,
@@ -239,13 +250,16 @@ export function replayHistory(
 }
 
 /**
- * Whether a candidate may still be sent: its response is not older than a
- * refusal, its content is intact, and its prefix matches this request.
+ * 候補を引き続き送信できるかどうか
  *
- * @param history - the replay metadata of the history.
- * @param barrier - index of the newest response recording a refusal, or -1.
- * @param index - the candidate index.
- * @returns true when the candidate can be sent.
+ * レスポンスが拒否応答より前のものでなく、
+ * 内容が変わっておらず、プレフィックスが今回のリクエストと一致するときに送信できる
+ *
+ * @param history - 履歴のリプレイ用メタデータ
+ * @param barrier - 拒否が記録された最新のレスポンスのインデックス
+ *   なければ -1
+ * @param index - 候補のインデックス
+ * @returns 候補を送信できる場合は true
  */
 function usableCandidate(
 	history: ReplayHistory,
@@ -267,12 +281,13 @@ function usableCandidate(
 }
 
 /**
- * Index of the newest candidate whose digest equals a recorded predecessor.
+ * 記録された直前のブロックのダイジェストと一致する、最新の候補のインデックス
  *
- * @param history - the replay metadata of the history.
- * @param at - the candidate the search starts below.
- * @param predecessor - the digest to find.
- * @returns the candidate index, or -1 when none matches.
+ * @param history - 履歴のリプレイ用メタデータ
+ * @param at - この候補より前を探索する
+ * @param predecessor - 探すダイジェスト
+ * @returns 候補のインデックス
+ *   一致する候補がなければ -1
  */
 function findPredecessor(
 	history: ReplayHistory,
@@ -288,20 +303,24 @@ function findPredecessor(
 }
 
 /**
- * Pick the thinking blocks to send.
+ * 送信する推論ブロックを選ぶ
  *
- * The API accepts a replayed block only when its prefix is what it was when the
- * block was produced, and when the thinking block sent right before it is the
- * one it followed. The blocks kept must be an unbroken run of the original
- * sequence: the oldest or the newest may be left out, a middle one may not,
- * and one left out must stay out, because later blocks were produced without
- * it. So the run starts at the newest block whose prefix still matches and
- * follows each block's recorded predecessor backwards, stopping at the first
- * block that is missing, changed, or older than a refusal.
+ * API が再送ブロックを受理するには、そのプレフィックスが生成時と同じであり、
+ * 直前に送った推論ブロックも生成時の直前のブロックと一致する必要がある
  *
- * @param history - the replay metadata of the history.
- * @param replay - the request's route and model; omitted, nothing is sent.
- * @returns the candidate indexes to send.
+ * 残すブロックは
+ * 元の並びの中で途切れず連続していなければならない
+ *
+ * 最初や最後は省けるが、途中は省けない
+ * 後続のブロックは省いたブロックなしで生成されているため、一度省いたブロックは戻せない
+ * そこで、プレフィックスがまだ一致する最新のブロックから、記録された直前のブロックを
+ * 順にさかのぼり、欠落したブロック、変更されたブロック、または拒否応答より前の
+ * ブロックに突き当たったところで止める
+ *
+ * @param history - 履歴のリプレイ用メタデータ
+ * @param replay - リクエストのルートとモデル
+ *   省略すると何も送信しない
+ * @returns 送信する候補のインデックス
  */
 export function selectThinking(
 	history: ReplayHistory,
@@ -334,11 +353,13 @@ export function selectThinking(
 }
 
 /**
- * Whether an HTTP failure is the API refusing a replayed thinking block:
- * "messages.N.content.M: Invalid signature in thinking block" (a
- * signature it cannot verify, or one bound to a different prefix) or an
- * invalid `redacted_thinking` payload. Resending the same body fails the same
- * way; dropping the replayed thinking does not.
+ * HTTP の失敗が、再送した推論ブロックを API に拒否されたためかどうかを判定する
+ * 対象は "messages.N.content.M: Invalid signature in thinking block"（検証できない署名、
+ * または別のプレフィックスに関連付けられた署名）か、無効な `redacted_thinking`
+ * ペイロード
+ *
+ * 同じ本文を再送しても同じ失敗が起きるが、再送対象の推論を除けば
+ * 同じ失敗は起きない
  *
  * @param error - 判定対象の失敗
  * @returns 再送した thinking ブロックの拒否なら true

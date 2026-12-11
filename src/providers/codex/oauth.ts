@@ -17,7 +17,7 @@ const CODEX_SCOPE =
 	"openid profile email offline_access api.connectors.read api.connectors.invoke";
 const CODEX_CALLBACK_PATH = "/auth/callback";
 
-/** Refresh-grant rejections that mean the login is gone for good. */
+/** ログイン状態を復旧できないことを示す、更新グラントの拒否理由 */
 const PERMANENT_REFRESH_CODES = new Set([
 	"refresh_token_expired",
 	"refresh_token_reused",
@@ -26,7 +26,7 @@ const PERMANENT_REFRESH_CODES = new Set([
 ]);
 
 /**
- * Static codex flow facts for the OAuth flow engine.
+ * OAuth フローエンジンに渡す Codex 固有の固定設定
  */
 export const codexFlow: FlowSpec = {
 	callbackPath: CODEX_CALLBACK_PATH,
@@ -48,7 +48,7 @@ export const codexFlow: FlowSpec = {
 	},
 };
 
-/** Token endpoint response shape (subset). */
+/** トークンエンドポイントの応答形式（使用する部分のみ） */
 interface CodexTokenResponse {
 	access_token?: string;
 	refresh_token?: string;
@@ -56,7 +56,7 @@ interface CodexTokenResponse {
 	id_token?: string;
 }
 
-/** Keep only the token fields that arrived with their expected type. */
+/** 想定した型で返されたトークンのフィールドだけを残す */
 function parseTokenResponse(value: unknown): CodexTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -75,7 +75,7 @@ function parseTokenResponse(value: unknown): CodexTokenResponse {
 	};
 }
 
-/** Pull `chatgpt_account_id` out of an id token payload. */
+/** ID トークンのペイロードから `chatgpt_account_id` を取り出す */
 function accountIdOf(idToken: string | undefined): string {
 	const payload = idToken === undefined ? undefined : decodeJwtPayload(idToken);
 	const auth = payload?.["https://api.openai.com/auth"];
@@ -89,7 +89,7 @@ function accountIdOf(idToken: string | undefined): string {
 }
 
 /**
- * User identity claims decoded from a codex id token.
+ * Codex の ID トークンからデコードしたユーザー識別情報のクレーム
  */
 export interface CodexProfileClaims {
 	emailAddress?: string;
@@ -97,14 +97,18 @@ export interface CodexProfileClaims {
 }
 
 /**
- * Decode the user-identity claims of a codex id token (pure, cheap — no
- * verification, same trust posture as {@link accountIdOf}). Claim paths
- * mirror codex-rs `login/src/token_data.rs`: the email is the top-level
- * `email` claim, falling back to `https://api.openai.com/profile`.email; the
- * plan is `https://api.openai.com/auth`.chatgpt_plan_type.
+ * Codex の ID トークンからユーザー識別情報のクレームをデコードする
  *
- * @param idToken - a stored or freshly issued id token, when present.
- * @returns whichever claims the token carried; empty when undecodable.
+ * 副作用のない軽量な処理で、
+ * {@link accountIdOf} と同様に検証は行わない
+ *
+ * クレームのパスは codex-rs の `login/src/token_data.rs` に従う
+ * メールアドレスは最上位の `email` を優先し、なければ `https://api.openai.com/profile`.email を使う
+ * プランは `https://api.openai.com/auth`.chatgpt_plan_type にある
+ *
+ * @param idToken - 保存済みまたは発行直後の ID トークン（あれば）
+ * @returns トークンに含まれていたクレーム
+ *   デコードできなければ空
  */
 export function codexProfileClaims(
 	idToken: string | undefined,
@@ -127,11 +131,14 @@ export function codexProfileClaims(
 }
 
 /**
- * Expiry of a token response in epoch milliseconds; expires_in wins, JWT exp is the fallback.
+ * トークン応答の有効期限をエポックミリ秒で返す
  *
- * @param tokens - the token endpoint response
- * @param accessToken - the access token whose JWT exp is the fallback
- * @returns the expiry, or undefined when neither source gives one
+ * expires_in を優先し、なければ JWT の exp を使う
+ *
+ * @param tokens - トークンエンドポイントの応答
+ * @param accessToken - 代替の有効期限に使う JWT の exp を含むアクセストークン
+ * @returns 有効期限
+ *   どちらからも取得できなければ undefined
  */
 function codexExpiresAt(
 	tokens: CodexTokenResponse,
@@ -144,7 +151,11 @@ function codexExpiresAt(
 	return typeof exp === "number" && exp > 0 ? exp * 1000 : undefined;
 }
 
-/** Build a session from a token response; expires_in wins, JWT exp is the fallback. */
+/**
+ * トークン応答からセッションを組み立てる
+ *
+ * 有効期限は expires_in を優先し、なければ JWT の exp を使う
+ */
 function codexSession(
 	tokens: CodexTokenResponse,
 	fallback?: CodexSession,
@@ -189,12 +200,12 @@ function codexSession(
 }
 
 /**
- * Exchange an authorization code for a codex session (form-encoded grant).
+ * 認可コードを Codex のセッションに交換する（グラントはフォームエンコード形式）
  *
- * @param code - the authorization code from the callback.
- * @param verifier - the PKCE verifier minted for the attempt.
- * @param redirectUri - the attempt's redirect URI.
- * @returns the session to store.
+ * @param code - コールバックで受け取った認可コード
+ * @param verifier - この認可リクエスト用に生成した PKCE 検証子
+ * @param redirectUri - この認可リクエストのリダイレクト URI
+ * @returns 保存するセッション
  */
 export async function exchangeCodexCode(
 	code: string,
@@ -219,10 +230,10 @@ export async function exchangeCodexCode(
 }
 
 /**
- * Refresh a codex session (JSON grant — unlike the code exchange).
+ * Codex のセッションを更新する（認可コードの交換とは異なり、グラントは JSON 形式）
  *
- * @param session - the stored session.
- * @returns the fresh session to store.
+ * @param session - 保存済みのセッション
+ * @returns 保存する更新後のセッション
  */
 export async function refreshCodex(
 	session: CodexSession,
@@ -243,10 +254,10 @@ export async function refreshCodex(
 }
 
 /**
- * Whether a codex refresh failure means the login is permanently gone.
+ * Codex のセッション更新に失敗し、再ログインが必要かを判定する
  *
- * @param error - the thrown refresh error.
- * @returns true when re-login is the only fix.
+ * @param error - 更新時に送出されたエラー
+ * @returns 再ログイン以外に復旧手段がなければ true
  */
 export function isCodexPermanentRefreshError(error: unknown): boolean {
 	return (

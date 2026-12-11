@@ -1,12 +1,16 @@
 /**
- * DSH's session history up to `trackingStartedAt`, folded once and
- * stored per provider as UTC daily totals in `<provider>/pre-tracking.json`.
+ * `trackingStartedAt` より前の DSH のセッション履歴を一度だけ集計し、
+ * プロバイダーごとの `<provider>/pre-tracking.json` に UTC 日別の合計を保存する
  *
- * {@link PreTracking} is the side-effect boundary: the one-time background
- * scan through `ctx.sessionQuery`, the atomic write, and the status a
- * reader shows. Nothing here runs on the request path, and reading the
- * status never touches the session history (PRE-ONCE). The pure fold lives in
- * `pre-tracking-fold.ts`.
+ * {@link PreTracking} は、`ctx.sessionQuery` を使ったバックグラウンドでの一度限りの
+ * スキャン、アトミックな書き込み、読み取り側で表示するステータスを扱う
+ * どの処理もリクエストの処理経路では実行しない
+ *
+ * ステータスの読み取り時にも
+ * セッション履歴にアクセスしない（PRE-ONCE）
+ *
+ * 副作用のない集計処理は
+ * `pre-tracking-fold.ts` にある
  */
 
 import { join } from "node:path";
@@ -38,7 +42,7 @@ import type { PreTrackingTotal, UsageMeta } from "./usage-schema.js";
 
 export type { PreTrackingTotal } from "./usage-schema.js";
 
-/** How a scan failure or a skipped session's reason is told in a warning. */
+/** スキャンに失敗した理由や、セッションをスキップした理由を警告に示す形式 */
 const FAILURE_REASON = {
 	// An error code shown as is: an identifier such as DSH's
 	// `SESSION_QUERY_CORRUPT_SESSION` or Node's `ENOENT`. Anything else, and
@@ -51,7 +55,11 @@ const FAILURE_REASON = {
 	lockHeld: "USAGE_LOCK_HELD",
 } as const;
 
-/** The reason a warning gives for `error`: its code when that is a plain identifier, else a fixed word. */
+/**
+ * 警告で `error` の理由として表示する値
+ *
+ * コードが単純な識別子ならそのコードを使い、それ以外は固定の文言を使う
+ */
 function failureReason(error: unknown): string {
 	const code = errorCode(error);
 	return code !== undefined && FAILURE_REASON.codePattern.test(code)
@@ -60,10 +68,12 @@ function failureReason(error: unknown): string {
 }
 
 /**
- * `work`, or a rejection with the abort reason as soon as `signal` aborts.
- * `readSession` takes no signal on either host, so without this an aborted
- * scan would keep waiting for a read it no longer uses; the read itself is
- * left to finish and its result is dropped.
+ * `work` の結果を待つか、`signal` が中断された時点でその理由で拒否する
+ * どちらのホストでも `readSession` はシグナルを受け取らないため、この処理がないと、
+ * スキャンを中断しても不要になった読み取りを待ち続ける
+ *
+ * 読み取り自体は
+ * 最後まで実行し、結果は破棄する
  */
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
@@ -82,7 +92,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * What the before-tracking block of one provider shows.
+ * 1 プロバイダーの追跡開始前の使用量欄に表示する内容
  */
 export type PreTrackingStatus =
 	// The stored total.
@@ -110,19 +120,21 @@ export interface PreTrackingOptions {
 }
 
 /**
- * The one-time scan and its stored totals.
+ * 一度限りのスキャンと、保存する集計結果
  *
- * - A scan starts when `sessionQuery` is attached and some tracked provider
- *   that was never cleared has no total for this tracking start. It reads
- *   every session, folds them, and only then writes, one atomic file per
- *   provider. A session that cannot be read is skipped with a warning
- *  . A scan that fails or is cut short writes nothing, so the next
- *   startup scans again up to the same `trackingStartedAt` (PRE-ONCE).
- * - Each file is written under the provider's lock after re-reading
- *   `meta.json`: a clear writes `clearedAt` before it purges under that
- *   lock, so a total is never written after its clear, and one written just
- *   before is removed by the purge (PRE-CLEAR).
- * - Once every total is stored, no session is read again.
+ * - `sessionQuery` が設定され、クリアされたことのない追跡対象プロバイダーのうち
+ *   今回の追跡開始時刻に対応する合計がないものがあれば、スキャンを始める
+ *
+ * 全セッションを
+ *   読み込んで集計した後、プロバイダーごとに 1 ファイルをアトミックに書き込む
+ *   読み込めないセッションは警告を出してスキップする
+ *
+ * スキャンが失敗するか中断されたら
+ *   何も書き込まないため、次の起動時に同じ `trackingStartedAt` まで再スキャンする（PRE-ONCE）
+ * - 各ファイルはプロバイダーのロックを取得し、`meta.json` を読み直してから書き込む
+ *   クリア処理は同じロックの下で `clearedAt` を記録してから削除するため、
+ *   クリア後に合計を書き込むことはなく、直前に書き込んだ合計も削除される（PRE-CLEAR）
+ * - すべての合計を保存したら、セッションを再び読み込むことはない
  */
 export class PreTracking {
 	readonly dir: string;

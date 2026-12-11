@@ -1,17 +1,23 @@
 /**
- * Keyed toolview for the `image_generate` tool: renders generated images
- * inline in the conversation. The row shows the call's prompt while running
- * and after settling; a settled result with image blocks renders them through
- * this plugin's own ImageGallery (harness rc.8 stopped exporting the platform
- * one as a package value), whose bytes load through the node half's
- * `/subscriptions-auth` RPC channel (the durable ImageAttachmentRef is never
- * a fetchable URL on its own). A text-only settled result (degraded route)
- * renders its text; an error result renders the first error line.
+ * `image_generate` ツールのキー付き toolview
  *
- * The 'tool.call.toolview' slot contract is owned by ui-tool
- * (packages/client/ui-tool/src/client/contract/slots.ts), which this package
- * does not resolve; the SlotMap merge and ToolCallOwnerProps below mirror it
- * structurally (same discipline as platform-modules.d.ts).
+ * 生成した画像を会話内に表示する
+ * 呼び出し行には実行中も完了後もプロンプトを表示する
+ *
+ * 完了後の結果に
+ * 画像ブロックがある場合は、このプラグインの ImageGallery で表示する
+ * ハーネス rc.8 以降はプラットフォーム版がパッケージから値としてエクスポートされない
+ * 画像データは Node 側の `/subscriptions-auth` RPC チャネルから取得する
+ * 永続化された ImageAttachmentRef 自体は直接取得に使える URL ではない
+ * 完了後の結果がテキストのみなら（機能を縮小した経路）、そのテキストを表示する
+ * エラーの結果では、最初のエラー行を表示する
+ *
+ * 'tool.call.toolview' スロットの契約は ui-tool
+ * （packages/client/ui-tool/src/client/contract/slots.ts）が定義する
+ *
+ * このパッケージでは
+ * ui-tool を解決できないため、以下の SlotMap の宣言マージと ToolCallOwnerProps の
+ * 構造を元の定義に合わせる（platform-modules.d.ts と同じ方法）
  */
 
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
@@ -30,10 +36,10 @@ import type {
 } from "./ImageGallery.js";
 import { ImageGallery } from "./ImageGallery.js";
 
-/** DSH 0.1.7 renamed IconSparkle16; resolving it by name keeps older hosts working too. */
+/** DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する */
 const SparkleIcon = hostIcon(primitives, "Sparkle");
 
-/** Mirror of ui-tool's ToolCallOwnerProps (see the module header). */
+/** ui-tool の ToolCallOwnerProps に構造を合わせた型（モジュール冒頭を参照） */
 interface ToolCallOwnerProps {
 	callId: string;
 	toolName: string;
@@ -55,7 +61,7 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 }
 
 /**
- * Injected dependencies of {@link ImageGenerateToolview} (slot `inject`).
+ * {@link ImageGenerateToolview} に注入する依存関係（スロット `inject`）
  */
 export interface ImageGenerateToolviewInjected {
 	// Session-authorized image URL loader riding the `/subscriptions-auth` channel.
@@ -63,8 +69,10 @@ export interface ImageGenerateToolviewInjected {
 }
 
 /**
- * Props delivered by the toolview outlet: the owner share plus the inject
- * face and the framework locale seat, spread flat.
+ * toolview の描画側から受け取るプロパティ
+ *
+ * 所有側の共有プロパティ、
+ * 注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
  */
 export type ImageGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	Partial<ImageGenerateToolviewInjected> & {
@@ -73,17 +81,21 @@ export type ImageGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 			| undefined;
 	};
 
-/** `image` endpoint result: the node half owns this shape. */
+/**
+ * `image` エンドポイントの結果
+ *
+ * 型の構造は Node 側で定義する
+ */
 interface ImageEndpointResult {
 	mediaType: string;
 	dataBase64: string;
 }
 
 /**
- * Build the ImageGallery loader over the `image` endpoint.
+ * `image` エンドポイントを使う ImageGallery のローダーを作る
  *
- * @param rpc - Connection RPC caller.
- * @returns loader resolving an attachment ref to a data URL.
+ * @param rpc - 接続の RPC 呼び出し関数
+ * @returns 添付ファイルの参照からデータ URL を取得するローダー
  */
 export function createImageLoader(rpc: ConnectionHandle["rpc"]): ImageLoader {
 	// The host validates a full ImageAttachmentRef payload (readImage takes the
@@ -95,11 +107,11 @@ export function createImageLoader(rpc: ConnectionHandle["rpc"]): ImageLoader {
 }
 
 /**
- * English-dictionary fallback for a missing locale seat (standalone renders);
- * the framework always supplies the namespace-bound one.
- * @param key - dictionary key.
- * @param params - `{name}` template params.
- * @returns the template with params substituted.
+ * 単独描画時にロケール情報が渡されない場合に使う英語の代替辞書
+ * フレームワークは常に名前空間に紐づく翻訳関数を渡す
+ * @param key - 辞書のキー
+ * @param params - `{name}` 形式のテンプレートパラメーター
+ * @returns パラメーターの値を埋め込んだテンプレート文字列
  */
 function fallbackTranslate(
 	key: SubscriptionsKey,
@@ -112,7 +124,7 @@ function fallbackTranslate(
 	return text;
 }
 
-/** Flatten a settled result's text blocks (the degraded text-only route and the error line). */
+/** 実行完了後の結果にあるテキストブロックをまとめる（テキストのみの代替経路とエラー行に使用） */
 function resultText(block: ToolCallBlock): string {
 	if (!("kind" in block)) {
 		return "";
@@ -129,7 +141,11 @@ function resultText(block: ToolCallBlock): string {
 	return parts.join("\n");
 }
 
-/** Image attachments of a settled result; empty while running or on the text-only route. */
+/**
+ * 実行完了後の結果に含まれる画像の添付一覧
+ *
+ * 実行中、またはテキストのみの経路では空
+ */
 function resultImages(
 	block: ToolCallBlock,
 ): { attachment: ImageAttachmentRef }[] {
@@ -189,10 +205,11 @@ const styles: Record<string, CSSProperties> = {
 };
 
 /**
- * The `image_generate` keyed toolview component.
+ * `image_generate` のキー付き toolview コンポーネント
  *
- * @param props - owner share, inject face, and locale seat (spread flat).
- * @returns the call row plus, once settled, the gallery / text / error body.
+ * @param props - 所有側の共有プロパティ、注入用インターフェース、ロケール情報（同じ階層に展開済み）
+ * @returns 呼び出し行
+ *   完了後はギャラリー、テキスト、エラー本文のいずれかを含む
  */
 export function ImageGenerateToolview(props: ImageGenerateToolviewProps) {
 	const { block, load } = props;

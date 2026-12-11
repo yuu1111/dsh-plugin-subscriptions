@@ -2,19 +2,19 @@ import type { SubagentSpeedTier } from "../../settings/preferences-types.js";
 import type { AccountCatalogRow } from "./account-preferences.js";
 
 /**
- * What the model editor shows for the current filter state.
+ * 現在の絞り込み状態に応じてモデルエディターに表示する内容
  */
 export type ModelListState = "provider-empty" | "filter-empty" | "rows";
 
 /**
- * Which empty state the model list is in.
+ * モデル一覧が空の場合の種別を判定する
  *
- * `provider-empty` means the provider shows NO rows at all — the filter box cannot match
- * anything in that state, and printing `No model matches “”.` next to it reads like a broken
- * control rather than like an explanation (issue #147).
+ * `provider-empty` は、プロバイダーに表示する行が 1 件もない状態を表す
+ * その場合は何を入力しても一致しないため、絞り込み欄の横に `No model matches “”.` と
+ * 出しても状況の説明にはならず、入力欄が壊れているように見える（issue #147）
  *
- * `filter-empty` keeps the existing message for a query that filtered everything out of a
- * provider that does have rows.
+ * `filter-empty` は、表示対象の行はあるものの、絞り込むと 1 件も残らない状態を表す
+ * この場合は従来どおりの案内を表示する
  *
  * @param total - 表示対象の行の総数
  * @param matched - フィルターに一致した行数
@@ -28,9 +28,9 @@ export function modelListState(total: number, matched: number): ModelListState {
 }
 
 /**
- * Row ids the editor can still show when discovery returned nothing: saved visibility,
- * display names and subagent speeds must count towards the total —
- * otherwise a temporary catalog failure would hide the rows that edit them.
+ * モデルを 1 件も検出できなくても、エディターが表示できる行の ID
+ * 保存済みの表示対象、表示名、サブエージェント速度も行数に含める
+ * 含めなければ、カタログの一時的な障害でそれらを編集する行まで非表示になる
  *
  * @param visibleModels - 保存済みの表示モデル
  * @param displayNames - 保存済みの表示名
@@ -52,21 +52,25 @@ export function savedModelIds(
 }
 
 /**
- * Which notice the editor shows instead of the (inert) model controls.
+ * 操作できないモデル設定欄の代わりにエディターに表示する案内の種別
  */
 export type ModelEditorNotice = "noAccount" | "discoveryFailed" | "noModels";
 
 /**
- * Why the provider has no models — read from the data the host already sends.
+ * プロバイダーにモデルがない理由を、ホストから届く既存のデータから判定する
  *
- * `total === 0` alone cannot tell these apart, and guessing wrong re-creates the very
- * defect issue #147 is about: telling a user who IS logged in to go and log in. The
- * catalog payload carries one row per connected account with `unavailable: true` when that
- * account's discovery failed or timed out (src/index.ts).
+ * `total === 0` だけでは理由を区別できない
  *
- *  · no account at all                       → `noAccount`;
- *  · accounts exist, every discovery failed  → `discoveryFailed` (retry, not log in);
- *  · a connected account answered (possibly with an empty catalog) → `noModels`.
+ * 推測を誤ると、ログイン済みのユーザーに
+ * ログインを求めるという issue #147 の不具合が再発する
+ *
+ * カタログ応答には接続済みの
+ * アカウントごとに 1 行あり、検出に失敗またはタイムアウトした行には
+ * `unavailable: true` が付く（src/index.ts）
+ *
+ *  · アカウントが一つもない → `noAccount`
+ *  · アカウントはあるがすべて検出に失敗 → `discoveryFailed`（ログインではなく再試行）
+ *  · 接続済みアカウントから応答があった（カタログが空の場合も含む）→ `noModels`
  *
  * @param accounts - アカウントごとのカタログ状態
  * @returns 表示する通知の種別
@@ -83,7 +87,7 @@ export function modelEditorNotice(
 }
 
 /**
- * Everything the component needs to decide between rows and one honest notice.
+ * モデル行を表示するか、状況に応じた案内を 1 件表示するかを決めるために、コンポーネントが必要とする入力
  */
 export interface ModelEditorState {
 	listState: ModelListState;
@@ -92,7 +96,7 @@ export interface ModelEditorState {
 }
 
 /**
- * Locale keys for the three honest empty states.
+ * 空になった理由を正しく伝える 3 種類の案内の翻訳キー
  */
 export const NOTICE_KEYS = {
 	noAccount: "modelDefaultsNoAccount",
@@ -101,9 +105,9 @@ export const NOTICE_KEYS = {
 } as const;
 
 /**
- * The editor's whole empty-state decision, in one testable place: how many rows exist
- * (discovered + the user's saved ids), whether a query filtered them all out, and which
- * notice to show when there are none.
+ * エディターで空状態を判定する処理を一か所にまとめ、テストできるようにする
+ * 検出済みのモデルとユーザーが保存した ID から行数を数え、絞り込みですべて除外されたかを判定する
+ * 行がない場合は表示する案内を決める
  *
  * @param input - 行数・絞り込み結果・アカウント状態
  * @returns 空状態の種別と通知キー
@@ -121,7 +125,7 @@ export function modelEditorState(input: {
 }
 
 /**
- * Compact window label for the model editor: 500000 → `500K`, 1000000 → `1M`.
+ * モデルエディター向けの短いウィンドウ表記: 500000 → `500K`、1000000 → `1M`
  *
  * @param tokens - コンテキストウィンドウのトークン数
  * @returns 表示用ラベル
@@ -140,7 +144,9 @@ export function formatWindowLabel(tokens: number | undefined): string {
 }
 
 /**
- * The catalog tiers a window picker offers for one model, default tier excluded.
+ * モデルのカタログにあるウィンドウの選択肢
+ *
+ * 既定値は選択肢から除く
  *
  * @param model - 既定値と選択肢を持つモデル
  * @returns 既定値を除いた選択肢
@@ -157,12 +163,16 @@ export function contextWindowTiers(model: {
 }
 
 /**
- * Select state for one model's window picker.
+ * モデルのウィンドウ選択欄の表示状態
  *
- * `value` is what the `<select>` should show: `''` for follow-provider,
- * otherwise the saved tier. `unavailable` is set when a saved tier is no
- * longer offered, so the picker can keep showing (disabled) what the user
- * saved instead of silently rewriting the preference (issue #149).
+ * `value` は `<select>` に表示する値で、プロバイダーの既定値に従う場合は `''`、
+ * それ以外は保存済みの選択肢を指定する
+ *
+ * 保存済みの選択肢が提供されなくなった場合は
+ * `unavailable` を設定する
+ *
+ * 設定を通知なく書き換える代わりに、保存済みの値を
+ * 選択できない状態で表示し続けるためだ（issue #149）
  *
  * @param saved - 保存済みの値
  * @param model - 既定値と選択肢を持つモデル
@@ -197,12 +207,14 @@ export function contextWindowChoice(
 }
 
 /**
- * Overrides to persist for one save.
+ * 1 回の保存で書き込む上書き値
  *
- * An explicit value equal to the advertised default is the same choice as
- * following the provider, so it is dropped instead of stored as a pinned
- * override. Keeping such a key would display "follow provider" while the
- * pinned value survives a later default increase (Codex review on #213).
+ * 公開されている既定値を明示的に選んでも、プロバイダーの既定値に従う場合と
+ * 同じ扱いになる
+ *
+ * そのため、その値は固定の上書きとして保存せずに除外する
+ * キーを残すと、表示上は "follow provider"（プロバイダーの既定値に従う）と見えても、後で既定値が
+ * 引き上げられたときに古い固定値が残ってしまう（#213 の Codex レビュー）
  *
  * @param windows - モデルごとの上書き値
  * @param models - 既定値を持つモデル一覧

@@ -1,17 +1,17 @@
 /**
- * Rate-limit window handling shared by the subscription adapters.
+ * サブスクリプションアダプターで共通のレート制限枠を扱う
  *
- * A subscription plan is rate-limit shaped by design — a five-hour session
- * window, a weekly window, and on some plans a per-model weekly one — so a 429
- * is not a dead end: the window reopens at a time the provider discloses. This
- * module turns that disclosure into the `providerRetryAfterMs` the optional
- * `@deepseek-ai/dsh-llm-retry` plugin waits out, and resolves the retry policy
- * whose `maxDelayMs` decides how long a route is allowed to hold the turn.
+ * サブスクリプションプランは、5 時間のセッション枠、週次枠、一部プランではモデル別の週次枠といったレート制限を前提としている
  *
- * The wait itself is provider-independent: adapters own the policy, the retry
- * plugin executes it. Only the extraction of the reset instant differs, so each
- * adapter contributes one {@link RateLimitResetReader} built from the parsing
- * primitives here.
+ * 429 を受けても、プロバイダーが通知する時刻になれば制限は解除される
+ * このモジュールは通知内容を、任意の `@deepseek-ai/dsh-llm-retry` プラグインが使う待機時間 `providerRetryAfterMs` に変換する
+ *
+ * また、ルートがターンをどれだけ待機させてよいかを `maxDelayMs` で定めるリトライ方針を確定する
+ *
+ * 待機の実行はプロバイダーに依存しない
+ *
+ * アダプターが方針を決め、リトライプラグインが実行する
+ * 異なるのはリセット時刻の抽出方法だけなので、各アダプターは、ここで定義する解析関数を使って {@link RateLimitResetReader} を 1 つ実装する
  *
  * @module dsh-plugin-subscriptions/providers/rate-limit
  */
@@ -20,13 +20,14 @@ import type { ResolvedRetryPolicy } from "@deepseek-ai/dsh-llm";
 import { resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 
 /**
- * Reads the instant one provider's rate-limit window reopens off a 429.
+ * 429 のレスポンスから、プロバイダーのレート制限が解除される時刻を読み取る
  *
- * Receives the failed response (for its headers), the complete response body
- * (never truncated: readers parse JSON) and the current epoch milliseconds,
- * injected so parsing is testable.
+ * ヘッダーを読むための失敗レスポンス、JSON の解析に使う完全なレスポンスボディー（切り詰めない）、および現在のエポック時刻（ミリ秒）を受け取る
  *
- * @returns epoch milliseconds of the reset, or undefined when the provider said nothing.
+ * 時刻は、解析をテストできるように外部から渡す
+ *
+ * @returns リセットのエポック時刻（ミリ秒）
+ *   プロバイダーが通知していなければ undefined
  */
 export type RateLimitResetReader = (
 	response: Response,
@@ -35,38 +36,51 @@ export type RateLimitResetReader = (
 ) => number | undefined;
 
 /**
- * Extra time added to every provider-disclosed wait. Absorbs clock skew
- * between the harness and the provider, so a retry does not land a moment
- * before the window actually reopens and burn an attempt on a second 429.
+ * プロバイダーが通知したすべての待機時間に加える余裕時間
+ *
+ * ハーネスとプロバイダーの時計のずれを吸収し、制限解除の直前に再試行して再度 429 を受け、試行回数を消費するのを防ぐ
  */
 const RESET_GRACE_MS = 2_000;
 
-/** Shortest wait ever scheduled, including for a reset instant already in the past. */
+/**
+ * 予約する最短の待機時間
+ *
+ * リセット時刻が過去でもこの値を下回らない
+ */
 const MIN_WAIT_MS = 1_000;
 
-/** Below this a bare number is a delay in seconds rather than an epoch stamp. */
+/** 数値単体がこの値を下回る場合は、エポック時刻ではなく待機時間（秒）として扱う */
 const EPOCH_SECONDS_FLOOR = 1_000_000_000;
 
-/** At or above this a bare epoch stamp is already in milliseconds. */
+/** 数値単体のエポック時刻がこの値以上なら、すでにミリ秒単位 */
 const EPOCH_MILLIS_FLOOR = 1_000_000_000_000;
 
-/** Node's maximum timer delay; a longer wait cannot be scheduled at all. */
+/**
+ * Node のタイマーに指定できる最長の待機時間
+ *
+ * これを超える待機は予約できない
+ */
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
- * Default ceiling on a rate-limit wait: six hours covers a five-hour session window with slack.
+ * レート制限の待機時間の既定上限
+ *
+ * 6 時間あれば 5 時間のセッション枠を余裕を持ってカバーできる
  */
 export const DEFAULT_RATE_LIMIT_MAX_WAIT_MS = 6 * 60 * 60 * 1_000;
 
 /**
- * Interpret a bare numeric rate-limit value, which providers write in three
- * shapes: epoch milliseconds, epoch seconds, or a delay in seconds. The
- * magnitude separates them unambiguously for any plausible value — an epoch in
- * seconds is ~1.8e9 today, while a delay of even a full week is ~6e5.
+ * 数値単体のレート制限値を解釈する
  *
- * @param value - the raw numeric value.
- * @param now - the current epoch milliseconds.
- * @returns epoch milliseconds of the reset, or undefined when the value is unusable.
+ * プロバイダーが使う形式は、エポック時刻（ミリ秒）、エポック時刻（秒）、待機時間（秒）の 3 種類
+ * 実際に取り得る値なら、大きさだけで区別できる
+ *
+ * 現在のエポック時刻は秒で約 1.8e9、待機時間は 1 週間でも約 6e5
+ *
+ * @param value - 変換前の数値
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @returns リセットのエポック時刻（ミリ秒）
+ *   解釈できなければ undefined
  */
 export function resetInstantFromNumber(
 	value: number,
@@ -89,11 +103,11 @@ export function resetInstantFromNumber(
 }
 
 /**
- * Parse a Go-style duration (`6m0s`, `1h2m3.5s`, `150ms`) into milliseconds —
- * the form OpenAI-compatible `x-ratelimit-reset-*` headers use.
+ * OpenAI 互換の `x-ratelimit-reset-*` ヘッダーが使う Go 形式の期間（`6m0s`、`1h2m3.5s`、`150ms`）をミリ秒に変換する
  *
- * @param text - the raw header value.
- * @returns the duration in milliseconds, or undefined when the text is not one.
+ * @param text - 変換前のヘッダー値
+ * @returns 期間（ミリ秒）
+ *   期間を示す文字列でなければ undefined
  */
 export function durationMs(text: string): number | undefined {
 	const trimmed = text.trim();
@@ -145,14 +159,15 @@ export function durationMs(text: string): number | undefined {
 }
 
 /**
- * Interpret any single rate-limit value — a number, a numeric string, a
- * duration (`6m0s`), or a date — as the instant a window reopens. One reader
- * for every shape, so a provider that changes the encoding of a field it
- * already sends does not need a code change here.
+ * レート制限の値 1 件を、制限が解除される時刻として解釈する
  *
- * @param value - the raw header value or JSON field.
- * @param now - the current epoch milliseconds.
- * @returns epoch milliseconds of the reset, or undefined when the value is unusable.
+ * 数値、数値文字列、期間（`6m0s`）、日付に対応する
+ * すべての形式を同じ処理で読み取るため、プロバイダーが既存フィールドの表記を変更しても、ここを修正する必要はない
+ *
+ * @param value - 変換前のヘッダー値または JSON フィールド
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @returns リセットのエポック時刻（ミリ秒）
+ *   解釈できなければ undefined
  */
 export function resetInstantFromValue(
 	value: unknown,
@@ -181,12 +196,13 @@ export function resetInstantFromValue(
 }
 
 /**
- * Read a header carrying any of the {@link resetInstantFromValue} shapes.
+ * {@link resetInstantFromValue} が扱ういずれかの形式で値を持つヘッダーを読み取る
  *
- * @param response - the failed response.
- * @param name - the header to read.
- * @param now - the current epoch milliseconds.
- * @returns epoch milliseconds of the reset, or undefined when absent or unusable.
+ * @param response - 失敗レスポンス
+ * @param name - 読み取るヘッダー名
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @returns リセットのエポック時刻（ミリ秒）
+ *   ヘッダーがないか解釈できなければ undefined
  */
 export function resetInstantFromHeader(
 	response: Response,
@@ -197,12 +213,14 @@ export function resetInstantFromHeader(
 }
 
 /**
- * Read the RFC 7231 `retry-after` header in both its forms: a delay in seconds
- * (never an epoch stamp, whatever its magnitude) or an HTTP-date.
+ * RFC 7231 の `retry-after` ヘッダーを、待機時間（秒）と HTTP-date の両形式で読み取る
  *
- * @param response - the failed response.
- * @param now - the current epoch milliseconds.
- * @returns epoch milliseconds of the reset, or undefined when absent or unusable.
+ * 待機時間の値は、大きさにかかわらずエポック時刻として解釈しない
+ *
+ * @param response - 失敗レスポンス
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @returns リセットのエポック時刻（ミリ秒）
+ *   ヘッダーがないか解釈できなければ undefined
  */
 export function retryAfterInstant(
 	response: Response,
@@ -225,11 +243,13 @@ export function retryAfterInstant(
 }
 
 /**
- * Parse a response body as JSON without throwing on the non-JSON bodies
- * providers occasionally return under load (an HTML gateway page, say).
+ * レスポンスボディーを JSON として解析する
  *
- * @param body - the complete response body.
- * @returns the parsed value, or undefined when the body is not JSON.
+ * 負荷が高いときにプロバイダーが返すことがある HTML のゲートウェイページなど、JSON でないレスポンスでも例外は投げない
+ *
+ * @param body - レスポンスボディー全体
+ * @returns 解析結果
+ *   レスポンスボディーが JSON でなければ undefined
  */
 export function jsonBody(body: string): unknown {
 	if (body.length === 0) {
@@ -243,22 +263,25 @@ export function jsonBody(body: string): unknown {
 	}
 }
 
-/** How deep {@link resetFromFields} walks; every observed payload nests one or two levels. */
+/**
+ * {@link resetFromFields} が探索する深さ
+ *
+ * 観測したペイロードはいずれも 1 段または 2 段のネスト
+ */
 const MAX_BODY_DEPTH = 4;
 
 /**
- * Find a reset instant under any of the named keys, anywhere in a parsed body.
+ * 解析済みのレスポンスボディーのどこにあっても、指定したキーのいずれかに対応するリセット時刻を探す
  *
- * The search is by key rather than by path on purpose: providers move the same
- * field between containers (`detail`, `error`, top level) across endpoints and
- * versions, and a path-shaped reader silently stops working when they do. Only
- * the key list is provider-specific.
+ * パスではなくキーで検索するのは、プロバイダーがエンドポイントやバージョンに応じて同じフィールドを `detail`、`error`、トップレベルの間で移動し、パスに依存した処理では通知なしで読み取れなくなるため
+ * プロバイダーごとに異なるのはキーの一覧だけ
  *
- * @param value - the parsed body, or any nested value.
- * @param keys - field names this provider uses for a reset or delay.
- * @param now - the current epoch milliseconds.
- * @param depth - remaining recursion depth.
- * @returns the earliest instant found, or undefined when no key matched.
+ * @param value - 解析済みのレスポンスボディー、またはその中にネストした任意の値
+ * @param keys - このプロバイダーがリセット時刻や待機時間を示すのに使うフィールド名
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @param depth - 残りの再帰の深さ
+ * @returns 見つかった最も早い時刻
+ *   キーが一致しなければ undefined
  */
 export function resetFromFields(
 	value: unknown,
@@ -295,12 +318,13 @@ export function resetFromFields(
 }
 
 /**
- * The earliest of several candidate reset instants, ignoring absent ones. The
- * earliest is the one that matters: it is the first moment any of the reported
- * limits allows a request again.
+ * リセット時刻の候補から未指定のものを除き、最も早い時刻を求める
  *
- * @param candidates - reset instants in no particular order.
- * @returns the earliest instant, or undefined when every candidate is absent.
+ * 通知された制限のいずれかで初めてリクエストが再び許可される時刻を使うため
+ *
+ * @param candidates - 順不同のリセット時刻
+ * @returns 最も早い時刻
+ *   候補がすべて未指定なら undefined
  */
 export function earliestReset(
 	...candidates: (number | undefined)[]
@@ -318,37 +342,39 @@ export function earliestReset(
 }
 
 /**
- * Turn a reset instant into the wait to report as `providerRetryAfterMs`.
+ * リセット時刻を、`providerRetryAfterMs` として通知する待機時間に変換する
  *
- * Deliberately not capped: a reset beyond the policy's `maxDelayMs` makes the
- * retry plugin delegate immediately, failing the turn at once with the real
- * reset in the message, rather than clamping the wait down and burning the
- * retry budget against a window that is still closed.
+ * あえて上限は適用しない
  *
- * @param instant - epoch milliseconds the window reopens.
- * @param now - the current epoch milliseconds.
- * @returns the wait in milliseconds, never below {@link MIN_WAIT_MS}.
+ * リセットまでの待機時間が方針の `maxDelayMs` を超える場合、待機時間を上限まで切り詰めて制限中に試行回数を消費するのではなく、リトライプラグインは直ちに処理を委譲する
+ *
+ * これにより、実際のリセット時刻をメッセージに含めてターンを直ちに失敗させる
+ *
+ * @param instant - 制限が解除されるエポック時刻（ミリ秒）
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @returns 待機時間（ミリ秒）
+ *   {@link MIN_WAIT_MS} を下回らない
  */
 export function waitFromReset(instant: number, now: number): number {
 	return Math.max(MIN_WAIT_MS, instant - now + RESET_GRACE_MS);
 }
 
-/** Header names worth showing when a 429 disclosed no reset this code recognizes. */
+/** 429 の通知からリセット時刻を認識できなかった場合に表示するヘッダー名 */
 const DIAGNOSTIC_HEADER = /rate-?limit|retry|reset|^x-codex-/i;
 
 /**
- * Render the rate-limit-shaped headers and the head of the body of a 429 whose
- * reset instant nothing parsed. Emitted through the adapter's `onWarn`, this is
- * how an unrecognized provider field gets named from live traffic instead of
- * being guessed at.
+ * リセット時刻を解析できなかった 429 について、レート制限に関連するヘッダーとレスポンスボディーの冒頭を表示用に整形する
+ * アダプターの `onWarn` で出力するため、未対応のプロバイダーフィールドを推測せず、実際のレスポンスから確認できる
  *
- * It is also where the per-bucket rollover snapshots land by design — no reader
- * parks a turn on one, because on a 429 they cannot say which bucket refused —
- * so the operator still sees what the provider disclosed.
+ * バケット別の更新情報も意図的にここへ出力する
  *
- * @param response - the failed response.
- * @param body - the complete response body.
- * @returns a one-line diagnostic.
+ * 429 からリクエストを拒否したバケットを特定できないため、読み取り処理はこの情報でターンを待機させない
+ *
+ * それでも運用者はプロバイダーが通知した内容を確認できる
+ *
+ * @param response - 失敗レスポンス
+ * @param body - レスポンスボディー全体
+ * @returns 1 行の診断情報
  */
 export function rateLimitDiagnostics(response: Response, body: string): string {
 	const headers: string[] = [];
@@ -364,7 +390,7 @@ export function rateLimitDiagnostics(response: Response, body: string): string {
 }
 
 /**
- * Per-route retry shape a subscription adapter starts from.
+ * サブスクリプションアダプターがルートごとに使うリトライの基本設定
  */
 export interface RetryDefaults {
 	// Retries after the first attempt.
@@ -378,19 +404,18 @@ export interface RetryDefaults {
 }
 
 /**
- * The retry shape every subscription route starts from: Claude Code's own SDK
- * numbers — ten retries after the first attempt, exponential backoff from 1s
- * doubling per attempt, capped at 60s, plus 20% jitter.
+ * すべてのサブスクリプションルートが使うリトライの基本値は、Claude Code 自身の SDK と同じ
  *
- * Shared across all four routes rather than kept to claude, because what these
- * numbers are tuned for is the shape of a subscription endpoint — a consumer
- * plan behind a session window, which sheds load in bursts and rewards an
- * attempt that outlasts them — and that is the same on all four. The dsh-llm
- * defaults (5 retries from 500ms to 10s) give up after about fifteen seconds,
- * which is short for that.
+ * 初回の試行後に最大 10 回再試行し、指数バックオフは 1 秒から試行ごとに倍増して上限を 60 秒とし、20% のジッターを加える
  *
- * The 60s cap governs local backoff only: a disclosed rate-limit reset is
- * accepted up to the configured wait ceiling instead.
+ * この値を claude だけでなく 4 ルートすべてで共有するのは、いずれもセッション枠を持つ個人向けサブスクリプションエンドポイントだからだ
+ *
+ * 負荷が一時的に集中するとリクエストが拒否されるため、集中が収まるまで再試行を続けるほうがよい
+ * dsh-llm の既定値（500 ミリ秒から 10 秒までの待機で 5 回再試行）では約 15 秒で打ち切るため、この用途には短い
+ *
+ * 60 秒の上限はローカルのバックオフにのみ適用する
+ *
+ * 通知されたレート制限のリセット時刻については、設定された待機時間の上限まで受け付ける
  */
 export const DEFAULT_RETRY: RetryDefaults = Object.freeze({
 	maxRetries: 10,
@@ -400,7 +425,7 @@ export const DEFAULT_RETRY: RetryDefaults = Object.freeze({
 });
 
 /**
- * How long a route may hold a turn open waiting for a rate-limit window.
+ * レート制限の解除を待つ間、ルートがターンを維持できる最長時間
  */
 export interface RateLimitWait {
 	// Whether a disclosed reset may be waited out at all.
@@ -410,7 +435,7 @@ export interface RateLimitWait {
 }
 
 /**
- * Rate-limit waiting as the plugin config accepts it.
+ * プラグイン設定で受け付ける、レート制限時の待機設定
  */
 export interface RateLimitConfig {
 	// Wait for a disclosed reset instead of failing the turn (default true).
@@ -420,7 +445,7 @@ export interface RateLimitConfig {
 }
 
 /**
- * Waiting behavior a route falls back to when the plugin passed none (waiting on, six-hour ceiling).
+ * プラグインから待機設定が渡されない場合にルートが使う既定の動作（待機を有効にし、上限を 6 時間とする）
  */
 export const DEFAULT_RATE_LIMIT_WAIT: RateLimitWait = Object.freeze({
 	wait: true,
@@ -428,11 +453,11 @@ export const DEFAULT_RATE_LIMIT_WAIT: RateLimitWait = Object.freeze({
 });
 
 /**
- * Validate and default the rate-limit waiting config.
+ * レート制限時の待機設定を検証し、未指定の値には既定値を補う
  *
- * @param config - the raw plugin config section, when present.
- * @param path - diagnostic path naming the config that owns the value.
- * @returns the resolved, immutable behavior.
+ * @param config - 変換前のプラグイン設定セクション（指定された場合）
+ * @param path - 対象の値を含む設定の診断用パス
+ * @returns 確定済みの変更できない待機設定
  */
 export function resolveRateLimitWait(
 	config: RateLimitConfig | undefined,
@@ -454,20 +479,19 @@ export function resolveRateLimitWait(
 }
 
 /**
- * Resolve one route's retry policy, widening the delay ceiling to the
- * configured wait so a disclosed reset hours out is accepted rather than
- * refused.
+ * ルートのリトライ方針を確定する
  *
- * The ceiling is shared with local exponential backoff, so widening it also
- * raises how long an unrelated transient failure may back off for. That stays
- * bounded by the finite retry budget — the claude route's ten retries reach
- * 512 s per attempt at most — and it only governs when the provider disclosed
- * nothing, which is exactly the case where a longer wait is the safer guess.
+ * 待機の上限を設定値まで引き上げ、リセット時刻が数時間先と通知されても、想定する待機時間の範囲内なら受け付ける
  *
- * @param defaults - the route's retry shape.
- * @param rateLimit - resolved waiting behavior.
- * @param path - diagnostic path naming the provider route.
- * @returns the policy to report from `providerRetryPolicy`.
+ * 上限はローカルの指数バックオフと共有されるため、引き上げると、無関係な一時障害でバックオフできる時間も延びる
+ *
+ * それでも再試行回数が有限なので、claude ルートの 10 回の再試行では 1 回あたり最大 512 秒にとどまる
+ * この上限がバックオフに適用されるのは、プロバイダーから待機時間の通知がない場合だけであり、その場合は長く待つほうが安全な見積もりとなる
+ *
+ * @param defaults - ルートの基本リトライ設定
+ * @param rateLimit - 確定済みの待機設定
+ * @param path - プロバイダールートを示す診断用パス
+ * @returns `providerRetryPolicy` が返す方針
  */
 export function subscriptionRetryPolicy(
 	defaults: RetryDefaults,

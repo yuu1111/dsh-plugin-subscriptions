@@ -10,7 +10,7 @@ type Translate = (
 ) => string;
 
 /**
- * Never coerce null, missing or non-finite telemetry into a full allowance.
+ * テレメトリの値が null、欠落、または有限でない場合に、クォータの全量が残っているとは扱わない
  *
  * @param used - 使用済みの割合
  * @param mode - 使用済みか残量かの表示モード
@@ -28,7 +28,7 @@ export function quotaPercent(
 }
 
 /**
- * Group a reported credit balance without inventing a currency conversion.
+ * 報告されたクレジット残高を桁区切りで表示し、通貨換算は行わない
  *
  * @param value - 報告されたクレジット残高
  * @returns 桁区切りした文字列
@@ -47,7 +47,9 @@ export function formatCreditBalance(value: string): string {
 }
 
 /**
- * Display line for a disclosed positive Codex credit balance; undefined when absent or non-positive.
+ * 報告された Codex のクレジット残高が正なら表示用の文字列を返す
+ *
+ * 残高がないか 0 以下なら undefined
  *
  * @param credits - クレジット残高
  * @param t - 翻訳関数
@@ -112,7 +114,7 @@ export function quotaIsStale(usage: ProviderUsage, now = Date.now()): boolean {
 }
 
 /**
- * Ticks only the local presentation clock; never fetches usage.
+ * 表示用のローカル時計だけを進め、使用状況は取得しない
  *
  * @returns 現在のエポックミリ秒
  */
@@ -126,7 +128,7 @@ export function useQuotaClock(): number {
 }
 
 /**
- * Availability is separate from the age of an existing quota snapshot.
+ * 利用可否は、取得済みのクォータスナップショットの鮮度とは別に扱う
  *
  * @param usage - プロバイダーの使用状況
  * @param failed - 取得に失敗したか
@@ -160,7 +162,7 @@ function validTimestamp(value: unknown): value is number {
 }
 
 /**
- * Receipt time is diagnostic only: a successful RPC can still return an old cache.
+ * RPC が成功しても古いキャッシュが返ることがあるため、受信時刻は診断にのみ使う
  *
  * @param usage - プロバイダーの使用状況
  * @param failed - 取得に失敗したか

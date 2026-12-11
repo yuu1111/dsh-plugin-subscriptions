@@ -19,16 +19,20 @@ export function parseToolInput(raw: string): Record<string, unknown> {
 }
 
 /**
- * The ids the Messages API accepts in `tool_use.id` and
- * `tool_result.tool_use_id`. Any other id is refused with HTTP 400:
+ * Messages API が `tool_use.id` と `tool_result.tool_use_id` で受け付ける ID
+ * それ以外の ID は HTTP 400 で拒否する
  * "messages.N.content.M.tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'".
  */
 const ANTHROPIC_TOOL_ID = /^[a-zA-Z0-9_-]+$/;
 
-/** Longest id {@link generatedToolId} builds; Anthropic's own ids are shorter. */
+/**
+ * {@link generatedToolId} が生成する ID の最大長
+ *
+ * Anthropic 自身の ID はそれより短い
+ */
 const GENERATED_TOOL_ID_MAX_LENGTH = 64;
 
-/** Base64url digest characters closing a generated id (96 bits). */
+/** 生成した ID の末尾に付ける Base64url ダイジェストの文字数（96ビット分） */
 const GENERATED_TOOL_ID_DIGEST = 16;
 
 /**
@@ -51,14 +55,20 @@ export function toolMessageCallId(
 }
 
 /**
- * The accepted id sent for a refused one: the original with every run of
- * refused characters replaced by `_`, cut short, then a digest of the whole
- * original. It stays readable next to the history, uses only accepted
- * characters (base64url included), and depends on nothing but the original
- * and the attempt. Requests already sent depend on this exact form: a change
- * rewrites the cached prefix and drops recorded thinking of switched sessions.
- * @param id - the stored id, which the API refuses.
- * @param attempt - 0, or how many candidates were already taken in this request.
+ * 拒否される ID の代わりに送る、受理される形式の ID
+ *
+ * 元の ID に含まれる無効な文字の
+ * 連続部分をそれぞれ `_` に置き換えて短く切り詰め、元の ID 全体のダイジェストを付ける
+ * 履歴の ID と見比べやすく、許可された文字だけを使い（base64url も使用可）、元の ID と
+ * 試行回数だけで決まる
+ *
+ * 送信済みのリクエストはこの形式そのものに依存する
+ *
+ * 変更すると
+ * キャッシュのプレフィックスが変わり、プロバイダーを切り替えたセッションに記録された
+ * 推論が再送されなくなる
+ * @param id - API に拒否される保存済みの ID
+ * @param attempt - 0、または今回のリクエストですでに使用されていた候補の数
  */
 function generatedToolId(id: string, attempt: number): string {
 	const digest = createHash("sha256")
@@ -71,10 +81,10 @@ function generatedToolId(id: string, attempt: number): string {
 }
 
 /**
- * Collect every tool-call id the history stores, as called or as answered.
+ * 履歴にあるツール呼び出し ID を、呼び出し側と応答側の両方からすべて集める
  *
- * @param messages - the request's messages.
- * @returns the distinct stored ids.
+ * @param messages - リクエストのメッセージ
+ * @returns 保存済みの ID の重複を除いた集合
  */
 function storedToolIds(messages: readonly TranslatableMessage[]): Set<string> {
 	const stored = new Set<string>();
@@ -96,27 +106,37 @@ function storedToolIds(messages: readonly TranslatableMessage[]): Set<string> {
 }
 
 /**
- * The wire id of every tool call and tool result in one request.
+ * 1件のリクエスト内の全ツール呼び出しとツール結果のワイヤ ID
  *
- * A session can switch providers, so its history can hold calls another
- * route produced, with ids the Messages API refuses: the OpenAI Codex route
- * records `call_…|fc_…`. Such ids are rewritten here, in the request only;
- * the stored history keeps its own.
+ * セッションの途中でプロバイダーが切り替わると、別ルートで生成されたツール呼び出しの
+ * うち、Messages API が拒否する ID が履歴に残っていることがある
  *
- * - An accepted id is sent verbatim, so a request whose ids are all accepted
- *   is byte-identical to one built without this step.
- * - A refused id becomes {@link generatedToolId}. Its first candidate depends
- *   only on the original, so every request of a session sends the same id and
- *   the cached prefix and the thinking prefix check keep matching. Only a later
- *   call already holding that exact candidate (a 96-bit digest match) moves
- *   it: one cache miss, never a refused request.
- * - No two ids share a wire id: every accepted id is reserved first, and a
- *   generated id already taken is derived again. A call and the results that
- *   answer it carry the same stored id, so they stay paired whichever history
- *   format names the call.
+ * OpenAI Codex ルートは
+ * `call_…|fc_…` を記録する
  *
- * @param messages - the request's messages.
- * @returns the wire id of a stored tool-call id.
+ * こうした ID はリクエスト内でだけ書き換え、保存済みの履歴は
+ * 変更しない
+ *
+ * - 受理される ID はそのまま送る
+ * すべての ID が受理されるリクエストは、この処理を
+ *   経由しない場合とバイト単位で一致する
+ * - 拒否される ID には {@link generatedToolId} を使う
+ * 最初の候補は元の ID だけで決まる
+ *   ため、同じセッションでは毎回同じ ID を送信し、キャッシュのプレフィックスと推論の
+ *   プレフィックス検証は引き続き一致する
+ *
+ * 後から追加された呼び出しがまったく同じ候補
+ *   （96ビットのダイジェストが一致する ID）を先に持っている場合に限って変更する
+ *   この場合はキャッシュミスが1回起こるが、リクエストは拒否されない
+ * - 異なる ID に同じワイヤ ID は割り当てない
+ * 受理される ID をすべて先に確保し、
+ *   生成した ID がすでに使われている場合は生成し直す
+ *
+ * 呼び出しとそれに応答する結果は
+ *   同じ保存済み ID を持つので、どの履歴形式で呼び出しを表していても対応が保たれる
+ *
+ * @param messages - リクエストのメッセージ
+ * @returns 保存済みのツール呼び出し ID に対応するワイヤ ID
  */
 export function anthropicToolIds(
 	messages: readonly TranslatableMessage[],

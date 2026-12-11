@@ -170,7 +170,9 @@ interface UsageReadContext {
 }
 
 /**
- * Read the shared quota summary; failures that would repeat on every call are rethrown.
+ * 共有クォータの概要を取得する
+ *
+ * 呼び出すたびに再発するエラーは再送出する
  *
  * @param ctx - セッションと通信設定
  * @returns 共有クォータのウィンドウと、必要なスコープがすべて揃ったか
@@ -211,7 +213,7 @@ async function readSharedWindows(
 }
 
 /**
- * Quota windows reported per model that the shared summary does not already cover.
+ * モデル別に報告されたクォータウィンドウのうち、共有クォータの概要に含まれないもの
  *
  * @param models - fetchAvailableModels の応答
  * @param shared - 共有クォータのウィンドウ
@@ -245,7 +247,7 @@ function perModelWindows(
 }
 
 /**
- * The ordinary and weekly quota windows one model reports.
+ * 1 モデルが報告する通常のクォータウィンドウと週次のクォータウィンドウ
  *
  * @param id - モデル ID
  * @param model - 取得したモデル情報
@@ -262,7 +264,7 @@ function modelQuotaWindows(
 }
 
 /**
- * Shared quota windows, supplemented by per-model windows when the summary is incomplete.
+ * 共有クォータのウィンドウを取得し、概要に不足があればモデル別のウィンドウで補う
  *
  * @param ctx - セッションと通信設定
  * @returns 使用量ウィンドウの一覧
@@ -298,7 +300,7 @@ async function readAntigravityWindows(
 }
 
 /**
- * Fetch plan and per-model quota windows when the upstream exposes them.
+ * 上流が情報を公開している場合に、プランとモデル別のクォータウィンドウを取得する
  *
  * @param session - セッション
  * @param runtime - 実行時設定

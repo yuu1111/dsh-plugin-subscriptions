@@ -6,7 +6,7 @@ import { isRecord } from "../core/is-record.js";
 import type { ProviderId } from "../core/provider-id.js";
 
 /**
- * Stored ChatGPT/Codex subscription session.
+ * 保存済みの ChatGPT/Codex サブスクリプションセッション
  */
 export interface CodexSession {
 	accessToken: string;
@@ -23,7 +23,7 @@ export interface CodexSession {
 }
 
 /**
- * Stored Claude Pro/Max subscription session.
+ * 保存済みの Claude Pro/Max サブスクリプションセッション
  */
 export interface ClaudeSession {
 	accessToken: string;
@@ -41,7 +41,7 @@ export interface ClaudeSession {
 }
 
 /**
- * Stored Grok (X Premium / xAI) subscription session.
+ * 保存済みの Grok（X Premium / xAI）サブスクリプションセッション
  */
 export interface GrokSession {
 	accessToken: string;
@@ -56,11 +56,11 @@ export interface GrokSession {
 }
 
 /**
- * Stored GitHub Copilot subscription session. Two token generations are at
- * play: the long-lived GitHub OAuth token from the device flow is kept in
- * `refreshToken`, and `accessToken` carries the short-lived (~30 minutes)
- * Copilot API token exchanged from it. A "refresh" is therefore a fresh
- * exchange against `copilot_internal/v2/token`, not an OAuth grant.
+ * 保存済みの GitHub Copilot サブスクリプションセッション
+ *
+ * 発行段階の異なる 2 種類のトークンを使う
+ * デバイスフローで取得した長寿命の GitHub OAuth トークンは `refreshToken` に保存し、そのトークンと交換した短寿命（約 30 分）の Copilot API トークンは `accessToken` に保存する
+ * したがって「更新」は OAuth グラントではなく、`copilot_internal/v2/token` での再交換を指す
  */
 export interface CopilotSession {
 	// Copilot API token; sent as the bearer on api.githubcopilot.com.
@@ -74,7 +74,7 @@ export interface CopilotSession {
 }
 
 /**
- * Stored Google OAuth session for the Antigravity v1internal API.
+ * Antigravity v1internal API で使う保存済みの Google OAuth セッション
  */
 export interface AntigravitySession {
 	accessToken: string;
@@ -92,7 +92,9 @@ export interface AntigravitySession {
 }
 
 /**
- * One provider's accounts: account key → session, plus the default account.
+ * 1 つのプロバイダーのアカウント情報
+ *
+ * アカウントキーからセッションへの対応と、既定のアカウントを保持する
  *
  * @typeParam S - アカウントごとに保存するセッションの型
  */
@@ -105,7 +107,9 @@ export interface ProviderAccounts<S> {
 }
 
 /**
- * The durable store shape: per provider, its accounts.
+ * 永続化する認証ストアの構造
+ *
+ * プロバイダーごとにアカウントを保持する
  */
 export interface SessionMap {
 	codex?: ProviderAccounts<CodexSession>;
@@ -116,7 +120,7 @@ export interface SessionMap {
 }
 
 /**
- * Any stored session, for provider-agnostic plumbing.
+ * プロバイダーに依存しない共通処理で扱う、任意の保存済みセッション
  */
 export type StoredSession =
 	| CodexSession
@@ -126,7 +130,7 @@ export type StoredSession =
 	| AntigravitySession;
 
 /**
- * The session type one provider stores.
+ * 1 つのプロバイダーが保存するセッションの型
  *
  * @typeParam K - プロバイダー ID
  */
@@ -135,7 +139,7 @@ export type SessionOf<K extends ProviderId> = NonNullable<
 >["accounts"][string];
 
 /**
- * One account entry as returned by {@link listAccounts} (default first).
+ * {@link listAccounts} が返すアカウントエントリー 1 件（既定のアカウントが先頭）
  *
  * @typeParam S - セッションの型
  */
@@ -145,7 +149,7 @@ export interface AccountEntry<S> {
 }
 
 /**
- * Whether a session is a Codex session.
+ * セッションが Codex のものか判定する
  *
  * @param session - 判定する保存済みセッション
  * @returns Codex セッションなら true
@@ -157,7 +161,7 @@ export function isCodexSession(
 }
 
 /**
- * Whether a value carries the fields every stored session needs (non-empty tokens).
+ * 保存済みセッションに必須のフィールド（空でないトークン）を値が持つか判定する
  *
  * @param value - 判定する値
  * @returns 保存済みセッションの形なら true
@@ -178,7 +182,7 @@ export function isValidSessionShape(value: unknown): value is StoredSession {
 }
 
 /**
- * Check that one durable session carries the fields every session needs.
+ * 永続化するセッションが、すべてのセッションに必須のフィールドを持つか検証する
  *
  * @param provider - プロバイダー ID
  * @param account - アカウントキー

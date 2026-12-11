@@ -12,7 +12,7 @@ import type { ProviderUsage } from "../core/usage-types.js";
 import type { CliVersion } from "../providers/base/npm-cli-version.js";
 
 /**
- * Internal endpoint dispatcher used after the host authenticates an exact Fetch route.
+ * ホストによる完全一致の Fetch ルートの認証後に使う、内部のエンドポイントディスパッチャー
  */
 export type SubscriptionsRpcHandler = (
 	endpoint: string,
@@ -21,15 +21,18 @@ export type SubscriptionsRpcHandler = (
 ) => Promise<RpcResult<unknown>>;
 
 /**
- * Endpoint-name prefix under the shared `/api` channel: endpoint `status`
- * is served at `/api/subscriptions-auth.status`. The browser half calls
- * `rpc.call('/api', 'subscriptions-auth.status', payload)`.
+ * 共有の `/api` チャネルにおけるエンドポイント名のプレフィックス
+ *
+ * エンドポイント `status` の提供先は `/api/subscriptions-auth.status`
+ * ブラウザー側では `rpc.call('/api', 'subscriptions-auth.status', payload)` を呼び出す
  */
 export const SUBSCRIPTIONS_AUTH_PREFIX = "subscriptions-auth.";
 
 /**
- * Every endpoint {@link dispatch} answers; each gets one exact Fetch route.
- * Kept in one place so the route table and the switch cannot drift apart.
+ * {@link dispatch} が応答する全エンドポイント
+ *
+ * それぞれに完全一致の Fetch ルートを 1 つ割り当てる
+ * ルートテーブルと switch 文の対応がずれないように、一覧を 1 か所で定義する
  */
 export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"providerSettings",
@@ -59,7 +62,7 @@ export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 ] as const;
 
 /**
- * Decoded image bytes returned by the `image` endpoint.
+ * `image` エンドポイントが返す、デコード済みの画像バイト列
  */
 export interface ImageBytesResult {
 	mediaType: string;
@@ -67,7 +70,7 @@ export interface ImageBytesResult {
 }
 
 /**
- * Decoded video bytes returned by the `video` endpoint.
+ * `video` エンドポイントが返す、デコード済みの動画バイト列
  */
 export interface VideoBytesResult {
 	mediaType: string;
@@ -75,7 +78,9 @@ export interface VideoBytesResult {
 }
 
 /**
- * `speed` endpoint value: the session's choice plus the visibility list.
+ * `speed` エンドポイントの値
+ *
+ * セッションで選択した速度と表示対象の一覧
  */
 export interface SpeedState {
 	// Explicit session speed, or the subagent's model default when supplied.
@@ -85,7 +90,7 @@ export interface SpeedState {
 }
 
 /**
- * Session overrides plus persisted subagent model defaults.
+ * セッションごとの上書き設定と、永続化したサブエージェントの既定モデル
  */
 export interface SpeedController {
 	// Pass the current Codex model to resolve a subagent's default speed.
@@ -95,7 +100,7 @@ export interface SpeedController {
 }
 
 /**
- * One logged-in account, as rendered by the Settings page.
+ * 設定ページに表示する、ログイン済みアカウント 1 件の情報
  */
 export interface AccountStatus {
 	// Stable account key (store identity).
@@ -111,7 +116,7 @@ export interface AccountStatus {
 }
 
 /**
- * Login state of one provider, as rendered by the Settings page.
+ * 設定ページに表示する、プロバイダー 1 件のログイン状態
  */
 export interface ProviderStatus {
 	// Saved picker visibility, attached by the status RPC from local preferences.
@@ -130,12 +135,12 @@ export interface ProviderStatus {
 }
 
 /**
- * How a Claude login should acquire credentials (other providers ignore it).
+ * Claude のログインで認証情報を取得する方法（ほかのプロバイダーでは無視する）
  */
 export type LoginMethod = "oauth" | "keychain";
 
 /**
- * Proxy config operations behind the `proxyGet/proxySet/proxyTest` endpoints.
+ * `proxyGet/proxySet/proxyTest` エンドポイントが提供するプロキシ設定操作
  */
 export interface ProxyConfigController {
 	// Current proxy configuration (secrets omitted).
@@ -147,7 +152,7 @@ export interface ProxyConfigController {
 }
 
 /**
- * One model's default-effort picker state, as rendered by the Settings page.
+ * 設定ページに表示する、モデル 1 件の既定 effort 選択欄の状態
  */
 export interface ModelDefaultView {
 	// Wire model id.
@@ -161,7 +166,7 @@ export interface ModelDefaultView {
 }
 
 /**
- * One provider's default-effort picker state.
+ * プロバイダー 1 件の既定 effort 選択欄の状態
  */
 export interface ModelDefaultsCatalog {
 	// The subscription provider route.
@@ -171,7 +176,7 @@ export interface ModelDefaultsCatalog {
 }
 
 /**
- * Provider and account preference operations behind providerSettings/setProviderSettings.
+ * providerSettings/setProviderSettings が提供する、プロバイダーとアカウントの設定操作
  */
 export interface ProviderSettingsController {
 	// Local preferences only: status must not fetch a model catalog.
@@ -201,7 +206,7 @@ export interface ModelDefaultsController {
 }
 
 /**
- * Provider-agnostic auth operations the RPC handler delegates to.
+ * RPC ハンドラーが委譲する、プロバイダーに依存しない認証操作
  */
 export interface AuthController {
 	prepareReset?(account: string, signal: AbortSignal): Promise<unknown>;

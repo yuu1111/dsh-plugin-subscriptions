@@ -468,17 +468,25 @@ export abstract class SeriesLayer extends TargetsLayer {
 	}
 }
 
-/** The identity of one reported window: the provider's kind and scope (see `WindowTracker.matchSeries`). */
+/** 報告されたウィンドウを識別するプロバイダー側の種別とスコープ（`WindowTracker.matchSeries` を参照） */
 function seriesKey(window: UsageWindow): string {
 	return [window.kind, window.scope ?? ""].join(KEY_SEPARATOR);
 }
 
 /**
- * How well a window continues a series of its key, lower first: a differing
- * disclosed length first (both sides disclose and disagree, so it is most
- * likely another window), then the distance between resets (a reset moves
- * only on an early reset). A window or series without a reset is
- * furthest. The order of the snapshot never matters.
+ * ウィンドウが同じキーを持つ系列の続きかを判定するスコア
+ *
+ * 小さい値を優先し、
+ * まず開示された期間の長さが異なるかを比べる
+ *
+ * 両方に開示値があり、値が異なるなら、
+ * 別ウィンドウである可能性が最も高い
+ *
+ * 次にリセット時刻の差を比べる
+ * リセット時刻が変わるのは早期リセットが起きたときだけで、ウィンドウか系列の
+ * どちらかに時刻がなければ差を最大とみなす
+ *
+ * スナップショット内の順序には依存しない
  */
 function pairScore(
 	series: SeriesState,
@@ -500,27 +508,41 @@ function pairScore(
 }
 
 /**
- * Whether the reset R2, first reported at `at`, ends the window that began
- * at the previous reset R1, so R2 − R1 is one window's length.
+ * `at` に初めて報告されたリセット時刻 R2 が、前のリセット時刻 R1 に始まった
+ * ウィンドウを終えるものか、つまり R2 − R1 が 1 ウィンドウ分の長さかを判定する
  *
- * The decided condition is "a snapshot fetched after R1 and before R2
- * reported R2". Alone, that does not exclude a gap: a daily quota fetched
- * on day 0 (R1 = day 1) and next on day 7 (R2 = day 8) meets it. Seeing R2
- * in the first half of [R1, R2) does: if unobserved resets fell between
- * R1 and R2, the windows would be at most half of R2 − R1 long (equal
- * lengths, as every classified kind has), and the window ending at R2
- * could not contain `at`. A later first sighting waits for the next pair.
+ * 採用した条件は「R1 より後、R2 より前に取得したスナップショットで R2 が報告された」
+ * この条件だけでは、観測の抜けを除外できない
+ *
+ * たとえば日次クォータを 0 日目
+ * （R1 = 1 日目）と 7 日目（R2 = 8 日目）に取得した場合もこの条件を満たす
+ * そこで、R2 を [R1, R2) の前半で観測した場合に絞る
+ *
+ * R1 と R2 の間に未観測の
+ * リセットがあったなら、ウィンドウ長は R2 − R1 の半分以下になる
+ *
+ * 分類済みの種別は
+ * どれもウィンドウ長が一定なので、R2 に終わるウィンドウに `at` は含まれない
+ * R2 を初めて観測した時刻が前半より遅ければ、次のリセット時刻の組を待つ
  */
 function adjacentResets(r1: number, r2: number, at: number): boolean {
 	return at >= r1 && at < r2 && (at - r1) * 2 < r2 - r1;
 }
 
-/** The fallback start: the instant the window was observed to begin. */
+/**
+ * 代わりに使う開始時刻
+ *
+ * ウィンドウの開始を観測した時刻
+ */
 function observedStart(at: number): Start {
 	return { startsAt: at, startSource: "observed" };
 }
 
-/** The window's reset when reported and still ahead of the observation; a passed reset anchors nothing. */
+/**
+ * リセット時刻が報告され、かつ観測時刻より後なら、そのリセット時刻を返す
+ *
+ * 過ぎたリセット時刻は基準にしない
+ */
 function futureReset(window: UsageWindow, at: number): number | undefined {
 	const reset = window.resetsAt;
 	return reset !== undefined && Number.isFinite(reset) && reset > at
@@ -529,10 +551,16 @@ function futureReset(window: UsageWindow, at: number): number | undefined {
 }
 
 /**
- * An open entry with no reset yet (chained, R1-anchored or redeemed)
- * learns it. A rule-4 start (`previous-reset`) is replaced only by a
- * provider-disclosed one (rules 1–2): a nominal start is a guess, and an
- * exact redemption instant is better than either.
+ * 開いているエントリにリセット時刻がなければ記録する
+ *
+ * 対象は、連鎖で開始したもの、
+ * R1 を基準とするもの、クレジット引き換えで開始したもの
+ *
+ * 規則 4 の開始時刻
+ * （`previous-reset`）を置き換えるのは、プロバイダーが開始時刻を明らかにしたとき
+ * （規則 1〜2）だけ
+ *
+ * 公称値は推定であり、正確な引き換え時刻はどちらよりも優先する
  */
 function learnReset(
 	open: WindowUsageEntry,
@@ -550,7 +578,11 @@ function learnReset(
 	}
 }
 
-/** Clamp a finite provider percentage to [0, 100]; ignore NaN/Infinity. */
+/**
+ * プロバイダーの有限な使用率を [0, 100] の範囲に収める
+ *
+ * NaN や Infinity は無視する
+ */
 function clampPercent(value: number | undefined): number | undefined {
 	if (typeof value !== "number" || !Number.isFinite(value)) {
 		return undefined;
@@ -558,7 +590,11 @@ function clampPercent(value: number | undefined): number | undefined {
 	return Math.min(100, Math.max(0, value));
 }
 
-/** Use the disclosed or nominal start; otherwise the series waits for an observed reset. */
+/**
+ * 開示値または公称値から開始時刻を求める
+ *
+ * どちらもなければ、系列のリセットを観測するまで待つ
+ */
 function startFor(
 	provider: TrackedProvider,
 	kind: WindowKind,

@@ -11,19 +11,22 @@ import { fetchGrokCliCatalog } from "./cli-catalog.js";
 import { GROK_MODELS_URL } from "./constants.js";
 
 /**
- * The /v1/models list also serves generation models that cannot chat
- * (grok-imagine-image*, grok-imagine-video*) and embedding models; the picker
- * must not offer them. Heuristic over the id substring, verified against the
- * live catalog (grok-build-0.1 and the grok-4 family pass).
+ * /v1/models には、チャットに対応しない生成モデル（grok-imagine-image*、grok-imagine-video*）と
+ * 埋め込みモデルも含まれる
+ *
+ * これらはモデル選択欄に出さない
+ *
+ * ID の部分文字列で判定し、
+ * 実際のカタログで grok-build-0.1 と grok-4 ファミリーが通過することを確認済み
  */
 function isChatModel(id: string): boolean {
 	return !/imagine|image-|video|embed/i.test(id);
 }
 
 /**
- * CLI-contributed fields carried forward from a previously discovered model.
- * @param prior - the last-known entry for this id, if any.
- * @returns enrichment to apply when the live CLI catalog cannot contribute.
+ * 以前に検出したモデルから引き継ぐ CLI 由来のフィールド
+ * @param prior - この ID で最後に取得できたエントリー（あれば）
+ * @returns CLI カタログで補えない場合に使う補足情報
  */
 function grokPriorMeta(prior: DiscoveredModel | undefined): GrokCliModelMeta {
 	if (prior === undefined) {
@@ -81,21 +84,22 @@ function discoverChatModels(
 }
 
 /**
- * Fetch the live grok model list, enriched with the CLI catalog's per-model
- * metadata (display name, context window, reasoning efforts). The api.x.ai
- * list stays authoritative for which models exist; the CLI catalog is
- * enrichment only, so its failure degrades to a plain list instead of taking
- * discovery down. When enrichment is missing, last-known capability metadata
- * is carried forward so a transient CLI outage cannot strip efforts a
- * session already selected.
+ * 最新の Grok モデル一覧を取得し、CLI カタログのモデル別メタデータ
+ * （表示名、コンテキストウィンドウ、推論強度）で補う
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param onWarn - warning sink for a failed CLI catalog fetch.
- * @param previous - last-known catalog used to keep enrichment when the CLI
- *   catalog is down or omits a model.
- * @param signal - caller cancellation (pool-assembly timeout).
- * @returns discovered chat models in endpoint order.
+ * どのモデルが存在するかは api.x.ai の一覧を正とする
+ * CLI カタログは補足にのみ使うため、取得に失敗してもモデル検出は止めず、一覧だけを使う
+ * 補足情報が得られない場合は、最後に取得できた機能情報を引き継ぐ
+ *
+ * これにより CLI カタログの一時的な障害で、
+ * セッションで選択済みの推論強度が失われることを防ぐ
+ *
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param onWarn - CLI カタログの取得に失敗したときの警告の通知先
+ * @param previous - CLI カタログを取得できない場合や該当モデルがない場合に、補足情報の引き継ぎに使う直近のカタログ
+ * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
+ * @returns エンドポイントの応答順に並べた検出済みチャットモデル
  */
 export async function fetchGrokModels(
 	session: GrokSession,

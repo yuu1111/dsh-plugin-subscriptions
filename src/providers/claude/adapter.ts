@@ -1,7 +1,7 @@
 /**
- * Claude Pro/Max subscription provider: OAuth against claude.ai /
- * platform.claude.com with the Claude Code client id, and streaming against
- * the Anthropic Messages API with the Claude Code identity headers.
+ * Claude Pro/Max サブスクリプションのプロバイダー
+ * Claude Code のクライアント ID で claude.ai / platform.claude.com に OAuth 認証し、
+ * Claude Code の識別ヘッダーを付けて Anthropic Messages API から応答をストリーミングする
  */
 
 import type {
@@ -64,11 +64,13 @@ import {
 
 const CLAUDE_BETA_FLAGS = CLAUDE_BETA_FALLBACK;
 
-/** The Claude 4.5 family accepts image input. */
+/** Claude 4.5 ファミリーは画像入力に対応する */
 const CLAUDE_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**
- * Claude wire adapter: one instance serves the `claude` provider route.
+ * Claude の通信アダプター
+ *
+ * `claude` プロバイダールートを 1 インスタンスで処理する
  */
 export class ClaudeAdapter extends LlmAdapter {
 	private readonly catalogs: AccountCatalogSet;

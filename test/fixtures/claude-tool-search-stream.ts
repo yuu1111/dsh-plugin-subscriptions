@@ -1,5 +1,6 @@
 /**
- * A real Messages stream from a turn in which the server ran the tool search tool (ids replaced). Request: one deferred tool plus `tool_search_tool_regex_20251119`.
+ * サーバーがツール検索を実行したターンの実際の Messages ストリーム（ID は差し替え済み）
+ * リクエストでは遅延読み込みのツール 1 件と `tool_search_tool_regex_20251119` を指定した
  */
 export const claudeToolSearchStream: readonly Record<string, unknown>[] = [
 	{

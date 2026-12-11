@@ -15,12 +15,12 @@ import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic-cache.js";
 export const name = "dsh-plugin-subscriptions";
 
 /**
- * Default maximum provider idle time while one stream read is outstanding.
+ * ストリームからの読み取りを待つ間に許容する、プロバイダーの無通信時間の既定上限
  */
 export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
 
 /**
- * Plugin config, validated by the same-named schemastery schema.
+ * 同名の schemastery スキーマで検証するプラグイン設定
  */
 export interface Config {
 	codexClientVersion?: string;
@@ -116,7 +116,7 @@ export const Config: z<Config> = z.object({
 	}),
 });
 
-/** Built-in catalogs used when the config does not override a provider's models. */
+/** プロバイダーのモデル一覧に設定で上書きがない場合に使う組み込みカタログ */
 const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 	codex: [
 		{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" },
@@ -199,7 +199,7 @@ const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 };
 
 /**
- * Validate and detach the model catalog for every provider.
+ * プロバイダーごとのモデルカタログを検証し、元の配列とは別の一覧を作る
  *
  * @param models - 設定されたモデルカタログ
  * @returns プロバイダーごとのモデル一覧

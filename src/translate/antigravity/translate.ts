@@ -1,6 +1,6 @@
 /**
- * DeepSeek Harness message/tool vocabulary to Antigravity's Gemini-shaped
- * v1internal request envelope.
+ * DeepSeek Harness のメッセージやツールの形式を、Gemini 形式に沿った Antigravity の
+ * v1internal リクエストエンベロープに変換する
  */
 
 import { randomUUID } from "node:crypto";
@@ -22,14 +22,14 @@ import { antigravityToolParameters } from "./schema.js";
 import { antigravityThinking } from "./thinking.js";
 
 /**
- * Metadata retained with an assistant block for lossless Antigravity replay.
+ * 情報を欠かさず Antigravity に再送できるよう、アシスタントのブロックとともに保持するメタデータ
  */
 export interface AntigravityBlockReplay {
 	thoughtSignature?: string;
 }
 
 /**
- * Antigravity replay envelope marker.
+ * Antigravity のリプレイ用エンベロープのマーカー
  */
 export interface AntigravityReplayResponse {
 	kind: "antigravity";
@@ -38,7 +38,7 @@ export interface AntigravityReplayResponse {
 }
 
 /**
- * Minimal Gemini part shape used by v1internal.
+ * v1internal で使う Gemini パーツの最小限の構造
  */
 export interface AntigravityPart {
 	text?: string;
@@ -54,7 +54,7 @@ export interface AntigravityPart {
 }
 
 /**
- * Full Antigravity request envelope.
+ * Antigravity のリクエストエンベロープ全体
  */
 export interface AntigravityRequest {
 	project: string;
@@ -73,13 +73,18 @@ export interface AntigravityRequest {
 }
 
 /**
- * Normalize a harness tool result to the JSON object Antigravity's
- * `FunctionResponse.response` field requires. That field maps to a singular
- * protobuf `Struct`, so a bare array, string, number or boolean is rejected
- * by the endpoint with "Proto field is not repeating, cannot start list".
- * Only a non-array JSON object survives verbatim; every other JSON value is
- * wrapped in the same "output" envelope the non-JSON path already uses --
- * the shape other Cloud Code Assist clients send for every tool result.
+ * ハーネスのツール結果を、Antigravity の `FunctionResponse.response` フィールドに必要な
+ * JSON オブジェクトに正規化する
+ *
+ * このフィールドは単一の protobuf `Struct` に対応する
+ * 配列、文字列、数値、真偽値をそのまま渡すと、エンドポイントが次のエラーで拒否する
+ * "Proto field is not repeating, cannot start list"
+ *
+ * JSON オブジェクトだけは変更せず、
+ * その他の JSON 値は、JSON として扱えない値に既に使用している "output" エンベロープで
+ * 包む
+ *
+ * ほかの Cloud Code Assist クライアントも、すべてのツール結果をこの形式で送る
  */
 function toolResultValue(
 	block: ResolvedToolResultBlock,
@@ -105,7 +110,7 @@ function toolResultValue(
 	};
 }
 
-/** Safely read per-block replay metadata emitted by this adapter. */
+/** このアダプターが出力したブロック単位のリプレイ用メタデータを安全に読み取る */
 function replayBlocks(
 	message: TranslatableMessage,
 	model?: string,
@@ -167,7 +172,7 @@ function replayBlocks(
 }
 
 /**
- * Map harness tool schemas to Gemini function declarations.
+ * ハーネスのツールスキーマを Gemini の関数宣言に変換する
  *
  * @param tools - ハーネスのツールスキーマ
  * @param model - 対象モデル
@@ -196,13 +201,17 @@ export function toAntigravityTools(
 const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
 
 /**
- * Whether this model validates thought signatures on replayed function calls.
+ * 再送された関数呼び出しの思考署名を、このモデルが検証するかどうか
  *
- * Gemini 3 and 4 require a signature on the first function call of each step;
- * foreign history uses the documented placeholder when no signature can be reused.
+ * Gemini 3 と 4 では、各ステップの最初の関数呼び出しに署名が必要
+ *
+ * 別のモデルやルートの履歴で
+ * 再利用できる署名がなければ、ドキュメントに記載のプレースホルダーを使う
  * https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures
- * Keep this scoped to these model families; future versions and unversioned aliases
- * need verification before enabling the same fallback.
+ * この処理の対象はこれらのモデルファミリーに限定する
+ *
+ * 将来のバージョンやバージョンなしの
+ * エイリアスで同じ代替処理を有効にする前には、検証が必要
  */
 function requiresThoughtSignatures(model?: string): boolean {
 	return model !== undefined && /^gemini-[34](?:[.-]|$)/i.test(model.trim());
@@ -264,7 +273,7 @@ function toolMessagePart(
 	};
 }
 
-/** Per-message state shared while converting its blocks. */
+/** メッセージの各ブロックを変換する間に共有する、メッセージ単位の状態 */
 interface BlockContext {
 	callNames: Map<string, string>;
 	model: string | undefined;
@@ -383,9 +392,11 @@ function messageParts(
 }
 
 /**
- * Convert resolved harness messages into Gemini contents. Function response
- * names are recovered from prior tool calls because DSH correlates results by
- * id while the Gemini wire requires both id and name.
+ * 画像を解決済みのハーネスメッセージを Gemini の contents に変換する
+ *
+ * DSH はツール結果を
+ * ID で対応付けるが、Gemini のワイヤ形式では ID と名前の両方が必要なため、先行する
+ * ツール呼び出しから関数レスポンスの名前を求める
  *
  * @param messages - 解決済みメッセージ
  * @param model - ハーネス側のモデル ID
@@ -518,9 +529,9 @@ function systemText(
 }
 
 /**
- * Build one v1internal generateContent/streamGenerateContent request.
- * When forStreaming is true and the model is Claude, caps maxOutputTokens at 64000
- * to avoid INVALID_ARGUMENT errors.
+ * v1internal の generateContent/streamGenerateContent リクエストを1件組み立てる
+ * forStreaming が true でモデルが Claude の場合、INVALID_ARGUMENT エラーを避けるために
+ * maxOutputTokens の上限を 64000 にする
  *
  * @param options - 生成オプション
  * @param messages - 解決済みメッセージ

@@ -8,7 +8,7 @@ import type {
 } from "../types.js";
 
 /**
- * Injected dependencies (slot `inject`, session-bound).
+ * セッションごとにスロットの `inject` で渡す依存関係
  */
 export interface SubscriptionUsageBadgeInjected {
 	// Connection RPC caller to reach the `subscriptions-auth` endpoints.
@@ -18,7 +18,7 @@ export interface SubscriptionUsageBadgeInjected {
 }
 
 /**
- * One logged-in account's usage windows, as listed in the expanded dialog.
+ * 展開したダイアログに表示する、ログイン済みアカウント 1 件分の使用量ウィンドウ
  */
 export interface AccountUsageDisplay {
 	// Account key (the `usage` endpoint's `account` argument).
@@ -34,7 +34,7 @@ export interface AccountUsageDisplay {
 }
 
 /**
- * Every signed-in account, including those with unknown quota.
+ * クォータが不明なものも含めた、ログイン済みアカウントの一覧
  */
 export interface ProviderUsageDisplay {
 	provider: SubscriptionProvider;

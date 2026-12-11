@@ -26,7 +26,11 @@ function usageWindowKindLabel(t: Translate, kind: UsageWindow["kind"]): string {
 	return kind === "weekly" ? t("usageWeekly") : t("usageWindow");
 }
 
-/** Localized label of one usage window (kind, plus the model scope when named). */
+/**
+ * 使用状況ウィンドウ 1 件の翻訳済みラベル
+ *
+ * 種別を表示し、対象モデル名があれば併記する
+ */
 function usageWindowLabel(t: Translate, window: UsageWindow): string {
 	const base = usageWindowKindLabel(t, window.kind);
 	return window.scope !== undefined && window.scope !== ""
@@ -45,7 +49,9 @@ function keyedWindows(items: readonly UsageWindow[]) {
 }
 
 /**
- * Preview each account independently; remaining visible quotas stay accessible.
+ * アカウントごとにプレビューを表示する
+ *
+ * プレビューに収まらない表示対象のクォータも確認できる
  */
 export function AccountWindows({
 	windows,
@@ -102,7 +108,11 @@ export function AccountWindows({
 	);
 }
 
-/** One `dt`/`dd` pair: window name → `25% · 6d 1h`, with the bar underneath. */
+/**
+ * `dt` と `dd` の 1 組：ウィンドウ名 → `25% · 6d 1h`
+ *
+ * その下にバーを表示する
+ */
 function WindowRow({
 	label,
 	window: w,

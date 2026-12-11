@@ -8,7 +8,7 @@ import type { ModelEntry } from "../base/models.js";
 import type { PoolAdapter } from "../pool/adapter.js";
 
 /**
- * Constructor dependencies for {@link CopilotAdapter}.
+ * {@link CopilotAdapter} のコンストラクターが受け取る依存オブジェクト
  */
 export interface CopilotAdapterOptions {
 	models: readonly ModelEntry[];

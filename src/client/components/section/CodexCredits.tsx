@@ -7,10 +7,12 @@ import type { SectionTranslate } from "./translate.js";
 type ResetCredit = NonNullable<ProviderUsage["resetCredits"]>[number];
 
 /**
- * One reset credit row, with the redeem button on the next-to-expire credit.
+ * リセットクレジット 1 件の行
  *
- * @param props - the credit and the redeem button state.
- * @returns the row.
+ * 期限が最も近いクレジットには使用ボタンを表示する
+ *
+ * @param props - クレジットと使用ボタンの状態
+ * @returns クレジットの行
  */
 function ResetCreditRow(props: {
 	credit: ResetCredit;
@@ -71,10 +73,10 @@ interface CodexCreditsProps {
 }
 
 /**
- * The collapsible list of redeemable reset credits for one Codex account.
+ * Codex アカウント 1 件で使えるリセットクレジットの折りたたみ式一覧
  *
- * @param props - the credit state and redeem callbacks.
- * @returns the details element.
+ * @param props - クレジットの状態と使用時のコールバック
+ * @returns details 要素
  */
 function ResetCreditList(
 	props: Omit<CodexCreditsProps, "resetMessage"> & {
@@ -144,10 +146,11 @@ function ResetCreditList(
 }
 
 /**
- * Codex credit balance and reset-credit summary for one account.
+ * Codex アカウント 1 件のクレジット残高とリセットクレジットの概要
  *
- * @param props - the usage snapshot and reset state.
- * @returns the summary block, or null when there is nothing to show.
+ * @param props - 使用状況のスナップショットとリセットの状態
+ * @returns 概要欄
+ *   表示する内容がなければ null
  */
 export function CodexCredits(props: CodexCreditsProps) {
 	const { usage, accountKey, resetAccount, resetMessage, t } = props;

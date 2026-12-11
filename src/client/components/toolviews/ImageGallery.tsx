@@ -1,22 +1,26 @@
 /**
- * Plugin-local image gallery for generated-image toolviews.
+ * 画像生成の toolview で使う、プラグイン内の画像ギャラリー
  *
- * Since web-app rc.8, `@deepseek-ai/dsh-client-ui-attachment`'s browser module
- * exports only its cordis plugin surface (`apply`/`inject`) — the React
- * components are no longer package values, so importing `ImageGallery` from it
- * yields `undefined` at runtime and crashes the toolview inside the slot error
- * boundary (the whole call row disappears). This module re-implements the
- * gallery contract the toolview needs (loader-driven thumbnails, retry on
- * failure, click-to-open lightbox) with the same sizing rules as the platform
- * component, keeping this plugin independent of harness component exports.
+ * Web アプリ rc.8 以降、`@deepseek-ai/dsh-client-ui-attachment` のブラウザーモジュールは
+ * Cordis プラグインのインターフェース（`apply`/`inject`）だけをエクスポートする
+ *
+ * React
+ * コンポーネントはパッケージから値として取得できなくなったため、そこから `ImageGallery` を
+ * インポートしても実行時には `undefined` になり、スロットのエラーバウンダリー内で
+ * toolview が失敗して呼び出し行全体が消える
+ *
+ * このモジュールでは toolview に必要な
+ * ギャラリーの機能（ローダーによるサムネイル取得、失敗時の再試行、クリックで
+ * ライトボックスを開く操作）を、プラットフォーム版と同じ寸法ルールで実装し、
+ * プラグインがハーネスのコンポーネントのエクスポートに依存しないようにする
  */
 
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 /**
- * Mirror of ImageAttachmentRef (packages/attachment/attachment/src/types.ts);
- * the brand on attachmentId is compile-time only, so string suffices here.
+ * ImageAttachmentRef（packages/attachment/attachment/src/types.ts）に構造を合わせた型
+ * attachmentId のブランド型はコンパイル時にしか使わないため、ここでは string で足りる
  */
 export interface ImageAttachmentRef {
 	attachmentId: string;
@@ -28,12 +32,12 @@ export interface ImageAttachmentRef {
 }
 
 /**
- * Loads a session-authorized durable image URL (resolves to a data/blob URL).
+ * セッションでアクセスを認可された永続画像の URL を読み込み、データ URL または Blob URL を返す
  */
 export type ImageLoader = (attachment: ImageAttachmentRef) => Promise<string>;
 
 /**
- * Lightbox strings forwarded to the opened preview.
+ * 開いたプレビューに渡すライトボックスの表示文言
  */
 export interface ImageLightboxLabels {
 	dialog: string;
@@ -41,7 +45,9 @@ export interface ImageLightboxLabels {
 }
 
 /**
- * Message-image strings the owner resolves from its own locale namespace.
+ * メッセージ内の画像に添える文言
+ *
+ * 所有側が自分のロケール名前空間から取得する
  */
 export interface MessageImageLabels {
 	// Fallback display name for an unnamed image.
@@ -58,11 +64,16 @@ export interface MessageImageLabels {
 	lightbox: ImageLightboxLabels;
 }
 
-/** Display box for a lone image (platform rule): long edge 240px with the
- * rendered aspect ratio clamped to [0.25, 4] — the overflow is cropped by
- * `object-fit: cover` — and never upscaled past the image's natural size. The
- * crop anchor keeps the top of very tall images and the left of very wide
- * ones, where the informative content usually starts. */
+/**
+ * 画像が 1 枚のときの表示領域（プラットフォームのルール）
+ *
+ * 長辺は 240px とし、
+ * 描画時の縦横比を [0.25, 4] に収める
+ *
+ * 領域からはみ出す部分は
+ * `object-fit: cover` で切り抜き、画像の原寸を超えて拡大しない
+ * 情報が画像の先頭にあることが多いため、極端に縦長の画像は上端を、
+ * 横長の画像は左端を残す */
 function singleFit(attachment: ImageAttachmentRef): {
 	width: number;
 	height: number;
@@ -180,9 +191,13 @@ const styles: Record<string, CSSProperties> = {
 };
 
 /**
- * Full-viewport original-image preview: backdrop or close-control click and
- * Escape all dismiss; the image itself is inert so a click on it does not
- * fall through to the backdrop dismissal.
+ * 原画像をビューポート全体に表示するプレビュー
+ *
+ * 背景か閉じるボタンをクリックするか、
+ * Escape を押すと閉じる
+ *
+ * 画像自体では操作を受け付けず、画像をクリックしても
+ * 背景のクリックとして扱わないのでプレビューは閉じない
  */
 function ImageLightbox({
 	src,
@@ -229,9 +244,13 @@ function ImageLightbox({
 }
 
 /**
- * Compact history renderer with retryable loading and click-to-open original
- * preview. A lone image renders at its `singleFit` size; an image among
- * several renders as a fixed 64px square tile.
+ * 履歴用のコンパクトな画像表示
+ *
+ * 読み込みは再試行でき、クリックで
+ * 原画像のプレビューを開く
+ *
+ * 画像が 1 枚なら `singleFit` で求めたサイズで、
+ * 複数なら 1 枚ずつ固定の 64px 四方のタイルで表示する
  */
 export function MessageImage({
 	attachment,
@@ -326,8 +345,11 @@ export function MessageImage({
 	);
 }
 
-/** Wrapping image group: a lone image renders large, several render as 64px
- * square tiles (same rule as the platform gallery). */
+/**
+ * 折り返しのある画像一覧
+ *
+ * 画像が 1 枚なら大きく、複数なら 64px 四方の
+ * タイルで表示する（プラットフォームのギャラリーと同じルール） */
 export function ImageGallery({
 	images,
 	load,

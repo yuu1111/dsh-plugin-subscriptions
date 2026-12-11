@@ -1,7 +1,9 @@
 /**
- * Public Antigravity desktop OAuth client identity, also distributed by pi-antigravity.
- * These application constants are distinct from user access/refresh tokens.
- * Source: https://github.com/Rahularya01/pi-antigravity/blob/697858cafcf1faddf2ae898d2f053b2ff26c05e6/src/auth/oauth.ts
+ * Antigravity デスクトップ版で使う公開 OAuth クライアントの識別情報
+ *
+ * pi-antigravity でも配布されている
+ * これらはアプリケーションの定数であり、ユーザーのアクセストークンやリフレッシュトークンとは異なる
+ * 出典: https://github.com/Rahularya01/pi-antigravity/blob/697858cafcf1faddf2ae898d2f053b2ff26c05e6/src/auth/oauth.ts
  */
 
 export const ANTIGRAVITY_DEFAULT_CLIENT_ID =

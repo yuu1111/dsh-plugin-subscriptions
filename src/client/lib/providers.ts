@@ -2,7 +2,9 @@ import type { ProviderStatus, SubscriptionProvider } from "../types.js";
 import { hasAccount } from "./section-helpers.js";
 
 /**
- * Card display metadata, in page order (names are brand names, not translated).
+ * ページの表示順に並べたカードの表示情報
+ *
+ * 名前はブランド名なので翻訳しない
  */
 export const PROVIDERS: readonly [
 	{ id: SubscriptionProvider; name: string },
@@ -16,7 +18,7 @@ export const PROVIDERS: readonly [
 ];
 
 /**
- * Whether a provider is currently disabled via the opt-in gate (Antigravity defaults to false).
+ * 明示的に有効化する設定によって、プロバイダーが現在無効かどうかを調べる（Antigravity の既定値は false）
  *
  * @param status - プロバイダーの状態
  * @returns 無効化されていれば true
@@ -28,7 +30,7 @@ export function isProviderDisabled(
 }
 
 /**
- * Sort the visible provider names within connected, disconnected, and disabled groups.
+ * 接続済み、未接続、無効の各グループ内で、プロバイダーを表示名順に並べる
  *
  * @param statuses - プロバイダーごとの状態
  */

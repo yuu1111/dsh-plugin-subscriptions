@@ -1,11 +1,10 @@
 /**
- * The pool adapter: same-subscription account routing, plus optional
- * configured tier extras. The picker is the union of every account's
- * catalog. A model listed by several accounts failovers; a model listed by
- * one account is pinned to it. Tiers are extra picker rows. Member
- * selection is sticky per session (so prompt caches survive) and optionally
- * quota-aware; failures fail over to the next member as long as no stream
- * content chunk has been emitted (leading usage remains buffered).
+ * 同じサブスクリプション内でアカウントを振り分け、設定されていれば追加のティアも扱うプールアダプター
+ * モデル選択欄には全アカウントのカタログを統合して表示し、ティアは追加の選択肢として並べる
+ * 複数のアカウントが提供するモデルはアカウント間でフェイルオーバーし、1 つだけが提供するモデルはそのアカウントに固定する
+ * プロンプトキャッシュを維持するためセッションごとにメンバーを固定し、設定に応じて選択時にクォータを考慮する
+ * ストリームから内容チャンクをまだ送出していない間は、失敗時に次のメンバーへ切り替える
+ * 内容より先に届いた使用量チャンクはバッファーに保持する
  */
 
 import type {

@@ -11,9 +11,12 @@ import { DEFAULT_PROMPT_CACHE_TTL } from "../translate/anthropic-cache.js";
 import type { ResolvedConfig } from "./runtime.js";
 
 /**
- * Validates the plugin config and resolves its defaults. `apply` is also
- * called with a plain object (tests, `--patch` overlays), so the checks the
- * settings schema already makes are repeated here.
+ * プラグイン設定を検証して既定値を解決する
+ *
+ * テストや `--patch` による上書きでは
+ * プレーンオブジェクトで `apply` を呼ぶこともある
+ *
+ * そのため、設定スキーマと同じ検証をここでも行う
  *
  * @param config - プラグイン設定
  * @returns 既定値を解決した設定

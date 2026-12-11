@@ -1,5 +1,5 @@
 /**
- * Provider routes this plugin can serve.
+ * このプラグインが提供できるプロバイダールート
  */
 export type ProviderId =
 	| "codex"
@@ -9,7 +9,7 @@ export type ProviderId =
 	| "antigravity";
 
 /**
- * Every provider route, in display order.
+ * 全プロバイダールートの表示順の一覧
  */
 export const PROVIDER_IDS: readonly ProviderId[] = [
 	"codex",

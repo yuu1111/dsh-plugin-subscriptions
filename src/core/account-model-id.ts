@@ -1,7 +1,9 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 /**
- * Reserved namespace, recognized even when malformed or no longer enabled.
+ * 予約済みの名前空間
+ *
+ * 形式が不正でも、すでに無効になっていても、この名前空間として認識する
  */
 export const ACCOUNT_MODEL_PREFIX = "~account:";
 

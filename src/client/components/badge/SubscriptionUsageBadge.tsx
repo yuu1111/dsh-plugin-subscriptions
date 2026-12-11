@@ -1,27 +1,41 @@
 /**
- * Subscription usage badge: a stats pill in the composer's dock
- * (`conversation.composer.dock`), modelled on the host's own token-usage
- * pill. Collapsed, it shows the rate-limit windows of the provider behind the
- * session's CURRENT model (a GPT model → Codex usage, a Claude model → Claude
- * usage); clicking it opens a trigger-anchored dialog listing every logged-in
- * account of every provider, with long window lists collapsed into previews,
- * the current provider first and the default account (starred) first within
- * a provider. Model-scoped Antigravity usage follows the current model.
+ * サブスクリプション使用量バッジ
  *
- * Usage rides the `subscriptions-auth` `status` + `usage` endpoints on a slow
- * poll (the server shares its cache across UI surfaces); the current model
- * comes from ui-model-selection's `modelDirectories` service on a quicker
- * poll, since the host pushes nothing on a model switch. Renders nothing when
- * the selected provider has no logged-in accounts. Unknown quotas stay explicit.
+ * コンポーザーのドック
+ * （`conversation.composer.dock`）に、ホストのトークン使用量表示に倣った
+ * ピル型の統計表示を置く
  *
- * The collapsed pill summarizes signed-in accounts, never an aggregate pool
- * percentage. A single account readout stays down to the provider name and its
- * percentages: the default/listed source, the window labels, the freshness note
- * and the overflow count all live in the dialog the pill opens, because the
- * composer stats row leaves very little horizontal room.
- * Every color resolves through a `--dsw-*` design token and every
- * user-visible string goes through the locale `t` of the
- * 'settings.subscriptions' namespace.
+ * 閉じている間はセッションで現在選択中のモデルの
+ * プロバイダーに対応するレート制限のウィンドウを表示する（GPT モデルなら Codex、Claude なら Claude）
+ * クリックすると、トリガーに位置を合わせたダイアログに全プロバイダーの
+ * ログイン済みアカウントを表示する
+ *
+ * 長いウィンドウ一覧はプレビューに折りたたみ、
+ * 現在のプロバイダー、各プロバイダーの既定アカウント（星印付き）をそれぞれ先頭に置く
+ * モデル単位の Antigravity 使用状況は、現在選択中のモデルに合わせる
+ *
+ * 使用状況は `subscriptions-auth` の `status` と `usage` エンドポイントを長めの間隔で
+ * ポーリングして取得する（サーバーは画面間でキャッシュを共有する）
+ *
+ * モデル切り替えは
+ * ホストから通知されないため、現在のモデルは ui-model-selection の `modelDirectories`
+ * サービスを短めの間隔でポーリングして取得する
+ *
+ * 選択中のプロバイダーにログイン済み
+ * アカウントがなければ何も描画しない
+ *
+ * 不明なクォータは不明と表示する
+ *
+ * 閉じた状態のピルはログイン済みアカウントの使用状況を要約し、プール全体の
+ * 合算比率は表示しない
+ *
+ * 1 アカウント分の表示はプロバイダー名と割合だけに絞る
+ * コンポーザーの統計行は横幅に余裕がないため、既定か一覧掲載かの区別、
+ * ウィンドウのラベル、データの鮮度、プレビューから省略した件数は、
+ * ピルを開いた先のダイアログで表示する
+ * すべての色に `--dsw-*` デザイントークンを使う
+ * ユーザーに表示する文言はすべて、'settings.subscriptions' 名前空間の
+ * ロケールに対応した `t` で取得する
  */
 
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";
@@ -69,7 +83,7 @@ import { AccountWindows } from "./AccountWindows.js";
 import { CodexExhaustionNotice } from "./CodexExhaustionNotice.js";
 
 /**
- * DSH renamed the data icon in 0.1.7; retain older supported hosts too.
+ * DSH 0.1.7 でデータアイコンが改名されたため、サポート対象の旧ホストにも対応する
  *
  * @param icons - ホストが提供するアイコン群
  * @returns データアイコンのコンポーネント
@@ -83,14 +97,16 @@ export function usageBadgeIcon(icons: {
 
 const UsageBadgeIcon = usageBadgeIcon(primitives);
 
-/** Distance between the trigger's top edge and the dialog's bottom (host stat dialogs use the same). */
+/** トリガーの上端とダイアログの下端の間隔（ホストの統計ダイアログと同じ） */
 const PANEL_GAP = 8;
 
-/** Distance kept between the dialog and each viewport edge. */
+/** ダイアログとビューポートの各端の間に確保する余白 */
 const PANEL_MARGIN = 12;
 
 /**
- * Props delivered by the slot outlet + inject + the locale seat.
+ * スロットの描画側から渡されるプロパティ
+ *
+ * 注入された依存関係とロケール情報を含む
  */
 export type SubscriptionUsageBadgeProps =
 	PropsRuntime<"conversation.composer.dock"> &
@@ -98,9 +114,13 @@ export type SubscriptionUsageBadgeProps =
 		Partial<PropsLocale<"settings.subscriptions">>;
 
 /**
- * The composer subscription-usage badge: a pill reading e.g. `Codex · 13% used / 25% used`
- * for the current model's provider, opening a dialog with every provider's
- * accounts and their windows, including unavailable telemetry.
+ * コンポーザーのサブスクリプション使用量バッジ
+ *
+ * 現在のモデルのプロバイダーについて、
+ * `Codex · 13% used / 25% used` のように表示する
+ *
+ * 開くと全プロバイダーの
+ * アカウントとそのウィンドウが並び、テレメトリを取得できないものも表示する
  */
 export function SubscriptionUsageBadge({
 	rpc,

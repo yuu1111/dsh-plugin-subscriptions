@@ -178,10 +178,11 @@ function invalidateModelCatalogs(runtime: Runtime): void {
 }
 
 /**
- * Per-model default effort overrides (the Settings page's model pickers).
- * The catalog re-reads the live model info per model — same source as the
- * session model picker, so the offered effort levels match the picker
- * exactly, and the configured default merges in through the adapters.
+ * 設定画面のモデル選択で、モデルごとに既定の effort を上書きする
+ * カタログはモデルごとに最新の情報を読み直す
+ *
+ * セッションのモデル選択と同じ情報源を使うため、
+ * 選べる effort のレベルは完全に一致し、設定済みの既定値はアダプターを通じて反映される
  *
  * @param runtime - プラグインのランタイム
  * @param poolTierIds - プールが扱うティア ID を返す関数

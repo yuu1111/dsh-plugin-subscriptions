@@ -17,7 +17,11 @@ type Translate = (
 	params?: Record<string, unknown>,
 ) => string;
 
-/** Same 4px track as the other subscription rows; fill and value follow the active quota display mode. */
+/**
+ * 他のサブスクリプション行と同じ 4px のトラック
+ *
+ * 塗りつぶしと数値はクォータの表示モードに従う
+ */
 function QuotaBar({
 	label,
 	percent,
@@ -86,7 +90,9 @@ function resetDuration(at: number): string {
 }
 
 /**
- * Provider-defined shared limits, unified with the global used/remaining quota display mode.
+ * プロバイダーが定める共有上限
+ *
+ * 使用済み・残量の表示はクォータ全体の設定に従う
  */
 export function AntigravityQuotaSummary({
 	windows,

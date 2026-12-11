@@ -25,7 +25,7 @@ import type {
 } from "./anthropic-types.js";
 import { parseSse } from "./sse.js";
 
-/** One open harness block under assembly. */
+/** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
 interface OpenBlock {
 	index: number;
 	kind: "text" | "reasoning" | "tool-call";
@@ -38,7 +38,7 @@ interface OpenBlock {
 	redactedData?: string;
 }
 
-/** The replay entry one closed block contributes to the finish envelope. */
+/** 閉じたブロック1件から終了時のエンベロープに追加するリプレイ用エントリ */
 function blockReplay(block: OpenBlock): AnthropicBlockReplay {
 	if (block.kind !== "reasoning") {
 		return {};
@@ -52,7 +52,7 @@ function blockReplay(block: OpenBlock): AnthropicBlockReplay {
 	return {};
 }
 
-/** Assemble the final ContentBlock for one open block. */
+/** 開いているブロック1件から最終的な ContentBlock を組み立てる */
 function closeBlock(block: OpenBlock): ContentBlock {
 	switch (block.kind) {
 		case "text":
@@ -70,10 +70,10 @@ function closeBlock(block: OpenBlock): ContentBlock {
 }
 
 /**
- * Classify an Anthropic `error` event into a thrown LlmError.
+ * Anthropic の `error` イベントを分類し、スロー用の LlmError に変換する
  *
- * @param error - the wire error object.
- * @returns the mapped error.
+ * @param error - 受信したエラーオブジェクト
+ * @returns 変換後のエラー
  */
 export function anthropicFailure(
 	error: { type?: string; message?: string } | undefined,
@@ -92,7 +92,7 @@ export function anthropicFailure(
 	return new LlmError(message, "SERVER");
 }
 
-/** Input-side token counts held until the terminal usage chunk. */
+/** 終端の使用量チャンクまで保持する入力トークン数 */
 interface PendingUsage {
 	inputTokens: number;
 	cacheReadTokens?: number;
@@ -100,11 +100,11 @@ interface PendingUsage {
 }
 
 /**
- * Replace the start-of-message usage figures with the fields a `message_delta` reports.
+ * メッセージ開始時に記録した使用量を、`message_delta` で報告されたフィールドの値に置き換える
  *
- * @param total - the usage object of the `message_delta` event.
- * @param pending - the usage recorded at `message_start`.
- * @returns the cumulative input-side usage.
+ * @param total - `message_delta` イベントの使用量オブジェクト
+ * @param pending - `message_start` で記録した使用量
+ * @returns 入力側の累積使用量
  */
 function cumulativeUsage(
 	total: NonNullable<AnthropicStreamEvent["usage"]>,
@@ -121,11 +121,11 @@ function cumulativeUsage(
 }
 
 /**
- * Map an Anthropic `stop_reason` to the harness finish reason.
+ * Anthropic の `stop_reason` をハーネスの終了理由に変換する
  *
- * @param reason - the wire stop reason.
- * @param current - the reason to keep when the wire one is unknown or absent.
- * @returns the harness finish reason.
+ * @param reason - 受信した終了理由
+ * @param current - 受信した理由が不明か存在しない場合に維持する理由
+ * @returns ハーネスの終了理由
  */
 function mapStopReason(
 	reason: string | undefined,
@@ -145,10 +145,11 @@ function mapStopReason(
 }
 
 /**
- * Append a `signature_delta` fragment to a reasoning block.
+ * 推論ブロックに `signature_delta` の断片を追加する
  *
- * @param block - the open block the delta targets.
- * @param fragment - the signature fragment, when the event carries one.
+ * @param block - 差分の対象となる組み立て中のブロック
+ * @param fragment - イベントに含まれる署名の断片
+ *   存在する場合のみ
  */
 function appendSignature(block: OpenBlock, fragment: string | undefined): void {
 	if (block.kind === "reasoning") {
@@ -157,11 +158,18 @@ function appendSignature(block: OpenBlock, fragment: string | undefined): void {
 }
 
 /**
- * Push-model Anthropic SSE translator: feed each parsed event object to
- * {@link push} and collect the emitted harness StreamChunks. Block indexes
- * are allocated in first-seen order; `usage` is emitted before the terminal
- * `finish`, and nothing is emitted after it. `error` events throw
- * {@link LlmError}.
+ * プッシュ型の Anthropic SSE 変換処理
+ *
+ * パース済みのイベントオブジェクトを順に
+ * {@link push} に渡し、出力されるハーネスの StreamChunks を集める
+ *
+ * ブロックの
+ * インデックスは出現順に割り当てる
+ *
+ * 終端の `finish` より前に `usage` を出力し、
+ * その後は何も出力しない
+ *
+ * `error` イベントでは {@link LlmError} をスローする
  */
 export class AnthropicStreamTranslator {
 	private blocks = new Map<number, OpenBlock>();
@@ -521,12 +529,14 @@ export class AnthropicStreamTranslator {
 }
 
 /**
- * Consume an Anthropic SSE byte stream and yield harness StreamChunks.
+ * Anthropic の SSE バイトストリームを読み取り、ハーネスの StreamChunks を生成する
  *
- * @param stream - raw response body.
- * @param onActivity - transport-activity callback for the idle watchdog.
- * @param binding - what the request is bound to, recorded with its thinking.
- * @returns the chunk stream; throws when the stream ends before `message_stop`.
+ * @param stream - 生のレスポンス本文
+ * @param onActivity - 無通信状態の監視に使う、通信があったときのコールバック
+ * @param binding - リクエストの関連付け情報
+ *   推論とともに記録する
+ * @returns チャンクのストリーム
+ *   `message_stop` より先にストリームが終わると例外をスローする
  */
 export async function* streamAnthropic(
 	stream: ReadableStream<Uint8Array>,

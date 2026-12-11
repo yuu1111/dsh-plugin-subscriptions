@@ -15,9 +15,8 @@ export interface UsageTracking {
 }
 
 /**
- * The usage window store, the earlier-history scan and the usage service. The
- * effects are registered in this order (store, scan, service), so they are
- * disposed in the reverse order.
+ * 使用量ウィンドウのストア、過去の履歴の走査、使用量サービスをまとめる
+ * エフェクトはストア、走査、サービスの順に登録するため、破棄は逆順になる
  *
  * @param ctx - プラグインのコンテキスト
  * @param onWarn - 警告の通知先

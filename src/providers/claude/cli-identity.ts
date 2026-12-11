@@ -3,17 +3,23 @@ import type { CliVersion } from "../base/npm-cli-version.js";
 import { compareVersions } from "../base/npm-cli-version.js";
 
 /**
- * The subscription endpoint only serves requests presenting as Claude Code,
- * so these headers impersonate the CLI; the harness attribution user-agent
- * cannot be sent here (one user-agent slot, and the CLI's wins). The endpoint
- * also gates new models on the CLI version, so the version normally comes
- * from npm (`ClaudeCliVersionCache`); this is only the offline floor.
+ * サブスクリプションのエンドポイントは Claude Code を名乗るリクエストだけを受け付けるため、
+ * ヘッダーには CLI の識別情報を使う
+ *
+ * User-Agent の枠は 1 つしかなく、CLI 側を優先するため、
+ * ここではハーネスを示す User-Agent は送れない
+ *
+ * 新しいモデルを利用できるかどうかも CLI の
+ * バージョンで決まるため、通常は npm から取得する（`ClaudeCliVersionCache`）
+ * この値はオフライン時の下限としてのみ使う
  */
 export const CLAUDE_CLI_FALLBACK_VERSION = "2.1.283";
 
 /**
- * Candidate invocations, in order of preference. Windows npm installs expose
- * Claude Code as a `.cmd` shim, which must run through a shell.
+ * 優先順に並べた起動方法の候補
+ *
+ * Windows で npm から Claude Code をインストールすると
+ * `.cmd` ラッパーが置かれるため、シェル経由で起動する必要がある
  */
 const CLAUDE_VERSION_PROBES: readonly (readonly [
 	string,
@@ -53,11 +59,13 @@ export function detectClaudeVersion(): string {
 }
 
 /**
- * The lowest version to present: the local CLI or the bundled fallback,
- * whichever is newer. An outdated local install must not pin requests to a
- * version the endpoint already rejects for new models.
+ * 提示する最低バージョン
  *
- * @param detect - local CLI probe (injectable for tests).
+ * ローカルの CLI と同梱のフォールバック値のうち、新しい方を使う
+ * ローカルに古い CLI があっても、新しいモデルへのアクセスをエンドポイントがすでに拒む
+ * バージョンに固定しない
+ *
+ * @param detect - ローカル CLI の検出関数（テストで差し替え可能）
  * @returns 提示するバージョンとその出どころ
  */
 export function claudeCliVersionFloor(
@@ -70,7 +78,7 @@ export function claudeCliVersionFloor(
 }
 
 /**
- * The User-Agent Claude Code sends at `version`.
+ * バージョン `version` の Claude Code が送る User-Agent
  *
  * @param version - Claude Code のバージョン
  * @returns User-Agent 文字列

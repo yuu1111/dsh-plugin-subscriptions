@@ -36,10 +36,10 @@ const currentModel = async () => {
 };
 
 /**
- * Build the usage windows the fixture reports for a provider.
+ * フィクスチャがプロバイダーごとに返す利用枠を作る
  *
- * @param provider - the provider the usage call targets.
- * @returns the synthetic usage windows.
+ * @param provider - 利用状況の取得対象となるプロバイダー
+ * @returns テスト用の利用枠
  */
 function usageWindows(provider: string | undefined): unknown[] {
 	if (provider === "antigravity") {

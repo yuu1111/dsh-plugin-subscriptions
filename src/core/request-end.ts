@@ -1,16 +1,18 @@
 /**
- * The record of one finished request, handed from the adapters to usage tracking.
+ * 完了したリクエスト 1 件の記録
+ *
+ * アダプターから使用量の追跡処理へ渡す
  */
 
 import type { StreamChunk } from "@deepseek-ai/dsh-llm";
 
 /**
- * A usage chunk as the adapters yield it.
+ * アダプターが出力する使用量のチャンク
  */
 export type UsageChunk = Extract<StreamChunk, { type: "usage" }>;
 
 /**
- * One finished request on one account, for usage tracking.
+ * 使用量を追跡する、1 アカウントで完了したリクエスト 1 件
  */
 export interface RequestEnd {
 	// The route that served it (`options.provider`).
@@ -25,6 +27,8 @@ export interface RequestEnd {
 }
 
 /**
- * Receives finished requests; it must not block, and its errors are ignored.
+ * 完了したリクエストを受け取る
+ *
+ * 処理をブロックしてはならず、ここで発生したエラーは無視される
  */
 export type RequestEndObserver = (end: RequestEnd) => void;

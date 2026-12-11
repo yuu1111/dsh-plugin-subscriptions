@@ -17,7 +17,7 @@ import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 
 /**
- * Builds the Claude token manager and adapter, then registers the route.
+ * Claude のトークンマネージャーとアダプターを組み立ててから、ルートを登録する
  *
  * @param runtime - プラグインの実行時状態
  */

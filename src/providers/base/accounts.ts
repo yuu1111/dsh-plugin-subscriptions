@@ -19,7 +19,7 @@ import type { ProviderId } from "../../core/provider-id.js";
 import type { TokenManagerOptions } from "./token-manager.js";
 import { TokenManager } from "./token-manager.js";
 
-/** Minimal session shape the token managers need (mirrors common.ts). */
+/** トークンマネージャーに必要なセッションの最小構造（`common.ts` と同じ形） */
 interface TimedSession {
 	accessToken: string;
 	refreshToken: string;
@@ -27,7 +27,9 @@ interface TimedSession {
 }
 
 /**
- * An adapter that can stream through a named account (the pool's seam).
+ * 名前で指定したアカウントを使ってストリーミングできるアダプター
+ *
+ * プールはこのインターフェースを介してアダプターを呼び出す
  */
 export interface AccountAwareAdapter extends LlmAdapter {
 	streamAccount(
@@ -53,14 +55,14 @@ export interface AccountAwareAdapter extends LlmAdapter {
 }
 
 /**
- * Options for {@link unionAccountCatalogs}.
+ * {@link unionAccountCatalogs} のオプション
  */
 export interface UnionAccountCatalogsOptions {
 	timeoutMs?: number;
 	signal?: AbortSignal;
 }
 
-/** Catalog sort hint when the provider advertised one (Codex `priority`). */
+/** プロバイダーが提示した場合に使うカタログの並び順（Codex の `priority`） */
 function catalogPriority(model: LlmModelInfo): number {
 	const ranked = model as LlmModelInfo & { priority?: number };
 	return typeof ranked.priority === "number"
@@ -69,11 +71,10 @@ function catalogPriority(model: LlmModelInfo): number {
 }
 
 /**
- * Merge per-account catalogs, keeping the first occurrence of each model id.
- * Rows that carry a numeric `priority` (Codex discovery) are then ordered by
- * it so a model only the second account lists — e.g. `gpt-5.6-sol` — still
- * sits with its generation instead of being appended after the default
- * account's older ids.
+ * アカウント別のカタログを統合し、モデル ID ごとに最初の項目を残す
+ * 数値の `priority` を持つ項目（Codex のモデル検出結果）は、その値で並べる
+ * これにより、2 番目のアカウントにしかない `gpt-5.6-sol` のようなモデルも、
+ * 既定アカウントの古いモデルの後ろに追加されず、同世代のモデルと並ぶ
  *
  * @param accounts - 対象アカウント
  * @param listOne - 1 アカウントのカタログを取得する関数
@@ -131,7 +132,9 @@ export async function unionAccountCatalogs(
 }
 
 /**
- * Store I/O behind {@link AccountTokenManager} (injectable for tests).
+ * {@link AccountTokenManager} が使うストアの入出力
+ *
+ * テスト時に差し替えられる
  *
  * @typeParam S - セッションの型
  */

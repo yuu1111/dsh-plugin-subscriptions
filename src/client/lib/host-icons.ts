@@ -1,23 +1,28 @@
 /**
- * Glyphs from the host's icon set that survive its renames. DSH 0.1.7
- * renamed the 16px glyphs from `Icon<Name>16` to `Icon<Name>Regular`. The
- * client reads host modules at runtime, so a named import of a glyph the
- * host no longer exports is `undefined`, and rendering it crashes the whole
- * slot (React error #130).
+ * ホスト側のアイコン名が変わっても使えるグリフ
+ *
+ * DSH 0.1.7 では 16px のグリフの名前が
+ * `Icon<Name>16` から `Icon<Name>Regular` に変わった
+ *
+ * クライアントは実行時に
+ * ホストモジュールを参照するため、ホストがすでにエクスポートしていない名前を
+ * インポートすると `undefined` になり、描画時にスロット全体でエラーが起きる
+ * （React エラー #130）
  */
 
 import type { IconProps } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type { ComponentType } from "react";
 
-/** A decorative glyph the host lacks renders nothing rather than crashing. */
+/** ホストにない装飾用グリフは、エラーで止めず何も表示しない */
 const NoIcon: ComponentType<IconProps> = () => null;
 
 /**
- * Resolve one 16px glyph under either host naming.
+ * ホストの新旧いずれかの命名規則で 16px のグリフを取得する
  *
- * @param icons - the host primitives module (`import * as`), read by name.
- * @param name - the glyph name without prefix or size, e.g. `Sparkle`.
- * @returns the host's component, or one rendering nothing.
+ * @param icons - 名前で参照するホストのプリミティブモジュール（`import * as`）
+ * @param name - プレフィックスやサイズを含まないグリフ名（例: `Sparkle`）
+ * @returns ホストのコンポーネント
+ *   見つからなければ何も描画しないコンポーネント
  */
 export function hostIcon(
 	icons: object,

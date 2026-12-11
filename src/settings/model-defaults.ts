@@ -28,12 +28,12 @@ import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 
 /**
- * One model id → its configured default reasoning effort id.
+ * モデル ID と、そのモデルに設定した既定の推論 effort ID の対応
  */
 export type ModelDefaultMap = Readonly<Record<string, string>>;
 
 /**
- * Provider route → model defaults.
+ * プロバイダールートとモデルごとの既定値の対応
  */
 
 export type ModelDefaults = Readonly<
@@ -41,7 +41,7 @@ export type ModelDefaults = Readonly<
 >;
 
 /**
- * Absolute path of the defaults file.
+ * 既定値ファイルの絶対パス
  *
  * @returns 既定値ファイルの絶対パス
  */
@@ -50,27 +50,31 @@ export function modelDefaultsFilePath(): string {
 }
 
 const EMPTY: ModelDefaults = Object.freeze({});
-/** In-memory snapshot read by every consumer (adapters, RPC). */
+/** すべての利用元（アダプターと RPC）が読み取るメモリ上のスナップショット */
 let current: ModelDefaults = EMPTY;
-/** One lazy load of the on-disk file (read once per process). */
+/** 必要になった時点で、プロセスごとに一度だけファイルを読み込む処理 */
 let ready: Promise<void> | undefined;
-/** Last load failure, surfaced to callers that care; defaults stay empty. */
+/** 呼び出し元に伝える直近の読み込みエラー（既定値は空のまま） */
 let loadError: unknown;
 
 /**
- * Serialises every write: the read-modify-write sequence must not interleave,
- * or a fast second save would compute its snapshot from the stale `current`
- * and silently drop the first update (the UI disables only the row being
- * saved, so overlaps are reachable).
+ * 書き込みはすべて直列化する
+ *
+ * 読み込み・変更・書き込みの途中で別の保存が割り込むと、
+ * 直後の保存が古い `current` を基にスナップショットを作り、最初の更新が通知なしに失われる
+ * UI は保存中の行しか無効にしないため、保存が重なることはあり得る
  */
 let writeChain: Promise<void> = Promise.resolve();
 
 /**
- * Validate one persisted provider section: a string→string map, or undefined.
- * Malformed *entries* are skipped, not the whole section: one bad value (a
- * hand edit losing its quotes) must not silently un-configure every model in
- * that provider. What was dropped is reported so the caller can surface it
- * instead of the loss disappearing.
+ * 永続化されたプロバイダー 1 件分の設定を検証する
+ *
+ * 文字列から文字列へのマップ、または undefined を返す
+ * 形式が不正な場合は、セクションごとではなく該当する *項目* だけを除外する
+ *
+ * たとえば手動編集で
+ * 引用符が抜けた値が 1 つあっても、そのプロバイダーの全モデルの設定を通知なしに解除しない
+ * 除外した項目は、設定の消失に気づけるよう、呼び出し元が通知できる形で報告する
  */
 function sanitizeProvider(
 	value: unknown,
@@ -93,7 +97,11 @@ function sanitizeProvider(
 	return Object.freeze(entries);
 }
 
-/** Validate the raw document: only known providers, malformed sections dropped. */
+/**
+ * 読み込んだ設定文書を検証する
+ *
+ * 既知のプロバイダーだけを対象とし、形式が不正なセクションは除外する
+ */
 function sanitizeDefaults(value: unknown): {
 	defaults: ModelDefaults;
 	dropped: string[];
@@ -113,7 +121,11 @@ function sanitizeDefaults(value: unknown): {
 	return { defaults: Object.freeze(result), dropped };
 }
 
-/** Read and validate the on-disk file; a missing file reads as empty. */
+/**
+ * ディスク上のファイルを読み込んで検証する
+ *
+ * ファイルがなければ空として扱う
+ */
 async function loadFile(path: string): Promise<ModelDefaults> {
 	let text: string;
 	try {
@@ -140,7 +152,11 @@ async function loadFile(path: string): Promise<ModelDefaults> {
 	}
 }
 
-/** Resolve the module state once from disk; failures leave the defaults empty. */
+/**
+ * ディスクからモジュールの状態を 1 回だけ読み込む
+ *
+ * 失敗した場合は既定値を空のままにする
+ */
 async function ensureReady(): Promise<void> {
 	ready ??= loadFile(modelDefaultsFilePath()).then(
 		(loaded) => {
@@ -155,7 +171,7 @@ async function ensureReady(): Promise<void> {
 	return ready;
 }
 
-/** Persist a snapshot atomically with owner-only permissions. */
+/** 所有者だけにアクセスを許可し、スナップショットをアトミックに永続化する */
 async function atomicPersist(
 	defaults: ModelDefaults,
 	path: string,
@@ -176,11 +192,16 @@ let persistDefaults: (defaults: ModelDefaults, path: string) => Promise<void> =
 	atomicPersist;
 
 /**
- * Clone one provider section, or undefined when nothing is configured for it.
- * The clone is prototype-less: model ids are provider-supplied catalog data
- * used as object keys, and consumers index the section directly (the RPC
- * catalog in index.ts does), so an id like `toString` would otherwise yield an
- * inherited *function* where a string is declared.
+ * プロバイダー 1 件分の設定を複製する
+ *
+ * 設定がなければ undefined を返す
+ * 複製にはプロトタイプを持たせない
+ *
+ * プロバイダーのカタログ由来のモデル ID をオブジェクトのキーに使い、
+ * 利用元がそのキーで直接参照する（たとえば index.ts の RPC カタログ）
+ *
+ * プロトタイプを持たせると、
+ * `toString` のような ID では、型宣言上は文字列を返すはずの参照が継承した *関数* を返してしまう
  */
 function sectionOf(
 	defaults: ModelDefaults,
@@ -194,18 +215,19 @@ function sectionOf(
 }
 
 /**
- * Ready the defaults store.
+ * 既定値ストアを初期化する
  *
- * @internal Exported for tests; index.ts calls it at apply time so every
- * later synchronous read sees the persisted state.
+ * @internal テスト用にエクスポートする
+ *   index.ts は apply 時に呼び出すため、
+ * 以降の同期読み取りでは永続化済みの状態を参照できる
  */
 export async function loadModelDefaults(): Promise<void> {
 	await ensureReady();
 }
 
 /**
- * The last load failure, or a warning about entries that were skipped while
- * loading; consumers only use it for diagnostics.
+ * 直近の読み込みエラー、または読み込み時に除外した項目についての警告
+ * 利用元では診断にだけ使う
  *
  * @returns 直近のエラーまたは警告、なければ undefined
  */
@@ -214,10 +236,12 @@ export function modelDefaultsLoadError(): unknown {
 }
 
 /**
- * The configured default effort for one model, or undefined when none (the
- * picker then follows the provider's own default).
+ * モデル 1 件に設定された既定の effort
  *
- * @internal Exported for the adapters' `defaultEffortOf` options.
+ * 設定がなければ undefined を返し、
+ * 選択画面ではプロバイダー自身の既定値に従う
+ *
+ * @internal アダプターの `defaultEffortOf` オプション用にエクスポートする
  * @param provider - プロバイダー ID
  * @param model - モデル ID
  * @returns 設定された既定の effort
@@ -238,7 +262,7 @@ export function defaultEffortOf(
 }
 
 /**
- * A detached snapshot for the RPC surface (render + diffing).
+ * RPC インターフェースでの表示と差分比較に使う、元の状態とは独立したスナップショット
  *
  * @returns 複製した既定値
  */
@@ -254,13 +278,14 @@ export function modelDefaultsSnapshot(): ModelDefaults {
 }
 
 /**
- * Set or clear one model's configured default effort, then persist. The
- * memory snapshot updates only after the atomic write succeeds, so a failed
- * write never leaves the live state ahead of the file.
+ * モデル 1 件分の既定の effort を設定または解除し、永続化する
+ * アトミックな書き込みに成功してからメモリ上のスナップショットを更新するため、
+ * 書き込みに失敗しても実行時の状態がファイルの内容に先行することはない
  *
- * @param provider - the subscription provider route.
- * @param model - the wire model id.
- * @param effort - the effort id, or undefined to clear the override.
+ * @param provider - サブスクリプションのプロバイダールート
+ * @param model - API に送るモデル ID
+ * @param effort - effort ID
+ *   上書き設定を解除する場合は undefined
  */
 export function setDefaultEffort(
 	provider: ProviderId,
@@ -297,10 +322,12 @@ export function setDefaultEffort(
 }
 
 /**
- * Drop the in-memory state and the cached load. Test-only: lets a suite
- * unwind the lazy singleton before the next `loadModelDefaults`.
+ * メモリ上の状態とキャッシュした読み込み結果を破棄する
  *
- * @internal Exported for tests only; not part of the plugin's public surface.
+ * テスト専用
+ * 次の `loadModelDefaults` の前に、テストスイートが遅延初期化されるシングルトンをリセットできる
+ *
+ * @internal テスト専用のエクスポートであり、プラグインの公開インターフェースには含まれない
  */
 export async function resetModelDefaultsForTests(): Promise<void> {
 	current = EMPTY;
@@ -311,12 +338,13 @@ export async function resetModelDefaultsForTests(): Promise<void> {
 }
 
 /**
- * Test-only seam: replace the atomic persistence so a failure happens on the
- * real write path. Proves a failed write propagates to the caller and does
- * not wedge the write chain (resetModelDefaultsForTests restores the real
- * implementation).
+ * テスト専用の差し替え口
  *
- * @internal Exported for tests only.
+ * アトミックな永続化処理を差し替え、実際の書き込み経路で失敗を起こす
+ * 失敗が呼び出し元に伝わり、後続の書き込みが止まらないことを検証できる
+ * （resetModelDefaultsForTests で本来の実装に戻る）
+ *
+ * @internal テスト専用のエクスポート
  * @param persist - 差し替える永続化関数
  */
 export function overridePersistForTests(

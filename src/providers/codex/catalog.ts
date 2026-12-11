@@ -15,7 +15,7 @@ import {
 const CODEX_FAST_SPEED_TIER = "fast";
 
 /**
- * Validate an explicit catalog compatibility version before using it on the wire.
+ * 明示的に指定したカタログ互換バージョンを、リクエストに使う前に検証する
  *
  * @param value - 検証するバージョン文字列
  * @returns 検証済みのバージョン文字列
@@ -27,7 +27,7 @@ export function codexClientVersion(value = CODEX_CLIENT_VERSION): string {
 	return value;
 }
 
-/** The codex `/models` entry shape this plugin reads (subset of codex-rs `ModelInfo`). */
+/** このプラグインが参照する Codex `/models` のエントリー形式（codex-rs の `ModelInfo` の一部） */
 interface CodexWireModel {
 	slug?: string;
 	display_name?: string;
@@ -59,10 +59,11 @@ function optionalNullableNumber(value: unknown): number | null | undefined {
 }
 
 /**
- * Keep the reasoning levels whose fields arrived with their expected type.
+ * 各フィールドが想定した型で返された推論レベルだけを残す
  *
- * @param value - the wire `supported_reasoning_levels` field
- * @returns the cleaned levels, or undefined when the field is not an array
+ * @param value - 応答の `supported_reasoning_levels` フィールド
+ * @returns 抽出した推論レベル
+ *   フィールドが配列でなければ undefined
  */
 function parseReasoningLevels(
 	value: unknown,
@@ -81,10 +82,11 @@ function parseReasoningLevels(
 }
 
 /**
- * Keep the service tiers whose id arrived as a string.
+ * ID が文字列として返されたサービスティアだけを残す
  *
- * @param value - the wire `service_tiers` field
- * @returns the cleaned tiers, or undefined when the field is not an array
+ * @param value - 応答の `service_tiers` フィールド
+ * @returns 抽出したサービスティア
+ *   フィールドが配列でなければ undefined
  */
 function parseServiceTiers(value: unknown): CodexWireModel["service_tiers"] {
 	if (!Array.isArray(value)) {
@@ -96,7 +98,11 @@ function parseServiceTiers(value: unknown): CodexWireModel["service_tiers"] {
 	});
 }
 
-/** Keep only the catalog fields that arrived with their expected type; a non-object entry yields undefined. */
+/**
+ * 想定した型で返されたカタログのフィールドだけを残す
+ *
+ * エントリーがオブジェクトでなければ undefined を返す
+ */
 function parseWireModel(value: unknown): CodexWireModel | undefined {
 	if (!isRecord(value)) {
 		return undefined;
@@ -136,9 +142,10 @@ function parseWireModel(value: unknown): CodexWireModel | undefined {
 }
 
 /**
- * Whether a catalog entry advertises the fast tier. Mirrors codex-rs
- * `ModelPreset::supports_fast_mode`: a `service_tiers` id matching the fast
- * wire value, or the legacy `additional_speed_tiers` "fast" entry.
+ * カタログエントリーが高速ティアに対応しているかを判定する
+ *
+ * codex-rs の `ModelPreset::supports_fast_mode` と同様に、
+ * `service_tiers` に高速ティアの送信用の値と一致する ID があるか、旧形式の `additional_speed_tiers` に "fast" があれば対応とみなす
  */
 function supportsFastTier(entry: CodexWireModel): boolean {
 	return (
@@ -149,12 +156,14 @@ function supportsFastTier(entry: CodexWireModel): boolean {
 }
 
 /**
- * Reasoning efforts of a catalog entry that are valid on the wire. "ultra" is
- * a Codex-client mode (max reasoning + automatic sub-agent delegation), not a
- * wire value: the Responses API rejects it with HTTP 400.
+ * カタログエントリーの推論強度のうち、API に送信できるもの
  *
- * @param entry - the parsed catalog entry
- * @returns the selectable efforts
+ * "ultra" は Codex クライアントのモード
+ * （最大の推論強度とサブエージェントへの自動委譲）であり、送信用の値ではない
+ * Responses API に送ると HTTP 400 で拒否される
+ *
+ * @param entry - 解析済みのカタログエントリー
+ * @returns 選択可能な推論強度
  */
 function discoveredEfforts(entry: CodexWireModel) {
 	return (entry.supported_reasoning_levels ?? [])
@@ -174,10 +183,10 @@ function discoveredEfforts(entry: CodexWireModel) {
 }
 
 /**
- * The context-window fields of a discovered model.
+ * 検出済みモデルのコンテキストウィンドウを示すフィールド
  *
- * @param entry - the parsed catalog entry
- * @returns the positive context windows that arrived
+ * @param entry - 解析済みのカタログエントリー
+ * @returns 応答に含まれる正のコンテキストウィンドウ値
  */
 function discoveredContext(
 	entry: CodexWireModel,
@@ -195,10 +204,11 @@ function discoveredContext(
 }
 
 /**
- * Convert one catalog entry to a discovered model.
+ * カタログの 1 エントリーを検出済みモデルに変換する
  *
- * @param entry - the parsed catalog entry
- * @returns the model, or undefined when the entry has no slug or is hidden
+ * @param entry - 解析済みのカタログエントリー
+ * @returns 変換したモデル
+ *   スラッグがないか非表示なら undefined
  */
 function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
 	if (typeof entry.slug !== "string" || entry.slug.length === 0) {
@@ -241,13 +251,14 @@ function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
 }
 
 /**
- * Fetch the live codex model catalog with the session's auth headers.
+ * セッションの認証ヘッダーを使って最新の Codex モデルカタログを取得する
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param signal - caller cancellation (pool-assembly timeout).
- * @param clientVersion - catalog compatibility version, not the plugin version.
- * @returns discovered models: hidden entries dropped, sorted by priority.
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
+ * @param clientVersion - カタログの互換バージョン
+ *   プラグインのバージョンではない
+ * @returns 非表示のエントリーを除外し、優先順に並べた検出済みモデル
  */
 export async function fetchCodexModels(
 	session: CodexSession,

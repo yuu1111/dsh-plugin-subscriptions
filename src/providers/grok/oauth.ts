@@ -15,14 +15,18 @@ import {
 } from "./constants.js";
 
 /**
- * Discovered OIDC endpoints for the xAI authorization server.
+ * ディスカバリーで取得した xAI 認可サーバーの OIDC エンドポイント
  */
 export interface GrokDiscovery {
 	authorizationEndpoint: string;
 	tokenEndpoint: string;
 }
 
-/** A discovered URL must be https on x.ai or a subdomain; anything else is a hostile document. */
+/**
+ * ディスカバリーで取得した URL は x.ai またはそのサブドメインの HTTPS に限る
+ *
+ * それ以外なら悪意のあるディスカバリー文書とみなす
+ */
 function assertXaiEndpoint(url: string, field: string): string {
 	let parsed: URL;
 	try {
@@ -44,9 +48,11 @@ function assertXaiEndpoint(url: string, field: string): string {
 let discoveryCache: GrokDiscovery | undefined;
 
 /**
- * Resolve the xAI OIDC endpoints (cached after the first fetch).
+ * xAI の OIDC エンドポイントを解決する
  *
- * @returns validated authorization and token endpoints.
+ * 取得結果は初回からキャッシュする
+ *
+ * @returns 検証済みの認可エンドポイントとトークンエンドポイント
  */
 export async function grokDiscovery(): Promise<GrokDiscovery> {
 	if (discoveryCache !== undefined) {
@@ -75,10 +81,10 @@ export async function grokDiscovery(): Promise<GrokDiscovery> {
 }
 
 /**
- * Build the grok flow facts for the OAuth flow engine (async because the
- * authorize URL comes from OIDC discovery).
+ * OAuth フローエンジンに渡す Grok 固有の設定を組み立てる
+ * 認可 URL を OIDC ディスカバリーで取得するため、非同期で処理する
  *
- * @returns the flow spec for one attempt.
+ * @returns 1 回の認可リクエストに使うフロー仕様
  */
 export async function grokFlow(): Promise<FlowSpec> {
 	const discovery = await grokDiscovery();
@@ -103,7 +109,7 @@ export async function grokFlow(): Promise<FlowSpec> {
 	};
 }
 
-/** Token endpoint response shape (subset). */
+/** トークンエンドポイントの応答形式（使用する部分のみ） */
 interface GrokTokenResponse {
 	access_token?: string;
 	refresh_token?: string;
@@ -112,7 +118,7 @@ interface GrokTokenResponse {
 	scope?: string;
 }
 
-/** Keep only the token fields that arrived with their expected type. */
+/** 想定した型で返されたトークンのフィールドだけを残す */
 function parseTokenResponse(value: unknown): GrokTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -133,10 +139,9 @@ function parseTokenResponse(value: unknown): GrokTokenResponse {
 }
 
 /**
- * Display names for the numeric `tier` claim xAI stamps on OAuth access
- * tokens (the `prod_auth.SubscriptionTier` proto enum; the mapping mirrors
- * grok-build's `jwt_tier_claim`). Unknown values fall through to the raw
- * number so a future tier still shows something.
+ * xAI が OAuth アクセストークンに付ける数値の `tier` クレームの表示名
+ * `prod_auth.SubscriptionTier` は proto の列挙型で、対応表は grok-build の `jwt_tier_claim` と同じ
+ * 将来追加されるプランも空欄にしないよう、未知の値は数値をそのまま表示する
  */
 const GROK_TIER_NAMES: Record<number, string> = {
 	0: "Free",
@@ -150,11 +155,12 @@ const GROK_TIER_NAMES: Record<number, string> = {
 };
 
 /**
- * The subscription tier encoded in a grok access token's `tier` claim (no
- * verification — same trust posture as the other claim reads).
+ * Grok のアクセストークンの `tier` クレームに含まれるサブスクリプションのプラン
+ * ほかのクレームを読み取るときと同様、検証は行わない
  *
- * @param accessToken - the stored access token.
- * @returns the display tier name, or undefined when the claim is absent.
+ * @param accessToken - 保存済みのアクセストークン
+ * @returns プランの表示名
+ *   クレームがなければ undefined
  */
 export function grokTierName(accessToken: string): string | undefined {
 	const tier = decodeJwtPayload(accessToken)?.tier;
@@ -164,7 +170,7 @@ export function grokTierName(accessToken: string): string | undefined {
 	return GROK_TIER_NAMES[tier] ?? String(tier);
 }
 
-/** Pick a display account from an id token's claims. */
+/** ID トークンのクレームから表示用のアカウントを選ぶ */
 function grokAccount(idToken: string | undefined): string | undefined {
 	const payload = idToken === undefined ? undefined : decodeJwtPayload(idToken);
 	const claim =
@@ -175,7 +181,7 @@ function grokAccount(idToken: string | undefined): string | undefined {
 	return typeof claim === "string" && claim.length > 0 ? claim : undefined;
 }
 
-/** Build a session from a token response. */
+/** トークン応答からセッションを組み立てる */
 function grokSession(
 	tokens: GrokTokenResponse,
 	tokenEndpoint: string,
@@ -206,15 +212,19 @@ function grokSession(
 }
 
 /**
- * Exchange an authorization code for a grok session (form-encoded grant that
- * echoes the PKCE challenge as well as the verifier, per the xAI flow).
- * A 403 here means the X plan lacks the API OAuth entitlement.
+ * 認可コードを Grok のセッションに交換する
  *
- * @param code - the authorization code from the callback.
- * @param verifier - the PKCE verifier minted for the attempt.
- * @param redirectUri - the attempt's redirect URI.
- * @param challenge - the PKCE challenge sent at authorize time.
- * @returns the session to store.
+ * xAI のフローに従い、PKCE の検証子に加えて
+ * チャレンジも送り返す（グラントはフォームエンコード形式）
+ *
+ * この処理で 403 が返った場合、
+ * X の契約プランに API の OAuth 利用資格がない
+ *
+ * @param code - コールバックで受け取った認可コード
+ * @param verifier - この認可リクエスト用に生成した PKCE 検証子
+ * @param redirectUri - この認可リクエストのリダイレクト URI
+ * @param challenge - 認可リクエストで送った PKCE チャレンジ
+ * @returns 保存するセッション
  */
 export async function exchangeGrokCode(
 	code: string,
@@ -253,10 +263,10 @@ export async function exchangeGrokCode(
 }
 
 /**
- * Refresh a grok session (form-encoded grant).
+ * Grok のセッションを更新する（グラントはフォームエンコード形式）
  *
- * @param session - the stored session.
- * @returns the fresh session to store.
+ * @param session - 保存済みのセッション
+ * @returns 保存する更新後のセッション
  */
 export async function refreshGrok(session: GrokSession): Promise<GrokSession> {
 	const response = await proxiedFetch(session.tokenEndpoint, {
@@ -286,10 +296,10 @@ export async function refreshGrok(session: GrokSession): Promise<GrokSession> {
 }
 
 /**
- * Whether a grok refresh failure means the login is permanently gone.
+ * Grok のセッション更新に失敗し、再ログインが必要かを判定する
  *
- * @param error - the thrown refresh error.
- * @returns true when re-login is the only fix.
+ * @param error - 更新時に送出されたエラー
+ * @returns 再ログイン以外に復旧手段がなければ true
  */
 export function isGrokPermanentRefreshError(error: unknown): boolean {
 	return (

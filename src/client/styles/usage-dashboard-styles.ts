@@ -9,10 +9,12 @@ import { usageDashboardResponsiveCss } from "./usage-dashboard-responsive-styles
 import { usageDashboardShellCss } from "./usage-dashboard-shell-styles.js";
 
 /**
- * Scoped stylesheet for the Usage Dashboard sidebar page.
- * The host loads a single client JS bundle, so keep CSS inline and scoped
- * to `.dsh-usage-dashboard`, deriving colors from `@deepseek-ai/dsh-client-ui-theme`
- * semantic tokens (which flip automatically under `body[data-ds-dark-theme]`).
+ * Usage Dashboard のサイドバーページ専用のスタイルシート
+ * ホストはクライアント用の JS バンドルを 1 つだけ読み込むため、CSS はインラインで
+ * `.dsh-usage-dashboard` に適用範囲を限定する
+ *
+ * 色は `@deepseek-ai/dsh-client-ui-theme` の
+ * セマンティックトークンから取得し、`body[data-ds-dark-theme]` に応じて自動で切り替わる
  */
 export const usageDashboardCss = `
 ${usageDashboardShellCss}${usageDashboardControlsCss}${usageDashboardCardsCss}${usageDashboardHeatmapCss}${usageDashboardChartsCss}${usageDashboardCycleChartCss}${usageDashboardCycleInspectorCss}${usageDashboardEmptyCss}${usageDashboardResponsiveCss}`;

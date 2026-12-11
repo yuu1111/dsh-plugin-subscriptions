@@ -21,7 +21,7 @@ import { noop } from "../../src/core/noop.js";
 
 const key = "dsh.subscriptions.usageBadgeMode";
 
-/** Reflect.apply and a cast both hide the call target from the checker; a bivariant method type keeps the setters themselves checked. */
+/** `Reflect.apply` も型アサーションも呼び出し先の型を検査できなくするため、設定メソッド自体を検査できる双変のメソッド型を使う */
 interface UncheckedSetter {
 	call(mode: string): void;
 }

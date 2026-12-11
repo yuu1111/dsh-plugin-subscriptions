@@ -1,5 +1,5 @@
 /**
- * One parsed SSE event.
+ * パース済みの SSE イベント1件
  */
 export interface SseEvent {
 	data: string;
@@ -49,11 +49,12 @@ function applySseLine(
 }
 
 /**
- * Decode an SSE byte stream into events.
+ * SSE バイトストリームをデコードしてイベントに変換する
  *
- * @param stream - raw response bytes; reads may split anywhere, including mid-UTF-8 sequence.
- * @param onActivity - called on every received chunk and comment line; drives the idle watchdog.
- * @returns events in arrival order.
+ * @param stream - 生のレスポンスバイト列
+ *   UTF-8 のバイト列の途中を含め、任意の位置で読み取りが分割されうる
+ * @param onActivity - チャンクとコメント行を受け取るたびに呼び出し、無通信状態の監視に使う
+ * @returns 到着順のイベント
  */
 export async function* parseSse(
 	stream: ReadableStream<Uint8Array>,

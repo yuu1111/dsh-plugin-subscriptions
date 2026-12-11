@@ -16,7 +16,7 @@ import {
 import { validatePreferences } from "./preferences-validate.js";
 
 /**
- * Durable user preferences, independent of expiring discovery caches.
+ * 有効期限のあるカタログ探索キャッシュとは別に永続化するユーザー設定
  */
 export class ProviderSettingsStore {
 	private current: Document = { providers: {}, toolHistory: [] };

@@ -1,16 +1,22 @@
 import type { TrackedProvider, WindowKind } from "./constants.js";
 
 /**
- * A Window 0 before the account's first snapshot has no kind yet.
+ * アカウントで最初のスナップショットを受け取る前のウィンドウ 0 には、まだ種別がない
  */
 export type EntryKind = WindowKind | "pending";
 
 /**
- * Where an entry's `startsAt` came from. The common sources are
- * `disclosed`, `length`, `nominal` and `previous-reset`; `redemption` is an
- * exact in-plugin credit redemption; `first-usage` marks Window 0; and
- * `observed` means no rule gave a start, so the window starts at the
- * observation that opened it (a fallback after an early reset).
+ * エントリの `startsAt` の決め方
+ *
+ * 通常は `disclosed`、`length`、`nominal`、
+ * `previous-reset` のいずれか
+ *
+ * `redemption` はプラグイン内でクレジットを引き換えた
+ * 正確な時刻を、`first-usage` はウィンドウ 0 を表す
+ *
+ * `observed` はどの規則からも
+ * 開始時刻が得られず、ウィンドウを開いた観測時刻を開始に使ったことを表す
+ * （早期リセット後に使う代替手段）
  */
 export type StartSource =
 	| "disclosed"
@@ -22,7 +28,9 @@ export type StartSource =
 	| "observed";
 
 /**
- * Disjoint token buckets of one model; the two cache-write durations are subsets of `cacheWriteTokens`.
+ * 1 モデルの重複しないトークン集計区分
+ *
+ * キャッシュ書き込みの保持期間別の 2 区分は `cacheWriteTokens` の内訳
  */
 export interface TokenCounts {
 	inputTokens: number;
@@ -35,7 +43,9 @@ export interface TokenCounts {
 }
 
 /**
- * The disjoint buckets every model sum has; exported so the store sums and validates the same set.
+ * すべてのモデル別合計に共通する、重複しない集計区分
+ *
+ * ストアが集計と検証に同じ区分を使えるように公開する
  */
 export const REQUIRED_BUCKETS = [
 	"inputTokens",
@@ -46,7 +56,9 @@ export const REQUIRED_BUCKETS = [
 ] as const;
 
 /**
- * The cache-write duration subsets of `cacheWriteTokens`, Claude only.
+ * `cacheWriteTokens` の保持期間別の内訳
+ *
+ * Claude のみ
  */
 export const SPLIT_BUCKETS = [
 	"cacheWrite5mTokens",
@@ -54,7 +66,7 @@ export const SPLIT_BUCKETS = [
 ] as const;
 
 /**
- * One aggregate window entry.
+ * 1 ウィンドウ分の集計エントリ
  */
 export interface WindowUsageEntry {
 	v: 1;
@@ -92,7 +104,7 @@ export interface WindowUsageEntry {
 }
 
 /**
- * What the latest snapshot said about one series, for the view.
+ * 最新のスナップショットが 1 系列について報告した、表示用の情報
  */
 export interface ObservedWindow {
 	kind: WindowKind;
@@ -104,7 +116,7 @@ export interface ObservedWindow {
 }
 
 /**
- * Counts held for a series between a stale chained entry and the next snapshot.
+ * 連鎖で作ったエントリが古くなってから次のスナップショットまで、系列に保持するカウント
  */
 export interface HeldSum {
 	kind: WindowKind;
@@ -117,7 +129,9 @@ export interface HeldSum {
 }
 
 /**
- * One reported window of one account, followed across snapshots. Exported as a type so the store can validate restored state.
+ * 1 アカウントについて報告された 1 ウィンドウを、複数のスナップショットにわたって追跡する状態
+ *
+ * ストアが復元した状態を検証できるよう、型を公開する
  */
 export interface SeriesState {
 	// {@link seriesKey}: the provider's kind and scope; the identity of one reported window across snapshots.
@@ -165,7 +179,9 @@ export interface SeriesState {
 }
 
 /**
- * One account's tracker memory. Exported as a type so the store can validate restored state.
+ * 1 アカウント分のトラッカーのメモリ上の状態
+ *
+ * ストアが復元した状態を検証できるよう、型を公開する
  */
 export interface AccountState {
 	provider: TrackedProvider;
@@ -176,7 +192,9 @@ export interface AccountState {
 }
 
 /**
- * Serialisable tracker memory: what {@link WindowTracker.state} returns and the constructor restores.
+ * シリアライズ可能なトラッカーの状態
+ *
+ * {@link WindowTracker.state} が返し、コンストラクターが復元する
  */
 export interface TrackerState {
 	v: 1;
@@ -187,7 +205,9 @@ export interface TrackerState {
 }
 
 /**
- * A series classified after some of its entries were created: those entries now have `kind`.
+ * 一部のエントリを作成した後で分類された系列
+ *
+ * それらのエントリにも `kind` が付いたことを表す
  */
 export interface Reclassification {
 	provider: TrackedProvider;
@@ -198,7 +218,7 @@ export interface Reclassification {
 }
 
 /**
- * A series' held counts were promoted into a real window entry on reopen.
+ * 系列を再び開いた際に、保持分のカウントを実ウィンドウのエントリへ昇格させたことを表す
  */
 export interface HeldPromotion {
 	provider: TrackedProvider;

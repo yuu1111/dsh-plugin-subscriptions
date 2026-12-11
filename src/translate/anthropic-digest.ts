@@ -5,12 +5,12 @@ import { parseToolInput } from "./anthropic-tool-ids.js";
 import type { TranslatableBlock } from "./resolved.js";
 
 /**
- * Harness text standing in for a `redacted_thinking` block, which carries no readable reasoning.
+ * 推論内容を読み取れない `redacted_thinking` ブロックを表すハーネスのテキスト
  */
 export const REDACTED_THINKING_TEXT = "[Reasoning redacted]";
 
 /**
- * A short, stable identity for one thinking block's signature or redacted payload.
+ * 1つの推論ブロックの署名または非公開のペイロードを識別する、短く安定した値
  *
  * @param opaque - thinking ブロックの署名または redacted のペイロード
  * @returns 署名またはペイロードを識別するダイジェスト文字列
@@ -22,7 +22,7 @@ export function replayDigest(opaque: string): string {
 		.slice(0, 22);
 }
 
-/** JSON with object keys sorted, so equal content always hashes equally. */
+/** 同じ内容から常に同じハッシュ値が得られるよう、オブジェクトのキーを並べ替えた JSON */
 function canonicalJson(value: unknown): string {
 	if (Array.isArray(value)) {
 		return `[${value.map(canonicalJson).join(",")}]`;
@@ -37,7 +37,11 @@ function canonicalJson(value: unknown): string {
 	return JSON.stringify(value);
 }
 
-/** A wire block as the prefix check sees it: cache markers are not part of the prefix. */
+/**
+ * プレフィックス検証で参照する形式のワイヤブロック
+ *
+ * キャッシュマーカーはプレフィックスに含めない
+ */
 function prefixView(block: Record<string, unknown>): Record<string, unknown> {
 	if (!("cache_control" in block)) {
 		return block;
@@ -57,13 +61,13 @@ export function isThinkingBlock(block: Record<string, unknown>): boolean {
 }
 
 /**
- * Digest of the request-level part of every thinking block's prefix: the
- * `system` blocks, and the `tools` compared as a set (their order does not
- * matter to the check), without cache markers.
+ * 各推論ブロックのプレフィックスのうち、リクエスト単位の部分のダイジェスト
+ * `system` ブロックと、集合として比較する `tools`（検証では順序を問わない）が対象で、
+ * キャッシュマーカーは含めない
  *
- * @param system - the request's `system` blocks.
- * @param tools - the request's `tools`, when it sends any.
- * @returns the digest each message-level prefix digest starts from.
+ * @param system - リクエストの `system` ブロック
+ * @param tools - リクエストで送信する `tools` があればその値
+ * @returns メッセージ単位の各プレフィックスダイジェストの基になるダイジェスト
  */
 export function requestBaseDigest(
 	system: readonly Record<string, unknown>[],
@@ -133,10 +137,11 @@ export function toolUseWireBlock(
 }
 
 /**
- * The wire block an assistant message's non-reasoning block is sent as;
- * undefined for blocks the Messages API does not accept there.
- * @param toolId - the id a tool call is sent with: {@link anthropicToolIds}
- * in a request, the stored id where the response-content digest is taken.
+ * アシスタントメッセージの非推論ブロックを送信するときのワイヤブロック
+ * その位置で Messages API が受け付けないブロックなら undefined
+ * @param toolId - 送信するツール呼び出し ID
+ *   リクエストでは {@link anthropicToolIds} を使い、
+ * レスポンス内容のダイジェストを求めるときは保存済みの ID を使う
  */
 function assistantWireBlock(
 	block: TranslatableBlock | ContentBlock,
@@ -164,10 +169,11 @@ function assistantWireBlock(
 }
 
 /**
- * Digest of one assistant response's non-thinking content in wire form. A
- * thinking block that follows text or a tool call of its own response is bound
- * to that content too, so replay also requires the stored response to be
- * unchanged.
+ * 1件のアシスタント応答に含まれる、推論以外の内容をワイヤ形式で表したダイジェスト
+ * 同じレスポンスのテキストやツール呼び出しの後に続く推論ブロックは、その内容にも
+ * 関連付けられる
+ *
+ * したがって、再送には保存されたレスポンスが変わっていないことも必要
  *
  * @param blocks - 1 つのアシスタント応答のコンテンツブロック
  * @returns 非 thinking コンテンツのダイジェスト文字列

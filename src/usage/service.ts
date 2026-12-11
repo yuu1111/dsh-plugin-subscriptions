@@ -40,7 +40,7 @@ import type { ObservedWindow, WindowUsageEntry } from "./window-types.js";
 import { buildUsageView } from "./window-view.js";
 
 /**
- * What the service needs from the window store.
+ * 使用量サービスがウィンドウストアに求める機能
  */
 export type UsageStoreView = Pick<
 	WindowStore,
@@ -92,7 +92,9 @@ export interface ClearResult {
 }
 
 /**
- * Single-load snapshot of one provider's usage state, avoiding redundant disk reads.
+ * 1 プロバイダーの使用量の状態をまとめたスナップショット
+ *
+ * 同じファイルを何度も読み込まないよう、1 度の読み込みで作る
  */
 export interface ProviderUsageSnapshot {
 	provider: TrackedProvider;
@@ -108,7 +110,7 @@ export interface ProviderUsageSnapshot {
 }
 
 /**
- * Usage tracking is off in this process, or the service was disposed.
+ * このプロセスでは使用量追跡が無効になっているか、サービスが破棄されている
  */
 export class UsageUnavailable extends Error {
 	readonly code = "USAGE_UNAVAILABLE";

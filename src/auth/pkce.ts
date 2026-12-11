@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 
 /**
- * One PKCE verifier/challenge pair; the verifier stays local until the token exchange.
+ * PKCE の検証子とチャレンジの組
+ *
+ * トークン交換までは検証子をローカルに保持する
  */
 export interface PkcePair {
 	verifier: string;
@@ -9,19 +11,19 @@ export interface PkcePair {
 }
 
 /**
- * Base64url-encode without padding.
+ * パディングを付けずに Base64url でエンコードする
  *
- * @param buffer - raw bytes.
- * @returns the RFC 4648 §5 encoding.
+ * @param buffer - エンコード前のバイト列
+ * @returns RFC 4648 §5 に従ったエンコード結果
  */
 export function base64url(buffer: Buffer): string {
 	return buffer.toString("base64url");
 }
 
 /**
- * Mint a fresh PKCE pair (32-byte verifier, S256 challenge).
+ * 新しい PKCE の組（32 バイトの検証子と S256 チャレンジ）を生成する
  *
- * @returns the pair for one authorization attempt.
+ * @returns 1 回の認可試行に使う組
  */
 export function createPkce(): PkcePair {
 	const verifier = base64url(randomBytes(32));
@@ -30,20 +32,21 @@ export function createPkce(): PkcePair {
 }
 
 /**
- * Mint a URL-safe random token (default 16 bytes) for OAuth `state`.
+ * OAuth の `state` 向けに、URL に使えるランダムなトークンを生成する（既定は 16 バイト）
  *
- * @param bytes - entropy length.
- * @returns base64url-encoded random bytes.
+ * @param bytes - 乱数のバイト数
+ * @returns ランダムなバイト列を base64url でエンコードした文字列
  */
 export function randomToken(bytes = 32): string {
 	return base64url(randomBytes(bytes));
 }
 
 /**
- * Mint lowercase-hex random bytes (for Grok's `nonce` parameter).
+ * Grok の `nonce` パラメーター向けに、ランダムなバイト列を小文字の 16 進数で表す
  *
- * @param bytes - entropy length; the hex string is twice as long.
- * @returns hex-encoded random bytes.
+ * @param bytes - 乱数のバイト数
+ *   16 進文字列の長さはその 2 倍
+ * @returns ランダムなバイト列を 16 進数でエンコードした文字列
  */
 export function randomHex(bytes = 8): string {
 	return randomBytes(bytes).toString("hex");

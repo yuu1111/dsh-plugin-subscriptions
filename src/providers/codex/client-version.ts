@@ -3,13 +3,15 @@ import { NpmCliVersionCache } from "../base/npm-cli-version.js";
 import { CODEX_CLIENT_VERSION } from "./constants.js";
 
 /**
- * Public metadata only: never send subscription credentials to this endpoint.
+ * 公開メタデータ専用
+ *
+ * このエンドポイントにはサブスクリプションの認証情報を送らない
  */
 export const CODEX_VERSION_URL =
 	"https://registry.npmjs.org/@openai%2fcodex/latest";
 
 /**
- * Lazy, shared-per-plugin lookup of the official CLI's stable version.
+ * 公式 CLI の安定版バージョンを必要になった時点で調べ、結果をプラグイン内で共有する
  */
 export class CodexClientVersionCache extends NpmCliVersionCache {
 	constructor(fetchFn?: FetchFn, now?: () => number, timeoutMs?: number) {

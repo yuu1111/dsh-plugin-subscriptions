@@ -15,7 +15,7 @@ import { SubscriptionsSection } from "./SubscriptionsSection.js";
 export type SubscriptionsPageTab = "usage" | "settings";
 
 /**
- * Injected dependencies of {@link SubscriptionsPage} (slot `main` inject).
+ * {@link SubscriptionsPage} に注入する依存関係（スロット `main` の inject）
  */
 export interface SubscriptionsPageInjected {
 	rpc: ConnectionHandle["rpc"];
@@ -75,9 +75,11 @@ function SettingsTabIcon({ size }: { size: number }) {
 }
 
 /**
- * Unified Subscriptions sidebar page with accessible top tabs:
- * - **Usage** (default home): full cross-provider analytics dashboard
- * - **Settings**: OAuth account login, quota limits, account pool & proxy configuration
+ * サブスクリプションをまとめたサイドバーページ
+ *
+ * 上部にアクセシビリティ対応のタブを配置する
+ * - **使用量**（初期表示）：全プロバイダーを横断する詳細な分析ダッシュボード
+ * - **設定**：OAuth でのアカウントログイン、クォータ上限、アカウントプール、プロキシの設定
  *
  * @param props - 注入された依存と初期タブ
  */

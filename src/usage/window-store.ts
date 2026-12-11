@@ -1,21 +1,21 @@
 /**
- * The window usage store owns the {@link WindowTracker} of this process, feeds it the
- * snapshot, request-end and redemption hooks, and saves its entries behind
- * the request path.
+ * 使用量のウィンドウストアは、このプロセスの {@link WindowTracker} を管理する
+ * スナップショット、リクエスト終了、クレジット引き換えをフックからトラッカーに渡し、
+ * リクエストの処理とは別にエントリを保存する
  *
- * Shape of the work:
- * - The hooks are synchronous and do no I/O: an event only
- *   changes the in-memory tracker and arms the save timer.
- * - Saves are write-behind: after a fixed delay from the first unsaved
- *   change, at once when a window closes, and at shutdown. One save
- *   runs at a time in this process.
- * - A save is a read-merge-write under a per-provider lock file: it adds this
- *   process's *unsaved deltas* (counts since its last committed save) to the
- *   file's entries, so two processes sharing one DSH home never lose each
- *   other's committed sums.
- * - Closed entries are appended to their year file before `open.json` is
- *   rewritten; a crash between the two leaves one id in both, and the closed
- *   copy wins on load.
+ * 処理の概要：
+ * - フックは同期的に動作し、I/O は行わない
+ * イベントの処理ではメモリ上の
+ *   トラッカーを更新し、保存タイマーを設定するだけ
+ * - 保存は、最初の未保存の変更から一定時間が経過したとき、ウィンドウが閉じた直後、
+ *   または終了時に行う
+ *
+ * 同じプロセス内では保存を 1 件ずつ実行する
+ * - 保存ではプロバイダーごとのロックファイルを取得し、読み込み・統合・書き込みを行う
+ *   このプロセスの *未保存の増分*（前回の保存確定以降のカウント）をファイル内のエントリに
+ *   加えるため、同じ DSH ホームを共有する 2 つのプロセスで互いの保存済みの合計を失うことはない
+ * - 閉じたエントリを年ごとのファイルに追記してから、`open.json` を書き換える
+ *   その途中で異常終了すると同じ ID が両方に残るが、読み込み時は閉じた方を採用する
  */
 
 import { errorMessage } from "../core/http.js";

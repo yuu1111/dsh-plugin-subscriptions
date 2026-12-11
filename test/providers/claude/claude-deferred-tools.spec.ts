@@ -1,7 +1,9 @@
 /**
- * Deferred tool loading on the Claude route (`claudeDeferTools`): the wire
- * shape of `tools`, the guarantee that the default request is unchanged, and
- * the stream the endpoint answers with when the search tool runs.
+ * Claude のツール遅延読み込み（`claudeDeferTools`）を検証する
+ *
+ * 送信する `tools` の形式、
+ * 未設定時にリクエストが変わらないこと、ツール検索を実行した際に
+ * エンドポイントが返すストリームを確認する
  */
 
 import assert from "node:assert/strict";

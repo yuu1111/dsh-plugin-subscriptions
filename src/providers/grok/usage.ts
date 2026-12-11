@@ -9,7 +9,11 @@ import { GROK_BILLING_URL } from "./constants.js";
 import { grokTierName } from "./oauth.js";
 import { stringField } from "./wire.js";
 
-/** RFC3339 timestamp → epoch ms, or undefined when absent/unparsable. */
+/**
+ * RFC3339 形式のタイムスタンプをエポックミリ秒に変換する
+ *
+ * 値がないか解析できなければ undefined を返す
+ */
 function grokResetsAt(value: unknown): number | undefined {
 	if (typeof value !== "string" || value.length === 0) {
 		return undefined;
@@ -18,7 +22,7 @@ function grokResetsAt(value: unknown): number | undefined {
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-/** The billing payload subset this plugin reads (both credits-config shapes). */
+/** このプラグインが参照する課金ペイロードの項目（新旧両方のクレジット設定形式に対応） */
 interface GrokBillingConfig {
 	// Included credit usage as a percentage of the allowance (0–100; newer shape).
 	creditUsagePercent?: number;
@@ -39,7 +43,7 @@ function valField(value: unknown): { val?: number } | undefined {
 	return typeof value.val === "number" ? { val: value.val } : {};
 }
 
-/** Keep only the billing fields that arrived with their expected type. */
+/** 想定した型で返された課金フィールドだけを残す */
 function parseBillingConfig(value: unknown): GrokBillingConfig {
 	if (!isRecord(value)) {
 		return {};
@@ -135,15 +139,14 @@ function grokUsageWindows(config: GrokBillingConfig): UsageWindow[] {
 }
 
 /**
- * Fetch the grok subscription usage from the Grok Build CLI chat proxy. The
- * newer credits config carries a ready-made percentage plus the current
- * (typically weekly) period; the legacy shape carries cent-valued
- * `monthlyLimit`/`used`, from which the percentage is derived.
+ * Grok Build CLI のチャットプロキシから Grok サブスクリプションの使用量を取得する
+ * 新形式のクレジット設定には使用率と現在の期間（通常は週次）が含まれる
+ * 旧形式にはセント単位の `monthlyLimit`/`used` が含まれ、そこから使用率を求める
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param signal - caller cancellation from the RPC transport.
- * @returns the mapped usage snapshot.
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
+ * @returns 変換後の使用量スナップショット
  */
 export async function fetchGrokUsage(
 	session: GrokSession,

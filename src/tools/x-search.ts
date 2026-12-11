@@ -1,8 +1,12 @@
 /**
- * `x_search` tool: run xAI's hosted X (Twitter) search through the grok
- * subscription's OAuth session. The wire call is a non-streaming Responses
- * request carrying the built-in `x_search` tool definition; the canonical
- * output is `{ answer, citations }`.
+ * `x_search` ツール
+ *
+ * Grok サブスクリプションの OAuth セッションを使い、
+ * xAI が提供する X（Twitter）検索を実行する
+ *
+ * 組み込みの `x_search` ツール定義を
+ * ストリーミングなしの Responses リクエストに含めて送る
+ * 正規出力は `{ answer, citations }`
  */
 
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
@@ -15,19 +19,19 @@ import { isRecord } from "../core/is-record.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
 
 /**
- * Endpoint the search request is posted to.
+ * 検索リクエストを POST するエンドポイント
  */
 export const X_SEARCH_URL = "https://api.x.ai/v1/responses";
 
 /**
- * Grok model the search runs on (a catalog model of the grok provider).
+ * 検索に使う Grok モデル（Grok プロバイダーのカタログに掲載されているモデル）
  */
 export const X_SEARCH_MODEL = "grok-4";
-/** xAI caps each handle filter list at ten entries. */
+/** xAI では、ハンドル名のフィルターリストはそれぞれ 10 件まで */
 const MAX_HANDLES = 10;
 
 /**
- * Dependencies of the `x_search` tool.
+ * `x_search` ツールの依存関係
  */
 export interface XSearchToolOptions {
 	// Grok session source; a missing session throws the log-in hint.
@@ -36,16 +40,18 @@ export interface XSearchToolOptions {
 	fetchFn?: FetchFn;
 }
 
-/** Normalized, validated arguments of one search call. */
+/** 検索 1 回分の正規化・検証済み引数 */
 interface XSearchRequest {
 	query: string;
 	tool: Record<string, unknown>;
 }
 
 /**
- * Validate and assemble the request facts from tool arguments. Throws plain
- * Errors for argument problems the schema DSL cannot express (non-empty
- * query, handle caps, mutually exclusive filters).
+ * ツール引数を検証し、リクエストに必要な情報をまとめる
+ *
+ * クエリが空の場合、ハンドル名の件数が
+ * 上限を超えた場合、または排他的なフィルターを併用した場合は、通常の Error を投げる
+ * これらの条件はスキーマ DSL では表現できない
  *
  * @param args - ツール引数
  * @returns 検証済みのリクエスト情報
@@ -95,7 +101,7 @@ export function buildXSearchRequest(args: {
 	return { query, tool };
 }
 
-/** Strip `@` prefixes, drop blanks, and enforce the provider's handle cap. */
+/** 先頭の `@` を除き、空の項目を除外し、プロバイダーが定めるハンドル名の件数上限を適用する */
 function normalizeHandles(
 	value: string[] | undefined,
 	field: string,
@@ -114,7 +120,7 @@ function normalizeHandles(
 	return handles;
 }
 
-/** The canonical output of one successful search. */
+/** 検索 1 回が成功したときの正規の出力 */
 interface XSearchOutput {
 	answer: string;
 	citations: string[];
@@ -189,9 +195,13 @@ function collectOutputItem(
 }
 
 /**
- * Extract the answer text and citation URLs from a Responses payload: the
- * `output_text` shortcut or message output parts for the answer, and both
- * top-level `citations` and inline `url_citation` annotations for sources.
+ * Responses の本文から回答文と引用 URL を取り出す
+ *
+ * 回答文は 簡易フィールド `output_text` か
+ * メッセージ出力内のパーツから取得する
+ *
+ * 引用元は最上位の `citations` と
+ * インラインの `url_citation` アノテーションの両方から取得する
  *
  * @param payload - Responses の本文
  * @returns 回答文と引用 URL
@@ -218,16 +228,16 @@ export function parseXSearchResponse(payload: unknown): XSearchOutput {
 	};
 }
 
-/** Bound a call-card title's query. */
+/** ツール呼び出しカードのタイトルに表示するクエリの長さを制限する */
 function truncate(text: string, max = 60): string {
 	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 /**
- * Build the `x_search` tool definition.
+ * `x_search` のツール定義を組み立てる
  *
- * @param options - grok session source and fetch implementation.
- * @returns the tool to register on `ctx.tools`.
+ * @param options - Grok セッションの取得元と fetch の実装
+ * @returns `ctx.tools` に登録するツール
  */
 export function createXSearchTool(options: XSearchToolOptions): ToolDefinition {
 	return defineTool({

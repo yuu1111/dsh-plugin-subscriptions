@@ -1,9 +1,13 @@
 /**
- * Colors for usage bars, shared by the settings page and the composer badge.
+ * 設定ページと入力欄のバッジで共用する使用量バーの色
  */
 
 /**
- * Bar fill color: success normally, warn from 80%, error from 95%. Shared with the composer badge.
+ * 使用量バーの塗りの色
+ *
+ * 通常は success、80% 以上は warn、95% 以上は error
+ *
+ * 入力欄のバッジでも共用する
  *
  * @param usedPercent - 使用済みの割合
  * @returns CSS の色指定

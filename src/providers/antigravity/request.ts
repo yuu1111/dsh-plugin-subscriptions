@@ -6,7 +6,7 @@ import { type AntigravityRuntimeConfig, antigravityBaseURL } from "./config.js";
 import { antigravityHeaders, fetchAntigravity } from "./http.js";
 
 /**
- * URL for either v1internal generation transport.
+ * ストリーミングの有無に応じた v1internal の生成エンドポイントの URL
  *
  * @param baseURL - ベース URL
  * @param stream - ストリーミングなら true
@@ -20,7 +20,7 @@ export function antigravityGenerateURL(
 }
 
 /**
- * Forward one already-built payload to generateContent or streamGenerateContent.
+ * 構築済みのペイロード 1 件を `generateContent` または `streamGenerateContent` へ送る
  *
  * @param session - セッション
  * @param payload - 構築済みのペイロード

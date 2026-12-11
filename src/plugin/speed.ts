@@ -16,7 +16,9 @@ export interface SpeedState {
 }
 
 /**
- * Model-bound composer speed choices, kept apart from subagent defaults.
+ * コンポーザーでモデルごとに選んだ速度
+ *
+ * サブエージェントの既定値とは別に管理する
  *
  * @param ctx - プラグインコンテキスト
  * @param preferences - プロバイダー設定ストア

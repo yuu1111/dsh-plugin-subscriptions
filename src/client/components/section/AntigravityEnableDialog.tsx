@@ -3,10 +3,10 @@ import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type { SectionTranslate } from "./translate.js";
 
 /**
- * Confirmation dialog before the opt-in Antigravity provider is enabled.
+ * オプトイン方式の Antigravity プロバイダーを有効にする前の確認ダイアログ
  *
- * @param props - the open flag, its acknowledgement state, and callbacks.
- * @returns the modal dialog.
+ * @param props - 開閉状態、同意の有無、各コールバック
+ * @returns モーダルダイアログ
  */
 export function AntigravityEnableDialog(props: {
 	dialogRef: RefObject<HTMLDialogElement>;

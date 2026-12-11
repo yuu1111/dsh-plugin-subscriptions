@@ -1,5 +1,5 @@
 /**
- * One Anthropic request message.
+ * Anthropic リクエスト内の1件のメッセージ
  */
 export interface AnthropicMessage {
 	role: "user" | "assistant";
@@ -7,15 +7,25 @@ export interface AnthropicMessage {
 }
 
 /**
- * What a response's thinking is bound to, recorded with the response.
+ * レスポンスに含まれる推論の関連付け情報
  *
- * Anthropic binds each returned `thinking` / `redacted_thinking` block to its
- * prefix (the top-level `system`, the set of `tools`, and everything before
- * the block in `messages`, thinking blocks and cache markers aside) and to the
- * thinking block that preceded it. A block sent back after its prefix changed
- * fails the server's check: it is silently dropped or the request is rejected
- * (HTTP 400), depending on the account. Recording the binding lets a later
- * request tell, before sending, which blocks are still valid. See
+ * レスポンスとともに記録する
+ *
+ * Anthropic は、返す `thinking` / `redacted_thinking` ブロックをそれぞれ
+ * プレフィックス（トップレベルの `system`、`tools` の集合、`messages` 内でその
+ * ブロックより前にある内容
+ *
+ * ただし推論ブロックとキャッシュマーカーは除く）と直前の
+ * 推論ブロックに関連付ける
+ *
+ * プレフィックスが変わった後にブロックを再送すると、
+ * サーバーの検証に失敗し、アカウントによっては通知なしに破棄されるか、リクエストが
+ * 拒否される（HTTP 400）
+ *
+ * この関連付けを記録しておけば、後続のリクエストを送る前に
+ * どのブロックがまだ有効かを判定できる
+ *
+ * 参照：
  * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#prefix-check
  */
 export interface ThinkingBinding {
@@ -30,10 +40,11 @@ export interface ThinkingBinding {
 }
 
 /**
- * Response-level part of the replay envelope this translator emits. The tag
- * keeps a history entry written by another adapter (or another envelope
- * shape) from being read as Anthropic thinking metadata, and a response
- * recorded without its binding is never replayed.
+ * この変換処理が出力するリプレイ用エンベロープのうち、レスポンス全体に対応する部分
+ * タグによって、別のアダプターや別形式のエンベロープで記録された履歴を Anthropic の
+ * 推論メタデータとして読み込まない
+ *
+ * 関連付けを記録していないレスポンスは再送しない
  */
 export interface AnthropicReplayResponse extends Partial<ThinkingBinding> {
 	kind: "anthropic";
@@ -43,9 +54,11 @@ export interface AnthropicReplayResponse extends Partial<ThinkingBinding> {
 }
 
 /**
- * Per-block replay metadata, aligned with the emitted blocks: a `thinking`
- * block keeps its signature, a `redacted_thinking` block keeps its opaque
- * payload, and every other block needs nothing.
+ * 出力されたブロックに対応する、ブロック単位のリプレイ用メタデータ
+ *
+ * `thinking`
+ * ブロックは署名を、`redacted_thinking` ブロックは不透明なペイロードを保持する
+ * それ以外のブロックにはメタデータは不要
  */
 export type AnthropicBlockReplay =
 	| Record<string, never>

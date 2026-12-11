@@ -1,7 +1,8 @@
-/** Synthetic roster shaped after issue #180 and fetchAvailableModels metadata.
- * agentModelSorts/tieredModelIds: opencode-antigravity-auth src/plugin/quota.ts.
- * thinkingLevel/thinkingBudget: oh-my-pi packages/catalog/src/discovery/antigravity.ts.
- * No authenticated response or account identifiers are included.
+/**
+ * issue #180 と `fetchAvailableModels` のメタデータに合わせたテスト用のモデル一覧
+ * `agentModelSorts` と `tieredModelIds` は opencode-antigravity-auth の `src/plugin/quota.ts` を参照
+ * `thinkingLevel` と `thinkingBudget` は oh-my-pi の `packages/catalog/src/discovery/antigravity.ts` を参照
+ * 認証済みの応答やアカウント識別子は含まない
  */
 export function antigravityCatalog() {
 	return {

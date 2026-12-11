@@ -19,15 +19,17 @@ export const CODEX_TOKEN_URL = "https://auth.openai.com/oauth/token";
 export const CODEX_API_URL = "https://chatgpt.com/backend-api/codex/responses";
 
 /**
- * Refresh when the access token has less than this much life left.
+ * アクセストークンの残り有効期間がこの値を下回ったら更新する
  */
 export const CODEX_PREEMPT_MS = 5 * 60_000;
 
 /**
- * Fast tier (the codex CLI's "fast mode"): the Responses `service_tier` wire
- * value for priority processing, mirroring codex-rs
- * `ServiceTier::Fast.request_value()`. The legacy catalog spelling is the
- * `additional_speed_tiers` entry "fast".
+ * 高速ティア（Codex CLI の "fast mode"）
+ *
+ * Responses の `service_tier` で優先処理を指定する値で、
+ * codex-rs の `ServiceTier::Fast.request_value()` に従う
+ *
+ * 旧カタログでは `additional_speed_tiers` の "fast" がこれに対応する
  */
 export const CODEX_FAST_SERVICE_TIER = "priority";
 
@@ -50,9 +52,10 @@ export const CODEX_RESET_CREDITS_URL =
 export const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
 
 /**
- * Client version sent on the /models catalog request. The backend gates the
- * visible model list by client version. Verified 2026-09-05: the same account
- * omitted GPT-6 Astra at 0.147.0 and listed it at stable CLI 0.153.4. This is
- * not an entitlement guarantee; the server remains authoritative.
+ * /models カタログのリクエストで送るクライアントバージョン
+ *
+ * バックエンドはこの値で表示対象のモデルを切り替える
+ * 2026-09-05 の確認では、同じアカウントで 0.147.0 のときは GPT-6 Astra が表示されず、安定版 CLI 0.153.4 では表示された
+ * このバージョンでアクセス権が保証されるわけではなく、最終的な判断はサーバーが行う
  */
 export const CODEX_CLIENT_VERSION = "0.153.4";

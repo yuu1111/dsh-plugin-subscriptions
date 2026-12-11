@@ -44,7 +44,7 @@ function parseRpcResult(value: unknown): RpcResult<unknown> {
 }
 
 /**
- * Build a fresh fake connection; one per mounted plugin.
+ * プラグインをマウントするたびに専用のテスト接続を作る
  *
  * @returns 偽の接続
  */

@@ -201,7 +201,7 @@ function mergeNumericGroup(
 	};
 }
 
-/** Merge two normalized schemas of the same scalar type into one widened schema. */
+/** 同じスカラー型の正規化済みスキーマ2つを、制約を緩めた1つのスキーマにまとめる */
 function mergeSameTypeGroup(
 	typeKey: string,
 	branches: readonly Schema[],
@@ -375,14 +375,15 @@ function annotateSingleGroup(
 }
 
 /**
- * Merge normalized non-null union branches into the narrowest Gemini-accepted
- * representation:
- * - Root unions always collapse into one `object` schema.
- * - Single branch unwraps directly (preserving `nullable: true`).
- * - Same-type / numeric branches fold into one widened schema (eliminating
- *   disjoint object `anyOf` and overlapping scalar `anyOf` 400s).
- * - Multi-type unions keep at most one branch per canonical type under `anyOf`
- *   with no sibling `type` or `nullable`.
+ * 正規化済みで null でない和集合のブランチを、Gemini が受け付ける最も狭い表現にまとめる
+ * - ルートの和集合は常に1つの `object` スキーマにまとめる
+ * - ブランチが1つならそのまま取り出す（`nullable: true` は維持する）
+ * - 同じ型または数値型のブランチは制約を緩めた1つのスキーマにまとめる
+ * これにより、
+ *   オブジェクトのブランチが互いに素な `anyOf` や、スカラー型のブランチが重なる
+ *   `anyOf` で HTTP 400 が発生するのを防ぐ
+ * - 複数の型にまたがる和集合では、`anyOf` の下に正規の型ごとに最大1つのブランチを残し、
+ *   同じ階層には `type` も `nullable` も付けない
  *
  * @param branches - 正規化済みの null でないブランチ
  * @param nullable - nullable を付けるか

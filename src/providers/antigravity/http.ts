@@ -9,7 +9,7 @@ import {
 } from "./config.js";
 
 /**
- * Try the production endpoint only when the default endpoint is unavailable.
+ * 既定のエンドポイントを利用できない場合に限り、本番のエンドポイントを試す
  *
  * @param method - v1internal のメソッド名
  * @param init - fetch に渡す初期化オブジェクト
@@ -51,7 +51,7 @@ export async function fetchAntigravity(
 }
 
 /**
- * Shared Antigravity API headers.
+ * Antigravity API で共通のリクエストヘッダー
  *
  * @param accessToken - アクセストークン
  * @param userAgent - User-Agent ヘッダーの値
@@ -69,7 +69,7 @@ export function antigravityHeaders(
 }
 
 /**
- * POST a v1internal JSON method and classify non-2xx responses.
+ * v1internal のメソッドに JSON を POST し、2xx 以外のレスポンスを分類する
  *
  * @param method - v1internal のメソッド名
  * @param body - リクエスト本文

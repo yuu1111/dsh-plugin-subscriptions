@@ -60,7 +60,7 @@ function collectModels(
 }
 
 /**
- * Native top-layer dialog provides keyboard containment, Escape and focus restoration.
+ * ブラウザー標準のトップレイヤーのダイアログを使い、キーボードフォーカスを内部に保ち、Escape で閉じて元のフォーカスに戻せるようにする
  */
 export function ProviderAccountManager({
 	provider,
@@ -133,9 +133,11 @@ export function ProviderAccountManager({
 	}
 
 	/**
-	 * One submit for both drafts: the model editor's (visibility, effort,
-	 * context, tools) and this dialog's account edits. A failure keeps the
-	 * dialog open with every edit intact.
+	 * モデルエディターの下書き（表示の有無、推論強度、コンテキスト、
+	 * ツール）とアカウントの下書きを一度の操作で保存する
+	 *
+	 * 失敗した場合は
+	 * ダイアログを閉じず、編集内容をすべて残す
 	 */
 
 	async function save() {

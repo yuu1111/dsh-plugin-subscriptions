@@ -1,19 +1,27 @@
 /**
- * Standalone tsdown config for the browser client bundle, replicating the
- * deepseek-harness closure-factory recipe (packages/client/tsdown.client.ts,
- * function clientConfig) for this out-of-tree plugin: the bundle calls
- * window.__ModuleLoader__.load({id, factory}) and resolves externals through
- * the injected require (the shell's loader module table). The node half
- * (dist/index.js) is bundled by the same config; type declarations come from
- * tsc, so `clean` stays off to keep them.
+ * 外部プラグインのブラウザークライアントをビルドする tsdown 設定
+ *
+ * deepseek-harness の
+ * packages/client/tsdown.client.ts にある `clientConfig` と同様に、バンドルは
+ * `window.__ModuleLoader__.load({id, factory})` を呼び出し、渡された `require` を通じて
+ * シェルのモジュールテーブルから外部依存を読み込む
+ *
+ * 同じ設定で Node.js 側の
+ * dist/index.js も生成する
+ *
+ * `tsc` が生成した型宣言を消さないよう、`clean` は無効にする
  *
  * @packageDocumentation
  */
 import { defineConfig } from "tsdown";
 
 /**
- * Externals answered by the shell's module table — imported normally and left
- * as require() calls in the bundle. Anything else must inline.
+ * シェルのモジュールテーブルから読み込める外部依存
+ *
+ * 通常どおりにインポートし、
+ * バンドルには `require()` 呼び出しとして残す
+ *
+ * それ以外の依存はバンドルに含める
  */
 const CLIENT_EXTERNALS: readonly string[] = [
 	"react",
@@ -26,11 +34,14 @@ const CLIENT_EXTERNALS: readonly string[] = [
 ];
 
 /**
- * The shell's module table is keyed by the bare package id: its `require`
- * looks the raw specifier up before anything else, so a `/client` subpath
- * throws "missed the module table" at load and no part of the plugin mounts.
- * Sources import the `/client` entry (types and tests resolve through it);
- * the bundle asks for the bare id the table answers.
+ * シェルのモジュールテーブルのキーはサブパスなしのパッケージ ID
+ *
+ * `require` は指定子を
+ * そのまま検索するため、`/client` を付けると読み込み時に "missed the module table" が
+ * 発生し、プラグイン全体がマウントされない
+ *
+ * ソースでは型とテストで解決できる
+ * `/client` をインポートし、バンドルではテーブルに登録された ID を使う
  */
 const PLATFORM_ALIASES: Readonly<Record<string, string>> = {
 	"@deepseek-ai/dsh-client-ui-primitives/client":
@@ -38,15 +49,17 @@ const PLATFORM_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Wire/type layers a client bundle may inline: browser-safe contracts
- * with no runtime identity to share (no Symbol/instanceof/singleton state).
+ * ブラウザーで動作し、`Symbol`、`instanceof`、シングルトンの状態など、実行時に
+ * 共有すべき同一性を持たない通信形式や型の定義
+ *
+ * クライアントバンドルに含められる
  */
 const INLINE_SAFE = /^@deepseek-ai\/dsh-(session|llm|tools|brand)(\/|$)/;
 
-/** Vendored framework libraries: ordinary libraries a browser bundle inlines. */
+/** ブラウザーバンドルに含めるフレームワークの汎用ライブラリ */
 const VENDORED_LIBRARY = /^@deepseek-ai\/(cosmokit|schemastery)(\/|$)/;
 
-/** Generated descriptor/codec contribution with no shared runtime identity. */
+/** 実行時の同一性を共有する必要がない、生成済みの記述子とコーデック */
 const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/;
 
 const client = defineConfig({

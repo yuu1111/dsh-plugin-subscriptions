@@ -3,11 +3,12 @@ import type { ResponsesRequestInput } from "../../translate/responses.js";
 import { toResponsesTools } from "../../translate/responses.js";
 
 /**
- * Build one xAI Responses request body (exported for tests, like
- * {@link codexRequestBody}). The tool trio renders only when tools exist:
- * A reported xAI 400 invalid-argument on tool-less calls motivated omitting
- * tool controls when no tools are supplied. Keep this endpoint-specific
- * compatibility measure separate from assumptions about other backends.
+ * xAI Responses のリクエスト本文を組み立てる（{@link codexRequestBody} と同様にテスト用に公開する）
+ * ツール関連の 3 項目はツールがある場合にだけ出力する
+ *
+ * ツールなしの呼び出しで xAI が
+ * 400 invalid-argument を返したとの報告があるため、ツールを渡さない場合は制御項目も省く
+ * このエンドポイント固有の互換性対策を、ほかのバックエンドに関する前提へ広げない
  *
  * @param options - 生成オプション
  * @param resolved - 解決済みの Responses 入力

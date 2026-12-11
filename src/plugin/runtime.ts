@@ -32,8 +32,10 @@ import type { SpeedState } from "./speed.js";
 import type { UsageTracking } from "./usage.js";
 
 /**
- * Everything `apply` resolves from the plugin config. Validated once, up front,
- * so the pieces built from it never see an out-of-range value.
+ * `apply` がプラグイン設定から解決した値一式
+ *
+ * 先に一度だけ検証し、
+ * これらの値から組み立てる各コンポーネントに範囲外の値が渡らないようにする
  */
 export interface ResolvedConfig {
 	providers: ProviderId[];
@@ -48,10 +50,15 @@ export interface ResolvedConfig {
 }
 
 /**
- * The state the plugin parts share. The adapters and token managers are filled
- * in as the providers are built, and the pool is built after them, so each of
- * these is read lazily (`runtime.poolAdapter?.…`) and never captured by value:
- * a captured copy would stay `undefined` forever.
+ * プラグインの各部分で共有する状態
+ *
+ * アダプターとトークンマネージャーはプロバイダーの組み立て時に設定し、
+ * プールはその後で組み立てる
+ *
+ * そのため、各値は使う時点で参照し（`runtime.poolAdapter?.…`）、
+ * 事前に値として取り込まない
+ *
+ * 取り込んだ時点で未設定なら、そのコピーはずっと `undefined` のままになる
  */
 export interface Runtime {
 	ctx: Context;
@@ -91,9 +98,11 @@ export interface Runtime {
 }
 
 /**
- * Assembles the shared state. The callbacks read `runtime` lazily, because the
- * pool, adapters and token managers are only assigned while the providers are
- * built and the callbacks fire later, on auth and catalog changes.
+ * 共有状態を組み立てる
+ *
+ * プール、アダプター、トークンマネージャーを代入するのは
+ * プロバイダーを組み立てる段階であり、コールバックが動くのはその後に認証や
+ * カタログが変わったときなので、コールバックは実行時に `runtime` を参照する
  *
  * @param ctx - プラグインコンテキスト
  * @param config - プラグイン設定

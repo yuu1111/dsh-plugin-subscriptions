@@ -9,7 +9,7 @@ import {
 } from "./responses-events.js";
 import { parseSse } from "./sse.js";
 
-/** One open harness block under assembly. */
+/** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
 interface OpenBlock {
 	key: string;
 	index: number;
@@ -19,7 +19,7 @@ interface OpenBlock {
 	name?: string;
 }
 
-/** Assemble the final ContentBlock for one open block. */
+/** 開いているブロック1件から最終的な ContentBlock を組み立てる */
 function closeBlock(block: OpenBlock): ContentBlock {
 	switch (block.kind) {
 		case "text":
@@ -37,11 +37,19 @@ function closeBlock(block: OpenBlock): ContentBlock {
 }
 
 /**
- * Push-model Responses SSE translator: feed each parsed event object to
- * {@link push} and collect the emitted harness StreamChunks. Block indexes
- * are allocated in first-seen order; `usage` is emitted before the terminal
- * `finish`, and nothing is emitted after it. Terminal provider failures
- * throw {@link LlmError}.
+ * プッシュ型の Responses SSE 変換処理
+ *
+ * パース済みのイベントオブジェクトを順に
+ * {@link push} に渡し、出力されるハーネスの StreamChunks を集める
+ *
+ * ブロックの
+ * インデックスは出現順に割り当てる
+ *
+ * 終端の `finish` より前に `usage` を出力し、
+ * その後は何も出力しない
+ *
+ * プロバイダー側の失敗で終了した場合は
+ * {@link LlmError} をスローする
  */
 export class ResponsesStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
@@ -390,14 +398,15 @@ export class ResponsesStreamTranslator {
 }
 
 /**
- * Consume a Responses SSE byte stream and yield harness StreamChunks.
+ * Responses の SSE バイトストリームを読み取り、ハーネスの StreamChunks を生成する
  *
- * @param stream - raw response body.
- * @param onActivity - transport-activity callback for the idle watchdog.
- * @param transform - optional per-event rewrite applied before translation
- *   (Copilot's gateway mints a fresh item id per event; the adapter rewrites
- *   them into stable per-item keys).
- * @returns the chunk stream; throws when the stream ends before `response.completed`.
+ * @param stream - 生のレスポンス本文
+ * @param onActivity - 無通信状態の監視に使う、通信があったときのコールバック
+ * @param transform - 変換前にイベントごとに適用する、任意の書き換え処理
+ *   （Copilot のゲートウェイはイベントごとに新しいアイテム ID を発行するため、
+ *   アダプターはアイテムごとに固定のキーに書き換える）
+ * @returns チャンクのストリーム
+ *   `response.completed` より先にストリームが終わると例外をスローする
  */
 export async function* streamResponses(
 	stream: ReadableStream<Uint8Array>,

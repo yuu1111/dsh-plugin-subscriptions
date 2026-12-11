@@ -27,14 +27,17 @@ const { effortDisplayName, mergeReasoning } = await import(
 );
 
 /**
- * Wipe the module state and the file, with DSH_HOME pointed at this spec's
- * own temp home for the duration of the call.
+ * この呼び出しの間だけ `DSH_HOME` をこのテスト専用の一時ディレクトリに向け、
+ * モジュールの状態と保存ファイルを消去する
  *
- * The override has to be per call, not a top-level assignment: every spec in
- * the aggregate run shares one process, and ESM evaluates all top-level bodies
- * before any test callback, so the last importer's home would win for
- * everyone. This suite used to write into another spec's home that way, and
- * only passed because the leftover keys happened not to collide.
+ * 一括実行では全テストファイルが同じプロセスを共有し、ESM がテストの実行前に
+ * 各モジュールのトップレベルを評価する
+ *
+ * そこで `DSH_HOME` を代入すると、
+ * 最後に読み込んだファイルの設定がすべてのテストに適用される
+ *
+ * 以前は別の
+ * テストの保存先に書き込んでおり、残っていたキーが偶然衝突せずに成功していた
  */
 async function fresh(): Promise<void> {
 	process.env.DSH_HOME = HOME;
@@ -48,10 +51,12 @@ async function fresh(): Promise<void> {
 }
 
 /**
- * The snapshot as plain data. Sections are deliberately prototype-less, so a
- * model id like `toString` cannot resolve to an inherited function; that shows
- * up as a difference under deepStrictEqual against a literal, so compare the
- * structure through JSON and assert the missing prototype on its own.
+ * スナップショットをプレーンなデータとして返す
+ *
+ * 各セクションにプロトタイプが
+ * ないため、`toString` のようなモデル ID でも継承された関数に解決されない
+ * `deepStrictEqual` でオブジェクトリテラルと直接比較するとプロトタイプの違いも
+ * 検出されるため、構造は JSON を介して比較し、プロトタイプの有無は別に検証する
  */
 function plainSnapshot(): unknown {
 	return JSON.parse(JSON.stringify(modelDefaultsSnapshot()));

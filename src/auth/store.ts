@@ -21,9 +21,8 @@ import { authFilePath, loadStore } from "./store-read.js";
 import { serialize, writeStore } from "./store-write.js";
 
 /**
- * Resolve a persisted legacy account key to its canonical account identity.
- * For Codex, a reference that matches no key or alias also resolves through
- * a unique login email or workspace ID (see {@link resolveCodexReference}).
+ * 永続化されていた旧形式のアカウントキーを、正規のアカウントキーに解決する
+ * Codex では、キーにもエイリアスにも一致しない参照を、一意に一致するログイン用メールアドレスまたはワークスペース ID でも解決する（{@link resolveCodexReference} を参照）
  *
  * @param provider - 対象のプロバイダー
  * @param account - 永続化されていたアカウントキー
@@ -47,12 +46,13 @@ export async function resolveAccountKey(
 }
 
 /**
- * List one provider's accounts, default first.
+ * 1 つのプロバイダーのアカウントを、既定のアカウントを先頭にして列挙する
  *
  * @typeParam K - プロバイダー ID
- * @param provider - the provider route.
- * @param path - store file path; defaults to {@link authFilePath}.
- * @returns the account entries in stable order (empty when logged out).
+ * @param provider - プロバイダーのルート
+ * @param path - ストアファイルのパス
+ *   既定値は {@link authFilePath}
+ * @returns 順序が一定のアカウントエントリー一覧（ログアウト済みなら空）
  */
 export async function listAccounts<K extends ProviderId>(
 	provider: K,
@@ -73,13 +73,16 @@ export async function listAccounts<K extends ProviderId>(
 }
 
 /**
- * Read one account's session.
+ * アカウント 1 件のセッションを読み取る
  *
  * @typeParam K - プロバイダー ID
- * @param provider - the provider route.
- * @param account - the account key; defaults to the provider's default account.
- * @param path - store file path; defaults to {@link authFilePath}.
- * @returns the stored session, or `undefined` when absent.
+ * @param provider - プロバイダーのルート
+ * @param account - アカウントキー
+ *   既定値はプロバイダーの既定アカウント
+ * @param path - ストアファイルのパス
+ *   既定値は {@link authFilePath}
+ * @returns 保存済みセッション
+ *   存在しなければ `undefined`
  */
 export async function getAccountSession<K extends ProviderId>(
 	provider: K,
@@ -98,19 +101,21 @@ export async function getAccountSession<K extends ProviderId>(
 }
 
 /**
- * Write one account's session, preserving the others. The first account of a
- * provider becomes its default.
+ * ほかのアカウントを変更せず、アカウント 1 件のセッションを書き込む
  *
- * The session is validated before it lands: a corrupt entry written here
- * would fail every later read of the whole store (one bad entry breaks all
- * providers' status), so the write path must be as strict as the read path.
+ * プロバイダーの最初のアカウントを既定にする
+ *
+ * 不正なエントリーを保存すると、以降のストア全体の読み取りが毎回失敗し、全プロバイダーの状態を取得できなくなる
+ *
+ * そのため、書き込む前に、読み取り時と同じ厳密さでセッションを検証する
  *
  * @typeParam K - プロバイダー ID
- * @param provider - the provider route.
- * @param account - the account key (see {@link accountKeyOf}).
- * @param session - the fresh session from a login or refresh.
- * @param path - store file path; defaults to {@link authFilePath}.
- * @throws when the session is missing accessToken/refreshToken/expiresAt.
+ * @param provider - プロバイダーのルート
+ * @param account - アカウントキー（{@link accountKeyOf} を参照）
+ * @param session - ログインまたは更新で取得した新しいセッション
+ * @param path - ストアファイルのパス
+ *   既定値は {@link authFilePath}
+ * @throws セッションに accessToken/refreshToken/expiresAt のいずれかがない場合
  */
 export async function saveAccountSession<K extends ProviderId>(
 	provider: K,
@@ -146,12 +151,14 @@ export async function saveAccountSession<K extends ProviderId>(
 }
 
 /**
- * Delete one account's session (logout). Deleting the default moves the badge
- * to the next remaining account.
+ * アカウント 1 件のセッションを削除する（ログアウト）
  *
- * @param provider - the provider route.
- * @param account - the account key.
- * @param path - store file path; defaults to {@link authFilePath}.
+ * 既定のアカウントを削除すると、残りのうち次のアカウントに既定のバッジが移る
+ *
+ * @param provider - プロバイダーのルート
+ * @param account - アカウントキー
+ * @param path - ストアファイルのパス
+ *   既定値は {@link authFilePath}
  */
 export async function deleteAccountSession(
 	provider: ProviderId,
@@ -188,11 +195,12 @@ export async function deleteAccountSession(
 }
 
 /**
- * Pin the account direct (non-pool) routes serve.
+ * プールを使わない直接ルートに割り当てるアカウントを固定する
  *
- * @param provider - the provider route.
- * @param account - the account key; must exist.
- * @param path - store file path; defaults to {@link authFilePath}.
+ * @param provider - プロバイダーのルート
+ * @param account - 存在するアカウントのキー
+ * @param path - ストアファイルのパス
+ *   既定値は {@link authFilePath}
  */
 export async function setDefaultAccount(
 	provider: ProviderId,

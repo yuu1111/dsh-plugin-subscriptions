@@ -8,7 +8,7 @@ import type { DiscoveredModel } from "../base/models.js";
 import { GROK_CLI_MODELS_URL } from "./constants.js";
 import { stringField } from "./wire.js";
 
-/** The CLI catalog `/v1/models` entry subset this plugin reads. */
+/** このプラグインが参照する CLI カタログ `/v1/models` のエントリー項目 */
 interface GrokCliWireModel {
 	id?: string;
 	name?: string;
@@ -24,7 +24,11 @@ interface GrokCliWireModel {
 	}[];
 }
 
-/** Keep only the CLI catalog fields that arrived with their expected type; a non-object entry yields undefined. */
+/**
+ * 想定した型で返された CLI カタログのフィールドだけを残す
+ *
+ * エントリーがオブジェクトでなければ undefined を返す
+ */
 function parseCliWireModel(value: unknown): GrokCliWireModel | undefined {
 	if (!isRecord(value)) {
 		return undefined;
@@ -73,12 +77,16 @@ export type GrokCliModelMeta = Partial<
 >;
 
 /**
- * Strength rank of the well-known effort ids, weakest first. The harness
- * treats `LlmModelReasoningInfo.efforts` as weakest-to-strongest (the order
- * the claude/codex catalogs already use), so effort pickers that place
- * levels by array position need it; the CLI catalog lists levels
- * strongest-first. A Map (not an object literal) so an unknown id can never
- * hit an `Object.prototype` key such as `constructor`.
+ * 既知の推論強度 ID の順位
+ *
+ * 弱い順に並べる
+ *
+ * ハーネスは `LlmModelReasoningInfo.efforts` を弱い順として扱い
+ * （Claude と Codex のカタログもこの順）、配列内の位置で段階を表示する選択欄ではこの順序が必要になる
+ * 一方、CLI カタログは強い順に並べている
+ *
+ * 未知の ID が `constructor` などの
+ * `Object.prototype` のキーに一致しないよう、オブジェクトリテラルではなく Map を使う
  */
 const EFFORT_STRENGTH: ReadonlyMap<string, number> = new Map([
 	["off", 0],
@@ -90,12 +98,20 @@ const EFFORT_STRENGTH: ReadonlyMap<string, number> = new Map([
 	["max", 6],
 ]);
 
-/** Rank of one effort id; unknown ids sort after every known tier. */
+/**
+ * 推論強度 ID の順位
+ *
+ * 未知の ID は既知のどの段階よりも後ろに並ぶ
+ */
 function effortStrength(id: string): number {
 	return EFFORT_STRENGTH.get(id) ?? Number.MAX_SAFE_INTEGER;
 }
 
-/** Map one CLI catalog entry's reasoning fields, or undefined when unsupported. */
+/**
+ * CLI カタログの 1 エントリーから推論設定を変換する
+ *
+ * 未対応の場合は undefined を返す
+ */
 function grokCliReasoning(
 	entry: GrokCliWireModel,
 ): NonNullable<DiscoveredModel["reasoning"]> | undefined {
@@ -135,7 +151,11 @@ function grokCliReasoning(
 	return { efforts, ...(defaultEffort === undefined ? {} : { defaultEffort }) };
 }
 
-/** Selectable context-window tiers from one CLI catalog entry, ascending; [] when it offers no choice. */
+/**
+ * CLI カタログの 1 エントリーから、選べるコンテキストウィンドウのサイズを小さい順に返す
+ *
+ * 選択肢がなければ [] を返す
+ */
 function grokCliContextWindows(entry: GrokCliWireModel): number[] {
 	if (!Array.isArray(entry.context_windows)) {
 		return [];
@@ -185,12 +205,12 @@ function grokCliModelMeta(entry: GrokCliWireModel): GrokCliModelMeta {
 }
 
 /**
- * Fetch the CLI catalog and index its per-model metadata by model id.
+ * CLI カタログを取得し、モデル別のメタデータをモデル ID で引けるようにする
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param signal - caller cancellation (pool-assembly timeout).
- * @returns model id → contributed metadata.
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
+ * @returns モデル ID → 補足メタデータ
  */
 export async function fetchGrokCliCatalog(
 	session: GrokSession,

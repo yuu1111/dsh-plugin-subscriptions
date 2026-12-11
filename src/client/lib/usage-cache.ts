@@ -81,7 +81,7 @@ export function subscribeUsage(rpc: Rpc, listener: Listener): () => void {
 }
 
 /**
- * Called after a status read so logout cannot leave recoverable account history.
+ * ログアウト済みアカウントの履歴をキャッシュから取り出せないよう、状態を取得したあとに呼び出す
  *
  * @param rpc - キャッシュの持ち主となる接続の RPC
  * @param live - 残すアカウントキーの集合

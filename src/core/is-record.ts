@@ -1,5 +1,5 @@
 /**
- * A non-null, non-array object, narrowed for reading unknown external input.
+ * 型が不明な外部入力を読み取れるように、null でも配列でもないオブジェクトに型を絞り込む
  *
  * @param value - 検査する値
  * @returns レコードなら true

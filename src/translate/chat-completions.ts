@@ -1,8 +1,7 @@
 /**
- * Translate the OpenAI chat completions SSE wire format the Copilot provider
- * speaks: a push-model SSE-chunk → StreamChunk state machine
- * ({@link ChatCompletionsStreamTranslator}) mirroring the Responses
- * translator, so tests need no streams.
+ * Copilot プロバイダーが使う OpenAI Chat Completions の SSE ワイヤ形式を変換する
+ * Responses の変換処理と同様に、SSE チャンクを StreamChunk に変換するプッシュ型の
+ * 状態機械（{@link ChatCompletionsStreamTranslator}）なので、テストにストリームは不要
  */
 
 import type {
@@ -15,7 +14,7 @@ import { ToolCallId } from "../core/compat.js";
 import { parseSse } from "./sse.js";
 
 /**
- * The subset of chat-completion chunk shapes this translator reads.
+ * この変換処理が読み取る Chat Completions チャンクの型のサブセット
  */
 export interface ChatCompletionsStreamEvent {
 	choices?: {
@@ -37,13 +36,13 @@ export interface ChatCompletionsStreamEvent {
 	usage?: ChatCompletionsUsage | null;
 }
 
-/** Every field of the event shape is optional, so a JSON object is the whole structural requirement. */
+/** イベントのフィールドはすべて省略可能なので、構造上の要件は JSON オブジェクトであることだけ */
 function isStreamEvent(value: unknown): value is ChatCompletionsStreamEvent {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * Chat completions `usage` object shape.
+ * Chat Completions の `usage` オブジェクトの構造
  */
 export interface ChatCompletionsUsage {
 	prompt_tokens: number;
@@ -53,11 +52,13 @@ export interface ChatCompletionsUsage {
 }
 
 /**
- * Map chat completions usage to disjoint harness counts (cached input is
- * subtracted out of `inputTokens` and reported as `cacheReadTokens`).
+ * Chat Completions の使用量を、重複のないハーネスの集計値に変換する
  *
- * @param usage - wire usage from the terminal chunk.
- * @returns harness token usage.
+ * キャッシュ済みの
+ * 入力は `inputTokens` から差し引き、`cacheReadTokens` に計上する
+ *
+ * @param usage - 終端チャンクで受け取った使用量
+ * @returns ハーネス形式のトークン使用量
  */
 export function mapChatCompletionsUsage(
 	usage: ChatCompletionsUsage,
@@ -72,7 +73,7 @@ export function mapChatCompletionsUsage(
 	};
 }
 
-/** One open harness block under assembly. */
+/** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
 interface OpenBlock {
 	index: number;
 	kind: "text" | "reasoning" | "tool-call";
@@ -81,7 +82,7 @@ interface OpenBlock {
 	name?: string;
 }
 
-/** Assemble the final ContentBlock for one open block. */
+/** 開いているブロック1件から最終的な ContentBlock を組み立てる */
 function closeBlock(block: OpenBlock): ContentBlock {
 	switch (block.kind) {
 		case "text":
@@ -99,10 +100,13 @@ function closeBlock(block: OpenBlock): ContentBlock {
 }
 
 /**
- * Read the reasoning text of a delta; Copilot's Gemini models use `reasoning_text`.
+ * 差分から推論テキストを読み取る
  *
- * @param delta - the choice delta.
- * @returns the reasoning text, or undefined when the delta has none.
+ * Copilot の Gemini モデルは `reasoning_text` を使用する
+ *
+ * @param delta - 選択肢の差分
+ * @returns 推論テキスト
+ *   差分に含まれなければ undefined
  */
 function reasoningOf(delta: {
 	reasoning_content?: string | null;
@@ -117,18 +121,29 @@ function reasoningOf(delta: {
 }
 
 /**
- * Push-model chat completions SSE translator: feed each parsed chunk object
- * to {@link push} and collect the emitted harness StreamChunks. The terminal
- * `finish_reason` chunk closes every block but only ARMS the finish chunk —
- * usage must precede the terminal finish, and where usage lives differs by
- * upstream: OpenAI-style streams send a trailing usage-only chunk
- * (stream_options.include_usage), while Copilot's Gemini models attach a
- * (zero) usage object to EVERY chunk and fold the real usage into the
- * finish chunk itself. A chunk therefore never early-returns on `usage`
- * alone: its deltas are always processed, and the terminal pair is drained
- * when the finish is armed and usage arrived (or when a usage-only chunk
- * follows an armed finish). `flush()` emits whatever remains when the
- * stream's `[DONE]` (or EOF) arrives.
+ * プッシュ型の Chat Completions SSE 変換処理
+ *
+ * パース済みのチャンクオブジェクトを順に
+ * {@link push} に渡し、出力されるハーネスの StreamChunks を集める
+ *
+ * 終端の
+ * `finish_reason` チャンクですべてのブロックを閉じるが、finish チャンクは送信待ちにする
+ * だけ
+ *
+ * 使用量は終端の finish より先に出力する必要があり、使用量を含むチャンクは上流に
+ * よって異なる
+ *
+ * OpenAI 形式のストリームは末尾に使用量だけのチャンクを送る
+ * （stream_options.include_usage）
+ *
+ * 一方、Copilot の Gemini モデルは使用量オブジェクトを
+ * 全チャンクに付けるが、実際の値は finish チャンクにだけ入り、ほかはゼロになる
+ * したがって `usage` の存在だけでチャンクの処理を打ち切らず、差分は常に処理する
+ * finish が送信待ちになり、使用量も受信したら、終端の2チャンクを順に出力する
+ * （finish が送信待ちの後に使用量だけのチャンクが届いた場合も同様）
+ *
+ * `flush()` は
+ * ストリームで `[DONE]`（または EOF）を受け取った時点で残っているものを出力する
  */
 export class ChatCompletionsStreamTranslator {
 	// Text/reasoning blocks keyed by kind; tool calls keyed by their wire index.
@@ -366,11 +381,12 @@ export class ChatCompletionsStreamTranslator {
 }
 
 /**
- * Consume a chat completions SSE byte stream and yield harness StreamChunks.
+ * Chat Completions の SSE バイトストリームを読み取り、ハーネスの StreamChunks を生成する
  *
- * @param stream - raw response body.
- * @param onActivity - transport-activity callback for the idle watchdog.
- * @returns the chunk stream; throws when the stream ends before any finish chunk.
+ * @param stream - 生のレスポンス本文
+ * @param onActivity - 無通信状態の監視に使う、通信があったときのコールバック
+ * @returns チャンクのストリーム
+ *   finish チャンクが一度も来ずにストリームが終わると例外をスローする
  */
 export async function* streamChatCompletions(
 	stream: ReadableStream<Uint8Array>,

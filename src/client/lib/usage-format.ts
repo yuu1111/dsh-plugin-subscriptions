@@ -12,7 +12,7 @@ export type Translate = (
 ) => string;
 
 /**
- * Display metadata for the four usage-tracked subscription providers.
+ * 使用量を記録する 4 つのサブスクリプションプロバイダーの表示情報
  */
 export const TRACKED_PROVIDERS: readonly {
 	id: TrackedProvider;
@@ -63,7 +63,7 @@ export function providerAccentColor(provider: TrackedProvider): string {
 }
 
 /**
- * Locale keys for usage-window markers.
+ * 使用量ウィンドウの印に使う翻訳キー
  */
 export const MARKER_KEYS: Readonly<Record<ViewMarker, SubscriptionsKey>> = {
 	"window0-tracking-start": "usageMarkerWindow0TrackingStart",
@@ -86,7 +86,7 @@ const KIND_KEYS: Readonly<Record<KindOption["kind"], SubscriptionsKey>> = {
 };
 
 /**
- * A token count in the browser locale.
+ * ブラウザーのロケールでトークン数を整形する
  *
  * @param count - トークン数
  * @returns 整形済みの文字列
@@ -96,7 +96,7 @@ export function formatTokens(count: number): string {
 }
 
 /**
- * Compact human-readable token count (e.g. `12.4K`, `1.85M`, `2.3B`).
+ * トークン数を読みやすい短縮表記にする（例: `12.4K`、`1.85M`、`2.3B`）
  *
  * @param count - トークン数
  * @returns 短縮表記の文字列
@@ -121,7 +121,7 @@ export function formatCompactTokens(count: number): string {
 }
 
 /**
- * Share percentage string (`0%`, `<0.1%`, `12.4%`, `100%`).
+ * 構成比のパーセント表記（`0%`、`<0.1%`、`12.4%`、`100%`）
  *
  * @param share - 0 から 1 の割合
  * @returns パーセント表記の文字列
@@ -141,7 +141,7 @@ export function formatPercent(share: number): string {
 }
 
 /**
- * An absolute instant in the browser locale.
+ * 絶対時刻をブラウザーのロケールで整形する
  *
  * @param at - エポックミリ秒
  * @returns 整形済みの日時
@@ -150,7 +150,7 @@ export function formatInstant(at: number): string {
 	return new Date(at).toLocaleString();
 }
 
-/** Short UTC date label like `Nov 23` from a `YYYY-MM-DD` string. */
+/** `Nov 23` のような短い UTC 日付ラベルを `YYYY-MM-DD` 形式の文字列から作る */
 const SHORT_MONTHS = [
 	"Jan",
 	"Feb",
@@ -186,7 +186,7 @@ export function formatShortUtcDate(isoDate: string): string {
 }
 
 /**
- * "5-hour window", "Weekly · Opus", "Not observed yet".
+ * 表示ラベルの例: "5-hour window"、"Weekly · Opus"、"Not observed yet"
  *
  * @param t - ローカライズ関数
  * @param option - 表示対象の窓種別
@@ -210,7 +210,7 @@ function formatUtcMdHm(ts: number): { date: string; time: string } {
 }
 
 /**
- * Compact, scannable UTC cycle range like `11-22 14:00 – 19:00 UTC` or `11-16 00:00 – 11-23 00:00 UTC`.
+ * 周期の UTC 時刻範囲を短く読みやすく表示する（例: `11-22 14:00 – 19:00 UTC`、`11-16 00:00 – 11-23 00:00 UTC`）
  *
  * @param t - ローカライズ関数
  * @param cycle - 対象サイクル
@@ -233,7 +233,7 @@ export function formatCycleTimeRange(
 }
 
 /**
- * Compact relative duration like `3d 4h`, `2h 15m`, `45m`, `<1m`.
+ * 相対時間の短縮表記（例: `3d 4h`、`2h 15m`、`45m`、`<1m`）
  *
  * @param ms - ミリ秒単位の長さ
  * @returns 相対時間の文字列
@@ -259,7 +259,7 @@ export function formatRelativeDuration(ms: number): string {
 }
 
 /**
- * Semantic severity tone for quota percentage consumption.
+ * クォータの消費率に応じた重大度のトーン
  *
  * @param percent - 消費率(パーセント)
  * @returns 重大度を表すトーン
@@ -275,7 +275,9 @@ export function quotaProgressTone(percent: number): "ok" | "warn" | "danger" {
 }
 
 /**
- * Compact UTC axis label for a quota cycle (`11-22 14h` for 5h windows, `11-16` for weekly/monthly).
+ * クォータ周期の短い UTC 軸ラベル
+ *
+ * 5 時間ウィンドウは `11-22 14h`、週次・月次は `11-16`
  *
  * @param cycle - 対象サイクル
  * @returns 軸ラベル
@@ -297,7 +299,7 @@ export function formatCycleAxisLabel(cycle: {
 const NICE_FACTORS = [1, 2, 2.5, 5] as const;
 
 /**
- * Compute 4–5 clean rounded Y-axis ticks from 0 to \>= maxValue.
+ * 0 から maxValue 以上の値まで、切りのよい Y 軸の目盛り値を 4〜5 個求める
  *
  * @param maxValue - 軸の最大値
  * @param segments - 目盛りの分割数
@@ -321,7 +323,8 @@ export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 }
 
 /**
- * Classify a day's token count into a 0..4 heatmap intensity level using sqrt scaling so moderate days remain distinct.
+ * 1 日のトークン数を 0 から 4 までのヒートマップの強度に分類する
+ * 中程度の使用量の日も見分けられるよう、平方根でスケーリングする
  *
  * @param tokens - その日のトークン数
  * @param maxTokens - 期間内の最大トークン数
@@ -366,7 +369,7 @@ export interface HeatmapGrid {
 }
 
 /**
- * Arrange chronological UTC daily buckets into Sun..Sat week columns for a GitHub-style calendar heatmap.
+ * GitHub 風のカレンダーヒートマップ用に、UTC の日次バケットを日付順に日曜始まり・土曜終わりの週列へ並べる
  *
  * @param days - 日付昇順の日次バケット
  * @returns 週列と月ラベルを持つグリッド

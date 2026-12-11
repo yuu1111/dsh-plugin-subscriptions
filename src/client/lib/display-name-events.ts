@@ -1,7 +1,7 @@
 import type { SubscriptionProvider } from "../types.js";
 
 /**
- * Notify mounted views after a successful save, without another quota request.
+ * 保存に成功したら、クォータを再取得せずにマウント済みのビューへ通知する
  */
 export const DISPLAY_NAME_CHANGED = "dsh-subscriptions-display-name-changed";
 

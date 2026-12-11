@@ -1,5 +1,5 @@
 /**
- * Antigravity response/SSE translation back to the harness streaming contract.
+ * Antigravity のレスポンスや SSE を、ハーネスのストリーミング仕様に沿った形式に変換する
  */
 
 import { randomUUID } from "node:crypto";
@@ -22,7 +22,9 @@ import type {
 } from "./translate.js";
 
 /**
- * A response part: `inlineData` is unvalidated wire data until the image saver checks it.
+ * レスポンスのパーツ
+ *
+ * `inlineData` は画像の保存処理で検証されるまで未検証のワイヤデータ
  */
 export interface AntigravityResponsePart
 	extends Omit<AntigravityPart, "inlineData"> {
@@ -30,7 +32,7 @@ export interface AntigravityResponsePart
 }
 
 /**
- * Antigravity SSE/non-stream response subset.
+ * Antigravity の SSE と非ストリーミングレスポンスで使う型のサブセット
  */
 export interface AntigravityResponseEvent {
 	response?: {
@@ -91,7 +93,11 @@ function isCandidate(value: unknown): boolean {
 	);
 }
 
-/** Checks the fields the translator reads. `inlineData` stays unchecked: the image saver rejects a bad one with its own error code. */
+/**
+ * 変換処理が読み取るフィールドを検証する
+ *
+ * `inlineData` は検証せず、不正な値は画像の保存処理が専用のエラーコードで拒否する
+ */
 function isAntigravityResponseEvent(
 	value: unknown,
 ): value is AntigravityResponseEvent {
@@ -126,11 +132,11 @@ function isAntigravityResponseEvent(
 }
 
 /**
- * Validate one decoded response frame.
+ * デコード済みのレスポンスフレーム1件を検証する
  *
  * @param value - デコード済みのフレーム
  * @returns 検証済みのレスポンスイベント
- * @throws LlmError MALFORMED_RESPONSE when the frame does not have the shape the translator reads.
+ * @throws LlmError MALFORMED_RESPONSE — フレームの構造が変換処理の想定と異なる場合
  */
 export function parseAntigravityEvent(
 	value: unknown,
@@ -145,7 +151,7 @@ export function parseAntigravityEvent(
 }
 
 /**
- * Map Gemini usage metadata to the harness's disjoint counters.
+ * Gemini の使用量メタデータを、重複のないハーネスの集計値に変換する
  *
  * @param metadata - Gemini の usageMetadata
  * @returns ハーネスのトークン使用量
@@ -176,7 +182,7 @@ interface OpenBlock {
 }
 
 /**
- * Push translator for both parsed SSE events and one non-stream response.
+ * パース済みの SSE イベント列と、非ストリーミングレスポンス1件の両方を扱うプッシュ型の変換処理
  */
 export class AntigravityStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
@@ -414,7 +420,7 @@ export class AntigravityStreamTranslator {
 }
 
 /**
- * Consume Antigravity's SSE response into the DSH streaming contract.
+ * Antigravity の SSE レスポンスを読み取り、DSH のストリーミング仕様に沿った形式に変換する
  *
  * @param stream - SSE のバイト列ストリーム
  * @param onActivity - 受信のたびに呼ぶコールバック
@@ -457,7 +463,7 @@ export async function* streamAntigravity(
 }
 
 /**
- * Translate a non-stream generateContent response using the same state machine.
+ * 非ストリーミングの generateContent レスポンスを、ストリーミングと同じ状態機械で変換する
  *
  * @param event - 非ストリームのレスポンス
  * @param attachments - 添付ストア

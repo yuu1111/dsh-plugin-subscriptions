@@ -1,7 +1,7 @@
 /**
- * The `claudePromptCacheTtl` option, end to end: adapter option → request body
- * on the wire. Body assembly is covered in models.spec.ts and translate.spec.ts;
- * this pins the wiring between them.
+ * アダプターの設定 `claudePromptCacheTtl` が送信するリクエスト本文に反映されることを検証する
+ * 本文の組み立て自体は models.spec.ts と translate.spec.ts で検証し、
+ * ここでは設定がその処理に渡ることを確認する
  */
 
 import assert from "node:assert/strict";
@@ -76,7 +76,7 @@ function parseSentBody(text: string): SentBody {
 	return { system, messages };
 }
 
-/** Send one turn through a real adapter and return the JSON body it POSTed. */
+/** 実際のアダプターで 1 ターンを処理し、POST した JSON 本文を返す */
 async function sentBody(
 	promptCacheTtl: PromptCacheTtl | undefined,
 	promptCacheTtlOverride?: () => PromptCacheTtl | undefined,

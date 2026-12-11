@@ -1,5 +1,5 @@
 /**
- * One rate-limit window reported by a provider's usage endpoint.
+ * プロバイダーの使用量エンドポイントが報告するレート制限枠 1 件
  */
 export interface UsageWindow {
 	// Window kind: `session` for the short rolling window, `weekly` for the 7-day one.
@@ -15,7 +15,7 @@ export interface UsageWindow {
 }
 
 /**
- * One banked Codex reset credit, returned by the private ChatGPT backend API.
+ * ChatGPT の非公開バックエンド API が返す、蓄積済みの Codex リセットクレジット 1 件
  */
 export interface ResetCredit {
 	id?: string;
@@ -24,8 +24,9 @@ export interface ResetCredit {
 }
 
 /**
- * Purchased Codex credit balance from `wham/usage`. Distinct from
- * {@link ResetCredit}: this is spendable balance, not a window-reset card.
+ * `wham/usage` が返す、購入した Codex クレジットの残高
+ *
+ * {@link ResetCredit} とは異なり、消費できる残高であり、制限枠をリセットするカードではない
  */
 export interface CreditBalance {
 	// Backend flag that a spendable balance exists.
@@ -39,7 +40,7 @@ export interface CreditBalance {
 }
 
 /**
- * Subscription usage of one provider, as served by the `usage` RPC endpoint.
+ * `usage` RPC エンドポイントが返す、プロバイダー 1 件のサブスクリプション使用量
  */
 export interface ProviderUsage {
 	// Display-only telemetry; does not affect routing or cooldown decisions.

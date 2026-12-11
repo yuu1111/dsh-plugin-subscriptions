@@ -7,8 +7,8 @@ import {
 } from "../../core/rate-limit.js";
 
 /**
- * Body fields Anthropic uses to name a reset instant, read when the unified
- * headers are absent.
+ * Anthropic がリセット時刻を示すために使う応答本文のフィールド
+ * 統合レート制限ヘッダーがない場合に参照する
  */
 const CLAUDE_RESET_FIELDS = [
 	"resets_at",
@@ -18,17 +18,19 @@ const CLAUDE_RESET_FIELDS = [
 ] as const;
 
 /**
- * Reads the reset instant of the Anthropic window that rejected a request.
+ * リクエストを拒否した Anthropic の使用量ウィンドウのリセット時刻を取得する
  *
- * `anthropic-ratelimit-unified-*` is the subscription-plan family — the one
- * Claude Code renders as "resets 3pm" — and is the only header that names the
- * window which actually rejected this request. The per-bucket
- * `anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-reset`
- * headers are deliberately not read: they are rollover snapshots attached to
- * every response, so on a 429 they cannot say which bucket refused, and the
- * earliest of them is typically the bucket that still had room — a wait that
- * lands straight back in the closed window. They reach the operator through
- * `rateLimitDiagnostics` instead.
+ * `anthropic-ratelimit-unified-*` はサブスクリプションプラン用のヘッダー群で、Claude Code では
+ * "resets 3pm" のように表示される
+ *
+ * 実際にリクエストを拒否したウィンドウを特定できるのは、
+ * このヘッダー群だけである
+ *
+ * バケットごとの
+ * `anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-reset` ヘッダーはあえて参照しない
+ * 各バケットの切り替わり時刻を全応答に付けるだけなので、429 の原因となったバケットはわからない
+ * 通常、最も早い時刻を示すのはまだ余裕のあるバケットで、その時刻まで待って再試行しても制限にかかる
+ * これらのヘッダーは、代わりに `rateLimitDiagnostics` を通じて運用者に知らせる
  *
  * @param response - 429 応答
  * @param body - 応答本文

@@ -1,7 +1,7 @@
 import { isRecord } from "../core/is-record.js";
 
 /**
- * The subset of Anthropic SSE event shapes this translator reads.
+ * この変換処理が読み取る Anthropic SSE イベントの型のサブセット
  */
 export interface AnthropicStreamEvent {
 	type: string;
@@ -79,7 +79,9 @@ function parseUsage(
 }
 
 /**
- * Narrow one decoded SSE payload to the event fields the translator reads; undefined when it is not an object.
+ * デコード済みの SSE ペイロードを、変換処理が読み取るイベントフィールドに絞る
+ *
+ * オブジェクトでなければ undefined を返す
  *
  * @param value - デコード済みの SSE ペイロード
  * @returns 絞り込んだイベント(オブジェクトでなければ undefined)

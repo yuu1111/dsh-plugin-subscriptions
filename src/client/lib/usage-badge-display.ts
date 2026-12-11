@@ -21,7 +21,9 @@ import type {
 } from "./usage-badge-types.js";
 
 /**
- * The account the collapsed pill reads: the default one, else the first listed.
+ * 折りたたみ時のピルに表示するアカウント
+ *
+ * 既定のアカウントがあればそれを、なければ一覧の先頭を使う
  *
  * @param d - プロバイダーの使用状況表示
  * @returns ピルに表示するアカウント
@@ -34,7 +36,9 @@ export function pillAccountOf(d: ProviderUsageDisplay): AccountUsageDisplay {
 }
 
 /**
- * Connected accounts eligible for composer badge polling (skips disabled providers).
+ * 入力欄のバッジがポーリングする接続済みアカウント
+ *
+ * 無効なプロバイダーは対象外
  *
  * @param providers - プロバイダーごとの接続状態
  * @returns ポーリング対象のプロバイダーとアカウントの組
@@ -68,9 +72,9 @@ export const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
 };
 
 /**
- * Compact time-remaining label derived from the window's `resetsAt` timestamp:
- * "6d 18h" (days+hours), "1h 58m" (hours+minutes), or "42m" (minutes only).
- * Falls back to the scope/kind abbreviation when no reset time is known.
+ * ウィンドウの `resetsAt` から残り時間の短いラベルを作る
+ * "6d 18h"（日と時間）、"1h 58m"（時間と分）、"42m"（分のみ）の形式で表示する
+ * リセット時刻が不明なら、スコープまたは種別の略称を使う
  *
  * @param w - 使用量ウィンドウ
  * @returns 表示用ラベル
@@ -103,7 +107,7 @@ export function windowLabel(w: UsageWindow): string {
 }
 
 /**
- * Keep model quotas separate: matching percentages do not imply a shared pool.
+ * 割合が同じでもクォータプールを共有しているとは限らないため、モデルごとのクォータは分けて扱う
  *
  * @param windows - 使用量ウィンドウの一覧
  * @param model - 現在のモデル
@@ -132,7 +136,7 @@ export function prioritizeWindows(
 }
 
 /**
- * Small previews keep a live model catalog from taking over the dialog.
+ * プレビューの件数を抑え、取得したモデルカタログがダイアログの大半を占めないようにする
  */
 export const WINDOW_PREVIEW_LIMIT = 4;
 
@@ -178,15 +182,19 @@ function windowRank(kind: UsageWindow["kind"]): number {
 }
 
 /**
- * Order the pill's percentages by how soon they bind: the rolling session
- * window first, then the weekly window, then anything else. Catalog order holds
- * within a rank.
+ * 制限の適用が近いウィンドウから順に、ピルに割合を並べる
+ * ローリング方式のセッションウィンドウ、週次ウィンドウ、その他の順に表示する
+ * 同じ順位のウィンドウはカタログの順序を保つ
  */
 function compactWindows(windows: readonly UsageWindow[]): UsageWindow[] {
 	return [...windows].sort((a, b) => windowRank(a.kind) - windowRank(b.kind));
 }
 
-/** At most two percentages, session window first; the rest of the readout lives in the dialog. */
+/**
+ * セッションウィンドウを先頭に、割合を最大 2 件表示する
+ *
+ * 残りはダイアログに表示する
+ */
 function compactPercentages(
 	windows: readonly UsageWindow[],
 	t: Translate,
@@ -199,11 +207,12 @@ function compactPercentages(
 }
 
 /**
- * Bounded readout; Antigravity quotas belong to individual models, not the
- * account. The composer stats row is narrow, so the pill carries only the
- * provider name and at most two percentages ("Gemini · 13% used / 15% used"):
- * the default/listed source, the window labels, the freshness note and the
- * remaining windows are all one click away in the dialog.
+ * Antigravity のクォータはアカウント単位ではなくモデル単位
+ * 入力欄の統計表示行は幅が狭いため、ピルにはプロバイダー名と割合を最大 2 件だけ表示する
+ * （"Gemini · 13% used / 15% used"）
+ *
+ * 参照元（既定または一覧のアカウント）、ウィンドウのラベル、
+ * 情報の鮮度に関する注記、残りのウィンドウは、ピルをクリックしてダイアログで確認できる
  *
  * @param d - プロバイダーの使用状況表示
  * @param model - 現在のモデル
@@ -249,11 +258,11 @@ export function compactSegment(
 }
 
 /**
- * Remember the most recent subscription in this view, including its model
- * scope, and drop it as soon as the session settles on a provider that is not
- * a subscription: a pill naming a provider the session stopped using is noise,
- * not history. An unknown current model (the shell may not report one yet)
- * keeps the last known selection so the pill does not flicker between polls.
+ * ビューで最後に選ばれたサブスクリプションを、モデルのスコープも含めて保持する
+ * セッションでサブスクリプションではないプロバイダーが確定したら、選択を破棄する
+ * 利用をやめたプロバイダー名をピルに残しても履歴にはならず、表示が紛らわしくなるため
+ * シェルから現在のモデルがまだ報告されていないなど、モデルが不明な場合は、
+ * 最後に確認した選択を保ち、ポーリングのたびにピルが点滅するのを防ぐ
  *
  * @param previous - 直前に保持していた選択
  * @param current - 今回読み取った選択
@@ -270,7 +279,9 @@ export function retainSubscriptionSelection(
 }
 
 /**
- * At most one provider; no known selection or no usage means no badge.
+ * 表示するプロバイダーは最大 1 件
+ *
+ * 選択が不明か、使用量がなければバッジを表示しない
  *
  * @param displays - プロバイダーごとの使用状況表示
  * @param current - 現在のプロバイダー
@@ -285,7 +296,7 @@ export function collapsedDisplays(
 }
 
 /**
- * Order for the expanded dialog: the current provider first, the rest in poll order.
+ * 展開したダイアログでは現在のプロバイダーを先頭に、残りはポーリング順に表示する
  *
  * @param displays - プロバイダーごとの使用状況表示
  * @param current - 現在のプロバイダー
@@ -302,8 +313,10 @@ export function expandedDisplays(
 }
 
 /**
- * A provider's logged-in accounts, configured default first. Do not invent a
- * default flag when the server does not report one.
+ * プロバイダーにログイン済みのアカウント
+ *
+ * 設定で指定された既定のアカウントを先頭に置く
+ * サーバーが既定のアカウントを報告しなければ、クライアント側で既定フラグを補わない
  */
 function accountsOf(status: ProviderStatus | undefined): AccountStatus[] {
 	if (status === undefined || status.accounts.length === 0) {

@@ -10,7 +10,9 @@ import type { PoolHealthRegistry } from "./health.js";
 import type { PoolUsageTracker } from "./usage.js";
 
 /**
- * Member-selection strategy: plain priority failover or quota-aware scheduling.
+ * メンバーの選択戦略
+ *
+ * 優先順でのフェイルオーバーか、クォータを考慮したスケジューリングを選ぶ
  */
 export type PoolStrategy = "priority" | "quota_aware" | "quota_normalized";
 

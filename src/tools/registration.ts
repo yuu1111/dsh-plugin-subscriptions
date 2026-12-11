@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 
 /**
- * Tool names owned by this plugin and their collision fallbacks.
+ * このプラグインが提供するツールの名前と、名前が衝突した場合の代替名
  */
 export const TOOL_ALIASES = {
 	x_search: "dsh_subscriptions_x_search",
@@ -17,7 +17,7 @@ export interface ToolRegistry {
 }
 
 /**
- * Register a tool under its canonical name, then a plugin-scoped alias.
+ * まずツールの正規名で登録を試し、失敗した場合はプラグイン固有の別名で試す
  *
  * @param registry - 登録先
  * @param definition - ツール定義

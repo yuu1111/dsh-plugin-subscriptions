@@ -9,9 +9,9 @@ const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 
 /**
- * A fetch implementation replaying queued responses per URL; records request
- * bodies. An `Error` entry rejects instead, simulating a transport failure that
- * arrives without any response.
+ * URL ごとに用意した応答を順番に返し、リクエストの本文を記録する fetch の実装
+ * 応答の代わりに `Error` が指定されている場合はリクエストを失敗させ、
+ * サーバーからの応答がない通信障害を再現する
  */
 function fakeFetch(script: Record<string, unknown[]>): {
 	fetchFn: typeof fetch;

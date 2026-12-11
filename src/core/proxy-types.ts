@@ -3,7 +3,7 @@
  */
 
 /**
- * Stored proxy configuration (the proxy.json shape).
+ * 保存済みのプロキシ設定（proxy.json の形式）
  */
 export interface ProxyConfig {
 	// Whether outbound subscription requests route through {@link url}.
@@ -19,7 +19,9 @@ export interface ProxyConfig {
 }
 
 /**
- * The proxy config as served to the client: secrets replaced by a flag.
+ * クライアントに返すプロキシ設定
+ *
+ * 機密情報は有無を示すフラグに置き換える
  */
 export interface ProxyConfigView {
 	enabled: boolean;
@@ -33,7 +35,7 @@ export interface ProxyConfigView {
 }
 
 /**
- * One `proxySet` payload.
+ * `proxySet` のペイロード 1 件
  */
 export interface ProxyInput {
 	enabled: boolean;
@@ -45,7 +47,7 @@ export interface ProxyInput {
 }
 
 /**
- * One `proxyTest` result.
+ * `proxyTest` の結果 1 件
  */
 export interface ProxyTestResult {
 	// Whether the destination answered with an HTTP status.
@@ -61,7 +63,9 @@ export interface ProxyTestResult {
 }
 
 /**
- * A draft proxy for one test probe (never persisted).
+ * 1 回の接続テストに使う保存前のプロキシ設定
+ *
+ * 永続化はしない
  */
 export interface ProxyDraft {
 	url: string;

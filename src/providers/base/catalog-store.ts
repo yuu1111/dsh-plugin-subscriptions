@@ -1,15 +1,21 @@
 /**
- * On-disk discovered-model-catalog cache at
- * `~/.dsh/plugins/subscriptions/models.json` — the durable half of each
- * provider's {@link ModelCatalogCache}. One entry per provider: the last
- * successfully discovered catalog with its fetch time, so capability metadata
- * (reasoning efforts) survives restarts and network failures.
+ * 検出したモデルカタログを `~/.dsh/plugins/subscriptions/models.json` に保存する、
+ * 各プロバイダーの {@link ModelCatalogCache} の永続化部分
  *
- * Unlike the auth store, this file is a cache: a missing, corrupt, or
- * malformed file silently reads as absent, because the next successful
- * discovery rewrites it. Loads are strictly validated — a malformed entry
- * passed through `resolveModel` would make the harness's metadata validation
- * throw on every call, which is worse than having no fallback at all.
+ * プロバイダーごとに 1 件、
+ * 最後に取得できたカタログを取得時刻とともに保存する
+ *
+ * これにより、再起動やネットワーク障害が
+ * あっても、能力のメタデータ（推論の努力度）が残る
+ *
+ * 認証ストアと違ってこのファイルはキャッシュなので、欠落・破損・形式不正は通知せず、
+ * ファイルがないものとして扱う
+ *
+ * 次にモデル検出に成功したときに書き直せるためである
+ * 読み込み時は厳密に検証する
+ *
+ * 不正な項目を `resolveModel` 経由で返すと、ハーネスの
+ * メタデータ検証が呼び出しのたびに例外を送出し、代替情報がない場合よりも状況が悪くなる
  */
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -24,23 +30,29 @@ import type { CatalogPersistence, CatalogSnapshot } from "./catalog-cache.js";
 import type { DiscoveredModel } from "./models.js";
 
 /**
- * Absolute path of the catalog store file.
+ * カタログストアファイルの絶対パス
  *
- * @returns `dshHomePath('plugins', 'subscriptions', 'models.json')`.
+ * @returns `dshHomePath('plugins', 'subscriptions', 'models.json')`
  */
 export function modelsFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "models.json");
 }
 
 /**
- * The raw file shape: one unvalidated snapshot per provider (the default
- * account's), plus `accounts[provider][account]` for every other account.
+ * ファイル上の未検証の構造
+ *
+ * プロバイダーごとに既定アカウントのスナップショットを 1 件持ち、
+ * それ以外のアカウントは `accounts[provider][account]` に格納する
  */
 type CatalogFile = Partial<Record<ProviderId, unknown>> & {
 	accounts?: unknown;
 };
 
-/** The per-account section of the file, or undefined when absent or malformed. */
+/**
+ * ファイル内のアカウント別セクション
+ *
+ * 存在しないか形式が不正なら `undefined`
+ */
 function accountSection(
 	store: CatalogFile,
 	provider: ProviderId,
@@ -54,11 +66,13 @@ function accountSection(
 }
 
 /**
- * Validate one persisted reasoning effort entry.
+ * 永続化した推論の努力度の項目 1 件を検証する
  *
- * @param entry - the raw effort entry.
- * @param seen - ids already accepted for this model; the new id is added on success.
- * @returns the validated effort, or undefined when malformed or duplicated.
+ * @param entry - 検証前の努力度の項目
+ * @param seen - このモデルですでに受け入れた ID の集合
+ *   検証に通ると新しい ID を追加する
+ * @returns 検証済みの努力度
+ *   形式が不正か ID が重複している場合は `undefined`
  */
 function sanitizeEffort(
 	entry: unknown,
@@ -89,7 +103,11 @@ function sanitizeEffort(
 	};
 }
 
-/** Validate one persisted reasoning block, or undefined when malformed. */
+/**
+ * 永続化した推論設定 1 件を検証する
+ *
+ * 形式が不正なら `undefined` を返す
+ */
 function sanitizeReasoning(
 	value: unknown,
 ): NonNullable<DiscoveredModel["reasoning"]> | undefined {
@@ -124,31 +142,31 @@ function sanitizeReasoning(
 }
 
 /**
- * Whether an optional field is absent or satisfies a check.
+ * 省略可能なフィールドが未設定か、検証条件を満たすかを判定する
  *
- * @param value - the raw field value.
- * @param check - the validity predicate for a present value.
- * @returns true when the field is absent or valid.
+ * @param value - 検証前のフィールド値
+ * @param check - 値が設定されている場合に妥当性を判定する関数
+ * @returns フィールドが未設定か、値が有効なら `true`
  */
 function absentOr(value: unknown, check: (value: unknown) => boolean): boolean {
 	return value === undefined || check(value);
 }
 
-/** Whether a value is a positive integer. */
+/** 値が正の整数かどうかを判定する */
 function isPositiveInteger(value: unknown): boolean {
 	return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
-/** Whether a value is a positive safe integer. */
+/** 値が正の安全な整数かどうかを判定する */
 function isPositiveSafeInteger(value: unknown): boolean {
 	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 /**
- * Whether a model's identity and numeric fields are well-formed.
+ * モデルを識別するフィールドと数値フィールドの形式を検証する
  *
- * @param raw - the raw persisted model.
- * @returns true when every present field has its expected type and range.
+ * @param raw - 永続化した検証前のモデル
+ * @returns 設定済みのすべてのフィールドが所定の型と範囲を満たしていれば `true`
  */
 function hasValidScalars(raw: Record<string, unknown>): boolean {
 	return (
@@ -169,10 +187,10 @@ function hasValidScalars(raw: Record<string, unknown>): boolean {
 }
 
 /**
- * Whether a model's enum-like and flag fields are well-formed.
+ * モデルの列挙値に相当するフィールドとフラグの形式を検証する
  *
- * @param raw - the raw persisted model.
- * @returns true when every present field holds one of its allowed values.
+ * @param raw - 永続化した検証前のモデル
+ * @returns 設定済みのすべてのフィールドが許可された値なら `true`
  */
 function hasValidFlags(raw: Record<string, unknown>): boolean {
 	return (
@@ -194,10 +212,11 @@ function hasValidFlags(raw: Record<string, unknown>): boolean {
 }
 
 /**
- * Validate one persisted Antigravity profile.
+ * 永続化した Antigravity のプロファイル 1 件を検証する
  *
- * @param profile - the raw profile.
- * @returns the validated profile, or undefined when malformed.
+ * @param profile - 検証前のプロファイル
+ * @returns 検証済みのプロファイル
+ *   形式が不正なら `undefined`
  */
 function sanitizeAntigravity(
 	profile: unknown,
@@ -231,13 +250,14 @@ function sanitizeAntigravity(
 }
 
 /**
- * A one-key object when the value is present, otherwise an empty object.
+ * 値があればキーを 1 つ持つオブジェクト、なければ空のオブジェクトを作る
  *
- * @typeParam K - the key name.
- * @typeParam V - the value type.
- * @param key - the property to set.
- * @param value - the value, or undefined to omit the property.
- * @returns an object ready to spread into a result.
+ * @typeParam K - キー名
+ * @typeParam V - 値の型
+ * @param key - 設定するプロパティ
+ * @param value - 設定する値
+ *   プロパティを省く場合は `undefined`
+ * @returns 結果のオブジェクトにスプレッドできるオブジェクト
  */
 function present<K extends string, V>(
 	key: K,
@@ -246,7 +266,11 @@ function present<K extends string, V>(
 	return value === undefined ? {} : ({ [key]: value } as { [P in K]?: V });
 }
 
-/** Validate one persisted model, or undefined when malformed. */
+/**
+ * 永続化したモデル 1 件を検証する
+ *
+ * 形式が不正なら `undefined` を返す
+ */
 function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 	if (!isRecord(value)) {
 		return undefined;
@@ -300,12 +324,16 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 }
 
 /**
- * Validate one persisted snapshot. Strict: any malformed field drops the
- * whole snapshot rather than repairing it — the next successful discovery
- * rewrites the entry anyway.
+ * 永続化したスナップショット 1 件を厳密に検証する
  *
- * @param value - the raw per-provider file entry.
- * @returns the validated snapshot, or undefined when unusable.
+ * 不正なフィールドが 1 つでもあれば、
+ * 修復せずにスナップショット全体を破棄する
+ *
+ * 次にモデル検出に成功したときに項目を書き直せるためである
+ *
+ * @param value - ファイル内のプロバイダー別の検証前の項目
+ * @returns 検証済みのスナップショット
+ *   利用できない場合は `undefined`
  */
 export function sanitizeSnapshot(value: unknown): CatalogSnapshot | undefined {
 	if (typeof value !== "object" || value === null) {
@@ -331,7 +359,11 @@ export function sanitizeSnapshot(value: unknown): CatalogSnapshot | undefined {
 	return { at: raw.at, models };
 }
 
-/** Read the whole file; missing or unparsable reads as an empty cache. */
+/**
+ * ファイル全体を読む
+ *
+ * ファイルが存在しないか解析できない場合は、空のキャッシュとして扱う
+ */
 async function readCatalogFile(path: string): Promise<CatalogFile> {
 	let text: string;
 	try {
@@ -360,7 +392,7 @@ async function readCatalogFile(path: string): Promise<CatalogFile> {
 // `FILE_SHARE_DELETE` (an indexer, antivirus scan, or a second dsh profile
 // reading the cache), surfacing as a transient `EPERM`/`EBUSY`/`EACCES` on
 // `rename` (issue #129). Retry briefly before giving the write up.
-/** Persist the whole file atomically (tmp file + rename). */
+/** 一時ファイルをリネームして、ファイル全体をアトミックに保存する */
 async function writeCatalogFile(
 	store: CatalogFile,
 	path: string,
@@ -376,7 +408,7 @@ async function writeCatalogFile(
 	}
 }
 
-/** Serialize snapshot updates so parallel account discoveries cannot erase siblings. */
+/** 複数アカウントで同時にモデルを検出しても他のアカウントの結果を消さないよう、スナップショットの更新を直列化する */
 const catalogWrites = new Map<string, Promise<void>>();
 
 function updateCatalogFile(
@@ -403,12 +435,13 @@ function updateCatalogFile(
 }
 
 /**
- * Build the durable half of one provider's catalog cache over the shared
- * models.json file. Snapshot mutations are serialized across providers/accounts.
+ * 共有の `models.json` ファイルを使い、1 プロバイダーのカタログキャッシュを永続化する
+ * スナップショットの変更は、プロバイダーやアカウントをまたいで直列化する
  *
- * @param provider - the provider route keying the file entry.
- * @param path - store file path; defaults to {@link modelsFilePath}.
- * @returns the persistence hooks for {@link ModelCatalogCache}.
+ * @param provider - ファイル内の項目のキーとなるプロバイダールート
+ * @param path - ストアファイルのパス
+ *   既定値は {@link modelsFilePath}
+ * @returns {@link ModelCatalogCache} の永続化フック
  */
 export function catalogStore(
 	provider: ProviderId,
@@ -437,15 +470,17 @@ export function catalogStore(
 }
 
 /**
- * The durable half of one NON-default account's catalog cache. The provider
- * entry belongs to the default account; every other account keeps its own
- * snapshot under `accounts[provider][account]`, so a working secondary login
- * survives restarts and network failures even when the default login is dead.
+ * 既定ではない 1 アカウントのカタログキャッシュを永続化する
  *
- * @param provider - the provider route.
- * @param account - the canonical account key.
- * @param path - store file path; defaults to {@link modelsFilePath}.
- * @returns the persistence hooks for {@link ModelCatalogCache}.
+ * プロバイダーの項目は
+ * 既定アカウント用であり、それ以外のアカウントのスナップショットは `accounts[provider][account]` に個別に保存する
+ * そのため、既定のログインが使えなくても、有効な別アカウントのカタログは再起動やネットワーク障害で失われない
+ *
+ * @param provider - プロバイダールート
+ * @param account - 正規のアカウントキー
+ * @param path - ストアファイルのパス
+ *   既定値は {@link modelsFilePath}
+ * @returns {@link ModelCatalogCache} の永続化フック
  */
 export function accountCatalogStore(
 	provider: ProviderId,

@@ -56,10 +56,12 @@ export interface ProviderModelEditorHandle {
 }
 
 /**
- * Embedded section of the account manager dialog. It owns the model draft
- * (visibility, effort, context, tools) but not its submission: the dialog
- * collects the draft through the handle and saves it with the account edits
- * in one go, so there is a single Save/Cancel pair.
+ * アカウント管理ダイアログに組み込むセクション
+ *
+ * モデル設定（表示の有無、
+ * 推論強度、コンテキスト、ツール）の下書きは保持するが、保存は行わない
+ * ダイアログがハンドルを通じて下書きを受け取り、アカウントの変更と一緒に
+ * 保存するため、保存とキャンセルのボタンは一組で済む
  */
 export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 	function ProviderModelEditor(

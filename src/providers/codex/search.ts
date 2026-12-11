@@ -47,7 +47,7 @@ export interface CodexWebSearchOptions {
 }
 
 /**
- * Search provider registered behind DSH's stock web_search tool and citation UI.
+ * DSH 標準の web_search ツールと出典表示 UI から使われる検索プロバイダー
  */
 export class CodexWebSearchProvider implements WebSearchProvider {
 	readonly id = CODEX_SEARCH_PROVIDER_ID;

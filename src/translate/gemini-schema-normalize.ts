@@ -13,7 +13,7 @@ import {
 	type UnionAnnotations,
 } from "./gemini-schema-merge.js";
 
-/** Whether a raw schema node represents solely JSON Schema `null`. */
+/** 生のスキーマノードが JSON Schema の `null` だけを表すか判定する */
 function isNullSchema(value: unknown): boolean {
 	if (!isRecord(value)) {
 		return false;
@@ -74,7 +74,7 @@ function typeBranchFields(node: Schema, rawType: string): Schema {
 	}
 }
 
-/** Expand a JSON Schema `type: [...]` array into single-type branches. */
+/** JSON Schema の `type: [...]` 配列を、型を1つずつ持つブランチに展開する */
 function expandTypeArray(node: Schema, types: readonly string[]): Schema[] {
 	const branches: Schema[] = [];
 	const seen = new Set<string>();
@@ -483,7 +483,7 @@ function emitTypeFields(
 }
 
 /**
- * Recursively normalize one preprocessed schema node for Copilot Gemini.
+ * 前処理済みのスキーマノード1件を、Copilot 経由の Gemini 向けに再帰的に正規化する
  *
  * @param input - 前処理済みのスキーマノード
  * @param isRoot - ルートノードか

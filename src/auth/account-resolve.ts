@@ -17,19 +17,20 @@ import type {
 } from "./session-types.js";
 
 /**
- * The stable identity of one session's account: Codex keys on workspace AND
- * user (email fallback, workspace-only for unidentified legacy sessions),
- * the others on their display identity, falling
- * back to a refresh-token hash for sessions stored before identity fields
- * existed. Logging the same account in again lands on the same key, so a
- * re-login updates in place instead of duplicating. (The hash fallback can
- * miss that dedup once for a legacy session re-logged with a now-known
- * identity — the duplicate is visible on the Settings page and can simply
- * be logged out.)
+ * セッションのアカウントを一意に識別する、再ログインでも変わらないキーを返す
  *
- * @param provider - the provider route.
- * @param session - the session to key.
- * @returns the account map key.
+ * Codex ではワークスペースとユーザーの両方を使う（ユーザー ID がなければメールアドレス、ユーザーを識別できない旧形式のセッションではワークスペースだけを使う）
+ *
+ * ほかのプロバイダーでは表示用の識別情報を使い、識別情報のフィールドができる前に保存されたセッションではリフレッシュトークンのハッシュを使う
+ * 同じアカウントで再ログインしてもキーは変わらないため、アカウントを追加せず既存のセッションを更新する
+ *
+ * ただし、ハッシュで識別した旧形式のセッションで再ログインし、新たに識別情報を取得できるようになった場合は、一度だけ重複することがある
+ *
+ * 重複したアカウントは設定ページに表示され、ログアウトすれば削除できる
+ *
+ * @param provider - プロバイダーのルート
+ * @param session - キーを求めるセッション
+ * @returns アカウントマップのキー
  */
 export function accountKeyOf(
 	provider: ProviderId,
@@ -90,7 +91,7 @@ function claimObject(value: unknown): Record<string, unknown> | undefined {
 }
 
 /**
- * Resolve only recorded aliases, not an ambiguous workspace-wide match.
+ * 記録済みのエイリアスだけを解決し、ワークスペース内で複数のアカウントに一致する参照は解決しない
  *
  * @param entry - プロバイダーのアカウント一覧
  * @param key - 解決するキー
@@ -117,11 +118,14 @@ export function resolveAccount(
 }
 
 /**
- * Resolve a Codex reference that is neither a stored key nor a recorded alias:
- * a config `account` may name the login email (as the other providers' keys
- * do) or the bare workspace ID that keys stored before per-user keys. Only an
- * unambiguous match resolves; two users sharing the workspace stay apart, and
- * the reference is returned unchanged so the caller reports it as missing.
+ * 保存済みキーにも記録済みのエイリアスにも一致しない Codex の参照を解決する
+ *
+ * 設定の `account` には、ほかのプロバイダーのキーと同様にログイン時のメールアドレスを指定できる
+ *
+ * また、ユーザー単位のキーを導入する前にキーとして使っていたワークスペース ID だけを指定してもよい
+ * 一致するアカウントが一つの場合だけ解決する
+ *
+ * 同じワークスペースにいるユーザーを混同しないよう、複数一致する場合は参照をそのまま返し、呼び出し元がアカウントを見つけられなかったことを報告する
  *
  * @param entry - Codex のアカウント一覧
  * @param reference - 設定などに書かれた参照
@@ -167,7 +171,7 @@ function codexUserKey(session: CodexSession): string | undefined {
 }
 
 /**
- * Upgrade one unambiguous email fallback to the stable user key.
+ * メールアドレスを代替キーとして使うアカウントが一意に決まる場合に、変更されないユーザーキーへ移行する
  *
  * @param entry - Codex のアカウント一覧
  * @param session - 保存するセッション
@@ -204,7 +208,9 @@ export function reconcileCodexIdentity(
 }
 
 /**
- * Migrate workspace-only keys once; retain collisions rather than discard credentials.
+ * ワークスペースだけで識別するキーを一度だけ移行する
+ *
+ * キーが衝突する場合は認証情報を破棄せず、元のエントリーを残す
  *
  * @param entry - Codex のアカウント一覧
  */
@@ -226,7 +232,7 @@ export function migrateCodex(entry: ProviderAccounts<CodexSession>): void {
 	}
 }
 
-/** Short stable hash for sessions without an identity field. */
+/** 識別情報のフィールドを持たないセッションに使う、短く再現可能なハッシュ */
 function tokenHash(refreshToken: string): string {
 	return `token-${createHash("sha256").update(refreshToken).digest("hex").slice(0, 16)}`;
 }

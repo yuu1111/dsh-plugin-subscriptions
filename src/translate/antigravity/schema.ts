@@ -16,7 +16,11 @@ function object(value: unknown): value is Schema {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Resolve local references before removing definitions; reject cycles and remote references. */
+/**
+ * 定義を取り除く前にローカル参照を解決する
+ *
+ * 循環参照やリモート参照は拒否する
+ */
 function resolve(
 	value: unknown,
 	root: Schema,
@@ -70,10 +74,14 @@ function resolve(
 	);
 }
 
-/** Numeric types widen to `number`: every integer is also a number. */
+/** 整数はすべて数値でもあるため、数値型の範囲を `number` に広げる */
 const NUMERIC = new Set(["integer", "number"]);
 
-/** The strings one alternative is limited to (`enum` or `const`), or undefined when unconstrained. */
+/**
+ * 代替スキーマ1件が許容する文字列（`enum` または `const`）
+ *
+ * 制約がなければ undefined
+ */
 function stringChoices(schema: Schema): string[] | undefined {
 	if (typeof schema.const === "string") {
 		return [schema.const];
@@ -148,12 +156,18 @@ function widenObject(members: readonly Schema[]): Schema {
 }
 
 /**
- * Fold schema alternatives into one shape this bridge can express, never
- * narrower than any alternative: picking one branch would make the tool
- * uncallable with the others' values, which is worse than a looser contract
- * the tool still validates. Objects keep the union of their properties and
- * only the fields every alternative requires; scalars of one type keep that
- * type (and a string choice union); anything heterogeneous is unconstrained.
+ * 代替スキーマを、このブリッジで表現でき、どの代替スキーマよりも狭くならない1つの
+ * 形にまとめる
+ *
+ * どれか1つを選ぶと他の代替スキーマの値ではツールを呼べなくなる
+ * それよりは制約を緩め、ツール側で引き続き検証するほうがよい
+ *
+ * オブジェクトでは
+ * 全代替スキーマのプロパティを残し、すべてで必須のフィールドだけを必須にする
+ * 同じスカラー型なら型を保ち、文字列なら許容値の和集合も保つ
+ *
+ * 型が混在する場合は
+ * 制約を付けない
  *
  * @param variants - 代替スキーマの一覧
  * @returns まとめたスキーマ
@@ -179,7 +193,11 @@ function widen(variants: readonly unknown[]): Schema {
 		: { type };
 }
 
-/** Merge `extra` into `schema`: properties and required accumulate, other keywords override. */
+/**
+ * `extra` を `schema` に統合する
+ *
+ * properties と required は追加し、他のキーワードは上書きする
+ */
 function absorb(schema: Schema, extra: Schema): void {
 	const { properties, required, ...rest } = extra;
 	Object.assign(schema, rest);
@@ -282,7 +300,7 @@ function copyCustomKey(out: Schema, key: string, value: unknown): void {
 	}
 }
 
-/** Keep property names intact while reducing schema keywords for Claude/GPT-OSS. */
+/** プロパティ名はそのままに、スキーマキーワードを Claude/GPT-OSS 向けに絞る */
 function custom(value: unknown): unknown {
 	if (!object(value)) {
 		return value;
@@ -301,7 +319,9 @@ function custom(value: unknown): unknown {
 }
 
 /**
- * Detach and normalize one tool's root object without changing the registry schema.
+ * ツール1件のルートオブジェクトを切り離して正規化する
+ *
+ * 登録元のスキーマは変更しない
  *
  * @param parameters - ツールの引数スキーマ
  * @param legacy - 旧形式で出力するか

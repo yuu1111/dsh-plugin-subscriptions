@@ -18,10 +18,10 @@ interface ProviderActionsProps {
 }
 
 /**
- * The login buttons of a provider that is not mid-login.
+ * ログイン処理が進行中でないプロバイダーのログインボタン
  *
- * @param props - the provider, its account count, and the login callback.
- * @returns the login or add-account controls.
+ * @param props - プロバイダー、アカウント数、ログインのコールバック
+ * @returns ログインまたはアカウント追加の操作欄
  */
 function AddAccountButtons(props: ProviderActionsProps) {
 	const { id, t, onLogin } = props;
@@ -84,10 +84,10 @@ function AddAccountButtons(props: ProviderActionsProps) {
 }
 
 /**
- * The action buttons in a provider card header.
+ * プロバイダーカードの見出しに並ぶ操作ボタン
  *
- * @param props - the provider state and action callbacks.
- * @returns the header action row.
+ * @param props - プロバイダーの状態と各操作のコールバック
+ * @returns 見出しの操作ボタンを並べた行
  */
 export function ProviderActions(props: ProviderActionsProps) {
 	const { id, providerDisabled, busy, toggleBusy, t } = props;

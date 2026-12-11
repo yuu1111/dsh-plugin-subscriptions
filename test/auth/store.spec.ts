@@ -36,7 +36,7 @@ after(() => {
 	}
 });
 
-/** A store path inside a temp directory removed when the file finishes. */
+/** このファイルのテスト終了時に削除する一時ディレクトリ内の保存先 */
 function storePath(): string {
 	const dir = mkdtempSync(join(tmpdir(), "store-spec-"));
 	TEMP_DIRS.push(dir);

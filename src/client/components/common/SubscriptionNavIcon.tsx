@@ -1,5 +1,7 @@
 /**
- * Decorative subscription-card glyph; the settings shell supplies its size.
+ * サブスクリプションカードを表す装飾アイコン
+ *
+ * サイズは設定画面のシェルで指定する
  */
 export function SubscriptionNavIcon({
 	size,

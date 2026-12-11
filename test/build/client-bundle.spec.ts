@@ -7,9 +7,9 @@ import { build } from "tsdown";
 import configs from "../../tsdown.config.js";
 
 /**
- * The static module table of the oldest supported shell (dsh 0.2.2-rc.5). Its
- * `require` answers only these exact ids and throws for any other, which stops
- * the whole client bundle from loading.
+ * サポート対象で最も古いシェル（dsh 0.2.2-rc.5）の静的モジュール一覧
+ * `require` はここにある ID だけを受け付ける。一覧にない ID では例外が発生し、
+ * クライアントバンドル全体を読み込めない
  */
 const SHELL_MODULE_TABLE = new Set([
 	"react",

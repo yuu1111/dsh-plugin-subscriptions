@@ -15,7 +15,7 @@ import type { UsageView, ViewKind } from "./view-types.js";
 import { buildUsageView } from "./window-view.js";
 
 /**
- * One account the dialog can switch to.
+ * ダイアログで切り替え先に選べるアカウント 1 件
  */
 export interface UsageAccount {
 	key: string;
@@ -27,7 +27,9 @@ export interface UsageAccount {
 }
 
 /**
- * A logged-in account as the auth store lists it, default first.
+ * 認証ストアに載るログイン済みアカウント
+ *
+ * 既定のアカウントが先頭
  */
 export interface LoggedInAccount {
 	key: string;
@@ -72,14 +74,18 @@ export interface UsageHistoryController {
 }
 
 /**
- * A payload naming a kind or scope the provider does not report.
+ * プロバイダーが報告していない種別またはスコープを指定するペイロード
  */
 export class UsageQueryRejected extends Error {}
 
 /**
- * An account key no stored entry can have: the view of it is the provider's
- * empty state with its provider total, which §4 shows when there is no
- * account at all.
+ * 保存済みエントリには存在しないアカウントキー
+ *
+ * このキーの表示には、プロバイダーの
+ * 空の状態とプロバイダー全体の合計を使う
+ *
+ * §4 では、アカウントが 1 件もない場合に
+ * この表示を使う
  */
 const NO_ACCOUNT = "";
 
@@ -91,7 +97,11 @@ const REJECTIONS = {
 			: `scope "${scope}" is not reported for kind "${kind}"`,
 } as const;
 
-/** The dialog's account list: logged-in first, in the card's order, then stored-only accounts in key order. */
+/**
+ * ダイアログのアカウント一覧
+ *
+ * 先にログイン済みのアカウントをカードの表示順で並べ、次に保存済み履歴にだけあるアカウントをキー順で並べる
+ */
 function usageAccounts(
 	loggedIn: readonly LoggedInAccount[],
 	stored: readonly string[],
@@ -111,9 +121,11 @@ function usageAccounts(
 }
 
 /**
- * Reject a kind or scope the view does not list, as an exact option: a kind
- * reported only with scopes (per-model windows) needs one of them. Checked
- * after reading, because only the view knows what is reported.
+ * 表示の選択肢と完全に一致しない種別やスコープは拒否する
+ *
+ * スコープ付きでのみ
+ * 報告される種別（モデル別ウィンドウ）には、そのスコープのどれかを指定する
+ * 報告済みの組み合わせが分かるのは表示を組み立てた後なので、読み込み後に検証する
  */
 function checkReported(view: UsageView, payload: AccountUsagePayload): void {
 	if (payload.kind === undefined) {
@@ -338,9 +350,11 @@ function failureOf(failure: unknown): Error {
 }
 
 /**
- * @param service - the usage reader.
- * @param loggedInAccounts - the provider's logged-in accounts, default first; a store read, no token refresh.
- * @param now - optional clock override for deterministic dashboard tests.
+ * @param service - 使用量を読み込むサービス
+ * @param loggedInAccounts - プロバイダーのログイン済みアカウント
+ *   既定のアカウントが先頭
+ *   ストアを読み取るだけで、トークンの更新は行わない
+ * @param now - ダッシュボードのテストで実行時刻に依存しないよう、時計を差し替えるためのオプション
  * @returns 使用量履歴のコントローラー
  */
 export function createUsageHistoryController(

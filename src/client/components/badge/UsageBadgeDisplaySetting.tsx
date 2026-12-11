@@ -36,7 +36,7 @@ function SelectChevron() {
 }
 
 /**
- * Browser-local display preference; never changes provider or account settings.
+ * 表示設定はブラウザー内にのみ保存し、プロバイダーやアカウントの設定は変更しない
  */
 export function UsageBadgeDisplaySetting({
 	t,

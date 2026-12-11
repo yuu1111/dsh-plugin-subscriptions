@@ -1,8 +1,10 @@
 /**
- * The service tier a Codex request runs at.
+ * Codex リクエストを実行するサービスティア
  */
 
 /**
- * One session's speed choice: standard routing or the fast (priority) tier.
+ * セッションごとの速度の選択
+ *
+ * 標準ルーティングまたは高速（優先）ティア
  */
 export type SpeedTier = "standard" | "fast";

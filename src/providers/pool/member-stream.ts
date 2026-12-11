@@ -12,7 +12,7 @@ import type { ConcretePoolMember } from "./family.js";
 import { memberLabel } from "./member-report.js";
 
 /**
- * A member whose stream has produced its first content chunk
+ * ストリームが最初の内容チャンクを返したメンバー
  */
 export interface StartedMember {
 	iterator: AsyncIterator<StreamChunk>;
@@ -21,15 +21,19 @@ export interface StartedMember {
 }
 
 /**
- * Open a member stream up to its first content chunk. Usage is metadata, not
- * delivered model content, and empty completions commonly send usage before
- * their terminal failure, so leading usage chunks are buffered.
+ * メンバーのストリームを開始し、最初の内容チャンクまで読み取る
  *
- * @param adapter - the member's provider adapter
- * @param options - the request being served
- * @param member - the member to attempt
- * @param deps - the pool's observers
- * @returns the opened stream with its first content chunk
+ * 使用量はメタデータであり、
+ * モデルが返した内容ではない
+ *
+ * 空の生成結果では最後のエラーより先に使用量が届くことが多いため、
+ * 内容に先行する使用量チャンクはバッファーに保持する
+ *
+ * @param adapter - メンバーのプロバイダーアダプター
+ * @param options - 処理するリクエスト
+ * @param member - 試行対象のメンバー
+ * @param deps - プールのオブザーバー
+ * @returns 開いたストリームと最初の内容チャンク
  */
 export async function startMember(
 	adapter: AccountAwareAdapter,
@@ -72,15 +76,16 @@ export async function startMember(
 }
 
 /**
- * Relay an opened member stream to the caller. Past the first content chunk
- * there is no clean attempt boundary: whatever the member does next (including
- * failing) reaches the caller as-is. The finally closes the member stream when
- * the CALLER walks away early (break / .return()) — manual iteration does not
- * propagate closure the way `yield*` would, and a half-consumed member stream
- * must not linger holding its connection.
+ * 開いたメンバーのストリームを呼び出し側へ中継する
  *
- * @param started - the opened member stream
- * @returns the member's chunks, leading usage first
+ * 最初の内容チャンクを送った後は、
+ * それまでの試行を切り離せないため、以後のチャンクもエラーもそのまま呼び出し側へ伝える
+ * 呼び出し側が `break` や `.return()` で途中終了した場合は、`finally` でメンバーのストリームを閉じる
+ * 手動で反復すると `yield*` のように終了が伝わらず、読みかけのストリームが接続を保持し続けるためである
+ *
+ * @param started - 開いたメンバーのストリーム
+ * @returns メンバーのチャンク
+ *   先行する使用量チャンクを最初に返す
  */
 export async function* relayMember(
 	started: StartedMember,

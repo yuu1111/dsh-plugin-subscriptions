@@ -6,11 +6,14 @@ import {
 } from "./rpc-types.js";
 
 /**
- * Structural face of `connection.fetch.register` shared by both dsh lines.
- * The 0.1.2-alpha typings list only `GET`/`HEAD` methods and no
- * `requestBody`, while the 0.1.5 line adds `POST` plus the body mode; the
- * runtime on both lines dispatches any declared method to the exact route,
- * so the route is typed here rather than against either line's declaration.
+ * dsh の両系列で使える `connection.fetch.register` の構造的な型
+ *
+ * 0.1.2-alpha の型定義には `GET`/`HEAD` のみがあり、`requestBody` はない
+ *
+ * 0.1.5 系列では `POST` とリクエストボディーのモードが加わる
+ * 両系列とも実行時には、宣言したどの HTTP メソッドも完全一致ルートにディスパッチされる
+ *
+ * そのため、どちらかの系列の型定義に依存せず、ここでルートの型を定義する
  */
 export interface FetchRouteCompat {
 	readonly path: string;
@@ -27,7 +30,7 @@ export type FetchRegisterCompat = (
 	route: FetchRouteCompat,
 ) => () => Promise<void>;
 
-/** Connection `client-request` envelope, as the browser rpc caller sends it. */
+/** ブラウザー側の RPC 呼び出し元が送信する Connection の `client-request` エンベロープ */
 interface ClientRequestEnvelope {
 	type: "client-request";
 	rpcId: string;
@@ -59,12 +62,10 @@ function serverResponse(rpcId: string, result: RpcResult<unknown>): Response {
 }
 
 /**
- * Wrap one endpoint's RPC handler as an exact Fetch route: decode the
- * `client-request` envelope the browser rpc caller posts, run the handler,
- * and answer with the matching `server-response` envelope — the same wire
- * contract the dedicated-channel bridge used to apply, reproduced here so
- * `rpc.call('/api', 'subscriptions-auth.<endpoint>', payload)` keeps working
- * unchanged on the browser side.
+ * エンドポイントの RPC ハンドラーを完全一致の Fetch ルートで包む
+ *
+ * ブラウザー側の RPC 呼び出し元が POST した `client-request` エンベロープをデコードし、ハンドラーを実行して、対応する `server-response` エンベロープを返す
+ * 以前の専用チャネルのブリッジと同じ通信仕様をここで再現するため、ブラウザー側の `rpc.call('/api', 'subscriptions-auth.<endpoint>', payload)` は変更せずに使える
  *
  * @param endpoint - エンドポイント名
  * @param handler - エンドポイントのハンドラー

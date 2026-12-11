@@ -7,11 +7,15 @@ import { createXSearchTool } from "../tools/x-search.js";
 import type { Runtime } from "./runtime.js";
 
 /**
- * Registers Codex behind the host's native web_search tool when the `web`
- * capability seam is mounted. The Codex switch gates this provider's
- * `available()` rather than the tool itself: turned off, the seam picks another
- * registered provider, whereas denying the tool per agent would take
- * web_search away from every other provider in the composition.
+ * `web` の機能拡張ポイントが利用可能な場合、ホスト標準の web_search ツールの
+ * プロバイダーとして Codex を登録する
+ *
+ * Codex の設定はツール自体ではなく、
+ * このプロバイダーの `available()` を切り替える
+ *
+ * 無効にすると別の登録済みプロバイダーが
+ * 選ばれるが、エージェント単位でツールを禁止すると、同じ構成にあるほかのプロバイダーでも
+ * web_search が使えなくなる
  *
  * @param runtime - プラグインのランタイム
  */
@@ -34,11 +38,11 @@ export function registerCodexWebSearch(runtime: Runtime): void {
 type ToolRegistry = Parameters<typeof registerWithAlias>[0];
 
 /**
- * Registers x_search and video_generate behind the grok tokens.
+ * Grok のトークンを使う x_search と video_generate を登録する
  *
- * @param registry - the host tool registry
- * @param grokTokens - the grok token source
- * @param registeredNames - receives the registered name of each tool
+ * @param registry - ホストのツールレジストリ
+ * @param grokTokens - Grok トークンの取得元
+ * @param registeredNames - 各ツールの登録名の格納先
  */
 function registerGrokTools(
 	registry: ToolRegistry,
@@ -57,11 +61,13 @@ function registerGrokTools(
 }
 
 /**
- * Registers image_generate, preferring codex and falling back to grok.
+ * image_generate を登録する
+ *
+ * Codex を優先し、使えなければ Grok に切り替える
  *
  * @param runtime - プラグインのランタイム
- * @param registry - the host tool registry
- * @param registeredNames - receives the registered name of the tool
+ * @param registry - ホストのツールレジストリ
+ * @param registeredNames - ツールの登録名の格納先
  */
 function registerImageTool(
 	runtime: Runtime,
@@ -87,12 +93,12 @@ function registerImageTool(
 }
 
 /**
- * Collects the registered tools a session has switched off.
+ * セッションで無効になっている登録済みツールを集める
  *
  * @param runtime - プラグインのランタイム
- * @param registeredNames - registered name of each tool by canonical name
- * @param at - creation time of the session
- * @returns registered names to deny for the session
+ * @param registeredNames - ツールの正規名から実際の登録名への対応
+ * @param at - セッションの作成時刻
+ * @returns そのセッションで使用を禁止するツールの登録名
  */
 function disabledTools(
 	runtime: Runtime,
@@ -132,9 +138,11 @@ function disabledTools(
 }
 
 /**
- * Registers x_search, video_generate and image_generate once the optional
- * `tools` service exists. x_search and video_generate follow the grok provider;
- * image_generate prefers the codex provider and falls back to grok.
+ * オプションの `tools` サービスが利用可能になった時点で、x_search、video_generate、
+ * image_generate を登録する
+ *
+ * x_search と video_generate は Grok プロバイダーを使う
+ * image_generate は Codex を優先し、使えなければ Grok に切り替える
  *
  * @param runtime - プラグインのランタイム
  */

@@ -117,7 +117,9 @@ function readFileRaw(): string | undefined {
 }
 
 /**
- * Read the current Claude Code session from its source of truth: macOS Keychain, falling back to the credentials file.
+ * 現在の Claude Code セッションを正規の保存先から読み取る
+ *
+ * macOS のキーチェーンを優先し、取得できなければ認証情報ファイルを参照する
  *
  * @returns 取得した認証情報、見つからなければ undefined
  */
@@ -154,7 +156,7 @@ function getKeychainAccountName(): string | undefined {
 	}
 }
 
-/** Merge fresh tokens into an existing raw blob, preserving unrelated fields. */
+/** 既存の未加工データに新しいトークンを反映し、トークンと無関係なフィールドは変更しない */
 function mergeIntoBlob(
 	existingRaw: string,
 	next: ClaudeSession,
@@ -173,14 +175,16 @@ function mergeIntoBlob(
 }
 
 /**
- * Write a refreshed session back to Claude Code's own credential store, so
- * the `claude` CLI and any other consumer of the same account see the token
- * we just rotated. A stale-blob mismatch (something else rotated it first)
- * is a no-op — the caller already has that other rotation via readClaudeCodeCredentials.
+ * 更新したセッションを Claude Code 自身の認証情報ストアに書き戻す
  *
- * @param next - the freshly refreshed session to persist.
- * @param expectedPriorAccessToken - the access token this refresh started from.
- * @returns whether the write-back succeeded.
+ * これにより、`claude` CLI や同じアカウントを使うほかのクライアントも、更新したトークンを参照できる
+ * 別のクライアントが先に更新し、保存されているデータが更新前と一致しない場合は何もしない
+ *
+ * 呼び出し元はすでに readClaudeCodeCredentials でその更新を取得している
+ *
+ * @param next - 保存する更新済みセッション
+ * @param expectedPriorAccessToken - 今回の更新を始めた時点のアクセストークン
+ * @returns 書き戻しに成功したかどうか
  */
 export function writeBackClaudeCodeCredentials(
 	next: ClaudeSession,
@@ -247,14 +251,14 @@ export function writeBackClaudeCodeCredentials(
 }
 
 /**
- * Refresh a Claude session, first checking whether Claude Code's own store
- * already holds a fresher token (rotated by the `claude` CLI or another
- * consumer) before hitting the OAuth endpoint ourselves — and writing our own
- * refresh back to that store so every consumer of the account stays synced.
+ * Claude セッションを更新する
  *
- * @param session - the session TokenManager wants refreshed.
- * @param doRefresh - the actual OAuth refresh-token grant (network call).
- * @returns the freshest available session.
+ * OAuth エンドポイントを呼び出す前に、`claude` CLI やほかのクライアントが更新した新しいトークンが Claude Code 自身の認証情報ストアにないか確かめる
+ * 自分で更新した場合は同じストアへ書き戻し、同じアカウントを使うすべてのクライアントで認証情報を揃える
+ *
+ * @param session - TokenManager が更新を求めるセッション
+ * @param doRefresh - OAuth のリフレッシュトークングラントを実行するネットワーク呼び出し
+ * @returns 取得できる最新のセッション
  */
 export async function refreshClaudeSynced(
 	session: ClaudeSession,

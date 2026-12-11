@@ -1,15 +1,25 @@
 /**
- * Subscriptions settings section: one card per subscription provider with an
- * OAuth login/logout flow driven by the node half's `/subscriptions-auth` RPC
- * channel. Login state lives server-side; the page polls `status` only while
- * a login attempt is busy, so an idle page never polls. Usage snapshots also synchronize
- * through a connection-local memory cache shared with the badge.
+ * サブスクリプション設定
  *
- * Every color resolves through a `--dsw-alias-*` design token (the ui-theme
- * design-platform.css values flip under `body[data-ds-dark-theme]`), and
- * every user-visible string goes through the locale-bound `t` of the
- * 'settings.subscriptions' namespace. Buttons and inputs take the
- * native settings vocabulary with shared, scoped control states.
+ * プロバイダーごとにカードを表示し、OAuth の
+ * ログイン・ログアウトには Node 側の `/subscriptions-auth` RPC チャネルを使う
+ * ログイン状態はサーバー側で保持する
+ *
+ * ページが `status` をポーリングするのは
+ * ログインの処理中だけで、待機中はポーリングしない
+ *
+ * 使用状況のスナップショットは、
+ * 接続単位のメモリーキャッシュをバッジと共有して同期する
+ *
+ * すべての色に `--dsw-alias-*` デザイントークンを使う
+ *
+ * ui-theme の
+ * design-platform.css の値は `body[data-ds-dark-theme]` で切り替わる
+ * ユーザーに表示する文言はすべて、ロケールが設定された
+ * 'settings.subscriptions' 名前空間の `t` で取得する
+ *
+ * ボタンと入力欄は
+ * ホストの設定画面のスタイルに合わせ、適用範囲を限定した操作状態のスタイルを共用する
  */
 
 import { useId, useState } from "react";
@@ -40,10 +50,11 @@ import type { SubscriptionProvider } from "../types.js";
 import type { SubscriptionsSectionProps } from "./section-props.js";
 
 /**
- * The Subscriptions settings page component.
+ * サブスクリプション設定ページのコンポーネント
  *
- * @param props - the slot inject face ({@link SubscriptionsSectionInjected}).
- * @returns the section body, or a notice while the RPC face is absent.
+ * @param props - スロットの注入用インターフェース（{@link SubscriptionsSectionInjected}）
+ * @returns セクションの本体
+ *   RPC インターフェースがなければ案内を表示する
  */
 export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const quotaMode = useQuotaDisplayMode();

@@ -1,5 +1,7 @@
 /**
- * Explain client-side gating; the server independently revalidates before spending.
+ * クライアント側で操作を制限する理由を返す
+ *
+ * サーバーはクレジットを消費する前に独自に再検証する
  *
  * @param usage - 使用状況のウィンドウとリセットクレジット
  * @param now - 現在のエポックミリ秒

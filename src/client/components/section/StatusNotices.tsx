@@ -17,7 +17,7 @@ export const CLIENT_VERSION_SOURCES: Record<
 };
 
 /**
- * Persistent risk & availability banner shown inside the Google Antigravity panel.
+ * Google Antigravity パネル内で常に表示する、リスクと利用可否の案内バナー
  */
 export function AntigravityRiskNotice({ t }: { t: SectionTranslate }) {
 	return (
@@ -35,7 +35,9 @@ export function AntigravityRiskNotice({ t }: { t: SectionTranslate }) {
 }
 
 /**
- * The CLI version a route presents, beside the provider name; nothing for routes without one.
+ * ルートが提示する CLI バージョンをプロバイダー名の横に表示する
+ *
+ * バージョンのないルートでは何も表示しない
  */
 export function ClientVersionTag({
 	clientVersion,

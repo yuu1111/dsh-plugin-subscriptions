@@ -1,6 +1,5 @@
 /**
- * Responses SSE event shapes, payload validation, usage mapping and failure
- * classification.
+ * Responses SSE のイベント型、ペイロードの検証、使用量の変換、失敗の分類
  */
 
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
@@ -15,7 +14,7 @@ import { isAbsent } from "../core/is-absent.js";
 import { isRecord } from "../core/is-record.js";
 
 /**
- * The subset of Responses SSE event shapes this translator reads.
+ * この変換処理が読み取る Responses SSE イベントの型のサブセット
  */
 export interface ResponsesStreamEvent {
 	type: string;
@@ -60,7 +59,7 @@ export interface ResponsesStreamEvent {
 }
 
 /**
- * Responses `usage` object shape.
+ * Responses の `usage` オブジェクトの構造
  */
 export interface ResponsesUsage {
 	input_tokens: number;
@@ -70,11 +69,13 @@ export interface ResponsesUsage {
 }
 
 /**
- * Map Responses usage to disjoint harness counts (cached input is subtracted
- * out of `inputTokens` and reported as `cacheReadTokens`).
+ * Responses の使用量を、重複のないハーネスの集計値に変換する
  *
- * @param usage - wire usage from `response.completed`.
- * @returns harness token usage.
+ * キャッシュ済みの入力は
+ * `inputTokens` から差し引き、`cacheReadTokens` に計上する
+ *
+ * @param usage - `response.completed` で受け取った使用量
+ * @returns ハーネス形式のトークン使用量
  */
 export function mapResponsesUsage(usage: ResponsesUsage): TokenUsage {
 	const cached = usage.input_tokens_details?.cached_tokens;
@@ -88,15 +89,19 @@ export function mapResponsesUsage(usage: ResponsesUsage): TokenUsage {
 }
 
 /**
- * Read the provider's own backoff hint off a Responses error payload.
+ * Responses のエラーペイロードから、プロバイダーが指定するリトライ待機時間を読み取る
  *
- * Overload shedding arrives as
- * `{"error":{"code":"server_is_overloaded","headers":{"retry-after":"317","retry-after-ms":"317000"}}}`.
- * The retry plugin honours `providerRetryAfterMs` for every retryable code
- * (see `httpLlmError`), so surfacing it here replaces a blind exponential
- * backoff with the delay upstream actually asked for.
- * @param headers - the error payload's `headers` member, when present.
- * @returns the wait in ms, or undefined when the payload carried none.
+ * 過負荷による拒否は次の形式で届く
+ * `{"error":{"code":"server_is_overloaded","headers":{"retry-after":"317","retry-after-ms":"317000"}}}`
+ * リトライプラグインはリトライ可能なすべてのコードで `providerRetryAfterMs` を使う
+ * （`httpLlmError` を参照）
+ *
+ * この値を渡すと、一律の指数バックオフではなく、
+ * 上流が実際に指定した時間だけ待機する
+ * @param headers - エラーペイロードに含まれる `headers` メンバー
+ *   存在する場合のみ
+ * @returns ミリ秒単位の待機時間
+ *   ペイロードに指定がなければ undefined
  */
 function retryAfterMsFromPayload(headers: unknown): number | undefined {
 	if (typeof headers !== "object" || headers === null) {
@@ -126,12 +131,14 @@ function retryAfterMsFromPayload(headers: unknown): number | undefined {
 }
 
 /**
- * Classify a Responses failure payload into a thrown LlmError.
+ * Responses の失敗ペイロードを分類し、スロー用の LlmError に変換する
  *
- * @param code - provider error code, when present.
- * @param message - provider error message, when present.
- * @param headers - the payload's `headers` member, carrying `retry-after`.
- * @returns the mapped error (context overflow, quota, otherwise SERVER).
+ * @param code - プロバイダーのエラーコード
+ *   存在する場合のみ
+ * @param message - プロバイダーのエラーメッセージ
+ *   存在する場合のみ
+ * @param headers - ペイロード内の `retry-after` を含む `headers` メンバー
+ * @returns 変換後のエラー（コンテキスト上限超過、クォータ、それ以外は SERVER）
  */
 export function responsesFailure(
 	code: string | undefined,
@@ -205,12 +212,16 @@ function isStreamResponse(value: unknown): boolean {
 }
 
 /**
- * Check the fields {@link ResponsesStreamTranslator} reads. Failure payloads
- * (`code`, `message`, `error`) are not checked: a gateway that sends a numeric
- * `code` must still surface its real failure, not a generic malformed-payload one.
+ * {@link ResponsesStreamTranslator} が読み取るフィールドを検証する
  *
- * @param value - the parsed SSE payload.
- * @returns true when the payload is a well-typed Responses stream event.
+ * 失敗ペイロード
+ * （`code`、`message`、`error`）は検証しない
+ *
+ * ゲートウェイが数値の `code` を送っても、
+ * 一般的なペイロード形式エラーではなく、実際の失敗を通知する必要がある
+ *
+ * @param value - パース済みの SSE ペイロード
+ * @returns ペイロードが Responses のストリームイベントの型に合致すれば true
  */
 export function isResponsesStreamEvent(
 	value: unknown,

@@ -78,15 +78,17 @@ function rebindReplay(
 }
 
 /**
- * Bind opaque provider replay to the concrete account/model behind a public route alias.
+ * 中身を解釈しないプロバイダー固有の再生状態を、公開ルートの別名が指す実際のアカウントとモデルに結び付ける
  *
- * This is the one path the pool member, independent-entry and direct-fallback
- * routes all reach, so it is also where a finished request is reported to
- * `onRequestEnd`. The report runs in `finally`, so it
- * covers a stream that ends normally, throws, or is closed early: the pool
- * closes a member with `return()` after a failed-before-output attempt that
- * may already have yielded usage, and DSH counts such attempts too. Only the
- * last usage chunk counts, and a stream without one reports nothing.
+ * プールメンバー、独立エントリー、直接フォールバックの各ルートが共通してここを通るため、
+ * 終了したリクエストもここから `onRequestEnd` に通知する
+ *
+ * 通知は `finally` で行うので、
+ * ストリームが正常終了した場合、例外を送出した場合、途中で閉じられた場合のいずれも対象となる
+ * プールでは、出力前に失敗した試行を `return()` で閉じるが、その前に使用量が返っている場合があり、
+ * DSH はその試行も集計する
+ *
+ * 最後の使用量チャンクだけを集計対象とし、使用量のチャンクがなければ通知しない
  *
  * @param adapter - アカウント指定でストリームするアダプター
  * @param options - 生成オプション

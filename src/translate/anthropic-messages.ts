@@ -33,7 +33,7 @@ import type {
 } from "./resolved.js";
 
 /**
- * The messages to send, plus the binding the response to them must record.
+ * 送信するメッセージと、その応答に記録する必要がある関連付け情報
  */
 export interface AnthropicMessagesAssembly {
 	messages: AnthropicMessage[];
@@ -42,7 +42,7 @@ export interface AnthropicMessagesAssembly {
 	replayedThinking: number;
 }
 
-/** Preserve native image blocks, retaining the existing text-only wire shape. */
+/** ネイティブの画像ブロックを保持しつつ、テキストだけの場合は従来のワイヤ形式を保つ */
 function toolResultContent(
 	block: ResolvedToolResultBlock,
 ): string | Record<string, unknown>[] {
@@ -73,17 +73,27 @@ function toolResultContent(
 }
 
 /**
- * Move a user message's `tool_result` blocks into one contiguous run at the
- * front, preserving the relative order of both groups.
+ * ユーザーメッセージの `tool_result` ブロックを切れ目のないひとまとまりにして
+ * 先頭へ移す
  *
- * Anthropic answers every `tool_use` against the blocks that *lead* the next
- * message, so a block of any other kind before or between the results reads
- * as a call left unanswered and the request is rejected. The harness merges
- * everything queued for one user turn into a single message, and a parallel
- * tool batch arrives as one result message per call, so any context spliced
- * mid-batch lands between two results. Restoring the run here keeps that
- * independent of delivery order. Order *among* the results does not matter.
- * @param message - one assembled user message, reordered in place.
+ * 結果ブロック同士とそれ以外のブロック同士の相対順序はそれぞれ保つ
+ *
+ * Anthropic はすべての `tool_use` に対する応答を、次のメッセージの*先頭*から探す
+ * そのため、結果の前や間に別のブロックがあると、応答のない呼び出しがあると見なして
+ * リクエストを拒否する
+ *
+ * ハーネスはユーザーの1ターン分の内容を1つのメッセージにまとめ、
+ * 並列ツール呼び出しでは結果が呼び出しごとに別のメッセージとして届く
+ *
+ * このため、
+ * 途中で追加された文脈は結果と結果の間に入る
+ *
+ * ここでまとめ直せば、到着順にかかわらず
+ * 結果を先頭に置ける
+ *
+ * 結果*同士*の順序は問われない
+ * @param message - 組み立て済みのユーザーメッセージ1件
+ *   元のオブジェクト内で並べ替える
  */
 function leadWithToolResults(message: AnthropicMessage): void {
 	const firstOther = message.content.findIndex(
@@ -105,7 +115,7 @@ function leadWithToolResults(message: AnthropicMessage): void {
 	];
 }
 
-/** One wire message under assembly, with the responses that started in it. */
+/** 組み立て中のワイヤメッセージ1件と、その中で始まったレスポンス */
 interface WorkingMessage {
 	role: "user" | "assistant";
 	content: Record<string, unknown>[];
@@ -113,13 +123,14 @@ interface WorkingMessage {
 }
 
 /**
- * Turn one history content block into its wire block.
+ * 履歴内のコンテンツブロック1件をワイヤブロックに変換する
  *
- * @param message - the message holding the block.
- * @param block - the content block.
- * @param position - the block's position in the message.
- * @param ctx - the history, tool-id mapping and placeholder registry of the request.
- * @returns the wire block, or undefined when nothing is sent for it.
+ * @param message - ブロックを含むメッセージ
+ * @param block - コンテンツブロック
+ * @param position - メッセージ内でのブロックの位置
+ * @param ctx - リクエストの履歴、ツール ID の対応表、プレースホルダーの一覧
+ * @returns ワイヤブロック
+ *   送信する内容がない場合は undefined
  */
 function toWireBlock(
 	message: TranslatableMessage,
@@ -187,11 +198,11 @@ function toWireBlock(
 }
 
 /**
- * Turn a tool-role message into its `tool_result` wire block.
+ * ツールロールのメッセージを `tool_result` ワイヤブロックに変換する
  *
- * @param message - the tool-role message.
- * @param toolId - maps a stored tool-call id to its wire id.
- * @returns the wire block.
+ * @param message - ツールロールのメッセージ
+ * @param toolId - 保存済みのツール呼び出し ID をワイヤ ID に変換する関数
+ * @returns ワイヤブロック
  */
 function toolResultWireBlock(
 	message: TranslatableMessage,
@@ -214,10 +225,13 @@ function toolResultWireBlock(
 }
 
 /**
- * Lead a user message with its tool results, leaving other roles alone.
+ * ユーザーメッセージではツール結果を先頭に置く
  *
- * @param message - one assembled message, reordered in place.
- * @returns the same message.
+ * ほかのロールは変更しない
+ *
+ * @param message - 組み立て済みのメッセージ1件
+ *   元のオブジェクト内で並べ替える
+ * @returns 同じメッセージ
  */
 function withLeadingToolResults(message: AnthropicMessage): AnthropicMessage {
 	if (message.role === "user") {
@@ -227,12 +241,13 @@ function withLeadingToolResults(message: AnthropicMessage): AnthropicMessage {
 }
 
 /**
- * Add blocks to the last wire message when it has the same role, else start a new message.
+ * ロールが同じなら最後のワイヤメッセージにブロックを追加し、異なるなら新しいメッセージを作る
  *
- * @param out - the wire messages so far, extended in place.
- * @param role - the role of the blocks.
- * @param blocks - the wire blocks to add.
- * @returns true when a new message was started.
+ * @param out - ここまでのワイヤメッセージ
+ *   元の配列に追加する
+ * @param role - ブロックのロール
+ * @param blocks - 追加するワイヤブロック
+ * @returns 新しいメッセージを作った場合は true
  */
 function appendWireBlocks(
 	out: AnthropicMessage[],
@@ -251,13 +266,14 @@ function appendWireBlocks(
 }
 
 /**
- * Turn the history into wire messages, merging consecutive same-role ones.
+ * 履歴をワイヤメッセージに変換し、同じロールが連続する場合は結合する
  *
- * @param messages - ordered conversation messages.
- * @param history - the replay metadata of the history; response records get their wire message index.
- * @param toolId - maps a stored tool-call id to its wire id.
- * @param placeholders - receives the placeholder block of each replayable thinking block.
- * @returns the wire messages.
+ * @param messages - 会話順に並んだメッセージ
+ * @param history - 履歴のリプレイ用メタデータ
+ *   各レスポンスの記録にワイヤメッセージのインデックスを設定する
+ * @param toolId - 保存済みのツール呼び出し ID をワイヤ ID に変換する関数
+ * @param placeholders - 再送可能な各推論ブロックのプレースホルダーを受け取る
+ * @returns ワイヤメッセージ
  */
 function buildWireMessages(
 	messages: readonly TranslatableMessage[],
@@ -299,13 +315,14 @@ function buildWireMessages(
 }
 
 /**
- * Compute the prefix digest at each response's start and return the hash of the whole request.
+ * 各レスポンスの開始位置でプレフィックスダイジェストを計算し、リクエスト全体のハッシュを返す
  *
- * @param working - the wire messages as currently assembled.
- * @param history - the replay metadata; each response's `prefixHere` is rewritten.
- * @param placeholders - placeholder blocks, which are left out of the prefix.
- * @param base - the request-level prefix.
- * @returns the hash covering every message.
+ * @param working - ここまでに組み立てたワイヤメッセージ
+ * @param history - リプレイ用メタデータ
+ *   各レスポンスの `prefixHere` を書き換える
+ * @param placeholders - プレフィックスに含めないプレースホルダーブロック
+ * @param base - リクエスト単位のプレフィックス
+ * @returns 全メッセージを含むハッシュ
  */
 function hashPrefixes(
 	working: readonly WorkingMessage[],
@@ -336,12 +353,12 @@ function hashPrefixes(
 }
 
 /**
- * Drop unchosen thinking, omit messages left empty and merge newly adjacent same-role messages.
+ * 採用しなかった推論を取り除き、空になったメッセージを省き、新たに隣り合った同じロールのメッセージを結合する
  *
- * @param working - the wire messages as currently assembled.
- * @param placeholders - placeholder blocks and their candidate indexes.
- * @param chosen - the candidate indexes to send.
- * @returns the compacted messages and whether any message was omitted.
+ * @param working - ここまでに組み立てたワイヤメッセージ
+ * @param placeholders - プレースホルダーブロックと対応する候補のインデックス
+ * @param chosen - 送信する候補のインデックス
+ * @returns 整理後のメッセージと、省略したメッセージがあるかどうか
  */
 function compactWorking(
 	working: readonly WorkingMessage[],
@@ -377,13 +394,13 @@ function compactWorking(
 }
 
 /**
- * Replace each placeholder by its signed thinking block, or drop it when unchosen.
+ * 各プレースホルダーを対応する署名付き推論ブロックに置き換え、採用されていなければ取り除く
  *
- * @param working - the settled wire messages.
- * @param placeholders - placeholder blocks and their candidate indexes.
- * @param chosen - the candidate indexes to send.
- * @param history - the replay metadata holding the candidates.
- * @returns the final messages, the thinking blocks replayed and the digest of the last one.
+ * @param working - 確定済みのワイヤメッセージ
+ * @param placeholders - プレースホルダーブロックと対応する候補のインデックス
+ * @param chosen - 送信する候補のインデックス
+ * @param history - 候補を保持するリプレイ用メタデータ
+ * @returns 最終的なメッセージ、再送した推論ブロック、および最後に再送したブロックのダイジェスト
  */
 function resolvePlaceholders(
 	working: readonly WorkingMessage[],
@@ -419,31 +436,45 @@ function resolvePlaceholders(
 }
 
 /**
- * Convert harness messages into Anthropic messages. Consecutive same-role
- * messages merge into one message with multiple content blocks; tool results
- * arrive as user messages with `tool_result` blocks, which a merged user
- * message keeps in one leading run ({@link leadWithToolResults}); system-role
- * messages before the conversation starts are handled by
- * {@link toAnthropicSystem} and skipped here, while a later one rides in
- * place as a user-role `<system-reminder>` block.
- * Images must arrive pre-resolved ({@link TranslatableMessage}); an
- * unresolved ImageBlock is skipped because its bytes are unreachable here.
+ * ハーネスのメッセージを Anthropic のメッセージに変換する
  *
- * Reasoning blocks are replayed as signed `thinking` / `redacted_thinking`
- * blocks, in their original position, only for responses of the request's
- * own route and model whose binding still holds ({@link selectThinking}):
- * the prefix each was produced after is computed here from the request being
- * built, so a changed system prompt, tool set or earlier message drops the
- * thinking that depended on it while the rest of the history is sent as before.
+ * 同じロールが連続する場合は
+ * 複数のコンテンツブロックを持つ1つのメッセージにまとめる
  *
- * Tool-call ids the Messages API refuses, such as the OpenAI Codex route's
- * `call_…|fc_…`, go out in an accepted form that is the same on every request
- * ({@link anthropicToolIds}); accepted ids and the stored history are unchanged.
+ * ツール結果は `tool_result`
+ * ブロックを持つユーザーメッセージになり、結合後も結果を先頭にまとめて配置する
+ * （{@link leadWithToolResults}）
  *
- * @param messages - ordered conversation messages with resolved images.
- * @param replay - the request's route, model and request-level prefix;
- * omitted, no reasoning is replayed.
- * @returns the messages and the binding the response to them must record.
+ * 会話開始前のシステムロールのメッセージは
+ * {@link toAnthropicSystem} が処理するため、ここではスキップする
+ *
+ * 開始後のものは
+ * ユーザーロールの `<system-reminder>` ブロックとして元の位置に残す
+ * 画像はあらかじめ解決済みでなければならない（{@link TranslatableMessage}）
+ * 未解決の ImageBlock はここで画像のバイト列を取得できないため、スキップする
+ *
+ * 推論ブロックは、今回のリクエストと同じルートおよびモデルのレスポンスで、かつ
+ * 関連付けがまだ有効な場合に限り、署名付きの `thinking` / `redacted_thinking`
+ * ブロックとして元の位置に再送する（{@link selectThinking}）
+ *
+ * 元のブロックの直前に
+ * あったプレフィックスを、組み立て中のリクエストに基づいて計算するため、システム
+ * プロンプトやツール集合、それ以前のメッセージが変わると、関連付けられた推論は
+ * 省略する
+ *
+ * 残りの履歴は従来どおり送信する
+ *
+ * OpenAI Codex ルートの `call_…|fc_…` など、Messages API が拒否するツール呼び出し ID は、
+ * 毎回同じ有効な形式に変換して送る（{@link anthropicToolIds}）
+ *
+ * 受理される ID や保存済みの
+ * 履歴は変更しない
+ *
+ * @param messages - 会話順に並んだメッセージ
+ *   画像は解決済み
+ * @param replay - リクエストのルート、モデル、リクエスト単位のプレフィックス
+ * 省略すると推論を再送しない
+ * @returns メッセージと、その応答に記録する必要がある関連付け情報
  */
 export function assembleAnthropicMessages(
 	messages: readonly TranslatableMessage[],
@@ -451,7 +482,7 @@ export function assembleAnthropicMessages(
 ): AnthropicMessagesAssembly {
 	const history = replayHistory(messages, replay);
 	const toolId = anthropicToolIds(messages);
-	/** Placeholder object of each candidate, so the final position is known before choosing. */
+	/** 採用する候補を選ぶ前に最終位置が分かるよう、各候補に用意するプレースホルダーオブジェクト */
 	const placeholders = new Map<Record<string, unknown>, number>();
 	const out = buildWireMessages(messages, history, toolId, placeholders);
 	// The prefix of every position: the request base, then each message's role
@@ -497,11 +528,13 @@ export function assembleAnthropicMessages(
 }
 
 /**
- * Convert harness messages into Anthropic messages ({@link assembleAnthropicMessages}).
+ * ハーネスのメッセージを Anthropic のメッセージに変換する（{@link assembleAnthropicMessages}）
  *
- * @param messages - ordered conversation messages with resolved images.
- * @param replay - the request's route, model and request-level prefix; omitted, no reasoning is replayed.
- * @returns Anthropic messages in conversation order.
+ * @param messages - 会話順に並んだメッセージ
+ *   画像は解決済み
+ * @param replay - リクエストのルート、モデル、リクエスト単位のプレフィックス
+ *   省略すると推論を再送しない
+ * @returns 会話順に並んだ Anthropic メッセージ
  */
 export function toAnthropicMessages(
 	messages: readonly TranslatableMessage[],
@@ -511,22 +544,30 @@ export function toAnthropicMessages(
 }
 
 /**
- * Mark the conversation's cache breakpoints in place: the last content block,
- * then one every {@link CACHE_BLOCK_STRIDE} blocks backwards, {@link
- * MESSAGE_CACHE_BREAKPOINTS} in total.
+ * 会話にキャッシュのブレークポイントを直接付ける
  *
- * The history is append-only, so the block one request marks last is
- * byte-identical in the next — that entry is what the next request reads.
- * Marks are counted across the flattened block sequence, not per message,
- * because the lookback window Anthropic walks counts blocks the same way.
+ * 最後のコンテンツブロックから
+ * {@link CACHE_BLOCK_STRIDE} ブロックずつさかのぼり、合計 {@link
+ * MESSAGE_CACHE_BREAKPOINTS} 個付ける
  *
- * Anthropic rejects a `cache_control` on a `thinking` or `redacted_thinking`
- * block (HTTP 400), so a mark that would land on one moves to the nearest
- * earlier block that can carry it; the prefix it caches still includes the
- * thinking block, which the next mark's lookback spans either way.
+ * 履歴は末尾に追加するだけなので、あるリクエストで最後にマークしたブロックは次の
+ * リクエストでもバイト単位で一致し、そのエントリを次のリクエストで読み取る
+ * Anthropic の探索範囲と同じ数え方になるよう、マーカーの間隔はメッセージごとではなく
+ * 全体を平坦化したブロック列で数える
  *
- * @param messages - assembled Anthropic messages, marked in place.
- * @param ttl - cache lifetime for every mark; defaults to five minutes.
+ * Anthropic は `thinking` または `redacted_thinking` ブロックの `cache_control` を
+ * 拒否する（HTTP 400）
+ *
+ * そこにマーカーを付けるはずだった場合は、マーカーを付けられる
+ * 直近の先行ブロックに移す
+ *
+ * 次のマーカーの探索範囲にはどちらの場合でも推論ブロックが
+ * 含まれるため、キャッシュされるプレフィックスには引き続きそのブロックが含まれる
+ *
+ * @param messages - 組み立て済みの Anthropic メッセージ
+ *   元のオブジェクトにマーカーを付ける
+ * @param ttl - 全マーカーで使うキャッシュの有効期間
+ *   既定値は5分
  */
 export function markMessageCache(
 	messages: readonly AnthropicMessage[],

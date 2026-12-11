@@ -7,7 +7,7 @@ import type {
 import { withToolResultImages } from "./resolved.js";
 
 /**
- * Assembled `instructions` + `input` pair for one Responses request.
+ * 1件の Responses リクエスト向けに組み立てた `instructions` と `input` の組
  */
 export interface ResponsesRequestInput {
 	instructions?: string;
@@ -15,14 +15,18 @@ export interface ResponsesRequestInput {
 }
 
 /**
- * One COMPLETED reasoning output item captured off a response, replayed as
- * the complete item on a later request of the same conversation. The
- * Responses input schema does not treat a reasoning item's `id` or
- * `summary` as optional — a bare `{ type, encrypted_content }` is not a
- * valid input item — so the capture keeps the item's gateway id (as it
- * arrived on the done event), its summary parts, its status, and the
- * encrypted payload. `encrypted_content` is the only required field here:
- * items without one are simply never captured.
+ * レスポンスから取り出した完了済みの推論出力アイテム1件
+ *
+ * 同じ会話の後続リクエストで
+ * 完全なアイテムとして再送する
+ *
+ * Responses の入力スキーマでは推論アイテムの `id` と
+ * `summary` は省略できず、`{ type, encrypted_content }` だけでは有効な入力にならない
+ * そのため、ゲートウェイのアイテム ID（done イベントで届いた値）、要約の各要素、
+ * ステータス、暗号化ペイロードを記録する
+ *
+ * ここで必須なのは `encrypted_content` だけで、
+ * これを持たないアイテムは記録しない
  */
 export interface ReasoningReplayItem {
 	type: "reasoning";
@@ -36,7 +40,7 @@ export interface ReasoningReplayItem {
 	encrypted_content: string;
 }
 
-/** Flatten a tool result's content to plain text for `function_call_output`. */
+/** `function_call_output` 用に、ツール結果の内容をプレーンテキストにまとめる */
 function toolResultText(block: ResolvedToolResultBlock): string {
 	return block.content
 		.map((part) => (part.type === "text" ? part.text : ""))
@@ -178,23 +182,35 @@ function appendMessageItems(
 }
 
 /**
- * Convert harness messages into Responses `instructions` + `input` items.
- * System-role messages become `instructions`; an explicit `system` argument
- * wins over them when both exist. Reasoning blocks are never replayed in
- * their text form: a Responses model continuing past a tool call needs its
- * reasoning back as the provider's completed reasoning items (id, summary,
- * and the ENCRYPTED payload), so `reasoningFor` may resolve per-call
- * captured items, replayed ahead of the matching function_call item. Images
- * must arrive pre-resolved
- * ({@link TranslatableMessage}); an unresolved ImageBlock is skipped because
- * its bytes are unreachable here.
+ * ハーネスのメッセージを Responses の `instructions` と `input` アイテムに変換する
+ * システムロールのメッセージは `instructions` になる
  *
- * @param messages - ordered conversation messages with resolved images.
- * @param system - explicit system prompt, which takes precedence.
- * @param reasoningFor - resolves one tool call id to the COMPLETED reasoning
- *   items captured for it (id, summary, status, encrypted payload), replayed
- *   ahead of the matching function_call item, when the adapter kept them.
- * @returns request fields ready to merge into the request body.
+ * 明示的な `system` 引数もある場合は
+ * そちらを優先する
+ *
+ * 推論ブロックはテキストのまま再送しない
+ *
+ * ツール呼び出しの後も処理を
+ * 続ける Responses モデルには、プロバイダーの完了済み推論アイテム（ID、要約、暗号化済み
+ * ペイロード）を返す必要がある
+ *
+ * そのため `reasoningFor` で呼び出しごとに記録したアイテムを
+ * 取得し、対応する function_call アイテムの前に再送できる
+ *
+ * 画像はあらかじめ解決済みで
+ * なければならない（{@link TranslatableMessage}）
+ *
+ * 未解決の ImageBlock はここで画像の
+ * バイト列を取得できないため、スキップする
+ *
+ * @param messages - 会話順に並んだメッセージ
+ *   画像は解決済み
+ * @param system - 優先して使う明示的なシステムプロンプト
+ * @param reasoningFor - アダプターが保持していれば、ツール呼び出し ID に対応する完了済みの
+ *   推論アイテム（ID、要約、ステータス、暗号化ペイロード）を取得する
+ *   取得したアイテムは
+ *   対応する function_call アイテムの前に再送する
+ * @returns リクエスト本文にマージできるフィールド
  */
 export function toResponsesInput(
 	messages: readonly TranslatableMessage[],
@@ -231,16 +247,18 @@ export function toResponsesInput(
 }
 
 /**
- * Map harness tool schemas to Responses function tools.
+ * ハーネスのツールスキーマを Responses の関数ツールに変換する
  *
- * OpenAI Responses may normalize schemas into strict mode when `strict` is
- * omitted. Codex and Copilot opt out to preserve harness optional parameters;
- * this does not prevent a model from voluntarily supplying optional fields.
- * Other providers keep their existing defaults unless explicitly opted out.
+ * OpenAI Responses は `strict` を省略すると、スキーマを厳格モードに正規化することがある
+ * Codex と Copilot では、ハーネスの任意パラメーターを維持するために正規化を無効にする
+ * モデルが自発的に任意のフィールドを渡すことは妨げない
  *
- * @param tools - tool schemas from the request.
- * @param options - provider-specific opt-out from strict schema normalization.
- * @returns Responses `tools` array entries.
+ * ほかのプロバイダーでは、
+ * 明示的に無効化しない限り従来の既定値を使う
+ *
+ * @param tools - リクエストのツールスキーマ
+ * @param options - 厳格モードへのスキーマ正規化を無効にするプロバイダー別のオプション
+ * @returns Responses の `tools` 配列の要素
  */
 export function toResponsesTools(
 	tools: readonly ToolSchema[],

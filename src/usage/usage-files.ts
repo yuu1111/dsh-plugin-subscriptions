@@ -20,7 +20,11 @@ import { parseMeta } from "./schema-parse.js";
 import type { UsageMeta } from "./usage-schema.js";
 
 /**
- * The file operations the store needs; injectable so tests can fail, hang or record them. Paths are absolute.
+ * ストアが必要とするファイル操作
+ *
+ * テストで失敗・停止を再現したり、操作を記録したりできるよう、差し替えられる
+ *
+ * パスは絶対パス
  */
 export interface UsageFileSystem {
 	// Rejects with `ENOENT` when the file is missing.
@@ -46,7 +50,7 @@ export interface UsageFileSystem {
 }
 
 /**
- * The real file system (node:fs/promises).
+ * 実際のファイルシステム（node:fs/promises）
  */
 export const nodeUsageFileSystem: UsageFileSystem = {
 	readFile: (path) => readFile(path, "utf8"),
@@ -76,7 +80,7 @@ export const nodeUsageFileSystem: UsageFileSystem = {
 };
 
 /**
- * The string `code` of an error (a Node file-system error, a DSH `HarnessError`), if any.
+ * エラー（Node のファイルシステムエラーや DSH の `HarnessError`）に文字列の `code` があれば返す
  *
  * @param error - 調べるエラー
  * @returns `code` 文字列(無ければ `undefined`)
@@ -91,7 +95,9 @@ export function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * A file's text, or `undefined` when it does not exist.
+ * ファイルの内容を文字列で返す
+ *
+ * ファイルがなければ `undefined` を返す
  *
  * @param fs - ファイルシステム
  * @param path - 読むファイルのパス
@@ -112,9 +118,13 @@ export async function readOptional(
 }
 
 /**
- * Replace `path` with `data` atomically: a temp file in the same directory,
- * then a rename, so a reader or a crash never sees a partial file. The temp
- * file is removed when the write fails.
+ * `path` の内容を `data` でアトミックに置き換える
+ *
+ * 同じディレクトリに一時ファイルを
+ * 書き込んでからリネームするため、読み込み中や異常終了後に書きかけのファイルが
+ * 見えることはない
+ *
+ * 書き込みに失敗したら一時ファイルを削除する
  *
  * @param fs - ファイルシステム
  * @param path - 書き込み先のパス
@@ -136,7 +146,7 @@ export async function writeAtomic(
 	}
 }
 
-/** What a lock file holds: who took it and when. */
+/** ロックファイルに記録する、取得したプロセスと取得時刻 */
 interface LockRecord {
 	pid: number;
 	at: number;
@@ -144,7 +154,7 @@ interface LockRecord {
 }
 
 /**
- * Lock timing, in ms.
+ * ロックに関する時間設定（ミリ秒）
  */
 export interface LockTiming {
 	// A lock older than this (strictly) is stale and taken over.
@@ -154,9 +164,11 @@ export interface LockTiming {
 }
 
 /**
- * An exclusive-create lock file with a staleness limit. It serialises the read-merge-write of
- * one file between DSH processes sharing one home; within one process the
- * store already runs its saves one at a time.
+ * 排他的に作成する、有効時間の上限付きロックファイル
+ *
+ * DSH ホームを共有する
+ * 複数のプロセスが 1 ファイルを同時に読み込み・統合・書き込みしないようにする
+ * 同じプロセス内では、ストアがすでに保存を 1 件ずつ実行している
  */
 export class UsageLock {
 	constructor(
@@ -258,9 +270,11 @@ export class UsageLock {
 }
 
 /**
- * The lock `<dir>/<name>.lock`. Every writer of one provider's files (the
- * window store, the pre-tracking writer, a clear's purge) takes the same
- * lock, so a clear and a write never interleave.
+ * ロック `<dir>/<name>.lock`
+ *
+ * 同じプロバイダーのファイルに書き込む処理
+ * （ウィンドウストア、追跡開始前の集計の保存、クリア時の削除）はすべて
+ * 同じロックを取得するため、クリアと書き込みが途中で交錯することはない
  *
  * @param fs - ファイルシステム
  * @param dir - 使用量ディレクトリ
@@ -283,7 +297,9 @@ export function usageLock(
 }
 
 /**
- * How long a waiting caller waits for a held lock: long enough for a lock held from the start to turn stale.
+ * 取得済みのロックを呼び出し元が待つ時間
+ *
+ * 待ち始めた時点でロックが取得されたとしても、そのロックを引き継げるまで待てる長さ
  *
  * @param staleMs - ロックを古いとみなすまでのミリ秒
  * @returns 待機の上限ミリ秒
@@ -293,12 +309,14 @@ export function usageLockWaitMs(staleMs: number): number {
 }
 
 /**
- * `<dir>/meta.json`, or `undefined` when it does not exist.
+ * `<dir>/meta.json` の内容
+ *
+ * ファイルがなければ `undefined` を返す
  *
  * @param fs - ファイルシステム
  * @param dir - 使用量ディレクトリ
  * @returns メタ情報(無ければ `undefined`)
- * @throws when it exists but is not a valid meta file.
+ * @throws ファイルが存在しても、有効なメタデータファイルでなければ例外を投げる
  */
 export async function readUsageMeta(
 	fs: UsageFileSystem,
@@ -331,12 +349,14 @@ function isLockRecord(value: unknown): value is LockRecord {
 }
 
 /**
- * Resolve after `ms`. The timer keeps the process alive: the lock waits
- * are bounded, and at shutdown an unref'd wait would let Node exit
- * mid-wait with the pending sums neither written nor reported.
+ * `ms` が経過すると待機が完了する
+ *
+ * 待機中にプロセスが終了しないよう、タイマーを参照付きにする
+ * ロックの待機には上限があり、終了時にタイマーを `unref` すると、
+ * 保留中の合計を保存も報告もしないまま、待機中に Node が終了しうる
  *
  * @param ms - 待機するミリ秒
- * @returns the wait, and `cancel`, which resolves it at once and clears the timer.
+ * @returns 待機処理と、待機を即座に完了させてタイマーを解除する `cancel`
  */
 export function sleep(ms: number): Promise<void> & { cancel: () => void } {
 	let timer: ReturnType<typeof setTimeout> | undefined;

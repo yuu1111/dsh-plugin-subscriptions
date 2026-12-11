@@ -6,7 +6,9 @@ import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import type { SpeedTier } from "../core/speed-tier.js";
 
 /**
- * Per-model composer preferences; publish changes only after the atomic save.
+ * コンポーザーのモデル別設定
+ *
+ * 変更はアトミックな保存に成功してから公開する
  */
 export class ModelSpeeds {
 	private current = new Map<string, SpeedTier>();

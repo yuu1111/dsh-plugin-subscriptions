@@ -9,7 +9,7 @@ import { AccountUsage } from "./AccountUsage.js";
 import type { SectionTranslate } from "./translate.js";
 
 /**
- * Props of one account row and its usage block.
+ * アカウント 1 件の行と使用状況欄のプロパティ
  */
 export interface AccountRowProps {
 	providerId: SubscriptionProvider;
@@ -31,10 +31,12 @@ export interface AccountRowProps {
 }
 
 /**
- * One logged-in account: default star, name, plan, expiry, logout, and its usage block.
+ * ログイン済みアカウント 1 件を表示する
  *
- * @param props - the account, its usage state, and action callbacks.
- * @returns the account row.
+ * 既定を示す星印、名前、プラン、有効期限、ログアウトボタン、使用状況欄を含む
+ *
+ * @param props - アカウント、使用状況、各操作のコールバック
+ * @returns アカウントの行
  */
 export function AccountRow(props: AccountRowProps) {
 	const { account, usage, usageError, usageLoading, t } = props;
@@ -83,10 +85,13 @@ export function AccountRow(props: AccountRowProps) {
 }
 
 /**
- * Saved accounts of a disabled provider, shown with a logout button only.
+ * 無効になっているプロバイダーの保存済みアカウントを表示する
  *
- * @param props - the accounts and the logout callback.
- * @returns the notice and account rows, or null when there are none.
+ * 操作はログアウトに限る
+ *
+ * @param props - アカウントの一覧とログアウトのコールバック
+ * @returns 案内とアカウントの行
+ *   対象がなければ null
  */
 export function SavedAccounts(props: {
 	accounts: AccountStatus[];

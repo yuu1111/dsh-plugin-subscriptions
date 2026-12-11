@@ -2,7 +2,9 @@ import { sleep } from "./usage-files.js";
 import type { AccountState, WindowUsageEntry } from "./window-types.js";
 
 /**
- * an entry this process stops following at `at`; a Window 0 closes, a real entry ends early as detected.
+ * このプロセスが `at` に追跡をやめるエントリ
+ *
+ * ウィンドウ 0 はその時点で閉じ、実ウィンドウは早期終了として扱う
  *
  * @param entry - 閉じるエントリ
  * @param at - 閉じる時刻
@@ -61,7 +63,9 @@ export function isAccount(
 }
 
 /**
- * Whether `work` settles within `ms`; the bound's timer is cleared as soon as it does.
+ * `work` が `ms` 以内に完了するかを判定する
+ *
+ * 完了した時点で、待ち時間の上限を設けるタイマーを解除する
  *
  * @param work - 待つ処理
  * @param ms - 待つ上限のミリ秒

@@ -109,7 +109,9 @@ function parseWireModel(value: unknown): AntigravityWireModel {
 }
 
 /**
- * A payload with no usable `models` object keeps that member absent, which the catalog fetch reports as an error.
+ * 利用できる `models` オブジェクトがないペイロードでは、そのフィールドを未設定のままにする
+ *
+ * カタログの取得時には、その欠落をエラーとして報告する
  *
  * @param value - 上流の応答本文
  * @returns 検証済みのモデル一覧応答
@@ -154,7 +156,7 @@ export function parseModelsResponse(value: unknown): AntigravityModelsResponse {
 	};
 }
 
-/** Correct a stale Gemini version label only when the wire enum and the actual catalog ID agree. */
+/** ワイヤ上の列挙値と実際のカタログ ID が一致する場合に限り、古い Gemini バージョンのラベルを修正する */
 function catalogName(id: string, model: AntigravityWireModel): string {
 	const fallback = id
 		.split("-")
@@ -192,7 +194,7 @@ function catalogName(id: string, model: AntigravityWireModel): string {
 }
 
 /**
- * Fetch the authenticated account's live Antigravity model catalog.
+ * 認証済みアカウントの最新の Antigravity モデルカタログを取得する
  *
  * @param session - セッション
  * @param runtime - 実行時設定
@@ -267,7 +269,9 @@ export async function fetchAntigravityModels(
 }
 
 /**
- * Sort priority of a model: its position in the native selector, or after all of them.
+ * モデルの並び順には、標準のモデル選択欄での位置を使う
+ *
+ * そこにないモデルは末尾に置く
  *
  * @param ordered - セレクタ順のモデル ID
  * @param id - 対象のモデル ID
@@ -279,7 +283,7 @@ function priorityOf(ordered: readonly string[], id: string): number {
 }
 
 /**
- * Thinking level and budget advertised by the model, when they are valid.
+ * モデルが提示する推論レベルと予算のうち、有効な値を返す
  *
  * @param model - 取得したモデル情報
  * @returns thinkingLevel と thinkingBudget のうち有効なもの
@@ -314,7 +318,7 @@ function thinkingFields(model: AntigravityWireModel): {
 }
 
 /**
- * The output token limit when it is a positive safe integer.
+ * 出力トークンの上限が正の安全な整数の場合に限り、その値を返す
  *
  * @param model - 取得したモデル情報
  * @returns maxOutputTokens を含むオブジェクト、無効なら空

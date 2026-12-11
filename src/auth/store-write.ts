@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 import type { SessionMap } from "./session-types.js";
 
 /**
- * Persist the whole store atomically with owner-only permissions.
+ * 所有者だけにアクセス権を付与し、ストア全体を原子的に保存する
  *
  * @param store - 書き込むストア全体
  * @param path - ストアファイルのパス
@@ -29,25 +29,28 @@ export async function writeStore(
 }
 
 /**
- * One write chain per store path. Every mutation is a read-modify-write of a
- * single JSON file, and the plugin has several independent writers — a login,
- * a logout, and one token refresh per provider account, each on its own
- * schedule. Overlapping them unserialized costs whichever account read the
- * store first its entry.
+ * ストアのパスごとに書き込みキューを 1 つ設ける
  *
- * A chain is dropped once nothing is queued behind it, so the map holds an
- * entry only while writes are in flight.
+ * 変更のたびに単一の JSON ファイルを読み取り、更新して書き戻す
+ *
+ * ログイン、ログアウト、プロバイダーのアカウントごとのトークン更新は、それぞれ別のタイミングで書き込む
+ * これらを直列化せずに並行して進めると、先にストアを読み取ったアカウントのエントリーが後続の書き込みで失われる
+ *
+ * 待機中の書き込みがなくなればキューを削除する
+ *
+ * そのため、マップにエントリーが残るのは書き込みの処理中だけ
  */
 const writeChains = new Map<string, Promise<unknown>>();
 
 /**
- * Run one read-modify-write of a store path after every write already queued
- * for it. Callers join the chain synchronously, so call order is write order.
+ * このストアのパスに対して、一連の読み取り・更新・書き戻しを、すでにキューに入っているすべての書き込みの後に実行する
+ *
+ * 呼び出し元は同期的にキューに入るため、呼び出し順と書き込み順は一致する
  *
  * @typeParam T - `action` の戻り値の型
- * @param path - the store file being mutated.
- * @param action - the read-modify-write to run.
- * @returns whatever `action` returns.
+ * @param path - 変更するストアファイル
+ * @param action - 実行する読み取り・更新・書き戻し処理
+ * @returns `action` の戻り値
  */
 export async function serialize<T>(
 	path: string,

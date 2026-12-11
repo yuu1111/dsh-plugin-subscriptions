@@ -1,14 +1,14 @@
 /**
- * Quota tracking for pool members: polls the providers' usage endpoints
- * (the same normalized `ProviderUsage` shape the Settings page consumes) and
- * turns the windows into a scheduling score.
+ * プールメンバーのクォータを追跡する
  *
- * The score is a REQUIRED BURN RATE: the fraction of the window that must be
- * consumed per millisecond for the quota to be exactly used up at reset time
- * (`remaining / timeUntilReset`). Subscription quota does not roll over, so a
- * window about to reset with plenty left is the most urgent to spend — the
- * `quota_aware` strategy therefore prefers the highest-urgency member, which
- * over time converges on every window hitting zero right at its reset.
+ * プロバイダーの使用量エンドポイントから使用量を定期的に取得し、
+ * 設定画面でも使う正規化済みの `ProviderUsage` のウィンドウをスケジューリング用のスコアに換算する
+ *
+ * スコアはリセット時刻にクォータをちょうど使い切るために必要な消費率である
+ * 1 ミリ秒あたりに消費すべきウィンドウ全体に対する割合（`remaining / timeUntilReset`）で表す
+ * サブスクリプションのクォータは繰り越せないため、リセットが近く残量の多いウィンドウを優先して消費する
+ * したがって `quota_aware` 戦略は、消費の緊急度が最も高いメンバーを優先し、長期的には
+ * 各ウィンドウでリセットと同時に残量がゼロになるように振り分ける
  */
 
 import { OAuthEndpointError } from "../../core/oauth-error.js";
@@ -19,22 +19,24 @@ import { isMissingOrInvalidCredential } from "../base/catalog-cache.js";
 import type { ConcretePoolMember } from "./family.js";
 
 /**
- * Near-full members are tried only after members below this fill level.
+ * 上限に近いメンバーは、この使用率を下回るメンバーを試した後にのみ試行する
  */
 export const QUOTA_FULL_PERCENT = 95;
 
 /**
- * Exhausted subscription windows stop routing unless Codex reports remaining
- * purchased credits. A missing or zero balance is not permission to spend.
+ * サブスクリプションのクォータを使い切ったウィンドウには振り分けない
+ * ただし、Codex が購入済みクレジットの残高を報告していれば振り分けられる
+ *
+ * 残高が不明かゼロなら使わない
  */
 export const QUOTA_EXHAUSTED_PERCENT = 100;
 
 /**
- * How long a usage snapshot is trusted before a background refresh.
+ * バックグラウンドで更新を始めるまで、使用量スナップショットを有効とみなす期間
  */
 export const USAGE_TTL_MS = 5 * 60_000;
 
-/** Assumed window length when the provider discloses no `resetsAt`. */
+/** プロバイダーが `resetsAt` を示さない場合に仮定するウィンドウの長さ */
 const FALLBACK_HORIZON_MS: Record<UsageWindow["kind"], number> = {
 	session: 5 * 60 * 60_000,
 	weekly: 7 * 24 * 60 * 60_000,
@@ -42,7 +44,7 @@ const FALLBACK_HORIZON_MS: Record<UsageWindow["kind"], number> = {
 };
 
 /**
- * The scheduling view of one member's quota.
+ * メンバー 1 件のクォータを、スケジューリング用に表した情報
  */
 export interface MemberQuota {
 	// False when a window is near-full or the login is gone.
@@ -59,7 +61,11 @@ export interface MemberQuota {
 	fetchedAt: number;
 }
 
-/** A successful snapshot, cached until `ttlMs` (or the entry's own `cooldownMs`) elapses. */
+/**
+ * 取得に成功したスナップショット
+ *
+ * `ttlMs`（または項目固有の `cooldownMs`）が経過するまでキャッシュする
+ */
 interface SnapshotEntry {
 	snapshot: ProviderUsage;
 	fetchedAt?: number;
@@ -69,17 +75,19 @@ interface SnapshotEntry {
 }
 
 /**
- * A cached fetch failure — the negative-cache counterpart of {@link SnapshotEntry}.
- * Without this, a failing endpoint (a 429, a timeout) is retried on every
- * single `quotaFor`/`snapshotFor` call, since nothing about a rejected
- * promise ever reached `entries`. For an endpoint that rate-limits
- * progressively (each hit within the window pushes the next one further
- * out), that retry storm is a permanent lockout, not a transient blip.
+ * 取得失敗のキャッシュ
  *
- * `lastSnapshot` carries forward the most recent successful fetch, when one
- * exists, so a member/display that was showing real data before this
- * failure keeps showing it (stale, but not blank) through the cooldown
- * instead of falling back to the zero-urgency/no-data degraded state.
+ * 成功時に使う {@link SnapshotEntry} に対応するネガティブキャッシュ
+ * これがなければ、失敗した Promise の結果が `entries` に残らず、エンドポイントから 429 が返るかタイムアウトするたびに、
+ * 次の `quotaFor` / `snapshotFor` 呼び出しで再試行することになる
+ * ウィンドウ内でのアクセスのたびに次のアクセス許可時刻を繰り下げるエンドポイントでは、
+ * 再試行の繰り返しが一時的な不調で済まず、アクセスできない状態が続く
+ *
+ * 直近の取得成功結果があれば、`lastSnapshot` に引き継ぐ
+ *
+ * これにより、失敗前に実測値を使っていた
+ * メンバーや表示では、クールダウン中も古い値を使い続けられる
+ * データなし・緊急度ゼロの状態には切り替わらない
  */
 interface FailureEntry {
 	snapshot?: undefined;
@@ -95,12 +103,15 @@ interface FailureEntry {
 type CacheEntry = SnapshotEntry | FailureEntry;
 
 /**
- * Per-ACCOUNT usage snapshots with in-flight dedupe and
- * stale-while-revalidate refresh. Providers without a usage endpoint
- * (copilot) resolve no fetcher and score a constant zero urgency — which
- * naturally ranks them behind every measured member. Fetchers are resolved
- * lazily per (provider, account) so accounts added after startup join
- * tracking on their first score.
+ * アカウント単位の使用量スナップショット
+ *
+ * 同時の取得は 1 回にまとめ、
+ * 更新中は期限切れのスナップショットを返す
+ *
+ * 使用量エンドポイントのないプロバイダー（copilot）は
+ * 取得関数がなく、緊急度は常にゼロとなるため、測定されたすべてのメンバーより後に並ぶ
+ * 取得関数はプロバイダーとアカウントの組み合わせごとに必要になった時点で解決する
+ * 起動後に追加されたアカウントも、初めてスコアを求めたときに追跡対象となる
  */
 export class PoolUsageTracker {
 	private readonly entries = new Map<string, CacheEntry>();
@@ -425,9 +436,9 @@ export class PoolUsageTracker {
 }
 
 /**
- * Whether a Codex account may keep serving after its included windows are
- * exhausted. Only an unlimited flag or a positive reported balance counts;
- * a missing snapshot, a zero balance, or an overage block does not.
+ * Codex アカウントがサブスクリプションに含まれるクォータを使い切った後も、処理を続けられるか判定する
+ * 無制限フラグがあるか、残高が正の値として報告されている場合に限り継続できる
+ * スナップショットがない場合、残高がゼロの場合、超過利用をブロックされている場合は継続できない
  *
  * @param snapshot - 使用量スナップショット
  * @param provider - 対象プロバイダー
@@ -455,10 +466,11 @@ export function codexCreditsFunded(
 }
 
 /**
- * The routing view of a fetch failure. Logged out: the member cannot serve
- * at all. Any other failure (network, endpoint rate limit) must not block
- * routing — the member stays available with a zero score, degrading the
- * strategy to plain priority order for it.
+ * 取得失敗をルーティングにどう反映するかを表す
+ *
+ * ログアウト済みのメンバーには振り分けられない
+ * それ以外の失敗（ネットワーク障害やエンドポイントのレート制限）で振り分けを止めてはならない
+ * そのメンバーはスコア 0 で引き続き利用でき、選択は通常の優先順に従う
  */
 function degradedQuota(error: unknown): MemberQuota {
 	return isMissingOrInvalidCredential(error)
@@ -466,7 +478,11 @@ function degradedQuota(error: unknown): MemberQuota {
 		: { available: true, urgency: 0, fetchedAt: 0 };
 }
 
-/** How long to hold a failure in the negative cache: the endpoint's own `retry-after`, or the default TTL. */
+/**
+ * 失敗をネガティブキャッシュに保持する時間
+ *
+ * エンドポイントの `retry-after` があればその値を、なければ既定の TTL を使う
+ */
 function cooldownFor(error: unknown, defaultTtlMs: number): number {
 	return error instanceof OAuthEndpointError && error.retryAfterMs !== undefined
 		? error.retryAfterMs
@@ -474,7 +490,9 @@ function cooldownFor(error: unknown, defaultTtlMs: number): number {
 }
 
 /**
- * Dimensionless urgency for the opt-in strategy. Missing timing adds no reset bonus.
+ * クォータを考慮する戦略で使う無次元の緊急度
+ *
+ * 時刻情報がなければ、リセットまでの時間に応じた加点はない
  *
  * @param window - 対象の使用量窓
  * @param now - 現在のエポックミリ秒
@@ -502,7 +520,7 @@ export function normalizedWindowUrgency(
 	return remaining / timeFraction;
 }
 
-/** The required burn rate of one window (fraction per ms). */
+/** ウィンドウ 1 件の必要消費率（1 ミリ秒あたりの割合） */
 function windowUrgency(window: UsageWindow, now = Date.now()): number {
 	const remaining = Math.max(0, 1 - window.usedPercent / 100);
 	const horizon =

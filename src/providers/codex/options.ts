@@ -8,7 +8,7 @@ import type { ModelEntry } from "../base/models.js";
 import type { PoolAdapter } from "../pool/adapter.js";
 
 /**
- * Constructor dependencies for {@link CodexAdapter}.
+ * {@link CodexAdapter} のコンストラクターが受け取る依存オブジェクト
  */
 export interface CodexAdapterOptions {
 	// Catalog compatibility version; defaults to the verified stable CLI version.

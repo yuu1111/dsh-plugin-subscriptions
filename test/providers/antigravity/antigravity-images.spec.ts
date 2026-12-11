@@ -49,7 +49,11 @@ const USAGE = {
 	thoughtsTokenCount: 1,
 };
 
-/** Fixture store: byte-identical round trips; actual image decoder tested separately in the host check. */
+/**
+ * 同一のバイト列を保存・取得できるテスト用ストア
+ *
+ * 実際の画像デコーダーはホスト側の検証で別途確認する
+ */
 class Store extends AttachmentStore {
 	readonly imageLimits: ImageAttachmentLimits = {
 		maxImageBytes: 1024 * 1024,

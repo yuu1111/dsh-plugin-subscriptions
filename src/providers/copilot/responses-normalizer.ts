@@ -2,13 +2,12 @@ import type { ReasoningReplayItem } from "../../translate/responses.js";
 import type { ResponsesStreamEvent } from "../../translate/responses-events.js";
 
 /**
- * The replayable form of one completed reasoning item: the COMPLETE item as
- * the gateway delivered it on `response.output_item.done` — its ORIGINAL id
- * (captured before the stable-key rewrite), summary parts, status, and the
- * encrypted payload. A reasoning item's `id` and `summary` are not optional
- * in the Responses input schema, so an item missing its id or its blob is
- * not replayable and degrades to the no-replay path instead of risking an
- * invalid input item.
+ * 完了済み推論アイテムの再送用データ
+ *
+ * ゲートウェイが `response.output_item.done` で送ったアイテム全体を保持する
+ * 内容は元の ID（安定したキーへ書き換える前に記録）、要約の各部分、ステータス、暗号化済みペイロード
+ * Responses の入力スキーマでは推論アイテムの `id` と `summary` が必須である
+ * ID または暗号化データがないアイテムは再送できないため、不正なアイテムを入力するよりも再送を省く
  */
 function completedReasoningItem(
 	item: NonNullable<ResponsesStreamEvent["item"]>,
@@ -34,22 +33,22 @@ function completedReasoningItem(
 }
 
 /**
- * Rewrite Copilot's Responses-gateway item ids into stable per-item keys.
- * Unlike chatgpt.com's Responses backend, the Copilot gateway mints a FRESH
- * opaque `item.id`/`item_id` on every event of one response (the `added`,
- * each delta, and the `done` all differ), which defeats id-keyed block
- * assembly in the shared translator: text fragments would each open their
- * own block, `done` would synthesize duplicates, and a function call whose
- * arguments arrive whole only on `done` (the deltas carry empty strings)
- * would close empty. The stable key derives from the event's `output_index`
- * — the item's position in the response's output array, which survives the
- * gateway's per-event id churn even when two items' events interleave on
- * the wire (parallel tool calls do exactly that). Events without an
- * `output_index` fall back to the key of the last `output_item.added`, which
- * is only correct while one item's events stay contiguous — the pre-
- * interleaving behavior, kept for gateways that omit the field; with no
- * `added` seen yet they key to `copilot-item-0` as before. Function-call
- * identity additionally rides the gateway-stable `call_id`.
+ * Copilot の Responses ゲートウェイが発行したアイテム ID を、アイテムごとに変わらないキーへ書き換える
+ * chatgpt.com の Responses バックエンドと異なり、Copilot のゲートウェイは 1 応答のイベントごとに別々の
+ * 不透明な `item.id`/`item_id` を発行する（`added`、各差分、`done` ですべて異なる）
+ * そのままでは共通変換処理が ID でブロックを組み立てられず、テキストの断片ごとにブロックが作られ、
+ * `done` で重複が生じる
+ *
+ * 関数呼び出しの引数が `done` で初めてまとまって届く場合
+ * （差分には空文字列が入る）は、空の引数で呼び出しの組み立てが終わってしまう
+ * そこで、応答の出力配列での位置を示すイベントの `output_index` をキーに使う
+ * 並列ツール呼び出しのように複数のアイテムのイベントが入り交じり、ID がイベントごとに変わっても、この位置は変わらない
+ * `output_index` がない場合は直近の `output_item.added` のキーを使う
+ *
+ * これは同じアイテムのイベントが連続する
+ * 場合にのみ正しく、フィールドを省くゲートウェイ向けに、イベントが入り交じる場合への対応前の挙動を残したもの
+ * `added` がまだ届いていなければ従来どおり `copilot-item-0` を使う
+ * 関数呼び出しの識別には、ゲートウェイ内で変わらない `call_id` も使う
  */
 export class CopilotResponsesItemNormalizer {
 	private adds = 0;

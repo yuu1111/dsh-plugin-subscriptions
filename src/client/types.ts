@@ -1,10 +1,10 @@
 /**
- * Shapes the Subscriptions page shares with its components, hooks and badge.
- * Kept apart from the page so lower layers never import the top-level component.
+ * Subscriptions ページと、コンポーネント、フック、バッジで共用する型
+ * 下位の層から最上位のコンポーネントをインポートしなくて済むよう、ページとは別のファイルに定義する
  */
 
 /**
- * Subscription provider ids, fixed by the node half's OAuth adapters.
+ * Node 側の OAuth アダプターで決まるサブスクリプションプロバイダーの ID
  */
 export type SubscriptionProvider =
 	| "codex"
@@ -14,7 +14,7 @@ export type SubscriptionProvider =
 	| "antigravity";
 
 /**
- * One logged-in account as answered by the `status` endpoint.
+ * `status` エンドポイントが返す、ログイン済みアカウント 1 件の情報
  */
 export interface AccountStatus {
 	key: string;
@@ -25,7 +25,7 @@ export interface AccountStatus {
 }
 
 /**
- * One provider's login state as answered by the `status` endpoint.
+ * `status` エンドポイントが返す、プロバイダー 1 件のログイン状態
  */
 export interface ProviderStatus {
 	// Picker selection; absent follows discovery, [] hides all model quotas.
@@ -46,14 +46,18 @@ export interface ProviderStatus {
 export type ClientVersionSource = "npm" | "local" | "fallback" | "config";
 
 /**
- * `status` endpoint value: the node half owns this shape.
+ * `status` エンドポイントの応答値
+ *
+ * 型は Node 側で定義する
  */
 export interface StatusResponse {
 	providers: Record<SubscriptionProvider, ProviderStatus>;
 }
 
 /**
- * Purchased Codex credit balance. Not a usage-limit reset card.
+ * 購入済みの Codex クレジットの残高
+ *
+ * 使用量上限をリセットするカードとは別の情報
  */
 export interface CreditBalance {
 	hasCredits: boolean;
@@ -63,7 +67,7 @@ export interface CreditBalance {
 }
 
 /**
- * One rate-limit window as answered by the `usage` endpoint.
+ * `usage` エンドポイントが返すレート制限ウィンドウ 1 件の情報
  */
 export interface UsageWindow {
 	kind: "session" | "weekly" | "other";
@@ -73,7 +77,9 @@ export interface UsageWindow {
 }
 
 /**
- * `usage` endpoint value: the node half owns this shape.
+ * `usage` エンドポイントの応答値
+ *
+ * 型は Node 側で定義する
  */
 export interface ProviderUsage {
 	// Browser receipt time, NOT proof of an upstream quota refresh. Memory-only.
@@ -95,7 +101,7 @@ export interface ProviderUsage {
 }
 
 /**
- * One model's default-effort picker state as answered by `modelDefaults`.
+ * `modelDefaults` が返す、モデル 1 件の既定の努力度の選択状態
  */
 export interface ModelDefaultView {
 	id: string;
@@ -107,7 +113,11 @@ export interface ModelDefaultView {
 }
 
 /**
- * `proxyGet` endpoint value: the node half owns this shape (no secrets).
+ * `proxyGet` エンドポイントの応答値
+ *
+ * 型は Node 側で定義する
+ *
+ * 秘密情報は含まない
  */
 export interface ProxyConfigView {
 	enabled: boolean;
@@ -119,7 +129,7 @@ export interface ProxyConfigView {
 }
 
 /**
- * `proxyTest` endpoint value.
+ * `proxyTest` エンドポイントの応答値
  */
 export interface ProxyTestResult {
 	ok: boolean;
@@ -130,7 +140,9 @@ export interface ProxyTestResult {
 }
 
 /**
- * `login` endpoint value: the URL the user completes OAuth at.
+ * `login` エンドポイントの応答値
+ *
+ * ユーザーが OAuth を完了するための URL
  */
 export interface LoginResponse {
 	authorizeUrl: string;

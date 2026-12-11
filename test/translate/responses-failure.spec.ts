@@ -10,7 +10,7 @@ import {
 } from "../../src/translate/responses-events.js";
 import { ResponsesStreamTranslator } from "../../src/translate/responses-stream.js";
 
-/** The exact payload shape observed from chatgpt.com/backend-api/codex. */
+/** chatgpt.com/backend-api/codex で実際に観測されたペイロードの形式 */
 const OVERLOADED_EVENT: ResponsesStreamEvent = {
 	type: "error",
 	error: {

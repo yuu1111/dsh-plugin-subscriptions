@@ -315,7 +315,11 @@ const copilotSession: CopilotSession = {
 	expiresAt: Date.now() + 3_600_000,
 };
 
-/** An AccountTokenManager over several in-memory sessions (insertion order = default first). */
+/**
+ * 複数のセッションをメモリに保持する `AccountTokenManager`
+ *
+ * 最初に追加したセッションを既定にする
+ */
 function memoryAccounts<
 	S extends { accessToken: string; refreshToken: string; expiresAt: number },
 >(accounts: Record<string, S>): AccountTokenManager<S> {
@@ -351,7 +355,11 @@ function memoryAccounts<
 	});
 }
 
-/** An AccountTokenManager over an in-memory session; refresh never fires in these tests. */
+/**
+ * メモリ上のセッションを使う `AccountTokenManager`
+ *
+ * このテストではトークンを更新しない
+ */
 function memoryTokens<
 	S extends { accessToken: string; refreshToken: string; expiresAt: number },
 >(initial: S | undefined): AccountTokenManager<S> {
@@ -382,7 +390,7 @@ function memoryTokens<
 	});
 }
 
-/** A fetch implementation answering one JSON payload; records invocation count. */
+/** 指定された JSON を返し、実行回数を記録する fetch の実装 */
 function fakeFetch(
 	payload: unknown,
 	status = 200,
@@ -1259,7 +1267,7 @@ void test("codexRequestBody bounds tool-call ids without losing their pairings",
 	assert.notEqual(collisionIds[0], collisionIds[2]);
 });
 
-/** One text-only message of any role, for request-body assembly. */
+/** リクエスト本文の組み立てに使う、任意のロールのテキストメッセージ 1 件 */
 function claudeMessage(
 	id: string,
 	role: Exclude<Message["role"], "tool">,
@@ -1337,7 +1345,7 @@ void test("claudeRequestBody ships the cache breakpoints and never exceeds four"
 	assert.equal(body.stream, true);
 });
 
-/** A long enough history that the request places all four breakpoints. */
+/** リクエストにブレークポイントを 4 つすべて配置できる長さの会話履歴 */
 function claudeHistory(turns: number): Message[] {
 	const history: Message[] = [claudeMessage("s0", "system", "opening")];
 	for (let turn = 0; turn < turns; turn++) {
@@ -1347,7 +1355,11 @@ function claudeHistory(turns: number): Message[] {
 	return history;
 }
 
-/** Every `cache_control` marker in a request body, in wire order (tools, system, messages). */
+/**
+ * リクエスト本文の全 `cache_control` マーカー
+ *
+ * 送信時の順序（ツール、システム、メッセージ）で並べる
+ */
 function cacheMarkers(body: Record<string, unknown>): unknown[] {
 	const system = body.system as Record<string, unknown>[];
 	const messages = body.messages as { content: Record<string, unknown>[] }[];
@@ -1626,15 +1638,17 @@ void test("grok discovery drops generation and embedding models", async () => {
 	);
 });
 
-/** The api.x.ai model list: authoritative for which models exist. */
+/** モデルの有無を判定する基準となる api.x.ai のモデル一覧 */
 const GROK_API_PAYLOAD = {
 	data: [{ id: "grok-4.6" }, { id: "grok-4.5" }, { id: "grok-build-0.1" }],
 };
 
 /**
- * The CLI catalog: contributes reasoning/name/context per model. grok-4.6
- * marks two levels `default: true` like the live payload does, so the test
- * proves the top-level `reasoning_effort` field wins.
+ * 各モデルの推論レベル、名前、コンテキスト長を補う CLI カタログ
+ *
+ * 実際のペイロードと同様に
+ * grok-4.6 の 2 つのレベルを `default: true` とし、トップレベルの
+ * `reasoning_effort` フィールドが優先されることを検証する
  */
 const GROK_CLI_PAYLOAD = {
 	data: [
@@ -1672,7 +1686,7 @@ const GROK_CLI_PAYLOAD = {
 	],
 };
 
-/** A fetch dispatching on URL: the CLI catalog host vs the api.x.ai list. */
+/** URL に応じて CLI カタログと api.x.ai のモデル一覧の応答を切り替える fetch */
 function grokDualFetch(
 	cliPayload: unknown = GROK_CLI_PAYLOAD,
 	cliStatus = 200,
@@ -1924,7 +1938,7 @@ void test("empty discovery payload falls back to the static catalog with a warni
 	assert.match(warning, /empty catalog/);
 });
 
-/** An in-memory CatalogPersistence fake with a snapshot inspection hook. */
+/** 保存したスナップショットを参照できる、メモリ上のテスト用 `CatalogPersistence` */
 function memoryCatalogStore(initial?: CatalogSnapshot): CatalogPersistence & {
 	saved: () => CatalogSnapshot | undefined;
 } {
@@ -1943,7 +1957,7 @@ function memoryCatalogStore(initial?: CatalogSnapshot): CatalogPersistence & {
 	};
 }
 
-/** Let fire-and-forget promise chains (background refresh, write-through) settle. */
+/** 呼び出し元が待機しない Promise チェーン（バックグラウンド更新、更新時の書き込み）の完了を待つ */
 function settle(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }
@@ -2613,7 +2627,7 @@ void test("a member adapter keeps catalog rows and delegates pooled / extra ids"
 	assert.deepEqual(delegated, ["resolve:gpt-5.1-codex", "stream:smart"]);
 });
 
-/** A fetch that hangs until `init.signal` aborts, then rejects. */
+/** `init.signal` が中止されるまで保留し、中止時に失敗する fetch */
 function abortableHang(): { fetchFn: FetchFn; signals: AbortSignal[] } {
 	const signals: AbortSignal[] = [];
 	const fetchFn = ((_url: string, init?: RequestInit) => {

@@ -1,5 +1,7 @@
 /**
- * In-memory model catalog cache with persistence and the retry-after-auth-failure discovery wrapper.
+ * モデルカタログをインメモリで保持するキャッシュ
+ *
+ * 永続化と、認証失敗時にモデル検出を再試行するラッパーを備える
  */
 
 import { LlmError } from "@deepseek-ai/dsh-llm";
@@ -7,12 +9,12 @@ import { OAuthEndpointError } from "../../core/oauth-error.js";
 import type { DiscoveredModel } from "./models.js";
 
 /**
- * Skip scheduled refreshes when the last successful catalog is this recent.
+ * 最後にカタログを取得してからこの時間が経過していなければ、定期更新をスキップする
  */
 export const DISCOVERY_TTL_MS = 5 * 60_000;
 
 /**
- * A durable snapshot of one provider's discovered catalog.
+ * 1 プロバイダーで検出したカタログの永続化スナップショット
  */
 export interface CatalogSnapshot {
 	// Epoch milliseconds of the successful fetch that produced it.
@@ -21,7 +23,7 @@ export interface CatalogSnapshot {
 }
 
 /**
- * The durable half of a {@link ModelCatalogCache} (the models.json store).
+ * {@link ModelCatalogCache} の永続化部分（`models.json` ストア）
  */
 export interface CatalogPersistence {
 	// The last persisted snapshot, or undefined when absent or unusable.
@@ -33,16 +35,20 @@ export interface CatalogPersistence {
 }
 
 /**
- * Cache for one provider's discovered model catalog. The TTL only decides
- * when to REFRESH; it never makes the cache forget: capability metadata
- * (reasoning efforts) must stay stable for a session that selected an effort,
- * or mid-conversation calls fail UNSUPPORTED_REASONING_EFFORT the moment the
- * cache goes stale. `get` awaits freshness unless its caller opts into
- * cache-only picker/routing reads. The startup/hourly job owns automatic
- * refreshes; `resolveModel` uses {@link resolve}, which serves the last-known
- * catalog and only awaits the fetch when nothing is known yet. An optional {@link CatalogPersistence} seeds the
- * last-known state across restarts and receives every successful fetch. A 401
- * that still fails after a forced token refresh must call {@link invalidate}.
+ * 1 プロバイダーで検出したモデルカタログのキャッシュ
+ *
+ * TTL は更新する時期だけを決め、キャッシュの内容は削除しない
+ * 推論の努力度を選択したセッションでは、対応する能力のメタデータ（推論の努力度）を維持する必要がある
+ * 維持しないと、キャッシュの期限が切れた時点で、会話の途中でも `UNSUPPORTED_REASONING_EFFORT` が発生する
+ * `get` は最新の情報を待つ
+ *
+ * ただし、モデル選択やルーティングでキャッシュだけを参照するよう呼び出し元が指定した場合は待たない
+ * 自動更新は起動時と 1 時間ごとのジョブが担当する
+ *
+ * `resolveModel` が使う {@link resolve} は、
+ * 最後に取得できたカタログを返し、まだ一度も取得できていない場合に限り、取得を待つ
+ * {@link CatalogPersistence} を指定すると、再起動後に前回の取得結果を復元し、以後も取得に成功するたびに保存する
+ * トークンを強制更新しても再び 401 が返る場合は、{@link invalidate} を呼び出す必要がある
  */
 export class ModelCatalogCache {
 	private entry: CatalogSnapshot | undefined;
@@ -189,7 +195,7 @@ export class ModelCatalogCache {
 }
 
 /**
- * Whether discovery failed because the stored login is gone.
+ * 保存済みのログインが使えなくなったために、モデル検出に失敗したかどうかを判定する
  *
  * @param error - 発見時に投げられたエラー
  * @returns 認証情報が無い、または無効なら true
@@ -202,7 +208,7 @@ export function isMissingOrInvalidCredential(error: unknown): boolean {
 }
 
 /**
- * Whether discovery stopped because the caller cancelled or the timeout fired.
+ * 呼び出し元によるキャンセルかタイムアウトで、モデル検出が中断したかどうかを判定する
  *
  * @param error - 発見時に投げられたエラー
  * @param signal - 呼び出し側の中断シグナル
@@ -225,10 +231,9 @@ export function isDiscoveryAborted(
 }
 
 /**
- * Whether discovery failed because the access token was rejected. After
- * {@link discoverOrRetryAuth} this means the token was rejected AGAIN right
- * after a forced refresh: the login is dead server-side (revoked) even though
- * the refresh grant still answers, so the store keeps the session.
+ * アクセストークンの拒否がモデル検出の失敗原因かどうかを判定する
+ * {@link discoverOrRetryAuth} の後で該当するのは、強制更新の直後にもトークンが拒否された場合である
+ * サーバー側ではログインが取り消されているが、トークンの更新リクエスト自体には応答があるため、ストアにはセッションが残る
  *
  * @param error - 発見時に投げられたエラー
  * @returns アクセストークンが拒否されたなら true
@@ -241,10 +246,11 @@ export function isDiscoveryAuthFailure(error: unknown): boolean {
 }
 
 /**
- * Run a catalog fetch, retrying once after a forced token refresh when the
- * first attempt is a 401/AUTH. Only {@link ModelCatalogCache.invalidate}s
- * when the retry is also an auth failure, so a refresh race cannot erase
- * last-known capability metadata.
+ * カタログを取得する
+ *
+ * 初回が 401 または `AUTH` で失敗した場合は、トークンを強制更新して 1 回再試行する
+ * 再試行も認証エラーになった場合に限り、{@link ModelCatalogCache.invalidate} を呼び出す
+ * これにより、更新の競合で最後に取得できた能力のメタデータが失われることを防ぐ
  *
  * @typeParam T - 取得結果の型
  * @param session - 強制更新つきでセッションを取得する関数

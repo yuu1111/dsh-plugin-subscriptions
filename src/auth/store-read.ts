@@ -17,15 +17,19 @@ import {
 import { writeStore } from "./store-write.js";
 
 /**
- * Absolute path of the auth store file.
+ * 認証ストアファイルの絶対パス
  *
- * @returns `dshHomePath('plugins', 'subscriptions', 'auth.json')`.
+ * @returns `dshHomePath('plugins', 'subscriptions', 'auth.json')`
  */
 export function authFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "auth.json");
 }
 
-/** Store location used before the plugin was renamed; migrated on first read. */
+/**
+ * プラグインの改名前に使っていたストアの保存先
+ *
+ * 初回の読み取り時に移行する
+ */
 function legacyAuthFilePath(): string {
 	return dshHomePath("plugins", "router", "auth.json");
 }
@@ -35,13 +39,16 @@ function isNotFound(error: unknown): boolean {
 }
 
 /**
- * Read the whole store. A missing file is an empty store; malformed JSON or a
- * malformed entry throws, because silently discarding tokens would strand the
- * user without a diagnosis. Single-account entries are migrated in memory;
- * the next write persists the new shape.
+ * ストア全体を読み取る
  *
- * @param path - store file path; defaults to {@link authFilePath}.
- * @returns the parsed session map.
+ * ファイルがなければ空のストアとして扱う
+ *
+ * トークンを通知なしで捨てるとユーザーが原因を特定できないため、不正な JSON やエントリーは例外とする
+ * 単一アカウント形式のエントリーはメモリー上で移行し、次回の書き込みで新しい形式を保存する
+ *
+ * @param path - ストアファイルのパス
+ *   既定値は {@link authFilePath}
+ * @returns 解析済みのセッションマップ
  */
 export async function loadStore(path = authFilePath()): Promise<SessionMap> {
 	let text: string;
@@ -71,13 +78,17 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
 }
 
 /**
- * Parse and migrate store JSON read from `path`. An ACCOUNT entry whose shape
- * is invalid (empty or missing tokens — corruption seen in the wild from a
- * broken keychain import) is SKIPPED instead of rejected: one bad entry must
- * not blind every provider's status read, and a session without tokens is
- * unusable by definition, so nothing of value is discarded. The next write
- * persists the store without the skipped entry. Structural failures (invalid
- * JSON, a non-object file) still throw — those say the file itself is broken.
+ * `path` から読み取ったストアの JSON を解析して移行する
+ *
+ * アカウントのエントリーに限り、トークンが空または欠落して形式が不正なら、例外にせずスキップする
+ *
+ * この破損は、キーチェーンからのインポートに失敗した場合に実際に観測された
+ * 1 件の不正なエントリーで全プロバイダーの状態を確認できなくなるのを避けるためだ
+ *
+ * トークンのないセッションは使えないため、スキップしても有用なデータは失われない
+ * 次回の書き込みではスキップしたエントリーを含めずに保存する
+ *
+ * 不正な JSON やトップレベルがオブジェクトでない場合など、ファイル自体が壊れていると分かる構造上の異常では、引き続き例外を投げる
  */
 function parseStore(text: string, path: string): SessionMap {
 	let parsed: unknown;
@@ -109,11 +120,14 @@ function parseStore(text: string, path: string): SessionMap {
 }
 
 /**
- * Normalize one provider entry of the raw store, or undefined when it is skipped.
+ * 読み込んだストアのプロバイダーエントリー 1 件を正規化する
  *
- * @param provider - provider id owning the entry
- * @param entry - raw entry value read from the store file
- * @returns the normalized entry, or undefined when the entry is unusable
+ * スキップする場合は undefined を返す
+ *
+ * @param provider - エントリーを所有するプロバイダー ID
+ * @param entry - ストアファイルから読み取った未加工のエントリー
+ * @returns 正規化したエントリー
+ *   使用できなければ undefined
  */
 function parseProviderEntry(
 	provider: (typeof PROVIDER_IDS)[number],
@@ -166,11 +180,12 @@ function parseProviderEntry(
 }
 
 /**
- * Convert a single-session legacy entry into the multi-account shape.
+ * 単一セッションの旧形式エントリーを、複数アカウント形式に変換する
  *
- * @param provider - provider id owning the entry
- * @param record - legacy entry carrying top-level tokens
- * @returns the converted entry, or undefined when the tokens are unusable
+ * @param provider - エントリーを所有するプロバイダー ID
+ * @param record - トップレベルにトークンを持つ旧形式エントリー
+ * @returns 変換したエントリー
+ *   トークンを使用できなければ undefined
  */
 function parseLegacyEntry(
 	provider: (typeof PROVIDER_IDS)[number],

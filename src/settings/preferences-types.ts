@@ -21,7 +21,8 @@ export type SubscriptionTool =
 	| "web_search";
 
 /**
- * Mirrors `PromptCacheTtl` in translate/anthropic-cache.ts; kept here so the client bundle needs no translate import.
+ * クライアントのバンドルで translate からのインポートが不要になるよう、
+ * translate/anthropic-cache.ts の `PromptCacheTtl` と同じ設定値をここにも定義する
  */
 
 export const PROMPT_CACHE_TTLS = ["5m", "1h"] as const;

@@ -6,17 +6,20 @@ import {
 import type { TranslatableMessage } from "./resolved.js";
 
 /**
- * Index of the first non-system message; `messages.length` when every message
- * is a system one.
+ * 最初の非システムメッセージのインデックス
  *
- * A system message before the conversation starts is the operator's opening
- * instruction and belongs in the `system` slot. One that arrives later is
- * mid-conversation context, and hoisting it into `system` would move bytes in
- * front of the whole history — invalidating every cached turn behind it — so
- * it stays where it is, as a reminder block in `messages`.
+ * すべてがシステムメッセージなら
+ * `messages.length`
  *
- * @param messages - ordered conversation messages.
- * @returns the boundary index separating the two.
+ * 会話の開始前にあるシステムメッセージは、運用者の冒頭の指示として `system` に入れる
+ * 一方、開始後のシステムメッセージは会話途中の文脈である
+ *
+ * これを `system` に移すと
+ * 履歴全体の前のバイト列が変わり、それ以降の全ターンのキャッシュが無効になる
+ * そのため、`messages` 内の元の位置にリマインダーブロックとして残す
+ *
+ * @param messages - 会話順に並んだメッセージ
+ * @returns 会話開始前と開始後を分けるインデックス
  */
 export function conversationStart(
 	messages: readonly TranslatableMessage[],
@@ -26,14 +29,17 @@ export function conversationStart(
 }
 
 /**
- * Build the Anthropic `system` array: the mandatory Claude Code identity
- * block, then the explicit system prompt, then any system-role messages.
+ * 必須の Claude Code 識別ブロック、明示的なシステムプロンプト、システムロールの
+ * メッセージの順に Anthropic の `system` 配列を作る
  *
- * @param system - explicit system prompt, when set.
- * @param messages - conversation messages; the system-role text preceding the
- * conversation is appended, and a later one is left to {@link toAnthropicMessages}.
- * @param ttl - cache lifetime for the tools+system mark; defaults to five minutes.
- * @returns the system content blocks.
+ * @param system - 明示的なシステムプロンプト
+ *   指定されている場合のみ使用する
+ * @param messages - 会話メッセージ
+ *   会話開始前のシステムロールのテキストは末尾に追加し、
+ * 開始後のシステムロールのメッセージは {@link toAnthropicMessages} に任せる
+ * @param ttl - ツールとシステムのマーカーに使うキャッシュの有効期間
+ *   既定値は5分
+ * @returns システムのコンテンツブロック
  */
 export function toAnthropicSystem(
 	system?: string,

@@ -408,15 +408,15 @@ async function dispatch(
 }
 
 /**
- * Register the `/subscriptions-auth` RPC channel when a host connection exists.
+ * ホスト接続があれば `/subscriptions-auth` RPC チャネルを登録する
  *
- * @param ctx - the plugin context (headless profiles have no `connection`).
- * @param controller - the auth operations backing the endpoints.
- * @param speed - the per-session speed-tier state backing the Speed toggle.
- * @param proxy - optional proxy-config controller backing `proxyGet`/`proxySet`/`proxyTest`.
- * @param modelDefaults - optional per-model default-effort state backing `modelDefaults`/`setModelDefault`.
+ * @param ctx - プラグインのコンテキスト（ヘッドレスプロファイルには `connection` がない）
+ * @param controller - エンドポイントが使う認証操作
+ * @param speed - 速度切り替えで使うセッションごとの速度ティアの状態
+ * @param proxy - `proxyGet`/`proxySet`/`proxyTest` が使う、任意のプロキシ設定コントローラー
+ * @param modelDefaults - `modelDefaults`/`setModelDefault` が使う、モデルごとの任意の既定 effort の状態
  * @param providerSettings - 任意のプロバイダー設定コントローラー
- * @param usageHistory - optional usage reader backing `accountUsage`/`clearUsageHistory`.
+ * @param usageHistory - `accountUsage`/`clearUsageHistory` が使う、任意の使用量読み取り機能
  */
 export function registerAuthRpc(
 	ctx: Context,

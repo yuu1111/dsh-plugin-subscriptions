@@ -31,7 +31,7 @@ import { createFakeConnection } from "../support/fake-connection.js";
 
 const TEMP_DIRS: string[] = [];
 
-/** A temp directory removed when the file finishes, fake tokens and all. */
+/** このファイルのテスト終了時に、テスト用トークンごと削除する一時ディレクトリ */
 function tempDir(prefix: string): string {
 	const dir = mkdtempSync(join(tmpdir(), prefix));
 	TEMP_DIRS.push(dir);
@@ -44,7 +44,7 @@ after(() => {
 	}
 });
 
-/** Restore an environment variable, keeping "unset" distinct from "empty". */
+/** 未設定と空文字列を区別したまま環境変数の値を元に戻す */
 function restoreEnv(name: string, value: string | undefined): void {
 	if (value === undefined) {
 		delete process.env[name];
@@ -68,9 +68,11 @@ async function withEnv<T>(
 }
 
 /**
- * Run inside a private harness home. The override is scoped to the call, not
- * to the process, because the specs share one process and the aggregate run
- * imports this file after others that set their own home.
+ * この呼び出しの間だけ Harness 専用のホームを使う
+ *
+ * 一括実行では他のテストと
+ * プロセスを共有し、独自のホームを設定するファイルより後にこのファイルを
+ * 読み込むため、プロセス全体の設定は上書きしない
  */
 async function inIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
 	const home = tempDir("login-spec-dsh-");
@@ -84,9 +86,9 @@ async function inIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Whether this machine answers credential reads from the macOS Keychain. When
- * it does, no `CLAUDE_CONFIG_DIR` fixture can be observed, so the file-parsing
- * tests are skipped outright — reporting them as passed would be a lie.
+ * この環境で macOS のキーチェーンから認証情報を取得できるかを判定する
+ * 取得できる場合は `CLAUDE_CONFIG_DIR` のフィクスチャが読まれず、
+ * ファイルの解析を検証できないため、そのテストはスキップする
  */
 const keychainAnswers = ((): boolean => {
 	const saved = process.env.CLAUDE_CONFIG_DIR;
@@ -120,7 +122,7 @@ const VALID_BLOB = JSON.stringify({
 	},
 });
 
-/** A controller with no LLM/RPC wiring: enough to drive `login` and `status`. */
+/** `login` と `status` の呼び出しに必要な、LLM や RPC に接続しないコントローラー */
 function makeController(
 	readClaudeCreds: () => ClaudeSession | undefined,
 	flows = new OAuthFlowManager(),
@@ -135,7 +137,7 @@ function makeController(
 	);
 }
 
-/** A credentials directory holding one blob, cleaned up with the rest. */
+/** 認証データを 1 件だけ格納し、他の一時ファイルと一緒に削除するディレクトリ */
 function credentialsDir(prefix: string, blob: string): string {
 	const dir = tempDir(prefix);
 	writeFileSync(join(dir, ".credentials.json"), blob, { mode: 0o600 });
@@ -505,10 +507,10 @@ void test("login(claude): a later import cancels the OAuth attempt left in fligh
 	});
 });
 
-/** How a held token request ends once it is released. */
+/** 保留中のトークンリクエストを再開したときの結果 */
 type ExchangeOutcome = "token" | "network-failure";
 
-/** A Claude token endpoint that answers only when `release()` is called. */
+/** `release()` を呼んだときにだけ応答する Claude のトークンエンドポイント */
 interface HeldTokenEndpoint {
 	readonly requested: Promise<void>;
 	release(): void;
@@ -516,13 +518,16 @@ interface HeldTokenEndpoint {
 }
 
 /**
- * Hold the Claude token endpoint open. Only that URL is served; the profile
- * lookup that follows a successful exchange is best-effort and tolerates the
- * 404, so no network is touched either way.
+ * Claude のトークンエンドポイントへのリクエストを保留する
  *
- * @param accessToken - the access token the held response finally carries.
- * @param outcome - what the release produces: the token, or the network
- *   failure a token exchange hits when the connection drops mid-flight.
+ * 模擬応答はこの URL だけで
+ * 返す
+ *
+ * トークン取得後のプロフィール取得は 404 を許容するため、ほかの URL にも
+ * 実際のネットワーク接続は行わない
+ *
+ * @param accessToken - 保留を解除した応答が返すアクセストークン
+ * @param outcome - 保留解除時にトークンを返すか、通信途中の切断を再現するか
  */
 function holdTokenEndpoint(
 	accessToken: string,
@@ -564,14 +569,13 @@ function holdTokenEndpoint(
 }
 
 /**
- * Drive one OAuth attempt up to the point where its code has arrived but the
- * token exchange is still running — the window in which the attempt is gone
- * from the flow manager's pending map and nothing can cancel it any more.
+ * OAuth の認可コードを受け取った後、トークン交換が完了する前の状態を作る
+ * この時点ではフローマネージャーの保留一覧から削除済みで、試行を取り消せない
  *
- * @param authorizeUrl - the URL `login('claude')` returned.
- * @param accessToken - the token the delayed exchange will produce.
- * @param outcome - how that exchange ends once the endpoint is released.
- * @returns the held endpoint, to be released once the racing actor has run.
+ * @param authorizeUrl - `login('claude')` が返した URL
+ * @param accessToken - 遅延させたトークン交換で返すトークン
+ * @param outcome - エンドポイントの保留を解除したときの交換結果
+ * @returns 競合する処理を実行した後に保留を解除するためのエンドポイント
  */
 async function deliverCallback(
 	authorizeUrl: string,
@@ -712,7 +716,7 @@ void test("claude: an import and a logout fired together settle in call order", 
 	});
 });
 
-/** Mount the plugin with a fake llm/connection host; return the RPC handler. */
+/** テスト用の llm と接続ホストでプラグインをマウントし、RPC ハンドラーを返す */
 async function mountPlugin(t: TestContext): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {
@@ -738,7 +742,11 @@ interface StatusValue {
 	providers: Record<string, { accounts: unknown[]; busy: boolean }>;
 }
 
-/** Unwrap a successful RPC result, failing the test with its error otherwise. */
+/**
+ * RPC の成功結果から値を取り出す
+ *
+ * RPC が失敗した場合はそのエラーでテストを失敗させる
+ */
 function okValue<T>(result: RpcResult<unknown>, what: string): T {
 	assert.ok(result.ok, `${what}: ${result.ok ? "" : result.error.message}`);
 	return result.value as T;

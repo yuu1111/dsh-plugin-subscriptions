@@ -19,7 +19,7 @@ import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 
 /**
- * Builds the Codex token manager and adapter, then registers the route.
+ * Codex のトークンマネージャーとアダプターを組み立ててから、ルートを登録する
  *
  * @param runtime - プラグインの実行時状態
  */

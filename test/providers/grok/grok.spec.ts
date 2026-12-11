@@ -44,7 +44,7 @@ function memoryTokens(initial: GrokSession): AccountTokenManager<GrokSession> {
 	});
 }
 
-/** A minimal completed Responses SSE payload (one text item, then finish). */
+/** テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード */
 const COMPLETED_SSE = `${[
 	{
 		type: "response.output_item.added",
@@ -69,11 +69,17 @@ const COMPLETED_SSE = `${[
 	.join("")}data: [DONE]\n\n`;
 
 /**
- * Record-and-replay stub for the AMBIENT generation fetch: the adapter sends
- * provider traffic through global fetch (the repo-wide adapter pattern; only
- * discovery takes an injected fetchFn), so stream tests patch the global and
- * restore it in a finally. node:test runs one file's tests sequentially, so
- * the patch window is race-free.
+ * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
+ *
+ * アダプターは
+ * プロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのは
+ * モデル検出だけである
+ *
+ * そのためストリームのテストではグローバルを差し替え、
+ * `finally` で元に戻す
+ *
+ * `node:test` は同じファイル内のテストを順番に実行するため、
+ * 差し替え中に別のテストと競合しない
  */
 function recordingSseFetch(): {
 	calls: { url: string; body: Record<string, unknown> }[];
@@ -98,11 +104,11 @@ function recordingSseFetch(): {
 	};
 }
 
-/** Brand a string as a GenerateOptions sessionId (the loop-stamped session identity). */
+/** 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子） */
 const SessionId = (id: string): NonNullable<GenerateOptions["sessionId"]> =>
 	id as NonNullable<GenerateOptions["sessionId"]>;
 
-/** Minimal generate options for adapter.stream() calls. */
+/** `adapter.stream()` の呼び出しに必要な最小限の生成オプション */
 const STREAM_OPTIONS: GenerateOptions = {
 	provider: "grok",
 	model: "grok-4",

@@ -30,13 +30,16 @@ interface FakeLlm {
 }
 
 /**
- * Mount the plugin with a fake llm catalog; return its RPC handler.
+ * テスト用の llm カタログでプラグインをマウントし、RPC ハンドラーを返す
  *
- * DSH_HOME is set per mount rather than once at import: the specs share one
- * process and ESM runs every top-level body before the first test, so a
- * top-level assignment let whichever spec imported last own the home for all
- * of them. Each mount also resets the store and deletes the file, so the cases
- * below are independent — they used to pass only in their written order.
+ * 各テストファイルはプロセスを共有し、テストの実行前に ESM が各モジュールの
+ * トップレベルを評価する
+ *
+ * 読み込み時に `DSH_HOME` を設定すると最後に読み込んだ
+ * ファイルの設定が全体に適用されるため、マウントごとに設定する
+ *
+ * 保存状態も毎回
+ * リセットしてファイルを削除するので、記述順に依存せず各ケースを実行できる
  */
 async function mount(
 	options: { tier?: string } = {},

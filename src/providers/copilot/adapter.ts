@@ -1,17 +1,20 @@
 /**
- * GitHub Copilot subscription provider: OAuth device-authorization flow with
- * the VS Code Copilot Chat client id, a GitHub-token → Copilot-token exchange
- * against `copilot_internal/v2/token`, and streaming against two upstream
- * protocols chosen per model: the OpenAI-compatible chat completions endpoint
- * for models whose catalog entry lists `/chat/completions`, and the Responses
- * endpoint for the newer model families (gpt-5.5/5.6, …) that only list
- * `/responses`. Both upstreams are stream-only.
+ * GitHub Copilot サブスクリプションのプロバイダー
  *
- * Two token generations are in play: the long-lived GitHub OAuth token (kept
- * as the session's `refreshToken`) and the ~30-minute Copilot API token it
- * exchanges into (the session's `accessToken`). A TokenManager "refresh" is a
- * fresh exchange, so the standard preempt/401-retry machinery applies
- * unchanged.
+ * VS Code Copilot Chat のクライアント ID で
+ * OAuth デバイス認可を行い、`copilot_internal/v2/token` で GitHub トークンを Copilot トークンに交換する
+ * 上流のストリーミング API はモデルごとに選ぶ
+ *
+ * カタログに `/chat/completions` があるモデルには
+ * OpenAI 互換の Chat Completions エンドポイントを使い、`/responses` だけを掲載する新しいモデル群
+ * （gpt-5.5/5.6 など）には Responses エンドポイントを使う
+ *
+ * どちらもストリーミング専用
+ *
+ * 有効期間の長い GitHub OAuth トークンをセッションの `refreshToken` として保持し、
+ * 交換で得た有効期間約 30 分の Copilot API トークンを `accessToken` として保持する
+ * TokenManager の「更新」では新たにトークン交換を行うため、標準の事前更新と 401 時の再試行を
+ * 変更せずに使える
  */
 
 import type {
@@ -76,9 +79,12 @@ import type { CopilotWire } from "./wire.js";
 import { copilotRequestWire } from "./wire.js";
 
 /**
- * The output cap for one Copilot model: configuration may lower the default,
- * but never exceeds a server-advertised `max_output_tokens` ceiling; the
- * built-in constant is the last resort.
+ * Copilot モデルごとの出力上限
+ *
+ * 設定で既定値を引き下げられるが、サーバーが公開した
+ * `max_output_tokens` は超えない
+ *
+ * ほかに値がなければ組み込みの定数を使う
  */
 function copilotMaxTokens(
 	configured: ModelEntry | undefined,
@@ -92,7 +98,11 @@ function copilotMaxTokens(
 		: Math.min(preferred, outputLimit);
 }
 
-/** Whether any block (including nested legacy `tool-result` blocks) carries an image. */
+/**
+ * いずれかのブロックに画像が含まれるか
+ *
+ * 旧形式の入れ子になった `tool-result` ブロックも調べる
+ */
 function hasImageBlock(blocks: readonly TranslatableBlock[]): boolean {
 	return blocks.some(
 		(block) =>
@@ -101,12 +111,20 @@ function hasImageBlock(blocks: readonly TranslatableBlock[]): boolean {
 	);
 }
 
-/** Whether any message in the request carries image input (top-level or inside tool results). */
+/**
+ * リクエスト内のいずれかのメッセージに画像入力があるか
+ *
+ * 直下とツール結果内の両方を調べる
+ */
 function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
 	return messages.some((message) => hasImageBlock(message.content));
 }
 
-/** One captured replay bundle: a response's completed reasoning items. */
+/**
+ * 再送用に記録した一組のデータ
+ *
+ * 1 応答分の完了済み推論アイテムを含む
+ */
 interface ReasoningReplayEntry {
 	// Completed reasoning items in output order, replayed ahead of the response's first function call.
 	items: ReasoningReplayItem[];
@@ -115,7 +133,9 @@ interface ReasoningReplayEntry {
 }
 
 /**
- * Copilot wire adapter: one instance serves the `copilot` provider route.
+ * Copilot の通信アダプター
+ *
+ * `copilot` プロバイダールートを 1 インスタンスで処理する
  */
 export class CopilotAdapter extends LlmAdapter {
 	private readonly catalogs: AccountCatalogSet;

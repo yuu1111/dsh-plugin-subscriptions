@@ -10,7 +10,7 @@ import { copilotHeaders } from "./headers.js";
 import { latestVsCodeVersion } from "./vscode-version.js";
 import type { CopilotWire } from "./wire.js";
 
-/** The /models catalog entry subset this plugin reads. */
+/** このプラグインが参照する /models カタログのエントリー項目 */
 interface CopilotWireModel {
 	id?: string | undefined;
 	name?: string | undefined;
@@ -82,7 +82,7 @@ function parseWireModel(value: unknown): CopilotWireModel | undefined {
 	};
 }
 
-/** Display name for one Copilot wire reasoning-effort value. */
+/** Copilot API に渡す推論強度の値に対応する表示名 */
 function copilotEffortName(effort: string): string {
 	return effort === "xhigh"
 		? "Extra High"
@@ -90,10 +90,9 @@ function copilotEffortName(effort: string): string {
 }
 
 /**
- * Map a catalog entry's `supports.reasoning_effort` array into selectable
- * efforts. The endpoint discloses no default effort, so none is claimed
- * (absence preserves the provider's own default). Duplicates and non-string
- * entries are dropped: the harness rejects duplicate effort ids outright.
+ * カタログエントリーの `supports.reasoning_effort` 配列を、選択可能な推論強度に変換する
+ * エンドポイントは既定値を公開しないため、こちらでも指定せず、プロバイダーの既定値を使う
+ * ハーネスは推論強度 ID の重複を受け付けないため、重複と文字列以外の要素を除外する
  */
 function copilotReasoning(
 	entry: CopilotWireModel,
@@ -118,11 +117,11 @@ function copilotReasoning(
 }
 
 /**
- * The protocol availability of a catalog entry.
+ * カタログエントリーが対応するプロトコルを調べる
  *
- * @param entry - the parsed catalog entry
- * @returns the wire to speak and whether /responses is listed, or undefined
- *   when the entry speaks neither known protocol
+ * @param entry - 解析済みのカタログエントリー
+ * @returns 使用する通信形式と /responses の掲載有無
+ *   既知のプロトコルに対応していなければ undefined
  */
 function copilotEntryWire(
 	entry: CopilotWireModel,
@@ -140,11 +139,12 @@ function copilotEntryWire(
 }
 
 /**
- * Convert one catalog entry to a discovered model.
+ * カタログの 1 エントリーを検出済みモデルに変換する
  *
- * @param entry - the parsed catalog entry
- * @param id - the entry's validated model id
- * @returns the model, or undefined when it is hidden, disabled or speaks no known protocol
+ * @param entry - 解析済みのカタログエントリー
+ * @param id - エントリーの検証済みモデル ID
+ * @returns 変換したモデル
+ *   非表示、無効、または既知のプロトコルに未対応なら undefined
  */
 function toDiscoveredCopilotModel(
 	entry: CopilotWireModel,
@@ -187,22 +187,31 @@ function toDiscoveredCopilotModel(
 }
 
 /**
- * Fetch the live Copilot model list. Models hidden from the picker or
- * disabled by policy are excluded, as are models able to speak neither
- * protocol this adapter knows: an entry listing `/chat/completions` speaks
- * the chat wire, one listing only `/responses` (the newer GPT families,
- * e.g. gpt-5.6) speaks the Responses wire, and the choice is recorded on the
- * discovered entry so requests pick the matching endpoint; an entry listing
- * BOTH endpoints additionally records `/responses` availability, which
- * {@link copilotRequestWire} uses to reroute tools+effort requests. Vision
- * support from the catalog becomes the model's input modalities, and a
- * non-empty `supports.reasoning_effort` array becomes the model's selectable
- * reasoning efforts (the endpoint discloses no default, so none is claimed).
+ * 最新の Copilot モデル一覧を取得する
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param signal - caller cancellation (pool-assembly timeout).
- * @returns discovered chat models in endpoint order.
+ * 選択欄で非表示のモデル、ポリシーで無効なモデル、
+ * アダプターが扱うどちらのプロトコルにも対応しないモデルは除外する
+ *
+ * `/chat/completions` を掲載する
+ * モデルでは Chat Completions 形式を使う
+ *
+ * `/responses` だけを掲載するモデル（gpt-5.6 などの
+ * 新しい GPT ファミリー）では Responses 形式を使う
+ *
+ * リクエストを対応するエンドポイントに送れるよう、
+ * 選んだ通信形式を検出済みエントリーに記録する
+ *
+ * 両エンドポイントを掲載するモデルでは `/responses` への
+ * 対応も記録し、ツールと推論強度を併用するリクエストの送信先を {@link copilotRequestWire} が切り替える際に使う
+ * カタログの画像認識対応をモデルの入力モダリティに反映し、空でない `supports.reasoning_effort` 配列は
+ * 選択可能な推論強度に変換する
+ *
+ * エンドポイントは既定値を公開しないため、こちらでも指定しない
+ *
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
+ * @returns エンドポイントの応答順に並べた検出済みチャットモデル
  */
 export async function fetchCopilotModels(
 	session: CopilotSession,

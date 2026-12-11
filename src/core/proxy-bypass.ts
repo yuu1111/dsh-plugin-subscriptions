@@ -3,11 +3,13 @@
  */
 
 /**
- * Parse and validate a proxy URL. Only HTTP(S) proxies are supported because
- * the undici dispatcher speaks CONNECT over HTTP; socks5 is not supported.
+ * プロキシ URL を解析して検証する
  *
- * @param raw - the URL the user configured.
- * @returns the parsed URL (credentials attached by the caller).
+ * undici のディスパッチャーは HTTP 経由で CONNECT を使うため、対応するのは HTTP(S) プロキシのみで、socks5 は未対応
+ *
+ * @param raw - ユーザーが設定した URL
+ * @returns 解析済み URL
+ *   認証情報は呼び出し元が付ける
  */
 export function parseProxyUrl(raw: string): URL {
 	let url: URL;
@@ -64,11 +66,11 @@ function hostMatchesBypassEntry(host: string, entry: string): boolean {
 }
 
 /**
- * Whether a request hostname bypasses the proxy.
+ * リクエストのホスト名がプロキシをバイパスするか判定する
  *
- * @param hostname - the request's hostname.
- * @param entries - configured bypass entries: exact host, plain suffix
- *   (`example.com` also matches `api.example.com`), or `*.example.com`.
+ * @param hostname - リクエストのホスト名
+ * @param entries - 設定済みのバイパスエントリー
+ *   ホストの完全一致、ワイルドカードなしの接尾辞（`example.com` は `api.example.com` にも一致）、または `*.example.com`
  * @returns バイパス対象なら true
  */
 export function matchesBypass(

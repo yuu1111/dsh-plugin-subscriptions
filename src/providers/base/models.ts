@@ -1,11 +1,11 @@
 /**
- * Model catalog entry shapes and the reasoning-effort merge shared by every provider.
+ * 全プロバイダーで共通のモデルカタログ項目の型と、推論の努力度を統合する処理
  */
 
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
 /**
- * One configured model catalog entry.
+ * 設定によるモデルカタログの項目 1 件
  */
 export interface ModelEntry {
 	// Wire model id; must be non-empty.
@@ -26,11 +26,11 @@ export interface ModelEntry {
 }
 
 /**
- * Validate a configured model catalog (mirrors llm-deepseek's resolveModels).
+ * 設定されたモデルカタログを検証する（llm-deepseek の `resolveModels` と同じ方式）
  *
- * @param models - raw configured entries.
- * @param label - diagnostic prefix naming the provider.
- * @returns the validated entries.
+ * @param models - 検証前の設定項目
+ * @param label - プロバイダー名を示す診断用の接頭辞
+ * @returns 検証済みの項目
  */
 export function validateModels(
 	models: readonly ModelEntry[],
@@ -137,7 +137,7 @@ function copyModelEntry(model: ModelEntry): ModelEntry {
 }
 
 /**
- * One model discovered from a provider's live model-list endpoint.
+ * プロバイダーのモデル一覧エンドポイントから検出したモデル 1 件
  */
 export interface DiscoveredModel {
 	// Account-specific server-advertised ceiling for local context overrides.
@@ -185,7 +185,7 @@ export interface DiscoveredModel {
 }
 
 /**
- * Display name for a wire reasoning-effort identifier.
+ * プロトコル上の推論強度識別子に対応する表示名
  *
  * @param effort - 推論強度の識別子
  * @returns 表示名
@@ -197,7 +197,7 @@ export function effortDisplayName(effort: string): string {
 }
 
 /**
- * The reasoning-block shape every caller passes to {@link mergeReasoning}.
+ * 各呼び出し元が {@link mergeReasoning} に渡す推論設定の構造
  */
 export interface ReasoningBlock {
 	efforts: readonly {
@@ -209,27 +209,32 @@ export interface ReasoningBlock {
 }
 
 /**
- * Fold a configured per-model default effort into a reasoning block, keeping
- * the DSH runtime invariant `defaultEffort ∈ efforts` (the runtime rejects an
- * unknown default with `INVALID_MODEL_REASONING`).
+ * モデルごとに設定された既定の努力度を推論設定に取り込み、
+ * DSH ランタイムの不変条件 `defaultEffort ∈ efforts` を保つ
+ * ランタイムは未知の既定値を `INVALID_MODEL_REASONING` で拒否する
  *
- * A configured level the base set does not advertise is *dropped*, not
- * appended: for claude/grok/copilot the base is the provider's live catalog,
- * i.e. the truth about what the model accepts, so honouring a stale override
- * would put an unsupported effort on every single request instead of letting
- * the harness reject it before provider I/O. The override then simply falls
- * back to the provider's own default until the user picks a level the catalog
- * still lists.
+ * 基準の一覧にない設定値は、追加せずに*除外*する
  *
- * `extendable` opts into the opposite rule for a base that is a *built-in
- * fallback* rather than discovered truth (codex, whose static effort list is
- * known to trail the backend): there, appending the configured level is how a
- * newly shipped tier becomes selectable at all.
+ * claude/grok/copilot では、
+ * プロバイダーの最新のカタログが、モデルが受け付ける値を示す
  *
- * @param configuredDefault - the user-configured default effort id, or undefined.
- * @param base - the discovered/built-in reasoning block, or undefined.
- * @param options - `extendable` marks the base as a fallback that may be extended.
- * @returns the merged block, or undefined when neither side contributes one.
+ * 古くなった上書き設定を採用すると、
+ * ハーネス側で通信前に拒否できず、未対応の努力度を毎回プロバイダーへ送ることになる
+ * ユーザーがカタログに残っているレベルを選び直すまでは、プロバイダー自身の既定値を使う
+ *
+ * `extendable` を指定すると逆の規則を適用する
+ *
+ * 基準が検出結果ではなく*組み込みの代替値*である場合に使う
+ * たとえば codex では静的な努力度一覧がバックエンドより遅れて更新されることが分かっているため、
+ * 設定値を追加して初めて、新たに提供されたレベルを選べる
+ *
+ * @param configuredDefault - ユーザーが既定に指定した努力度の ID
+ *   指定がなければ `undefined`
+ * @param base - 検出した、または組み込みの推論設定
+ *   なければ `undefined`
+ * @param options - 基準が拡張可能な代替値である場合は `extendable` を指定する
+ * @returns 統合した推論設定
+ *   どちらにも設定がなければ `undefined`
  */
 export function mergeReasoning(
 	configuredDefault: string | undefined,
@@ -273,9 +278,9 @@ export function mergeReasoning(
 }
 
 /**
- * First account catalog that lists `model` (callers pass default-first).
- * One failing lookup sits that account out so a sibling's metadata still
- * resolves — the same isolation as the picker catalog union.
+ * `model` を扱う最初のアカウントのカタログを参照する（呼び出し元は既定アカウントを先頭に渡す）
+ * 検索に失敗したアカウントだけを除外し、他のアカウントのメタデータは引き続き解決できる
+ * モデル選択欄でカタログを統合する処理と同じように、失敗の影響を分離する
  *
  * @param accounts - アカウントキー(既定が先頭)
  * @param lookup - アカウントごとのモデル検索

@@ -1,9 +1,13 @@
 /**
- * Payload carried no usable provider id — an RPC client bug, not a server failure.
+ * ペイロードに使用可能なプロバイダー ID がない
+ *
+ * サーバーの障害ではなく、RPC クライアントのバグ
  */
 export class BadRequest extends Error {}
 
 /**
- * A provider the endpoint does not serve: usage statistics for Copilot.
+ * エンドポイントが対応していないプロバイダー
+ *
+ * 該当するのは使用量統計の Copilot
  */
 export class Unsupported extends Error {}

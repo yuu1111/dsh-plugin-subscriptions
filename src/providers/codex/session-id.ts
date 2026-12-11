@@ -1,15 +1,16 @@
 /**
- * Stable prompt-cache affinity id derived from a DSH session id.
+ * DSH のセッション ID から導く、同じプロンプトキャッシュを参照するための安定した ID
  */
 
 import { createHash, randomUUID } from "node:crypto";
 
 /**
- * Keep Codex's session header stable for a supplied, non-empty session ID.
- * Existing UUIDs are preserved; other IDs use a SHA-256-derived UUIDv8 (a
- * custom deterministic layout). UUID formatting is a client convention,
- * not a claim about gateway validation or guaranteed prompt-cache hits.
- * Missing and empty IDs have no session identity and receive a fresh UUIDv4.
+ * 空でないセッション ID が指定されたとき、Codex のセッションヘッダーを同じ値に保つ
+ * 既存の UUID はそのまま使い、それ以外の ID は SHA-256 から UUIDv8 を生成する（独自の決定的な配置）
+ * UUID 形式はクライアント側の取り決めであり、ゲートウェイが検証することやプロンプトキャッシュに必ず
+ * ヒットすることを意味しない
+ *
+ * ID の指定がないか空の場合は、セッションを識別できないため新しい UUIDv4 を割り当てる
  *
  * @param sessionId - DSH のセッション ID
  * @returns Codex のセッションヘッダーに使う UUID

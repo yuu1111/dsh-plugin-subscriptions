@@ -19,9 +19,9 @@ import { copilotHeaders } from "./headers.js";
 import { latestVsCodeVersion } from "./vscode-version.js";
 
 /**
- * The device-flow facts for the auth controller's DeviceFlowManager.
+ * 認証コントローラーの DeviceFlowManager に渡すデバイスフローの設定
  *
- * @returns the flow spec for one attempt.
+ * @returns 1 回の試行に使うフロー仕様
  */
 export function copilotDeviceFlow(): DeviceFlowSpec {
 	return {
@@ -32,27 +32,29 @@ export function copilotDeviceFlow(): DeviceFlowSpec {
 	};
 }
 
-/** Copilot token-exchange response shape (subset). */
+/** Copilot のトークン交換の応答形式（使用する部分のみ） */
 interface CopilotTokenWire {
 	token?: string;
 	// Epoch SECONDS at which the Copilot API token expires.
 	expires_at?: number;
 }
 
-/** The freshly exchanged Copilot API token half of a session. */
+/** セッションのうち、トークン交換で新たに得た Copilot API トークンに関する部分 */
 interface CopilotTokenPair {
 	accessToken: string;
 	expiresAt: number;
 }
 
 /**
- * Exchange a long-lived GitHub OAuth token for a short-lived Copilot API
- * token. A 401/403 means the GitHub token is revoked or the account lost its
- * Copilot subscription — permanent, re-login required.
+ * 有効期間の長い GitHub OAuth トークンを、有効期間の短い Copilot API トークンに交換する
+ * 401 または 403 は、GitHub トークンが失効したか、アカウントの Copilot サブスクリプションが
+ * 失われたことを示す
  *
- * @param githubToken - the GitHub OAuth token from the device flow.
- * @param fetchFn - fetch implementation (injectable for tests).
- * @returns the Copilot API token and its expiry.
+ * 一時的な失敗ではないため、再ログインが必要になる
+ *
+ * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @returns Copilot API トークンとその有効期限
  */
 export async function exchangeCopilotToken(
 	githubToken: string,
@@ -92,12 +94,12 @@ export async function exchangeCopilotToken(
 }
 
 /**
- * Complete a device-flow login: exchange the GitHub token for a Copilot API
- * token and read the GitHub login name for the status display.
+ * GitHub トークンを Copilot API トークンに交換して、デバイスフローでのログインを完了する
+ * ステータス表示に使う GitHub ログイン名も取得する
  *
- * @param githubToken - the GitHub OAuth token the device flow released.
- * @param fetchFn - fetch implementation (injectable for tests).
- * @returns the session to store.
+ * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @returns 保存するセッション
  */
 export async function completeCopilotLogin(
 	githubToken: string,
@@ -136,12 +138,11 @@ export async function completeCopilotLogin(
 }
 
 /**
- * Refresh a copilot session: re-exchange the long-lived GitHub token for a
- * fresh Copilot API token.
+ * 有効期間の長い GitHub トークンを再交換し、新しい Copilot API トークンでセッションを更新する
  *
- * @param session - the stored session.
- * @param fetchFn - fetch implementation (injectable for tests).
- * @returns the fresh session to store.
+ * @param session - 保存済みのセッション
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @returns 保存する更新後のセッション
  */
 export async function refreshCopilot(
 	session: CopilotSession,
@@ -157,10 +158,10 @@ export async function refreshCopilot(
 }
 
 /**
- * Whether a copilot refresh failure means the login is permanently gone.
+ * Copilot のセッション更新に失敗し、再ログインが必要かを判定する
  *
- * @param error - the thrown refresh error.
- * @returns true when re-login is the only fix (GitHub token revoked or the subscription lost).
+ * @param error - 更新時に送出されたエラー
+ * @returns GitHub トークンの失効やサブスクリプションの喪失により、再ログイン以外に復旧手段がなければ true
  */
 export function isCopilotPermanentRefreshError(error: unknown): boolean {
 	return (

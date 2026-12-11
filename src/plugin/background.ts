@@ -2,9 +2,11 @@ import { startCatalogRefresh } from "../providers/base/catalog-refresh.js";
 import type { Runtime } from "./runtime.js";
 
 /**
- * Keeps every enabled provider's model catalog fresh: a startup check
- * (five-minute cache freshness), then one hour between completed runs. Picker
- * reads never schedule refreshes.
+ * 有効な全プロバイダーのモデルカタログを最新に保つ
+ *
+ * 起動時にキャッシュが 5 分以内のものかを確認し、
+ * 以降は各更新処理の完了から 1 時間後に次の処理を実行する
+ * モデル選択画面で読み取るだけでは更新を予約しない
  *
  * @param runtime - 共有ランタイム
  */
@@ -37,9 +39,11 @@ export function startCatalogRefreshEffect(runtime: Runtime): void {
 }
 
 /**
- * Re-reads keychain-bound Claude accounts every five minutes, so a session left
- * idle between requests does not go stale after a rotation made outside this
- * plugin. OAuth-only accounts refresh on demand and are not touched.
+ * キーチェーンに紐づく Claude アカウントを 5 分ごとに読み直す
+ *
+ * セッションがリクエストの間に
+ * アイドル状態でも、このプラグインの外で更新された認証情報を取り込めるようにするため
+ * OAuth 専用アカウントは必要に応じて更新するため、ここでは対象にしない
  *
  * @param runtime - 共有ランタイム
  */

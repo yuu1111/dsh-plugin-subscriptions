@@ -20,10 +20,9 @@ const session: CodexSession = {
 };
 
 /**
- * DSH 0.2.1-rc.2 takes the runtime's provider overrides as `Volatile` refs.
- * Both answering `undefined` pins no provider, so selection falls to the seam's
- * auto-select rule (one usable provider wins, several are ambiguous), which is
- * the behaviour these cases exercise.
+ * DSH 0.2.1-rc.2 では、実行時のプロバイダー上書き設定を `Volatile` 参照で受け取る
+ * 両方が `undefined` を返すとプロバイダーを固定せず、自動選択に任せる
+ * 利用可能なプロバイダーが 1 つなら選び、複数なら特定できないことを検証する
  */
 function autoSelectConfig(): WebRuntimeConfig {
 	return {

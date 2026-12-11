@@ -65,7 +65,7 @@ interface RecordedCall {
 	init?: RequestInit;
 }
 
-/** URL-routed injected fetch with call recording. */
+/** URL ごとに応答を切り替え、呼び出しを記録するテスト用の fetch */
 function routed(
 	routes: Record<string, unknown>,
 	calls: RecordedCall[] = [],
@@ -640,7 +640,7 @@ void test("local merge preserves explicit Hub UA for catalog, usage and generati
 	}
 });
 
-/** Isolated accounts: no disk, OAuth, or real subscription calls. */
+/** ディスク、OAuth、実際のサブスクリプション API に接続しないテスト用アカウント */
 function accountTokens(
 	refresh: (value: AntigravitySession) => Promise<AntigravitySession> = async (
 		value,

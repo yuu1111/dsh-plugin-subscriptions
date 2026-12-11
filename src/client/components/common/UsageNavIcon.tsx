@@ -1,5 +1,7 @@
 /**
- * Sidebar navigation glyph for the Subscription Usage dashboard; the host shell supplies its size.
+ * Subscription Usage ダッシュボードを開くサイドバーのアイコン
+ *
+ * サイズはホストのシェルで指定する
  */
 export function UsageNavIcon({ size }: { size: number; active: boolean }) {
 	return (

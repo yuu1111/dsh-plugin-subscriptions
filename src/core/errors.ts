@@ -1,5 +1,5 @@
 /**
- * Mapping of failed HTTP and fetch responses onto the harness LlmError vocabulary.
+ * HTTP レスポンスや fetch の失敗を、ハーネスで使う LlmError に変換する
  */
 
 import type { ProviderRequestId } from "@deepseek-ai/dsh-llm";
@@ -20,9 +20,10 @@ import {
 } from "./rate-limit.js";
 
 /**
- * Re-raise an external or plugin-specific failure without losing its code or facts.
- * DSH 0.2.2 narrows the constructor to built-in codes and adds fromFailure;
- * earlier supported hosts accept arbitrary codes in the constructor instead.
+ * 外部またはプラグイン固有の失敗を、コードや詳細を失わずに再送出する
+ * DSH 0.2.2 はコンストラクターが受け付けるコードを組み込みのものに限定し、fromFailure を追加した
+ *
+ * それ以前の対応ホストでは、コンストラクターで任意のコードを受け付ける
  *
  * @param failure - 再送出する失敗
  * @param options - `cause` などのエラーオプション
@@ -53,21 +54,22 @@ export function llmErrorFromFailure(
 }
 
 /**
- * The code for an account Google has disabled for a terms-of-service violation.
+ * 利用規約違反により Google が無効化したアカウントを表すコード
  *
- * The cast is deliberate. `BuiltinLlmFailureCode` is a closed union of the
- * codes dsh-llm ships, and none of them distinguishes a permanently suspended
- * account from a broken credential; widening that union is upstream's call, not
- * this plugin's. At runtime an LlmError accepts any non-empty string as its
- * code, so the value survives construction and reaches the UI intact, where
- * rendering previously showed every `AUTH` as an invalid API key and hid the
- * real reason the account was rejected.
+ * この型キャストは意図的に行う
+ *
+ * `BuiltinLlmFailureCode` は dsh-llm が提供するコードに限定されたユニオン型で、恒久的に停止したアカウントと認証情報の異常を区別するコードがない
+ *
+ * 型の拡張を決めるのはこのプラグインではなく、上流プロジェクト
+ * 実行時の LlmError はコードとして空でない任意の文字列を受け付けるため、この値を変えずに UI へ渡せる
+ *
+ * 従来の UI ではすべての `AUTH` を無効な API キーとして表示し、アカウントが拒否された本当の理由が分からなかった
  */
 export const ACCOUNT_SUSPENDED_CODE =
 	"ACCOUNT_SUSPENDED" as ConstructorParameters<typeof LlmError>[1];
 
 /**
- * Optional per-call hooks {@link httpLlmError} uses to read a rate-limit window or diagnostic headers.
+ * {@link httpLlmError} がレート制限の期間や診断用ヘッダーを読み取るために使う、呼び出しごとの任意のフック
  */
 export interface HttpLlmErrorOptions {
 	// The calling provider's reader for the instant its rate-limit window
@@ -86,30 +88,28 @@ export interface HttpLlmErrorOptions {
 }
 
 /**
- * Decide whether a 403 body reports an account Google has disabled for a
- * terms-of-service violation.
+ * 403 のレスポンスボディーが利用規約違反による Google アカウントの無効化を示すか判定する
  *
- * Antigravity and Cloud Code Private API answer a ToS ban with a Google RPC
- * error carrying `details[].reason: "TOS_VIOLATION"`, an appeal URL, and the
- * wording "This service has been disabled in this account for violation of
- * Terms of Service". That is a permanent state of the account, not a rejected
- * request: re-authenticating cannot lift it and only an appeal can. Matching the
- * reason token rather than parsing the envelope keeps this working across the
- * response's positional variations, and the whole body is searched so a detail
- * object beyond the displayed 500-character prefix still decides the code.
- * @param body - the complete response body.
- * @returns whether the body carries the ToS-violation reason.
+ * Antigravity と Cloud Code Private API は、利用規約違反による停止時に `details[].reason: "TOS_VIOLATION"` と異議申し立て用 URL、および "This service has been disabled in this account for violation of
+ * Terms of Service" という文言を含む Google RPC エラーを返す
+ * これはリクエストの拒否ではなくアカウントの恒久的な状態で、再認証では解除できず、異議申し立てでのみ解除できる
+ * エンベロープを解析せず理由の識別子を照合することで、レスポンス内の位置が異なっても判定できる
+ *
+ * 表示用の冒頭 500 文字より後にある詳細オブジェクトも判定に使えるよう、レスポンスボディー全体を検索する
+ * @param body - レスポンスボディー全体
+ * @returns レスポンスボディーが利用規約違反の理由を含むかどうか
  */
 function googleAccountSuspended(body: string): boolean {
 	return body.includes("TOS_VIOLATION");
 }
 
 /**
- * Read the provider-issued request id from a response header.
+ * プロバイダーが発行したリクエスト ID をレスポンスヘッダーから読み取る
  *
- * @param response - the failed response.
- * @param header - the header name, when the provider has one.
- * @returns the trimmed non-empty id, or undefined.
+ * @param response - 失敗レスポンス
+ * @param header - プロバイダーがリクエスト ID を返す場合のヘッダー名
+ * @returns 前後の空白を除いた空でない ID
+ *   取得できなければ undefined
  */
 function requestIdOf(
 	response: Response,
@@ -121,12 +121,12 @@ function requestIdOf(
 }
 
 /**
- * Map a non-2xx response onto a stable error code.
+ * 2xx 以外のレスポンスを、一貫したエラーコードに変換する
  *
- * @param status - the HTTP status.
- * @param body - the complete response body.
- * @param shown - the display-truncated body.
- * @returns the error code.
+ * @param status - HTTP ステータス
+ * @param body - レスポンスボディー全体
+ * @param shown - 表示用に切り詰めたレスポンスボディー
+ * @returns エラーコード
  */
 function codeOfFailure(
 	status: number,
@@ -163,20 +163,19 @@ function codeOfFailure(
 }
 
 /**
- * Build an LlmError from a non-2xx provider response, mapping the status to a
- * stable code and, for a rate-limited request, the disclosed reset instant to
- * the `providerRetryAfterMs` the retry plugin waits out.
+ * プロバイダーの 2xx 以外のレスポンスから LlmError を作る
  *
- * A 429 classifies as `RATE_LIMIT` on the strength of the status alone, ahead
- * of the quota-wording check. On these routes there is no terminal quota to
- * distinguish: a subscription has no balance to top up, only a window that
- * reopens, and providers announce an exhausted window with wording
- * (`usage_limit_reached`) the shared classifier reads as permanent.
+ * ステータスを一貫したエラーコードに変換し、レート制限されたリクエストでは、通知されたリセット時刻からリトライプラグインの待機時間 `providerRetryAfterMs` を求める
  *
- * @param response - the failed response.
- * @param label - diagnostic prefix naming the provider API.
- * @param options - the calling provider's rate-limit reader and warning sink.
- * @returns the classified error.
+ * 429 はクォータ関連の文言を確かめる前に、ステータスだけで `RATE_LIMIT` に分類する
+ *
+ * 対象のルートに区別すべき恒久的なクォータ切れはなく、サブスクリプションには残高を補充する仕組みもない
+ * あるのは再開する制限枠だけだが、プロバイダーがその上限到達を通知する文言（`usage_limit_reached`）を共通の分類処理は恒久的なエラーと解釈する
+ *
+ * @param response - 失敗レスポンス
+ * @param label - 診断情報の接頭辞に使うプロバイダー API 名
+ * @param options - 呼び出し元のプロバイダーが使うレート制限の読み取り処理と警告の出力先
+ * @returns 分類済みのエラー
  */
 export async function httpLlmError(
 	response: Response,
@@ -235,17 +234,17 @@ export async function httpLlmError(
 }
 
 /**
- * Read a Google RPC quota reset from a 429 body.
+ * 429 のレスポンスボディーから Google RPC クォータのリセット時刻を読み取る
  *
- * Antigravity discloses the window in `quotaResetDelay` and
- * `quotaResetTimeStamp` and supplies no rate-limit reader. A wait beyond the
- * route's delay ceiling makes the retry plugin fail the turn immediately
- * rather than spending its local retry budget on a closed window. The
- * relative delay wins: it is measured from this response, so a skewed local
- * clock cannot stretch or erase it the way it would an absolute timestamp.
- * @param body - the complete response body.
- * @param now - the current epoch milliseconds.
- * @returns the reset instant, or undefined when the body does not name one.
+ * Antigravity は `quotaResetDelay` と `quotaResetTimeStamp` で制限枠について通知し、レート制限の読み取り処理を渡さない
+ * 待機時間がルートの上限を超える場合、制限が解除されていない状態でリトライ回数を消費せず、リトライプラグインはそのターンを直ちに失敗させる
+ * 相対的な待機時間を優先する
+ *
+ * レスポンスを基準に測るため、絶対時刻とは異なり、ローカルの時計のずれで待機が長くなったり不要と判定されたりしない
+ * @param body - レスポンスボディー全体
+ * @param now - 現在のエポック時刻（ミリ秒）
+ * @returns リセット時刻
+ *   レスポンスボディーに指定がなければ undefined
  */
 function googleQuotaReset(body: string, now: number): number | undefined {
 	const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(body)?.[1];
@@ -264,10 +263,11 @@ function googleQuotaReset(body: string, now: number): number | undefined {
 }
 
 /**
- * Parse a response's `retry-after` header (seconds) into milliseconds.
+ * レスポンスの `retry-after` ヘッダーを秒からミリ秒に変換する
  *
- * @param response - the failed response.
- * @returns the delay in ms, or undefined when absent/unusable.
+ * @param response - 失敗レスポンス
+ * @returns 待機時間（ミリ秒）
+ *   ヘッダーがないか解釈できなければ undefined
  */
 export function parseRetryAfterMs(response: Response): number | undefined {
 	const retryAfter = response.headers.get("retry-after");
@@ -279,15 +279,15 @@ export function parseRetryAfterMs(response: Response): number | undefined {
 }
 
 /**
- * Classify a thrown fetch failure. Caller cancellation maps to ABORTED, idle
- * expiry to TIMEOUT, and everything else (DNS, TLS, refused connection) to
- * TRANSPORT with the cause chained.
+ * fetch が投げたエラーを分類する
  *
- * @param label - diagnostic prefix naming the provider API.
- * @param error - the thrown value.
- * @param watchdog - the request's idle watchdog.
- * @param caller - the request's own abort signal, when present.
- * @returns the classified error.
+ * 呼び出し元による中止は ABORTED、無通信タイムアウトは TIMEOUT、それ以外（DNS、TLS、接続拒否）は原因をチェーンに残して TRANSPORT にする
+ *
+ * @param label - 診断情報の接頭辞に使うプロバイダー API 名
+ * @param error - 投げられた値
+ * @param watchdog - リクエストの無通信監視
+ * @param caller - リクエスト自身の中止シグナル（指定された場合）
+ * @returns 分類済みのエラー
  */
 export function mapFetchFailure(
 	label: string,

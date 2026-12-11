@@ -14,10 +14,10 @@ export interface ResetConfirmation {
 }
 
 /**
- * Confirmation dialog before a Codex usage-limit reset credit is spent.
+ * Codex の使用上限をリセットするクレジットを消費する前の確認ダイアログ
  *
- * @param props - the pending confirmation, its acknowledgement state, and callbacks.
- * @returns the modal dialog.
+ * @param props - 確認待ちの内容、同意の有無、各コールバック
+ * @returns モーダルダイアログ
  */
 export function ResetConfirmDialog(props: {
 	dialogRef: RefObject<HTMLDialogElement>;

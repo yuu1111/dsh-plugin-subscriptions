@@ -4,10 +4,12 @@ import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type { SectionTranslate } from "./translate.js";
 
 /**
- * The proxy configuration modal: draft fields plus test, save, and cancel.
+ * プロキシ設定のモーダル
  *
- * @param props - the proxy settings state and the section translate.
- * @returns the modal overlay.
+ * 編集中の設定欄と、接続テスト・保存・キャンセルの操作を含む
+ *
+ * @param props - プロキシ設定の状態とセクション用の翻訳関数
+ * @returns モーダルのオーバーレイ
  */
 export function ProxyDialog(props: {
 	settings: ReturnType<typeof useProxySettings>;

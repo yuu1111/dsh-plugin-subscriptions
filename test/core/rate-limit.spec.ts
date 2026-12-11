@@ -30,10 +30,10 @@ import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { grokRateLimitReset } from "../../src/providers/grok/errors.js";
 
-/** A fixed clock, so every expectation is an exact number rather than a window. */
+/** 許容範囲ではなく厳密な値で検証できるよう、時刻を固定する */
 const NOW = 1_800_000_000_000;
 
-/** Builds a failed response with the given headers and body. */
+/** 指定されたヘッダーと本文でエラー応答を作る */
 function failure(
 	status: number,
 	headers: Record<string, string>,
@@ -42,7 +42,11 @@ function failure(
 	return new Response(body, { status, headers });
 }
 
-/** An AccountTokenManager over an in-memory session; these tests never refresh. */
+/**
+ * メモリ上のセッションを使う AccountTokenManager
+ *
+ * このテストではトークンを更新しない
+ */
 function memoryTokens<
 	S extends { accessToken: string; refreshToken: string; expiresAt: number },
 >(initial: S): AccountTokenManager<S> {

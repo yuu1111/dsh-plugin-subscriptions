@@ -36,14 +36,16 @@ export const GROK_CONTEXT_WINDOW = 256_000;
 export const GROK_DEFAULT_MAX_TOKENS = 32_000;
 
 /**
- * Refresh when the access token has less than this much life left.
+ * アクセストークンの残り有効期間がこの値を下回ったら更新する
  */
 export const GROK_PREEMPT_MS = 2 * 60_000;
 
 /**
- * The Grok Build CLI chat proxy's billing endpoint (the source of the CLI's
- * `/usage` "Usage limit" panel; see xai-org/grok-build
- * `extensions/billing.rs`). Forwards to the backend `GetGrokCreditsConfig`.
+ * Grok Build CLI のチャットプロキシにある課金エンドポイント
+ *
+ * CLI の `/usage` の "Usage limit"
+ * パネルもこの情報を使う（xai-org/grok-build の `extensions/billing.rs` を参照）
+ * バックエンドの `GetGrokCreditsConfig` に転送する
  */
 export const GROK_BILLING_URL =
 	"https://cli-chat-proxy.grok.com/v1/billing?format=credits";
@@ -54,10 +56,10 @@ export const GROK_BILLING_URL =
 export const GROK_MODELS_URL = "https://api.x.ai/v1/models";
 
 /**
- * The Grok Build CLI chat proxy's model catalog — the only grok endpoint that
- * advertises reasoning capability. The `api.x.ai/v1/models` and
- * `/v1/language-models` payloads carry pricing, context, and aliases only, so
- * effort metadata must come from here (the same source the official CLI's
- * picker uses).
+ * Grok Build CLI のチャットプロキシにあるモデルカタログ
+ *
+ * Grok で推論機能を公開する唯一のエンドポイント
+ * `api.x.ai/v1/models` と `/v1/language-models` の応答には価格、コンテキスト、別名しか含まれない
+ * そのため推論強度のメタデータは、公式 CLI のモデル選択欄と同じく、このカタログから取得する
  */
 export const GROK_CLI_MODELS_URL = "https://cli-chat-proxy.grok.com/v1/models";

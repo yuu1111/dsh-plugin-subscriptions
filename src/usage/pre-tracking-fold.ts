@@ -1,6 +1,8 @@
 /**
- * Pure part of the before-tracking fold: DSH session logs in, per-provider
- * daily and model sums out ({@link PreTrackingFolder}).
+ * 追跡開始前の集計のうち、入出力以外の処理
+ *
+ * DSH のセッションログを受け取り、
+ * プロバイダーごとに日別・モデル別の合計を返す（{@link PreTrackingFolder}）
  */
 
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "./constants.js";
@@ -24,7 +26,7 @@ import { isTrackedProvider } from "./window-classify.js";
 import type { TokenCounts } from "./window-types.js";
 
 /**
- * What the fold of a whole history gives.
+ * セッション履歴全体を集計した結果
  */
 export interface PreTrackingFold {
 	// Totals per provider and model, the sum of `days`.
@@ -37,15 +39,15 @@ export interface PreTrackingFold {
 	invalid: number;
 }
 
-/** A route: the provider and the served model of one usage sample. */
+/** 1 件の使用量サンプルの経路を表す、プロバイダーと実際に応答したモデル */
 interface Route {
 	provider: string;
 	model: string;
 }
 
 /**
- * The (turn, step) slot of the latest usage sample, and where it was
- * counted. A later sample in the same slot replaces it.
+ * 最新の使用量サンプルが属する (turn, step) スロットと、その集計先
+ * 同じスロットで後から受け取ったサンプルで置き換える
  */
 interface Slot {
 	turn: number;
@@ -59,7 +61,7 @@ interface Slot {
 	};
 }
 
-/** What {@link PreTrackingFolder.count} returns for a sample rejected whole, as opposed to one merely not counted. */
+/** {@link PreTrackingFolder.count} が、単に加算しなかった場合とは区別して、サンプル全体を無効とした場合に返す値 */
 const REJECTED = Symbol("rejected");
 
 type Json = Record<string, unknown>;
@@ -81,9 +83,13 @@ function routeOf(value: unknown): Route | undefined {
 }
 
 /**
- * A DSH token-usage value, or `undefined` when there is none. Its buckets
- * are checked by the caller, so a usage object with a missing required
- * bucket is counted as invalid rather than passed over.
+ * DSH のトークン使用量
+ *
+ * 値がなければ `undefined` を返す
+ *
+ * 集計区分は
+ * 呼び出し元が検証するため、必須の区分が欠けた使用量オブジェクトは、
+ * 読み飛ばさず無効なサンプルとして数える
  */
 function usageOf(value: unknown): HostTokenUsage | undefined {
 	if (!isObject(value)) {
@@ -105,12 +111,16 @@ function usageOf(value: unknown): HostTokenUsage | undefined {
 	};
 }
 
-/** A non-number is not dropped to 0: NaN makes `validCounts` reject the sample instead of counting corrupt usage as none. */
+/**
+ * 数値以外を 0 に変換しない
+ *
+ * 不正な使用量を 0 として加算する代わりに、NaN を渡して `validCounts` でサンプルを無効とする
+ */
 function bucketOf(value: unknown): number {
 	return typeof value === "number" ? value : Number.NaN;
 }
 
-/** The last raw usage chunk of a compact stream (dsh-llm `lastAssistantStreamChunk(stream, 'usage')`). */
+/** コンパクト形式のストリームの最後の生の使用量チャンク（dsh-llm の `lastAssistantStreamChunk(stream, 'usage')`） */
 function lastStreamUsage(stream: unknown): HostTokenUsage | undefined {
 	if (!Array.isArray(stream)) {
 		return undefined;
@@ -136,19 +146,25 @@ function isTurnStep(data: Json): data is Json & { turn: number; step: number } {
 }
 
 /**
- * Whether `value` is a finite, non-negative epoch-millisecond time. A stored
- * log carries whatever an earlier DSH wrote, so an event can have `null`
- * (which compares below every number) or another value no day bucket can
- * name; such an event is skipped rather than put in a 1970 bucket.
+ * `value` がエポックからのミリ秒を表す有限の非負数かを判定する
+ * 保存済みのログには以前の DSH が書き込んだ値がそのまま入っているため、イベントの時刻が
+ * `null`（数値との比較ではどの数値よりも小さいとみなされる）だったり、日付に変換できない
+ * 別の値だったりすることがある
+ *
+ * その場合は 1970 年の日付に計上せず、イベントを読み飛ばす
  */
 function isEventTime(value: unknown): value is number {
 	return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
 /**
- * The UTC date of an event time, 'YYYY-MM-DD', or `undefined` when the time
- * is no date a day bucket can name. The fold rejects such a sample whole, so
- * the daily sums always add up to the model totals.
+ * イベント時刻の UTC 日付を 'YYYY-MM-DD' 形式で返す
+ *
+ * 日付に変換できない値なら
+ * `undefined` を返す
+ *
+ * そのサンプルは丸ごと集計から外すため、
+ * 日別の合計を足し合わせると、必ずモデル別の合計と一致する
  */
 function utcDay(time: unknown): string | undefined {
 	if (!isEventTime(time)) {
@@ -192,23 +208,31 @@ function slotAfterRetry(
 }
 
 /**
- * Folds DSH session logs into per-provider, per-model totals of the usage
- * before `trackingStartedAt` (PRE-FOLD). Pure: no clock, no I/O. Logs are
- * added one at a time, so a scan never holds more than one in memory.
+ * DSH のセッションログから、`trackingStartedAt` より前の使用量を
+ * プロバイダー別・モデル別に集計する（PRE-FOLD）
  *
- * Counted events:
- * - `assistant/message`: its `usage`, else the last usage chunk of its
- *   stream; route from `message.source`, else the latest `request/context`.
- * - `assistant/attempt`: the last usage chunk of its stream; route from the
- *   latest `request/context`.
- * - `compaction/summary`: its `usage` and its own route.
- * Every other event type is ignored, so an unknown type never fails a scan.
+ * 時計も I/O も使わない
+ * ログを 1 件ずつ追加するため、スキャン中にメモリに置くログは最大 1 件
  *
- * Only events strictly before `trackingStartedAt` count: one at the instant
- * belongs to the window entries (PRE-STRADDLE). The first
- * `inheritedEventCount` events of a fork are its parent's and are counted
- * there; a `request/context` among them still sets the route of the child's
- * own events, because DSH logs it only when the route changes.
+ * 集計対象のイベント：
+ * - `assistant/message`：`usage` を使い、なければストリームの最後の使用量チャンクを使う
+ *   経路は `message.source` から、なければ最新の `request/context` から取得する
+ * - `assistant/attempt`：ストリームの最後の使用量チャンクを使い、経路は
+ *   最新の `request/context` から取得する
+ * - `compaction/summary`：イベント自身の `usage` と経路を使う
+ * 他のイベント種別はすべて無視するため、未知の種別があってもスキャンは失敗しない
+ *
+ * 集計するのは `trackingStartedAt` より前のイベントだけ
+ *
+ * その時刻ちょうどのイベントは
+ * ウィンドウのエントリに計上する（PRE-STRADDLE）
+ *
+ * フォークの先頭から
+ * `inheritedEventCount` 件のイベントは親に属し、親のログで集計する
+ *
+ * ただし、その中の
+ * `request/context` は子自身のイベントの経路を決める際にも使う
+ * DSH は経路が変わったときにしかこのイベントを記録しないため
  */
 export class PreTrackingFolder {
 	private readonly totals = Object.fromEntries(
@@ -436,7 +460,7 @@ export class PreTrackingFolder {
 	}
 }
 
-/** The days with their empty models and their empty days dropped. */
+/** 全項目が 0 のモデルと、モデルが残らなかった日を除いた日別集計 */
 function pruneDays(days: DaySums): DaySums {
 	const kept: DaySums = {};
 	for (const [day, models] of Object.entries(days)) {
@@ -465,7 +489,7 @@ function negate(counts: TokenCounts): TokenCounts {
 }
 
 /**
- * Fold a whole history at once (see {@link PreTrackingFolder}).
+ * 履歴全体を一度に集計する（{@link PreTrackingFolder} を参照）
  *
  * @param logs - ホストのセッションログ
  * @param trackingStartedAt - 追跡開始時刻

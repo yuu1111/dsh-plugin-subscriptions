@@ -8,8 +8,8 @@ const MODEL = "gemini-3.8-flash-tiered";
 type Messages = Parameters<typeof toAntigravityContents>[0];
 
 /**
- * Build one tool result whose text is exactly the supplied payload, then read
- * back the response the adapter would put on the wire.
+ * 指定されたペイロードをそのまま本文とするツールの結果を 1 件作り、
+ * アダプターが送信する応答を取り出す
  */
 function responseFor(text: string, isError = false): unknown {
 	const messages = [
@@ -46,7 +46,7 @@ function responseFor(text: string, isError = false): unknown {
 	return undefined;
 }
 
-/** Antigravity maps this field to a singular protobuf Struct. */
+/** Antigravity では、このフィールドが protobuf の単一の Struct に対応する */
 function assertStructCompatible(value: unknown): void {
 	assert.equal(typeof value, "object");
 	assert.notEqual(value, null);

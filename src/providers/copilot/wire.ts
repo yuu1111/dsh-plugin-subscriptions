@@ -2,17 +2,19 @@ import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import type { DiscoveredModel } from "../base/models.js";
 
 /**
- * Which upstream protocol one Copilot model speaks.
+ * Copilot モデルが対応する上流プロトコル
  */
 export type CopilotWire = "chat-completions" | "responses";
 
 /**
- * The wire protocol for one model: the discovered catalog entry's recorded
- * choice, defaulting to chat completions for unknown models (static-catalog
- * and no-discovery configurations, and models listing both endpoints).
+ * モデルが使う通信プロトコル
  *
- * @param entry - the discovered catalog entry, when known.
- * @returns the protocol the request for this model must speak.
+ * 検出済みカタログエントリーに記録された選択を使う
+ * モデルの情報がない場合（静的カタログやモデル検出なしの設定）、および両エンドポイントを掲載するモデルでは、
+ * Chat Completions を既定とする
+ *
+ * @param entry - 検出済みカタログエントリー（取得済みの場合）
+ * @returns このモデルへのリクエストで使うプロトコル
  */
 export function copilotWireFor(
 	entry: DiscoveredModel | undefined,
@@ -21,19 +23,21 @@ export function copilotWireFor(
 }
 
 /**
- * The upstream protocol for ONE REQUEST: the model's default wire, except
- * that a dual-protocol model defaulting to chat completions must reroute to
- * Responses when the request combines function tools with a reasoning effort
- * — Copilot rejects exactly that combination on /chat/completions with
- * HTTP 400 invalid_request_body ("Function tools with reasoning_effort are
- * not supported … use /v1/responses or set reasoning_effort to 'none'",
- * observed on gpt-5.4) while /responses serves it. Effort 'none' stays on
- * the chat wire (the API allows the combination there), and models not
- * listing /responses never reroute.
+ * 各リクエストで使う上流プロトコル
  *
- * @param entry - the discovered catalog entry, when known.
- * @param options - the harness generate options (tools + effort only).
- * @returns the protocol the request for this model must speak.
+ * 通常はモデルの既定に従う
+ *
+ * ただし、両プロトコルに対応し、
+ * 既定が Chat Completions のモデルに、関数ツールと推論強度を併用するリクエストを送る場合は Responses に切り替える
+ * Copilot は /chat/completions でこの組み合わせを HTTP 400 invalid_request_body として拒否するが、
+ * /responses では受け付ける（gpt-5.4 で "Function tools with reasoning_effort are
+ * not supported … use /v1/responses or set reasoning_effort to 'none'" を確認）
+ * 推論強度が 'none' なら Chat Completions でも併用できるため切り替えない
+ * /responses を掲載しないモデルでも切り替えは行わない
+ *
+ * @param entry - 検出済みカタログエントリー（取得済みの場合）
+ * @param options - ハーネスの生成オプション（ツールと推論強度のみ）
+ * @returns このモデルへのリクエストで使うプロトコル
  */
 export function copilotRequestWire(
 	entry: DiscoveredModel | undefined,

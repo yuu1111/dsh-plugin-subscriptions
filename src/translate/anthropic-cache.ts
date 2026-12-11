@@ -1,13 +1,15 @@
 /**
- * The Claude Code identity block. The subscription endpoint rejects requests
- * that do not present as Claude Code, so this block is REQUIRED as the first
- * system entry on every request.
+ * Claude Code として識別するためのブロック
+ *
+ * サブスクリプション用エンドポイントは
+ * Claude Code を名乗らないリクエストを拒否するため、すべてのリクエストで
+ * このブロックを最初の system エントリに置く必要がある
  */
 export const CLAUDE_CODE_IDENTITY =
 	"You are Claude Code, Anthropic's official CLI for Claude.";
 
 /**
- * Tags wrapping a mid-conversation system message where it sits in the history.
+ * 会話途中のシステムメッセージを履歴中の元の位置で囲むタグ
  */
 export const SYSTEM_REMINDER_OPEN = "<system-reminder>";
 
@@ -17,43 +19,55 @@ export const SYSTEM_REMINDER_OPEN = "<system-reminder>";
 export const SYSTEM_REMINDER_CLOSE = "</system-reminder>";
 
 /**
- * How far apart consecutive message breakpoints sit, in content blocks.
+ * 隣り合うメッセージのブレークポイント間の距離（コンテンツブロック数）
  *
- * A breakpoint looks back at most 20 blocks for an entry an earlier request
- * wrote, so marks must stay closer than that: one agentic turn can append a
- * dozen tool_use/tool_result blocks at once, and a single trailing mark would
- * silently fall out of range and rebuild the whole prefix.
+ * ブレークポイントは、先行リクエストが書き込んだエントリを最大20ブロック前までしか
+ * 探索しないため、マーカーの間隔はそれより短くする
+ *
+ * エージェントの1ターンで十数個の
+ * tool_use/tool_result ブロックが一度に追加されることがあり、末尾だけにマーカーを
+ * 置くと、通知なしに前回のマーカーが探索範囲外になり、プレフィックス全体を再構築する
  */
 export const CACHE_BLOCK_STRIDE = 15;
 
 /**
- * Message breakpoints per request. Anthropic allows four in total and the
- * last `system` block takes the fourth, so three are left for the history —
- * enough to tolerate a turn appending roughly {@link CACHE_BLOCK_STRIDE} × 3
- * blocks before a read is lost.
+ * 1リクエストあたりのメッセージのブレークポイント数
+ *
+ * Anthropic が許容するのは
+ * 合計4つで、最後の `system` ブロックが4つ目を使うため履歴に使えるのは3つ
+ * これにより、1ターンでおよそ {@link CACHE_BLOCK_STRIDE} × 3 ブロック追加されても、
+ * キャッシュから読み取れる
  */
 export const MESSAGE_CACHE_BREAKPOINTS = 3;
 
 /**
- * How long Anthropic keeps a cache entry after its last use: five minutes
- * (the API default) or one hour. A one-hour entry is written at twice the base
- * input price instead of 1.25×, and reads cost the same either way.
+ * Anthropic が最後の利用からキャッシュエントリを保持する期間
+ *
+ * 5分（API の既定値）
+ * または1時間
+ *
+ * 書き込み料金は入力の基本料金に対して1時間では2倍、5分では1.25倍
+ * 読み取り料金はどちらも同じ
  */
 export type PromptCacheTtl = "5m" | "1h";
 
 /**
- * The API default; a marker at this TTL carries no `ttl` field at all.
+ * API の既定値
+ *
+ * この TTL のマーカーには `ttl` フィールドを含めない
  */
 export const DEFAULT_PROMPT_CACHE_TTL: PromptCacheTtl = "5m";
 
 /**
- * Build one `cache_control` marker.
+ * `cache_control` マーカーを1つ作成する
  *
- * Five minutes is spelled by omitting `ttl`, so a request that does not opt in
- * stays byte-identical to what earlier releases sent.
+ * 5分は `ttl` の省略で表すため、明示的に変更しないリクエストは過去のリリースが
+ * 送信したものとバイト単位で一致する
  *
- * @param ttl - cache lifetime; defaults to five minutes.
- * @returns a fresh marker object (callers attach it to one block each).
+ * @param ttl - キャッシュの有効期間
+ *   既定値は5分
+ * @returns 新しいマーカーオブジェクト
+ *   呼び出し側では各マーカーを1ブロックに付ける
  */
 export function cacheControl(
 	ttl: PromptCacheTtl = DEFAULT_PROMPT_CACHE_TTL,

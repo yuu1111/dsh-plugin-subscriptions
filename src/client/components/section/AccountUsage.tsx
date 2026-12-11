@@ -25,10 +25,12 @@ import { CodexCredits } from "./CodexCredits.js";
 import type { SectionTranslate } from "./translate.js";
 
 /**
- * Rows of one account's usage windows, or the Antigravity quota summary when it applies.
+ * アカウント 1 件の使用状況ウィンドウを行ごとに表示する
  *
- * @param props - the visible windows and the quota display state.
- * @returns the usage rows.
+ * 対象が Antigravity の場合はクォータの概要を表示する
+ *
+ * @param props - 表示対象のウィンドウとクォータの表示状態
+ * @returns 使用状況の行
  */
 function UsageWindowRows(props: {
 	providerId: SubscriptionProvider;
@@ -74,10 +76,12 @@ function UsageWindowRows(props: {
 }
 
 /**
- * Status lines of the usage block: loading, failure, and the empty-filter notice.
+ * 使用状況欄に表示する状態メッセージ
  *
- * @param props - the usage snapshot, error, and visible window count.
- * @returns the status paragraphs.
+ * 読み込み中、取得失敗、絞り込み結果なしを示す
+ *
+ * @param props - 使用状況のスナップショット、エラー、表示対象のウィンドウ数
+ * @returns 状態を示す段落
  */
 function UsageStatusLines(props: {
 	usage: ProviderUsage | undefined;
@@ -105,10 +109,12 @@ function UsageStatusLines(props: {
 }
 
 /**
- * The usage block of one account: header, freshness, windows, and Codex credits.
+ * アカウント 1 件の使用状況欄
  *
- * @param props - the account row props.
- * @returns the usage block.
+ * 見出し、データの鮮度、ウィンドウ、Codex クレジットを含む
+ *
+ * @param props - アカウント行のプロパティ
+ * @returns 使用状況欄
  */
 export function AccountUsage(props: AccountRowProps) {
 	const { providerId, account, usage, usageError, usageLoading, t } = props;

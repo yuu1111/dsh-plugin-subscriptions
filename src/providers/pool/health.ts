@@ -1,14 +1,14 @@
 /**
- * Health bookkeeping for pool members: which `(provider, account, model)`
- * member is cooling down after a failure, and for how long. Purely in-memory
- * — a restart re-probes members naturally, so nothing here is persisted.
+ * プールメンバーの状態を管理し、失敗後にどの `(provider, account, model)` のメンバーが
+ * どれだけの時間クールダウンするかを記録する
  *
- * The failure classifier maps the adapters' stable `LlmError` codes (see
- * `httpLlmError`/`mapFetchFailure` in `common.ts`) to one of three actions:
- * switch to another member with a cooldown, switch without recording a
- * cooldown (transport blips and empty completions say nothing about the
- * account), or rethrow
- * (the request itself is at fault and another account would fail alike).
+ * 再起動後は通常のリクエストで各メンバーを再試行するため、
+ * 記録はメモリ上だけに保持し、永続化しない
+ *
+ * アダプターが返す安定した `LlmError` コード（`common.ts` の `httpLlmError` / `mapFetchFailure` を参照）に応じて、対応を 3 つに分ける
+ * クールダウンを記録して別メンバーへ切り替えるか、記録せずに切り替えるか、例外を再送出する
+ * 一時的な通信障害や空の生成結果だけではアカウントの状態を判断できないため、クールダウンを記録しない
+ * リクエスト自体に原因があり、別のアカウントでも同様に失敗する場合は、例外を再送出する
  */
 
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
@@ -16,7 +16,7 @@ import { ACCOUNT_SUSPENDED_CODE } from "../../core/errors.js";
 import type { ProviderId } from "../../core/provider-id.js";
 
 /**
- * Registry key for one pool member.
+ * プールメンバー 1 件を識別するレジストリキー
  *
  * @param provider - プロバイダー
  * @param account - アカウントキー
@@ -32,7 +32,7 @@ export function memberKey(
 }
 
 /**
- * Registry key parking EVERY member of one account (account-level failures).
+ * アカウント単位の失敗時に、そのアカウントの全メンバーをクールダウンさせるためのレジストリキー
  *
  * @param provider - プロバイダー
  * @param account - アカウントキー
@@ -43,27 +43,31 @@ export function accountKey(provider: ProviderId, account: string): string {
 }
 
 /**
- * Default cooldown when a quota/rate failure carries no `retry-after`.
+ * クォータ超過やレート制限のエラーに `retry-after` がない場合の既定のクールダウン時間
  */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 5 * 60_000;
 
 /**
- * Auth failures recheck after a day; a re-login clears the record immediately.
+ * 認証失敗は 1 日後に再確認する
+ *
+ * 再ログインした場合は直ちに記録を削除する
  */
 export const AUTH_COOLDOWN_MS = 24 * 60 * 60_000;
 
 /**
- * Transient server-side failures cool down briefly.
+ * 一時的なサーバー側の失敗には、短いクールダウンを設ける
  */
 export const TRANSIENT_COOLDOWN_MS = 60_000;
 
 /**
- * Whether a failure parks one member or the account's whole quota.
+ * 失敗によるクールダウンの範囲
+ *
+ * メンバー 1 件か、アカウントのクォータ全体かを表す
  */
 export type PoolFailureScope = "member" | "account";
 
 /**
- * What the pool should do with a member that just failed.
+ * メンバーが失敗した直後にプールが取る対応
  */
 export type PoolFailureAction =
 	| {
@@ -76,39 +80,47 @@ export type PoolFailureAction =
 	| { action: "throw" };
 
 /**
- * Providers whose quota windows are model-scoped, so a quota failure on one
- * model says nothing about its siblings (Claude's Opus/Sonnet lanes;
- * Antigravity's per-model quotas, whose 429 names the exhausted model and
- * can disclose a reset 35 hours out that must not park its Gemini siblings).
- * Every other provider meters the account as a whole: one member hitting the
- * wall means its siblings on the SAME account would too, so the cooldown
- * parks the account (other accounts of the provider are unaffected).
+ * クォータウィンドウがモデル別のプロバイダー
+ *
+ * あるモデルがクォータを使い切っても、同じアカウントの他モデルには影響しない
+ * Claude の Opus と Sonnet は別枠であり、Antigravity もモデルごとにクォータを持つ
+ * Antigravity の 429 には使い切ったモデル名が含まれ、リセットまで 35 時間と通知される場合もあるが、
+ * その間、同じアカウントの別の Gemini モデルをクールダウンさせてはならない
+ * その他のプロバイダーはアカウント全体で使用量を計測する
+ *
+ * 1 メンバーが上限に達すると、
+ * 同じアカウントの他メンバーも上限に達するため、アカウント全体をクールダウンさせる
+ * 同じプロバイダーの別アカウントには影響しない
  */
 const MODEL_SCOPED_QUOTA_PROVIDERS: ReadonlySet<ProviderId> = new Set([
 	"claude",
 	"antigravity",
 ]);
 
-/** The `retry-after` an adapter propagated through `httpLlmError`, when any. */
+/**
+ * アダプターが `httpLlmError` 経由で伝えた `retry-after` の値
+ *
+ * 通知された場合のみ取得できる
+ */
 function retryAfterMs(error: LlmError): number | undefined {
 	return error.failure.providerRetryAfterMs;
 }
 
 /**
- * Classify a member failure. Quota and rate-limit failures cool down (using
- * the provider's own `retry-after` when sent, which is more accurate than
- * any fixed guess) — account-wide for account-metered providers, per-member
- * for model-scoped ones; auth failures park the account until re-login
- * (credentials are account-level); server/timeout failures get a short
- * per-member cooldown; transport failures and empty completions switch
- * without a record (an empty completion can follow from the request, and a
- * shared cooldown would stall other sessions that never sent it);
- * everything else — most importantly CONTEXT_WINDOW_EXCEEDED and ABORTED —
- * is the request's own fault and is rethrown untouched.
+ * メンバーの失敗を分類する
  *
- * @param error - the failure thrown by a member adapter's stream.
- * @param provider - the failing member's provider (decides the quota scope).
- * @returns the action the pool should take.
+ * クォータ超過とレート制限ではクールダウンさせる
+ * プロバイダーが `retry-after` を返した場合は、固定の推定値より正確なため、その値を使う
+ * アカウント単位で計測するプロバイダーではアカウント全体を、モデル単位の場合はメンバーだけを対象にする
+ * 認証情報はアカウント単位なので、認証失敗では再ログインまでアカウントをクールダウンさせる
+ * サーバーエラーとタイムアウトでは、失敗したメンバーを短時間だけクールダウンさせる
+ * 通信障害や空の生成結果では、クールダウンを記録せずに切り替える
+ * 空の結果はリクエストに起因する場合があり、クールダウンを共有すると、そのリクエストを送っていないセッションまで止めてしまう
+ * それ以外、特に CONTEXT_WINDOW_EXCEEDED と ABORTED はリクエスト側の問題として、例外をそのまま再送出する
+ *
+ * @param error - メンバーのアダプターのストリームが送出したエラー
+ * @param provider - 失敗したメンバーのプロバイダー（クォータの範囲を決める）
+ * @returns プールが取る対応
  */
 export function classifyPoolFailure(
 	error: unknown,
@@ -195,7 +207,9 @@ interface HealthRecord {
 }
 
 /**
- * One cooling record, named by its registry key (feeds the exhausted-pool diagnosis).
+ * レジストリキーで識別するクールダウン記録 1 件
+ *
+ * プールに利用可能なメンバーがいない場合の診断に使う
  */
 export interface CoolingRecord {
 	key: string;
@@ -205,9 +219,10 @@ export interface CoolingRecord {
 }
 
 /**
- * Cooldown registry keyed by {@link memberKey}. A member whose cooldown has
- * expired is simply available again — recovery is proven by the next real
- * request, not by a background probe.
+ * {@link memberKey} をキーとするクールダウンのレジストリ
+ *
+ * 期限が切れたメンバーは再び選択できる
+ * バックグラウンドで動作確認はせず、次の実際のリクエストで復旧を確認する
  */
 export class PoolHealthRegistry {
 	private readonly records = new Map<string, HealthRecord>();

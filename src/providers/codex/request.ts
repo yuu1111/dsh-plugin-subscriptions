@@ -7,7 +7,7 @@ import type { ResponsesRequestInput } from "../../translate/responses.js";
 import { toResponsesTools } from "../../translate/responses.js";
 import { CODEX_FAST_SERVICE_TIER } from "./constants.js";
 
-/** Default instruction when the request carries no system prompt. */
+/** リクエストにシステムプロンプトがないときに使う既定の指示 */
 const DEFAULT_CODEX_INSTRUCTIONS =
 	"You are Codex, a coding agent based on GPT-5. " +
 	"Help the user with their software engineering tasks.";
@@ -16,11 +16,13 @@ const CODEX_CALL_ID_MAX_LENGTH = 64;
 const CODEX_CALL_ID_PREFIX = "call_";
 
 /**
- * Bound tool-call ids at the Codex wire boundary without changing the shared
- * Responses translation used by Grok. Short ids stay verbatim. Oversized ids
- * become deterministic hashes, and every id already present in this request
- * is reserved first so a generated id cannot collide with a legitimate short
- * one (or another oversized id).
+ * Codex への送信直前にツール呼び出し ID の長さを制限する
+ *
+ * Grok でも使う共通の Responses 変換は変更しない
+ * 短い ID はそのまま使い、上限を超える ID は決定的なハッシュ値に置き換える
+ *
+ * リクエスト内の既存 ID をすべて
+ * 先に予約し、生成した ID が有効な短い ID や、ほかの長すぎる ID と衝突しないようにする
  */
 function normalizeCodexCallIds(
 	input: ResponsesRequestInput["input"],
@@ -72,16 +74,18 @@ function normalizeCodexCallIds(
 }
 
 /**
- * Text marking a repaired tool output as an unknown outcome; the model must verify before retrying.
+ * 補ったツール出力の結果が不明であることを示す文言
+ *
+ * モデルは再試行の前に結果を確認する必要がある
  */
 export const CODEX_UNKNOWN_TOOL_OUTCOME =
 	"The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.";
 
 /**
- * Collect the call ids of the calls and of the outputs of a Responses input.
+ * Responses 入力から、呼び出し側と出力側それぞれの呼び出し ID を集める
  *
- * @param input - normalized Responses input items
- * @returns the ids of the `function_call` and `function_call_output` items
+ * @param input - 正規化済みの Responses 入力項目
+ * @returns `function_call` と `function_call_output` の各アイテムの ID
  */
 function collectToolCallIds(input: ResponsesRequestInput["input"]): {
 	calls: Set<string>;
@@ -103,15 +107,17 @@ function collectToolCallIds(input: ResponsesRequestInput["input"]): {
 }
 
 /**
- * Reconcile one Responses input's tool-call pairing after id normalization:
- * every `function_call` gets an output and every `function_call_output`
- * matches a call. Missing outputs become error-style outputs whose text marks
- * the outcome unknown; orphan outputs are dropped. Duplicate calls of one id
- * receive exactly one repair output. The request is local repair only: the
- * durable history stays authoritative and unchanged.
+ * ID の正規化後に、Responses 入力のツール呼び出しと出力の対応を整える
  *
- * @param input - normalized Responses input items.
- * @returns the same array when already balanced, otherwise a repaired array.
+ * すべての `function_call` に
+ * 出力を割り当て、すべての `function_call_output` に対応する呼び出しがあるようにする
+ * 出力がない場合は、結果不明の文言を含むエラー形式の出力を補い、呼び出し元のない出力は除外する
+ * 同じ ID の呼び出しが重複しても、補う出力は 1 件だけ
+ *
+ * 補正はこのリクエスト内に限り、保存済みの履歴は正本として変更しない
+ *
+ * @param input - 正規化済みの Responses 入力項目
+ * @returns 呼び出しと出力に欠落がなければ元の配列、そうでなければ補正後の配列
  */
 export function reconcileResponsesToolCalls(
 	input: ResponsesRequestInput["input"],
@@ -146,11 +152,14 @@ export function reconcileResponsesToolCalls(
 }
 
 /**
- * The `reasoning.effort` wire value for a selected effort. Codex's "ultra" is
- * a client-side selection (max reasoning plus proactive sub-agent delegation)
- * that the Codex CLI itself lowers to `max` at the Responses API boundary;
- * the backend answers HTTP 400 to a literal `ultra`. Discovery no longer
- * lists it, but an effort saved before that change may still arrive here.
+ * 選択した推論強度に対応する、送信用の `reasoning.effort` の値
+ *
+ * Codex の "ultra" はクライアント側の選択肢
+ * （最大の推論強度とサブエージェントへの先回りした委譲）で、Codex CLI 自体も Responses API に送る際は `max` に変換する
+ * バックエンドに `ultra` をそのまま送ると HTTP 400 になる
+ *
+ * モデル検出の結果にはもう含まれないが、
+ * その変更前に保存した推論強度はここに届く場合がある
  *
  * @param effort - 内部の推論強度名
  * @returns API に送る推論強度名
@@ -160,10 +169,12 @@ export function codexWireEffort(effort: string): string {
 }
 
 /**
- * The Responses request body for one generation. A fast-tier request (the
- * composer Speed toggle, the codex CLI's fast mode) carries
- * `service_tier: priority`; the tier field is omitted entirely otherwise,
- * matching the CLI (it never sends an explicit standard tier).
+ * 1 回の生成に使う Responses のリクエスト本文
+ *
+ * 高速ティア（入力欄の Speed 切り替え、Codex CLI の高速モード）を
+ * 使う場合は `service_tier: priority` を送る
+ *
+ * それ以外は CLI と同様にフィールド自体を省く（標準ティアは明示しない）
  *
  * @param options - 生成オプション
  * @param resolved - 解決済みのリクエスト入力
@@ -208,7 +219,7 @@ export function codexRequestBody(
 }
 
 /**
- * Adapt the current harness's first-class tool messages at the Codex boundary.
+ * 現行ハーネスで独立したメッセージとして扱うツールメッセージを、Codex への送信前に変換する
  *
  * @param messages - 元のメッセージ列
  * @returns Codex 向けに射影したメッセージ列

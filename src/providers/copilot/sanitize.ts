@@ -10,11 +10,12 @@ const COPILOT_CALL_ID_PREFIX = "call_";
 const COPILOT_CALL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 /**
- * Request-local, prefix-stable, collision-safe tool-call ID normalizer.
- * Already-valid IDs matching `^[a-zA-Z0-9_-]+$` within `maxLength` are kept
- * verbatim when unused (preserving prompt-cache prefixes for all-valid
- * histories). Invalid, empty, overlong, or colliding IDs receive deterministic
- * SHA-256-derived wire IDs without altering any earlier assignment.
+ * リクエスト単位でツール呼び出し ID を正規化する
+ *
+ * 既に割り当てた ID は変えず、重複も起こさない
+ * `^[a-zA-Z0-9_-]+$` に一致し、`maxLength` 以内で未使用の ID はそのまま使う
+ * これにより、すべての ID が有効な履歴ではプロンプトキャッシュのプレフィックスが変わらない
+ * 不正、空、長すぎる、または重複する ID には、過去の割り当てを変えずに SHA-256 から決定的に送信用 ID を生成する
  */
 function createCopilotCallIdNormalizer(
 	maxLength: number,
@@ -55,10 +56,11 @@ function createCopilotCallIdNormalizer(
 }
 
 /**
- * Ensure a Chat Completions tool call's `function.arguments` is a valid JSON
- * object string. Valid JSON object strings are returned verbatim to preserve
- * prompt-cache bytes; empty, whitespace, malformed, or non-object payloads
- * degrade to `'{}'` so Copilot's Gemini/Claude bridges never fail JSON parsing.
+ * Chat Completions のツール呼び出しの `function.arguments` を、JSON オブジェクトを表す有効な文字列にする
+ * 有効な文字列はプロンプトキャッシュのバイト列を保つため、そのまま返す
+ *
+ * 空、空白のみ、形式が不正、
+ * またはオブジェクトを表さない場合は `'{}'` に置き換え、Copilot の Gemini/Claude ブリッジで JSON の解析に失敗しないようにする
  */
 function normalizeChatToolArguments(raw: unknown): string {
 	if (typeof raw !== "string") {
@@ -83,7 +85,7 @@ function normalizeChatToolArguments(raw: unknown): string {
 	return "{}";
 }
 
-/** Drop empty/whitespace-only text parts from a content-part array without mutating it. */
+/** コンテンツ部品の配列を変更せず、空または空白のみのテキスト部品を除外する */
 function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
 	return parts.filter((part) => {
 		if (!isRecord(part)) {
@@ -99,11 +101,11 @@ function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
 type CallIdNormalizer = ReturnType<typeof createCopilotCallIdNormalizer>;
 
 /**
- * The content of a message without its empty parts.
+ * メッセージから空の部品を除いたコンテンツ
  *
- * @param content - the wire content of a message
- * @returns the same value when nothing was dropped, the filtered parts
- *   otherwise, or undefined when nothing non-empty remains
+ * @param content - 通信形式のメッセージのコンテンツ
+ * @returns 除外した部品がなければ元の値、あれば除外後の部品
+ *   空でない部品が残らなければ undefined
  */
 function nonEmptyContent(content: unknown): unknown {
 	if (typeof content === "string") {
@@ -120,11 +122,11 @@ function nonEmptyContent(content: unknown): unknown {
 }
 
 /**
- * Normalize one assistant tool call's id and arguments.
+ * アシスタントのツール呼び出し 1 件の ID と引数を正規化する
  *
- * @param call - the wire tool call
- * @param normalizeId - the call id normalizer
- * @returns the same object when nothing changed
+ * @param call - 通信形式のツール呼び出し
+ * @param normalizeId - 呼び出し ID の正規化関数
+ * @returns 変更がなければ元のオブジェクト
  */
 function normalizeChatToolCall(
 	call: Record<string, unknown>,
@@ -150,11 +152,12 @@ function normalizeChatToolCall(
 }
 
 /**
- * Clean one assistant message.
+ * アシスタントメッセージを 1 件補正する
  *
- * @param message - the wire assistant message
- * @param normalizeId - the call id normalizer
- * @returns the cleaned message, or undefined when it is dropped
+ * @param message - 通信形式のアシスタントメッセージ
+ * @param normalizeId - 呼び出し ID の正規化関数
+ * @returns 補正後のメッセージ
+ *   除外する場合は undefined
  */
 function cleanAssistantMessage(
 	message: Record<string, unknown>,
@@ -180,11 +183,12 @@ function cleanAssistantMessage(
 }
 
 /**
- * Clean one wire message.
+ * 通信形式のメッセージを 1 件補正する
  *
- * @param message - the wire message
- * @param normalizeId - the call id normalizer
- * @returns the cleaned message, or undefined when it is dropped
+ * @param message - 通信形式のメッセージ
+ * @param normalizeId - 呼び出し ID の正規化関数
+ * @returns 補正後のメッセージ
+ *   除外する場合は undefined
  */
 function cleanChatMessage(
 	message: Record<string, unknown>,
@@ -216,13 +220,13 @@ function cleanChatMessage(
 }
 
 /**
- * Append one assistant tool-call batch's answers after its assistant message.
+ * アシスタントの一連のツール呼び出しに対する結果を、その呼び出し元メッセージの直後にまとめて追加する
  *
- * @param out - receives the answers in call order, then the deferred messages
- * @param cleaned - the cleaned messages
- * @param start - the index after the assistant message
- * @param toolCalls - the batch's tool calls
- * @returns the index after the batch
+ * @param out - 結果を呼び出し順に追加し、その後に保留したメッセージを追加する出力先
+ * @param cleaned - 補正済みのメッセージ
+ * @param start - アシスタントメッセージの次のインデックス
+ * @param toolCalls - ひとまとまりのツール呼び出し
+ * @returns ひとまとまりの呼び出しの処理を終えた直後のインデックス
  */
 function appendToolBatch(
 	out: Record<string, unknown>[],
@@ -269,10 +273,10 @@ function appendToolBatch(
 }
 
 /**
- * Regroup every tool answer behind its assistant batch and drop orphans.
+ * 各ツールの結果を対応するアシスタントの一連の呼び出しの直後に集め、呼び出し元のない結果を除外する
  *
- * @param cleaned - the cleaned messages
- * @returns the regrouped messages
+ * @param cleaned - 補正済みのメッセージ
+ * @returns 並べ直したメッセージ
  */
 function regroupToolMessages(
 	cleaned: readonly Record<string, unknown>[],
@@ -299,26 +303,28 @@ function regroupToolMessages(
 }
 
 /**
- * Request-local sanitization and reconciliation for Copilot `/chat/completions`
- * messages. Durable history and the pure `toChatMessages` translator stay
- * unchanged; this boundary repair ensures cross-provider histories (e.g.
- * Codex → Copilot Gemini/Claude) satisfy Copilot gateway invariants:
- * 1. Drop empty-text-only `assistant` (no `tool_calls`) and `user` messages
- *    (e.g. silent `{ type: 'text', text: '' }` blocks from Responses).
- * 2. Downgrade `developer` messages to `user` so non-OpenAI Copilot models do
- *    not reject them on hosts that do not strip them upstream.
- * 3. Normalize `tool_calls[].function.arguments` to valid JSON object strings.
- * 4. Normalize `tool_call_id`s (`^[a-zA-Z0-9_-]+$`, ≤40 chars) deterministically
- *    and prefix-stably without collisions.
- * 5. Regroup every `role: 'tool'` answering an `assistant.tool_calls` batch
- *    immediately after that assistant message, deferring spliced non-`tool`
- *    messages (e.g. `goal` / `model-selection` context injections) until after
- *    the contiguous `tool` run; synthesize unknown-outcome `role: 'tool'`
- *    messages for missing call IDs and drop orphan/duplicate `role: 'tool'`
- *    messages.
+ * Copilot `/chat/completions` のメッセージをリクエスト単位で補正し、呼び出しと結果の対応を整える
+ * 保存済みの履歴と、副作用のない `toChatMessages` の変換は変更しない
  *
- * @param messages - translated Chat Completions wire messages.
- * @returns sanitized wire messages ready for Copilot `/chat/completions`.
+ * 送信直前に補正することで、
+ * プロバイダーをまたいだ履歴（Codex → Copilot Gemini/Claude など）を Copilot ゲートウェイの要件に合わせる
+ * 1. 空のテキストしか含まない `assistant`（`tool_calls` なし）および `user` メッセージを除外する
+ *    （Responses 由来の無出力を示す `{ type: 'text', text: '' }` ブロックなど）
+ * 2. `developer` メッセージを `user` に置き換える
+ * 手前での除外を行わないホストでも、
+ *    OpenAI 系以外の Copilot モデルが拒否しないようにするため
+ * 3. `tool_calls[].function.arguments` を JSON オブジェクトを表す有効な文字列に正規化する
+ * 4. `tool_call_id`（`^[a-zA-Z0-9_-]+$`、40 文字以下）を決定的に正規化する
+ * 既存の割り当ては変えず、重複も起こさない
+ * 5. 一連の `assistant.tool_calls` に応答する `role: 'tool'` を、対応するアシスタントメッセージの直後に集める
+ *    途中に差し込まれた `tool` 以外のメッセージ（`goal` や `model-selection` のコンテキスト注入など）は、
+ *    連続する `tool` メッセージの後へ移す
+ *
+ * 結果がない呼び出し ID には結果不明の `role: 'tool'` を補い、
+ *    呼び出し元がないか重複している `role: 'tool'` は除外する
+ *
+ * @param messages - 通信形式に変換した Chat Completions メッセージ
+ * @returns Copilot `/chat/completions` に送信できる補正済みのメッセージ
  */
 export function sanitizeCopilotChatMessages(
 	messages: readonly Record<string, unknown>[],
@@ -337,10 +343,10 @@ export function sanitizeCopilotChatMessages(
 }
 
 /**
- * Collect the call ids of the calls and of the outputs of a Responses input.
+ * Responses 入力から、呼び出し側と出力側それぞれの呼び出し ID を集める
  *
- * @param items - normalized Responses input items
- * @returns the ids of the calls and outputs, and whether an output id repeats
+ * @param items - 正規化済みの Responses 入力項目
+ * @returns 呼び出し側と出力側それぞれの ID、および出力側で ID の重複があるかどうか
  */
 function collectResponsesCallIds(items: ResponsesRequestInput["input"]): {
 	calls: Set<string>;
@@ -365,13 +371,16 @@ function collectResponsesCallIds(items: ResponsesRequestInput["input"]): {
 }
 
 /**
- * Give every call exactly one output: drop orphan and duplicate outputs and
- * insert an unknown-outcome output behind each call missing one.
+ * 各呼び出しに出力が 1 つだけ対応するようにする
  *
- * @param items - normalized Responses input items
- * @param calls - the ids of the calls
- * @param missing - the ids of the calls without an output; consumed here
- * @returns the balanced items
+ * 呼び出し元がないか重複している出力を除外し、
+ * 出力がない呼び出しの直後には結果不明の出力を挿入する
+ *
+ * @param items - 正規化済みの Responses 入力項目
+ * @param calls - 呼び出しの ID
+ * @param missing - 出力がない呼び出しの ID
+ *   この処理で消費する
+ * @returns 呼び出しと出力の対応を整えた項目
  */
 function balanceResponsesItems(
 	items: ResponsesRequestInput["input"],
@@ -410,14 +419,15 @@ function balanceResponsesItems(
 }
 
 /**
- * Request-local normalization and tool-call reconciliation for Copilot
- * `/responses` input items: bounds/sanitizes `call_id`s (`^[a-zA-Z0-9_-]+$`,
- * ≤64 chars, prefix-stable and collision-safe), inserts an unknown-outcome
- * `function_call_output` immediately after any `function_call` missing one,
- * and drops orphan or duplicate `function_call_output` items.
+ * Copilot `/responses` の入力項目をリクエスト単位で正規化し、ツール呼び出しと出力の対応を整える
+ * `call_id` を `^[a-zA-Z0-9_-]+$` に一致する 64 文字以下の値に補正する
  *
- * @param input - translated Responses input items.
- * @returns sanitized and balanced Responses input items.
+ * 既存の割り当ては変えず、重複も起こさない
+ * 出力がない `function_call` の直後に結果不明の `function_call_output` を挿入し、
+ * 呼び出し元がないか重複している `function_call_output` を除外する
+ *
+ * @param input - 通信形式に変換した Responses の入力項目
+ * @returns 補正し、呼び出しと出力の対応を整えた Responses の入力項目
  */
 export function sanitizeCopilotResponsesInput(
 	input: ResponsesRequestInput["input"],

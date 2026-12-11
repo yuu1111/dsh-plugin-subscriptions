@@ -31,7 +31,7 @@ import {
 } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 
-/** Brand a string as a GenerateOptions sessionId (the loop-stamped session identity). */
+/** 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子） */
 const SessionId = (id: string): NonNullable<GenerateOptions["sessionId"]> =>
 	id as NonNullable<GenerateOptions["sessionId"]>;
 
@@ -202,7 +202,7 @@ void test("pool context intersects each account and each model, including same-p
 	assert.deepEqual(visited, ["m/large", "m/small"]);
 });
 
-/** A scripted member adapter: serves chunks from `serve`, counts calls and the accounts used. */
+/** `serve` のチャンクを返し、呼び出し回数と使用アカウントを記録するテスト用アダプター */
 class FakeAdapter extends LlmAdapter implements AccountAwareAdapter {
 	calls = 0;
 	readonly accounts: string[] = [];
@@ -270,7 +270,7 @@ async function* serveOk(text = "hi"): AsyncIterable<StreamChunk> {
 	yield { type: "finish", reason: { kind: "stop" } };
 }
 
-/** Fails on the first read, as a generator that throws before its first yield does. */
+/** 最初の `yield` の前に例外を投げるジェネレーターと同じく、初回の読み取りで失敗する */
 function serveThrowing(run: () => void): AsyncIterable<StreamChunk> {
 	return {
 		[Symbol.asyncIterator]: () => ({
@@ -307,7 +307,7 @@ async function collect(
 	return chunks;
 }
 
-/** Two Codex accounts of one catalog model (the default account-pool shape). */
+/** カタログの同じモデルを使う 2 つの Codex アカウント（既定のアカウントプール構成） */
 const freshAccounts = (): Map<string, PoolDefinition> =>
 	new Map([
 		[
@@ -364,7 +364,7 @@ function makePool(
 	return { pool, health, usage, warnings };
 }
 
-/** A one-or-more-account pool source (every account sees the same catalog). */
+/** 1 件以上のアカウントを持ち、すべてのアカウントで同じカタログを使うプールの供給元 */
 function source(
 	provider: ProviderId,
 	ids: string[],
@@ -720,7 +720,7 @@ void test("priority: a sticky session keeps its account after the leader recover
 	assert.deepEqual(codex.accounts, ["a2", "a2"]);
 });
 
-/** Usage fetchers reading a mutable snapshot, keyed by provider or provider/account. */
+/** プロバイダーまたはプロバイダーとアカウントの組で引ける、更新可能な利用状況のスナップショットを読む取得関数 */
 function usageFetchers(data: Record<string, ProviderUsage>) {
 	return (
 		provider: ProviderId,
@@ -731,7 +731,7 @@ function usageFetchers(data: Record<string, ProviderUsage>) {
 	};
 }
 
-/** A usage snapshot with one session window of `usedPercent`, resetting in `horizonMs`. */
+/** 使用率 `usedPercent` のセッション利用枠を 1 つ持ち、`horizonMs` 後にリセットされる利用状況のスナップショット */
 function windowUsage(usedPercent: number, horizonMs: number): ProviderUsage {
 	return {
 		supported: true,
@@ -1621,7 +1621,7 @@ void test("resolveModel intersects member capabilities conservatively", async ()
 	assert.deepEqual(resolved.inputModalities, ["text"]);
 });
 
-/** A member whose resolveModel always fails (misconfigured id, logged out). */
+/** 設定された ID が不正か未ログインで、`resolveModel` が常に失敗するメンバー */
 class FailingResolveAdapter extends FakeAdapter {
 	constructor() {
 		super(() => serveOk());

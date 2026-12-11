@@ -1,10 +1,12 @@
 /**
- * Claude thinking replay. The SSE translator keeps each thinking block's
- * signature (and each redacted_thinking payload) plus the binding of the
- * request it answered; the request builder sends them back as signed
- * `thinking` / `redacted_thinking` blocks to the same route and model, but
- * only while the block's prefix (system, tools, earlier messages) is
- * unchanged and the run of thinking blocks stays unbroken. No network.
+ * Claude の思考ブロックの再送を検証する
+ *
+ * SSE の変換時に各ブロックの署名や
+ * `redacted_thinking` のペイロードと、応答元のリクエストとの対応情報を保持する
+ * ブロックより前のシステムプロンプト、ツール、メッセージが変わらず、
+ * 思考ブロックの連続性が保たれている間だけ、元の経路とモデルに
+ * 署名付きの `thinking` または `redacted_thinking` ブロックとして再送する
+ * ネットワークは使わない
  */
 
 import assert from "node:assert/strict";
@@ -73,7 +75,7 @@ const TOOLS: ToolSchema[] = [
 	},
 ];
 
-/** One step of a conversation: the system prompt and tools it was sent with. */
+/** 会話の 1 ステップと、送信時に使ったシステムプロンプトおよびツール */
 interface Shape {
 	system?: string;
 	tools?: ToolSchema[];
@@ -91,7 +93,7 @@ function options(messages: Message[], shape: Shape = {}): GenerateOptions {
 	};
 }
 
-/** The request the plugin sends for this history, plus its binding. */
+/** この会話履歴からプラグインが送るリクエストと、その対応情報 */
 function build(messages: Message[], shape: Shape = {}, replayThinking = true) {
 	return claudeRequest(
 		options(messages, shape),
@@ -106,7 +108,11 @@ function build(messages: Message[], shape: Shape = {}, replayThinking = true) {
 
 let signatureCounter = 0;
 
-/** The SSE events of one response: optional signed thinking, then text or a tool call. */
+/**
+ * 応答 1 件の SSE イベント
+ *
+ * 署名付きの思考ブロックは任意で、その後にテキストかツール呼び出しが続く
+ */
 function responseEvents(opts: {
 	thinking?: string[];
 	text?: string;
@@ -194,7 +200,7 @@ function responseEvents(opts: {
 	return { events, signatures };
 }
 
-/** Stream a response the way the adapter does, and store it the way the harness does. */
+/** アダプターと同じように応答をストリームで処理し、Harness と同じ方法で保存する */
 function respond(
 	binding: ThinkingBinding | undefined,
 	events: AnthropicStreamEvent[],
@@ -246,7 +252,7 @@ function wireOf(body: Record<string, unknown>): AnthropicMessage[] {
 	return body.messages as AnthropicMessage[];
 }
 
-/** Signatures (or redacted payloads) of the thinking a request replays, in wire order. */
+/** リクエストで再送する思考ブロックの署名または伏せられたペイロードを、送信順に並べた一覧 */
 function sentThinking(body: Record<string, unknown>): string[] {
 	return wireOf(body)
 		.flatMap((message) => message.content)
@@ -260,9 +266,9 @@ function sentThinking(body: Record<string, unknown>): string[] {
 }
 
 /**
- * Run an append-only tool loop through the real request builder: each step's
- * response is produced with the binding of the request that asked for it.
- * @returns the history, every step's signatures, and the last request.
+ * 会話履歴に追記するツールループで実際のリクエスト組み立て処理を使い、各ステップの応答を
+ * そのリクエストとの対応情報付きで生成する
+ * @returns 会話履歴、各ステップの署名、最後のリクエスト
  */
 function toolLoop(steps: number, shape: Shape = {}) {
 	const history: Message[] = [user("fix the failing test")];

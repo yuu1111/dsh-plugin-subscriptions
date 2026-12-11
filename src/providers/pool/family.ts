@@ -1,16 +1,19 @@
 /**
- * Same-subscription account routing: the picker is the union of every
- * account's catalog (deduped by wire id). A model listed by two or more
- * accounts failovers between them; a model listed by only one account is
- * sent to that account. No extra pool identity, no cross-provider
- * aggregation.
+ * 同じサブスクリプション内でアカウントを振り分ける
+ *
+ * モデル選択欄には、
+ * プロトコル上の ID で重複を除いた全アカウントのカタログを表示する
+ * 2 つ以上のアカウントが提供するモデルはその間でフェイルオーバーし、1 つだけが提供するモデルはそのアカウントへ送る
+ * プール専用の識別子は追加せず、プロバイダーをまたいだ統合もしない
  */
 
 import type { LlmModelInfo } from "@deepseek-ai/dsh-llm";
 import type { ProviderId } from "../../core/provider-id.js";
 
 /**
- * One pool member: an exact provider/account/model route.
+ * プールメンバー 1 件
+ *
+ * プロバイダー、アカウント、モデルを特定したルート
  */
 export interface PoolMemberRef {
 	provider: ProviderId;
@@ -20,12 +23,14 @@ export interface PoolMemberRef {
 }
 
 /**
- * A member with its account resolved (no config indirection left).
+ * 設定を間接参照せずにアカウントを特定できる、解決済みのメンバー
  */
 export type ConcretePoolMember = PoolMemberRef & { account: string };
 
 /**
- * One pool: its members plus display metadata for the picker.
+ * プール 1 件
+ *
+ * メンバーと、モデル選択欄に表示するメタデータを持つ
  */
 export interface PoolDefinition {
 	members: PoolMemberRef[];
@@ -40,7 +45,7 @@ export interface PoolDefinition {
 }
 
 /**
- * One account's catalog as seen through that account's credentials.
+ * アカウント自身の認証情報で取得したカタログ
  */
 export interface AccountCatalog {
 	account: string;
@@ -48,7 +53,7 @@ export interface AccountCatalog {
 }
 
 /**
- * One provider's contribution to account-pool aggregation.
+ * アカウントプールの集約に使う 1 プロバイダー分の情報
  */
 export interface ProviderPoolSource {
 	// Per-account catalogs, default first. A model pools only the accounts that list it.
@@ -56,7 +61,9 @@ export interface ProviderPoolSource {
 }
 
 /**
- * Map key for one provider's pool of one model (ids collide across providers).
+ * 1 プロバイダーの 1 モデル分のプールを識別するマップキー
+ *
+ * モデル ID だけではプロバイダー間で重複する
  *
  * @param provider - プロバイダー ID
  * @param model - モデル ID
@@ -99,15 +106,20 @@ function groupMembersByModel(
 }
 
 /**
- * Build per-provider account routes. Each model id becomes a definition of
- * the accounts that list it: two or more fail over; one is pinned to that
- * account (so a Max-only model is never sent to a Plus login). The picker
- * unions these catalogs; a logout that drops a model to one account keeps
- * the same id and pins it to whoever remains.
+ * プロバイダーごとにアカウントルートを作る
  *
- * @param sources - per-account catalogs (providers with no accounts list
- *   nothing and simply never join a pool).
- * @returns `provider/model` → pool definition (not listed as an extra entry).
+ * モデル ID ごとに、そのモデルを提供するアカウントをまとめる
+ * 2 つ以上ならフェイルオーバーし、1 つだけならそのアカウントに固定する
+ * たとえば、Max 専用のモデルを Plus アカウントに送ることはない
+ * モデル選択欄には統合したカタログを表示する
+ *
+ * ログアウトによって提供元が 1 つになっても、
+ * 同じモデル ID を使い続け、残ったアカウントに固定する
+ *
+ * @param sources - アカウント別のカタログ
+ *   アカウントのないプロバイダーには項目がなく、
+ *   プールに入らない
+ * @returns `provider/model` → プール定義（追加の項目としては表示しない）
  */
 export function buildAccountPools(
 	sources: Partial<Record<ProviderId, ProviderPoolSource>>,

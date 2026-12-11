@@ -73,12 +73,14 @@ function layerText(layer: FetchErrorLayer, node: unknown): string {
 }
 
 /**
- * Flatten a fetch failure into a readable message: undici wraps the true
- * cause (`connect ECONNREFUSED ...`) behind a bare "fetch failed", so walk
- * the cause chain and append each distinct layer (up to four, cycle-safe).
- * A hostname resolving to several addresses (e.g. `localhost` → ::1 and
- * 127.0.0.1) fails as an `AggregateError` with an empty message, so its
- * per-address `errors` entries are folded in too.
+ * fetch の失敗を読みやすいメッセージにまとめる
+ *
+ * undici は実際の原因（`connect ECONNREFUSED ...`）を単なる "fetch failed" で包むため、原因チェーンをたどり、同じ層を重複させずに最大 4 層まで加える
+ *
+ * 循環参照にも対応する
+ * `localhost` → ::1 と 127.0.0.1 のように、ホスト名が複数のアドレスに解決される場合、失敗時は空のメッセージを持つ `AggregateError` になる
+ *
+ * そのため、アドレスごとの `errors` の各項目も含める
  *
  * @param error - fetch が投げた値
  * @returns 原因を連結した読みやすいメッセージ

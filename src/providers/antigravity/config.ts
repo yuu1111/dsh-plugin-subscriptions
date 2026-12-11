@@ -47,7 +47,9 @@ export const ANTIGRAVITY_PREEMPT_MS = 5 * 60_000;
 export const ANTIGRAVITY_CONTEXT_WINDOW = 1_024_000;
 
 /**
- * Antigravity, not Gemini CLI, OAuth scopes from the local reference clients.
+ * ローカルの参照クライアントで使われる Antigravity 用の OAuth スコープ
+ *
+ * Gemini CLI 用とは異なる
  */
 export const ANTIGRAVITY_SCOPES = [
 	"openid",
@@ -59,7 +61,9 @@ export const ANTIGRAVITY_SCOPES = [
 ] as const;
 
 /**
- * OAuth client configuration; explicit clients override the bundled desktop identity.
+ * OAuth クライアント設定
+ *
+ * クライアントを明示した場合は、同梱のデスクトップクライアントより優先する
  */
 export interface AntigravityOAuthConfig {
 	clientId: string;
@@ -67,7 +71,7 @@ export interface AntigravityOAuthConfig {
 }
 
 /**
- * Runtime endpoint configuration.
+ * 実行時に使うエンドポイントの設定
  */
 export interface AntigravityRuntimeConfig {
 	// Pin one origin; omitted uses daily with production fallback on endpoint failures.
@@ -78,7 +82,7 @@ export interface AntigravityRuntimeConfig {
 }
 
 /**
- * Resolve a client pair: plugin config, environment, then the public desktop default.
+ * プラグイン設定、環境変数、公開されている既定のデスクトップクライアントの順に、クライアント ID とシークレットを決める
  *
  * @param config - 指定されたクライアント設定
  * @returns 解決済みの OAuth クライアント設定
@@ -118,7 +122,7 @@ export function resolveAntigravityOAuthConfig(
 }
 
 /**
- * Normalize the configured API origin and reject paths/credentials.
+ * 設定された API のオリジンを正規化し、パスや認証情報を含む場合は拒否する
  *
  * @param value - 設定されたベース URL
  * @returns 正規化したオリジン

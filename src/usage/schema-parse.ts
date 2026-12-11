@@ -12,7 +12,9 @@ import { isTrackedProvider } from "./window-classify.js";
 import type { WindowUsageEntry } from "./window-types.js";
 
 /**
- * Parse `pre-tracking.json`; `undefined` when it is not a valid total.
+ * `pre-tracking.json` を解析する
+ *
+ * 有効な合計でなければ `undefined` を返す
  *
  * @param value - パース対象の値
  * @returns パースした合計、不正なら undefined
@@ -42,7 +44,9 @@ export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
 }
 
 /**
- * Parse `meta.json`; `undefined` when it is not a valid meta file.
+ * `meta.json` を解析する
+ *
+ * 有効なメタデータファイルでなければ `undefined` を返す
  *
  * @param value - パース対象の値
  * @returns パースしたメタ情報、不正なら undefined
@@ -67,12 +71,14 @@ export function parseMeta(value: unknown): UsageMeta | undefined {
 }
 
 /**
- * Parse `<provider>/open.json`. Invalid entries and accounts are dropped one
- * by one, with their count, so one damaged record does not cost the others.
+ * `<provider>/open.json` を解析する
+ *
+ * 不正なエントリやアカウントだけを個別に除外して
+ * 件数を記録するため、1 件の破損でほかのレコードが失われることはない
  *
  * @param provider - 対象プロバイダー
  * @param value - パース対象の値
- * @returns `undefined` when the file as a whole is not an open file.
+ * @returns ファイル全体が開いているエントリのファイルとして無効なら `undefined`
  */
 export function parseOpenFile(
 	provider: TrackedProvider,
@@ -101,7 +107,9 @@ export function parseOpenFile(
 }
 
 /**
- * The closed-file year of an entry: the UTC year of `startsAt`, else of `countedFrom`.
+ * エントリを保存する終了済みファイルの年
+ *
+ * `startsAt` の UTC 年を使い、なければ `countedFrom` の UTC 年を使う
  *
  * @param entry - 対象エントリ
  * @returns UTC の年

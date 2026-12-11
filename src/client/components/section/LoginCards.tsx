@@ -2,10 +2,10 @@ import { sectionStyles } from "../../styles/section-styles.js";
 import type { SectionTranslate } from "./translate.js";
 
 /**
- * The pending device-flow code with its copy and open-page buttons.
+ * 発行済みのデバイスフロー用コードと、コピーおよびページを開くボタン
  *
- * @param props - the code, its copied flag, and the copy callback.
- * @returns the code card.
+ * @param props - コード、コピー済みかどうか、コピーのコールバック
+ * @returns コードを表示するカード
  */
 export function DeviceCodeCard(props: {
 	deviceCode: { userCode: string; verificationUrl: string };
@@ -36,10 +36,10 @@ export function DeviceCodeCard(props: {
 }
 
 /**
- * The manual-paste fallback shown while a login attempt is busy without a device code.
+ * ログインの処理中にデバイスコードがない場合に表示する、手動貼り付け用の代替欄
  *
- * @param props - the draft value and its callbacks.
- * @returns the collapsible manual entry.
+ * @param props - 入力途中の値と各コールバック
+ * @returns 折りたたみ式の手動入力欄
  */
 export function ManualLogin(props: {
 	value: string;

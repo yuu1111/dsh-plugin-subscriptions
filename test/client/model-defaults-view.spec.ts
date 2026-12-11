@@ -1,10 +1,13 @@
 /**
- * Unit tests for the collapsible default-effort section's pure logic: which
- * models become rows, the counts the collapsed header reports, when the name
- * filter appears and what it matches (`deriveModelDefaultsView`), plus when
- * the catalog is (re)fetched (`shouldFetchModelDefaults` /
- * `modelDefaultsSignature`). No DOM and no React — these functions are the
- * whole contract the section renders and fetches from.
+ * 推論の既定値を設定する折りたたみセクションの単体テスト
+ *
+ * 表示するモデル、
+ * 折りたたみ時の件数表示、名前フィルターの表示条件と検索対象を
+ * `deriveModelDefaultsView` で検証する
+ *
+ * カタログを取得・再取得する条件は
+ * `shouldFetchModelDefaults` と `modelDefaultsSignature` で検証する
+ * 表示と取得の判断はこれらの関数で完結するため、DOM や React は使わない
  */
 
 import assert from "node:assert/strict";
@@ -20,7 +23,11 @@ import type {
 	ProviderStatus,
 } from "../../src/client/types.js";
 
-/** One catalog entry; `configured` present only when an override is set. */
+/**
+ * カタログの 1 項目
+ *
+ * 上書き設定がある場合だけ `configured` を持つ
+ */
 function model(
 	id: string,
 	name: string,
@@ -35,7 +42,7 @@ function model(
 	};
 }
 
-/** A catalog of `count` reasoning models named `m0…`, plus optional dead ones. */
+/** `m0` から連番で名付けた `count` 件の推論モデルと、必要に応じて利用できないモデルを含むカタログ */
 function catalog(count: number, withoutEfforts = 0): ModelDefaultView[] {
 	return [
 		...Array.from({ length: count }, (_, index) =>
@@ -141,7 +148,7 @@ void test("a blank filter is not a query: every reasoning model stays shown", ()
 	assert.equal(deriveModelDefaultsView(models, "   ").shown.length, 3);
 });
 
-/** One provider status carrying `keys` as its account list. */
+/** アカウント一覧が `keys` のプロバイダー状態 1 件 */
 function status(...keys: string[]): ProviderStatus {
 	return {
 		busy: false,
@@ -149,7 +156,11 @@ function status(...keys: string[]): ProviderStatus {
 	};
 }
 
-/** Base fetch-decision input: codex logged in and open, nothing loaded yet. */
+/**
+ * 取得判定に使う基本入力
+ *
+ * codex にログイン済みでセクションは開いているが、まだ何も読み込んでいない
+ */
 function fetchInput(
 	overrides: Partial<ModelDefaultsFetchInput> = {},
 ): ModelDefaultsFetchInput {

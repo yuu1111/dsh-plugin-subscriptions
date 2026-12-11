@@ -10,7 +10,7 @@ import { AttachmentId } from "@deepseek-ai/dsh-attachment";
 import type { ContentBlock } from "@deepseek-ai/dsh-llm";
 
 /**
- * Endpoint the codex generation request is posted to.
+ * Codex の画像生成リクエストを POST するエンドポイント
  */
 export const IMAGE_GENERATE_URL =
 	"https://chatgpt.com/backend-api/codex/images/generations";
@@ -22,12 +22,12 @@ export const IMAGE_EDIT_URL =
 	"https://chatgpt.com/backend-api/codex/images/edits";
 
 /**
- * The image model the codex subscription endpoint serves.
+ * Codex のサブスクリプション用エンドポイントで提供する画像モデル
  */
 export const IMAGE_GENERATE_MODEL = "gpt-image-2";
 
 /**
- * Endpoint the grok generation request is posted to.
+ * Grok の画像生成リクエストを POST するエンドポイント
  */
 export const GROK_IMAGE_GENERATE_URL = "https://api.x.ai/v1/images/generations";
 
@@ -37,12 +37,12 @@ export const GROK_IMAGE_GENERATE_URL = "https://api.x.ai/v1/images/generations";
 export const GROK_IMAGE_EDIT_URL = "https://api.x.ai/v1/images/edits";
 
 /**
- * The image model the grok subscription endpoint serves.
+ * Grok のサブスクリプション用エンドポイントで提供する画像モデル
  */
 export const GROK_IMAGE_GENERATE_MODEL = "grok-imagine-image-2.0";
 
 /**
- * The wire request body for one generation call.
+ * 画像生成リクエスト 1 回分の送信本文
  */
 export interface ImageGenerateRequestBody {
 	prompt: string;
@@ -52,7 +52,7 @@ export interface ImageGenerateRequestBody {
 }
 
 /**
- * The tool's own argument shape, shared by both provider body builders.
+ * 両プロバイダーのリクエスト本文の組み立てで共通して使う、ツール自体の引数の型
  */
 export interface ImageGenerateArgs {
 	prompt: string;
@@ -63,7 +63,7 @@ export interface ImageGenerateArgs {
 }
 
 /**
- * Canonical image metadata as the output schema declares it.
+ * 出力スキーマで定めた正規形式の画像メタデータ
  */
 export interface ImageGenerateImageValue {
 	attachmentId: string;
@@ -76,7 +76,7 @@ export interface ImageGenerateImageValue {
 }
 
 /**
- * The canonical output value of one successful generation.
+ * 画像生成 1 回が成功したときの正規の出力値
  */
 export interface ImageGenerateValue {
 	paths: string[];
@@ -161,8 +161,8 @@ export async function resolveReferenceImages(
 }
 
 /**
- * Assemble the codex request body from tool arguments (hand-checks the
- * non-empty prompt the schema DSL cannot express).
+ * ツール引数から Codex のリクエスト本文を組み立てる
+ * プロンプトが空でないことは、スキーマ DSL では表現できないためここで検証する
  *
  * @param args - ツール引数
  * @returns 画像生成のリクエスト本文
@@ -182,7 +182,7 @@ export function buildImageGenerateBody(
 	};
 }
 
-/** The codex `size` values mapped onto grok aspect ratios. */
+/** Codex の `size` の値と Grok のアスペクト比の対応 */
 const GROK_ASPECT_RATIOS: Record<
 	NonNullable<ImageGenerateArgs["size"]>,
 	string
@@ -194,7 +194,7 @@ const GROK_ASPECT_RATIOS: Record<
 };
 
 /**
- * The wire request body for one grok generation call.
+ * Grok の画像生成リクエスト 1 回分の送信本文
  */
 export interface GrokImageGenerateRequestBody {
 	prompt: string;
@@ -223,9 +223,9 @@ function grokQuality(
 }
 
 /**
- * Assemble the grok request body from the same tool arguments: `size` maps
- * onto the nearest `aspect_ratio`, and `quality` folds into grok's low/medium
- * pair (`high` → `medium`, `auto` → provider default).
+ * 同じツール引数から Grok のリクエスト本文を組み立てる
+ * `size` は最も近い `aspect_ratio` に対応づけ、`quality` は Grok の low と medium に合わせる
+ * （`high` → `medium`、`auto` → プロバイダーの既定値）
  *
  * @param args - ツール引数
  * @returns Grok 画像生成のリクエスト本文
@@ -250,7 +250,7 @@ export function buildGrokImageGenerateBody(
 }
 
 /**
- * One generated image decoded from the response.
+ * レスポンスからデコードした生成画像 1 枚
  */
 export interface GeneratedImage {
 	// PNG bytes.
@@ -260,8 +260,8 @@ export interface GeneratedImage {
 }
 
 /**
- * Parse the generations response into decodable images. Throws when the
- * payload carries no usable `b64_json` entries.
+ * 画像生成レスポンスを解析し、デコード可能な画像を取り出す
+ * 本文に使用可能な `b64_json` の項目がなければ例外を投げる
  *
  * @param payload - レスポンス JSON
  * @returns 取り出した生成画像の配列
@@ -299,14 +299,16 @@ export function parseImageGenerateResponse(payload: unknown): GeneratedImage[] {
 }
 
 /**
- * Media types the attachment store accepts and this tool can produce.
+ * 添付ストアが受け付け、このツールが出力できるメディアタイプ
  */
 export type GeneratedImageMediaType = "image/png" | "image/jpeg" | "image/webp";
 
 /**
- * Sniff a generated image's media type from its magic bytes (codex serves
- * PNG; grok's format is undocumented, so trust the bytes). Unrecognized data
- * defaults to PNG, matching the historical behavior.
+ * 生成画像のマジックバイトからメディアタイプを判定する
+ *
+ * Codex は PNG を返すが、
+ * Grok の形式は文書化されていないため、実際のバイト列で判定する
+ * 判定できない場合は、従来どおり PNG として扱う
  *
  * @param data - 画像のバイト列
  * @returns 先頭バイトから判定したメディアタイプ
@@ -370,7 +372,7 @@ export function imageGenerateContent(
 	];
 }
 
-/** The text summary of one generation, shared by the model content and the UI card. */
+/** モデルに渡す内容と UI カードで共用する、画像生成 1 回分のテキスト要約 */
 function imageGenerateText(value: ImageGenerateValue): ContentBlock {
 	const text =
 		`Saved ${value.paths.length} image(s):\n${value.paths.map((path) => `- ${path}`).join("\n")}` +

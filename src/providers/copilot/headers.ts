@@ -1,12 +1,12 @@
 import { FALLBACK_VSCODE_VERSION } from "./constants.js";
 
 /**
- * Header set presenting requests as the VS Code Copilot Chat extension; the
- * Copilot API rejects traffic without an editor identity.
+ * VS Code Copilot Chat 拡張機能からのリクエストとして識別されるためのヘッダー一式
+ * Copilot API は、エディターの識別情報がないリクエストを拒否する
  *
- * @param hasVision - whether the request carries image input.
- * @param vscodeVersion - Editor-Version value from {@link latestVsCodeVersion}.
- * @returns headers to merge into Copilot API requests.
+ * @param hasVision - リクエストに画像入力が含まれるかどうか
+ * @param vscodeVersion - {@link latestVsCodeVersion} が返す Editor-Version の値
+ * @returns Copilot API のリクエストに追加するヘッダー
  */
 export function copilotHeaders(
 	hasVision = false,

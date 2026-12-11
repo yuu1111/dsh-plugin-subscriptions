@@ -1,17 +1,16 @@
 /**
- * The CLI version a route presents on the Settings page.
+ * ルートが設定画面に表示する CLI バージョン
  */
 
 import type { CliVersion, NpmCliVersionCache } from "./npm-cli-version.js";
 
-/** How long the Settings status waits on a CLI version refresh before showing the last one. */
+/** 設定画面のステータスが CLI バージョンの更新を待ち、前回の値を表示するまでの時間 */
 const STATUS_VERSION_WAIT_MS = 1000;
 
 /**
- * Read the CLI version a route presents for the Settings page. The first
- * lookup is awaited (bounded by its own 5s deadline) so a slow registry is
- * not misreported as a fallback; a later refresh is waited on only briefly,
- * because the whole page waits on `status`, and the last result shows.
+ * 設定画面に表示するため、ルートが提示する CLI バージョンを読み取る
+ * レジストリの応答が遅いだけで代替値と誤表示しないよう、初回は取得処理に固有の 5 秒の上限まで待つ
+ * 2 回目以降はページ全体が `status` を待つため、更新を短時間だけ待ち、間に合わなければ前回の値を表示する
  *
  * @param cache - CLI バージョンのキャッシュ
  * @param waitMs - 再取得を待つ上限のミリ秒

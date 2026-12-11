@@ -60,15 +60,15 @@ export function formatDuration(ms: number): string {
 }
 
 /**
- * Pick the code and message of an exhausted-pool error from why it ran dry.
+ * プールに利用可能なメンバーがいない理由に応じて、エラーコードとメッセージを決める
  *
- * @param model - the pool model id
- * @param poolSize - the number of members in the pool
- * @param tried - the number of members attempted
- * @param last - the last member failure of this request
- * @param cooling - the cooling record that kept members out
- * @param recovers - the recovery hint suffix
- * @returns the error code and message
+ * @param model - プールのモデル ID
+ * @param poolSize - プール内のメンバー数
+ * @param tried - 試行したメンバー数
+ * @param last - このリクエストで最後に起きたメンバーの失敗
+ * @param cooling - メンバーが候補から外れた理由となるクールダウン記録
+ * @param recovers - 復旧の目安として末尾に付ける文言
+ * @returns エラーコードとメッセージ
  */
 export function exhaustedReport(
 	model: string,

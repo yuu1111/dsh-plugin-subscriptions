@@ -1,17 +1,17 @@
 /**
- * Proxy routing for every outbound subscription request. When a proxy is
- * configured, {@link proxiedFetch} attaches an undici {@link ProxyAgent} as the
- * fetch `dispatcher`, so token exchanges, model-API streams, usage lookups,
- * model discovery, and the `web_search` / `x_search` / `image_generate` / `video_generate`
- * tools all leave through the proxy without touching their call sites.
+ * サブスクリプション関連のすべての外向きリクエストのプロキシ経路を設定する
  *
- * The config lives at `~/.dsh/plugins/subscriptions/proxy.json` (mode 0600,
- * it may carry a password), sibling to the auth store. The `proxyGet` /
- * `proxySet` / `proxyTest` RPC endpoints drive it from the web Settings page;
- * a saved config applies immediately to subsequent requests.
+ * プロキシ設定がある場合、{@link proxiedFetch} は undici の {@link ProxyAgent} を fetch の `dispatcher` に指定する
+ * これにより、トークン交換、モデル API のストリーム、使用量照会、モデルの検出、`web_search` / `x_search` / `image_generate` / `video_generate` ツールは、呼び出し箇所を変更せずにプロキシを経由する
  *
- * The OAuth authorize step opens in the user's browser, which uses the
- * browser/system proxy and is outside this module's reach.
+ * 設定ファイルは認証ストアと同じディレクトリの `~/.dsh/plugins/subscriptions/proxy.json` にある
+ *
+ * パスワードを含むことがあるため、パーミッションは 0600
+ * Web の設定ページでは `proxyGet` / `proxySet` / `proxyTest` RPC エンドポイントを使い、保存した設定は以降のリクエストに直ちに適用される
+ *
+ * OAuth の認可画面はユーザーのブラウザーで開く
+ *
+ * ブラウザーまたはシステムのプロキシ設定に従うため、このモジュールの設定は適用されない
  */
 
 import {
@@ -41,40 +41,42 @@ import type {
 } from "./proxy-types.js";
 
 /**
- * undici's own fetch, typed to the DOM fetch signature: its bundled types are
- * stricter (Request requires `duplex`, `RequestInit.body` is non-null) and
- * incompatible with the DOM shapes the provider code passes. The runtime
- * object is the same Web-fetch implementation Node uses.
+ * undici 自身の fetch を DOM の fetch シグネチャーで型付けする
+ *
+ * undici の同梱型はより厳密で、Request に `duplex` が必須で `RequestInit.body` に null を許さず、プロバイダーのコードが渡す DOM の型とは互換性がない
+ * 実行時のオブジェクトは Node が使う Web fetch と同じ実装
  */
 const dispatchFetch = undiciFetch as typeof fetch;
 
 /**
- * Destination the `proxyTest` endpoint probes when none is given.
+ * 宛先の指定がない場合に `proxyTest` エンドポイントが接続を試す宛先
  */
 export const DEFAULT_PROXY_TEST_URL = "https://api.x.ai/v1/models";
 
 /**
- * Probe deadline; a hung proxy must not pin the Settings dialog forever.
+ * 接続テストの制限時間
+ *
+ * プロキシから応答がなくても、設定ダイアログを待機させ続けない
  */
 export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000;
 
 /**
- * Minimum per-address connect attempt budget for Node's Happy Eyeballs
- * (`net.autoSelectFamilyAttemptTimeout`). Node's default is 250ms, which is
- * shorter than one TCP handshake to Cloudflare-fronted hosts (registry.npmjs.org,
- * chatgpt.com) on a high-latency link: every address then fails with
- * ETIMEDOUT and the whole fetch dies even though curl succeeds.
+ * Node の Happy Eyeballs（`net.autoSelectFamilyAttemptTimeout`）が各アドレスへの接続試行にかける最短時間
+ * Node の既定値 250 ミリ秒は、遅延の大きい回線で Cloudflare を経由するホスト（registry.npmjs.org、chatgpt.com）への TCP ハンドシェイク 1 回にかかる時間よりも短い
+ * そのため、curl では接続できても、すべてのアドレスが ETIMEDOUT になり、fetch 全体が失敗する
  */
 export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500;
 
 /**
- * Raise the process-wide Happy Eyeballs attempt timeout to at least `minMs`.
- * Never lowers a host-configured value. The setting is per process (there is
- * no per-dispatcher knob that survives the host's global dispatcher), so the
- * plugin restores the previous value on dispose.
+ * プロセス全体の Happy Eyeballs の接続試行タイムアウトを `minMs` 以上にする
  *
- * @param minMs - the floor to enforce.
- * @returns the value in effect before the call.
+ * ホストが設定した値を引き下げることはない
+ * 設定はプロセス単位で、ホストのグローバルディスパッチャーを通しても有効なディスパッチャー単位の設定はない
+ *
+ * そのため、プラグインの破棄時に元の値へ戻す
+ *
+ * @param minMs - 設定する下限
+ * @returns 呼び出し前に使われていた値
  */
 export function ensureConnectAttemptTimeout(
 	minMs = MIN_CONNECT_ATTEMPT_TIMEOUT_MS,
@@ -87,7 +89,7 @@ export function ensureConnectAttemptTimeout(
 }
 
 /**
- * Restore a value captured by {@link ensureConnectAttemptTimeout}.
+ * {@link ensureConnectAttemptTimeout} で取得した値に戻す
  *
  * @param previous - ensureConnectAttemptTimeout が返した元の値
  */
@@ -95,20 +97,28 @@ export function restoreConnectAttemptTimeout(previous: number): void {
 	setDefaultAutoSelectFamilyAttemptTimeout(previous);
 }
 
-/** Disabled configuration: the module state before the first load. */
+/**
+ * プロキシを無効にした設定
+ *
+ * 初回読み込み前のモジュールの状態
+ */
 const DISABLED: ProxyConfig = { enabled: false, url: "", bypass: [] };
 
-/** Current config; updated by every load/apply/save. */
+/**
+ * 現在の設定
+ *
+ * 読み込み・適用・保存のたびに更新する
+ */
 let current: ProxyConfig = DISABLED;
-/** The live dispatcher, or undefined when proxies are off/errored. */
+/** 現在のディスパッチャー（プロキシが無効かエラーなら `undefined`） */
 let agent: ProxyAgent | undefined;
-/** Last load/apply failure, surfaced by the config view. */
+/** 設定ビューに表示する、直近の読み込みまたは適用時のエラー */
 let configError: string | undefined;
-/** One lazy load of the on-disk config (module-import cheap; file read once). */
+/** インポート時には実行せず、必要になった時点で設定ファイルを一度だけ読む処理 */
 let ready: Promise<ProxyConfig> | undefined;
 
 /**
- * Absolute path of the proxy config file.
+ * プロキシ設定ファイルの絶対パスを返す
  *
  * @returns プロキシ設定ファイルの絶対パス
  */
@@ -117,7 +127,7 @@ export function proxyFilePath(): string {
 }
 
 /**
- * The message of a thrown value, for warnings and error results.
+ * 警告やエラー結果に使う、投げられた値のメッセージ
  *
  * @param error - 投げられた値
  * @returns エラーメッセージ文字列
@@ -130,7 +140,11 @@ function withError(error: unknown): void {
 	configError = errorMessage(error);
 }
 
-/** Validate and normalize one config (throws with a user-facing message). */
+/**
+ * 設定を検証して正規化する
+ *
+ * 不正な場合はユーザー向けのメッセージを付けて例外を投げる
+ */
 function normalizeConfig(input: ProxyInput): ProxyConfig {
 	const url = input.url.trim();
 	if (input.enabled && url === "") {
@@ -161,7 +175,11 @@ function normalizeConfig(input: ProxyInput): ProxyConfig {
 	};
 }
 
-/** Build the undici agent for a config (throws on an unusable URL). */
+/**
+ * 設定に対応する undici エージェントを作成する
+ *
+ * URL が使えなければ例外を投げる
+ */
 function buildAgent(cfg: ProxyConfig): ProxyAgent | undefined {
 	if (!cfg.enabled || cfg.url === "") {
 		return undefined;
@@ -176,7 +194,11 @@ function buildAgent(cfg: ProxyConfig): ProxyAgent | undefined {
 	return new ProxyAgent(url.toString());
 }
 
-/** Swap in a config and its agent; a failed agent falls back to host routing. */
+/**
+ * 設定とエージェントを差し替える
+ *
+ * エージェントの作成に失敗した場合はホスト側のルーティングに戻す
+ */
 async function applyConfig(cfg: ProxyConfig | undefined): Promise<void> {
 	let next: ProxyAgent | undefined;
 	if (cfg !== undefined) {
@@ -196,7 +218,11 @@ async function applyConfig(cfg: ProxyConfig | undefined): Promise<void> {
 	}
 }
 
-/** Read the on-disk config. A missing file is the disabled default. */
+/**
+ * ディスク上の設定ファイルを読み取る
+ *
+ * ファイルがなければ、既定どおりプロキシを無効にする
+ */
 async function loadConfigFile(path: string): Promise<ProxyConfig> {
 	let text: string;
 	try {
@@ -240,7 +266,11 @@ async function loadConfigFile(path: string): Promise<ProxyConfig> {
 	});
 }
 
-/** Resolve the module state once from disk; failures disable the proxy. */
+/**
+ * ディスク上の設定からモジュールの状態を一度だけ初期化する
+ *
+ * 失敗した場合はプロキシを無効にする
+ */
 async function ensureReady(): Promise<ProxyConfig> {
 	ready ??= loadConfigFile(proxyFilePath()).then(
 		async (cfg) => {
@@ -256,7 +286,7 @@ async function ensureReady(): Promise<ProxyConfig> {
 	return ready;
 }
 
-/** Persist a config atomically with owner-only permissions, then apply it. */
+/** 所有者だけにアクセス権を付与し、設定を原子的に保存してから適用する */
 async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
@@ -271,10 +301,12 @@ async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
 }
 
 /**
- * Close the live agent and drop the cached config. Test-only: lets a suite
- *  unwind the agent's keep-alive sockets before the process exits.
+ * 使用中のエージェントを閉じ、キャッシュした設定を破棄する
  *
- * @internal Exported for tests only; not part of the plugin's public surface.
+ * テスト専用で、テストスイートがプロセス終了前にエージェントの keep-alive ソケットを閉じられるようにする
+ *
+ * @internal テスト用にのみエクスポートする
+ *   プラグインの公開 API には含まれない
  */
 export async function resetProxyForTests(): Promise<void> {
 	const previous = agent;
@@ -288,10 +320,12 @@ export async function resetProxyForTests(): Promise<void> {
 }
 
 /**
- * Current proxy config as served to the client (secrets omitted).
+ * クライアントに返す現在のプロキシ設定
  *
- * @returns the view; {@link ProxyConfigView.error} carries the last
- *   load/apply failure when the stored config is unusable.
+ * 機密情報は含まない
+ *
+ * @returns 設定ビュー
+ *   保存済みの設定を使えない場合、{@link ProxyConfigView.error} に直近の読み込みまたは適用の失敗が入る
  */
 export async function proxyGetConfig(): Promise<ProxyConfigView> {
 	await ensureReady();
@@ -319,11 +353,12 @@ function resolvePassword(input: string | null | undefined): string | undefined {
 }
 
 /**
- * Validate, persist, and apply one proxy config. A `password` of `undefined`
- * keeps the stored value; `null` or `''` clears it.
+ * プロキシ設定を検証し、保存して適用する
  *
- * @param input - the client's payload.
- * @returns the resulting view (secrets omitted).
+ * `password` が `undefined` なら保存済みの値を保持し、`null` または `''` なら削除する
+ *
+ * @param input - クライアントのペイロード
+ * @returns 適用後の設定ビュー（機密情報は含まない）
  */
 export async function proxySetConfig(
 	input: ProxyInput,
@@ -356,14 +391,15 @@ function requestUrl(input: RequestInfo | URL): URL {
 }
 
 /**
- * The fetch caller all subscription code uses: routes through the configured
- * proxy unless the host bypasses it. Identity-passthrough otherwise: the host
- * may itself route global fetch through an environment-configured proxy.
+ * すべてのサブスクリプション処理で使う fetch のラッパー
  *
- * Proxied requests run on undici's own fetch (not the global one) so the
- * ProxyAgent dispatcher always comes from the same undici build the request
- * is issued with — a mismatched dispatcher can be silently ignored by the
- * host's global fetch.
+ * リクエストのホスト名がバイパス対象でなければ、設定済みのプロキシを経由する
+ * プロキシを使わない場合は、入力をそのままグローバルの fetch に渡す
+ *
+ * ホスト自身が環境設定のプロキシ経由でグローバルの fetch を実行する場合があるため
+ *
+ * プロキシ経由では、グローバルの fetch ではなく undici 自身の fetch を使い、ProxyAgent のディスパッチャーとリクエストを発行する fetch を同じ undici ビルドに揃える
+ * ビルドが異なるディスパッチャーは、ホストのグローバルの fetch に通知なしで無視されることがある
  *
  * @param input - リクエスト先
  * @param init - fetch に渡すオプション
@@ -463,14 +499,16 @@ function resolveProbe(
 }
 
 /**
- * Probe a destination through a proxy, answering with the HTTP status or a
- * flattened transport error. The probe uses `draft` when given (the dialog's
- * current inputs, without saving) and the stored config otherwise.
+ * プロキシ経由で宛先への接続を試し、HTTP ステータスまたは原因をまとめた通信エラーを返す
  *
- * @param target - `http(s)` URL to fetch; defaults to {@link DEFAULT_PROXY_TEST_URL}.
- * @param draft - unsaved proxy inputs to test; absent means the stored config.
- * @returns the result; any HTTP status counts as a successful connection,
- *   only a transport failure is an error.
+ * `draft` を指定した場合はダイアログの現在の入力を保存せずに使い、指定しなかった場合は保存済みの設定を使う
+ *
+ * @param target - 取得する `http(s)` の URL
+ *   既定値は {@link DEFAULT_PROXY_TEST_URL}
+ * @param draft - テストする保存前のプロキシ設定
+ *   省略時は保存済みの設定を使う
+ * @returns 接続テストの結果
+ *   HTTP ステータスが返れば値を問わず接続成功とみなし、通信の失敗だけをエラーとする
  */
 export async function proxyTestConnection(
 	target = DEFAULT_PROXY_TEST_URL,

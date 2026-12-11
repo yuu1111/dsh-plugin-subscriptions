@@ -3,7 +3,11 @@ import type { Schema } from "./gemini-schema-common.js";
 
 const MAX_REF_DEPTH = 32;
 
-/** Resolve a local JSON Pointer (`#/...`) against `root`, or return undefined. */
+/**
+ * `root` を基準にローカル JSON Pointer（`#/...`）を解決する
+ *
+ * 解決できなければ undefined
+ */
 function lookupLocalRef(root: Schema, ref: string): Schema | undefined {
 	if (!ref.startsWith("#/")) {
 		return undefined;
@@ -187,9 +191,9 @@ function preprocessEntry(
 }
 
 /**
- * Resolve local `$ref` pointers (gracefully dropping cyclic or unresolvable
- * refs), coerce boolean subschemas, and strip JSON Schema meta/$defs/x-*
- * keywords without altering property names under `properties`.
+ * ローカルの `$ref` ポインターを解決し（循環参照や解決できない参照は除外する）、真偽値の
+ * サブスキーマを変換し、JSON Schema のメタキーワード、$defs、x-* を取り除く
+ * `properties` 内のプロパティ名は変更しない
  *
  * @param value - 前処理するスキーマ
  * @param root - $ref の解決元になるルートスキーマ

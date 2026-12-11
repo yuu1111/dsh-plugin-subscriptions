@@ -1,4 +1,8 @@
-/** Opt-in #186 host check. See docs/antigravity-output-images.md for isolated setup. */
+/**
+ * issue #186 のホスト検証を明示的に実行するためのスクリプト
+ *
+ * 環境の分離方法は docs/antigravity-output-images.md を参照
+ */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

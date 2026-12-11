@@ -26,7 +26,7 @@ const OK_USAGE: ProviderUsage = {
 	windows: [{ kind: "session", usedPercent: 10 }],
 };
 
-/** A tracker whose sole fetcher counts calls and answers from a script. */
+/** 呼び出しを数え、あらかじめ決めた応答を返す取得関数を 1 つ持つトラッカー */
 function trackerOf(
 	fetcher: () => Promise<ProviderUsage>,
 	ttlMs?: number,

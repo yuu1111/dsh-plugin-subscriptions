@@ -1,5 +1,5 @@
 /**
- * Only concrete, explicit effort suffixes establish an Antigravity model family.
+ * 具体的な effort を明示する接尾辞だけを Antigravity のモデルファミリーの識別に使う
  *
  * @param id - モデル ID
  * @returns effort 接尾辞を除いたファミリー ID
@@ -12,7 +12,7 @@ export function antigravityModelId(id: string): string {
 }
 
 /**
- * Map a retired effort selection only when its family replaces it in this account's catalog.
+ * 廃止された effort 付きの選択を、このアカウントのカタログで対応するファミリーに置き換わっている場合に限り、ファミリーへ解決する
  *
  * @param id - 選択中のモデル ID
  * @param models - アカウントのカタログに含まれるモデル
@@ -30,7 +30,7 @@ export function antigravitySelectionId(
 }
 
 /**
- * Quota scopes retain concrete upstream ids; selectors use the family id.
+ * クォータスコープでは上流の具体的な ID を保持し、選択欄ではファミリー ID を使う
  *
  * @param left - 比較するモデル ID
  * @param right - もう一方のモデル ID
@@ -62,7 +62,7 @@ export const ANTIGRAVITY_QUOTA_SCOPES = [
 export type AntigravityQuotaScope = (typeof ANTIGRAVITY_QUOTA_SCOPES)[number];
 
 /**
- * Summary labels are account-wide quota families, not model IDs.
+ * サマリーのラベルはアカウント全体のクォータファミリーを表し、モデル ID ではない
  *
  * @param value - サマリーのラベル
  * @returns 一致したクォータスコープ、なければ undefined

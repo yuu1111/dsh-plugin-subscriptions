@@ -37,7 +37,9 @@ export interface ModelEditorCatalog {
 }
 
 /**
- * The editor's unsaved edits, collected by the owning dialog's single Save.
+ * モデルエディターの未保存の変更
+ *
+ * 親ダイアログの保存操作 1 回でまとめて回収する
  */
 export interface ModelDraft {
 	// Provider settings minus `accounts`; absent when the draft has no edits.

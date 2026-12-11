@@ -2,12 +2,16 @@ import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 import type { UsageWindow } from "../core/usage-types.js";
 
 /**
- * Subscription routes with usage statistics: every provider except Copilot.
+ * 使用量を集計するサブスクリプション経路
+ *
+ * Copilot 以外の全プロバイダーが対象
  */
 export type TrackedProvider = Exclude<ProviderId, "copilot">;
 
 /**
- * Providers whose usage is tracked; the one list every provider check uses.
+ * 使用量を追跡するプロバイダーの一覧
+ *
+ * 追跡対象かどうかの判定にはすべてこの一覧を使う
  */
 export const USAGE_TRACKED_PROVIDERS: readonly TrackedProvider[] =
 	PROVIDER_IDS.filter(
@@ -15,7 +19,9 @@ export const USAGE_TRACKED_PROVIDERS: readonly TrackedProvider[] =
 	);
 
 /**
- * Window kinds the view can show; `unclassified` stays hidden until its observed length classifies it.
+ * 表示できるウィンドウ種別
+ *
+ * `unclassified` は観測した期間の長さで分類できるまで表示しない
  */
 export type WindowKind = "5h" | "weekly" | "monthly" | "unclassified";
 
@@ -23,7 +29,7 @@ const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
 /**
- * Window lengths used for classification and the nominal start rule, in milliseconds.
+ * 分類と公称の開始時刻を求める規則に使うウィンドウ長（ミリ秒）
  */
 export const WINDOW_LENGTH_MS = {
 	fiveHour: 5 * HOUR_MS,
@@ -33,7 +39,11 @@ export const WINDOW_LENGTH_MS = {
 } as const;
 
 /**
- * Start rule 3: the nominal length of each kind that has one. Monthly has none.
+ * 開始時刻の規則 3
+ *
+ * 公称のウィンドウ長が定まっている種別ごとに、その長さを定義する
+ *
+ * 月次には公称値がない
  */
 export const NOMINAL_LENGTH_MS: Readonly<Partial<Record<WindowKind, number>>> =
 	{
@@ -42,7 +52,9 @@ export const NOMINAL_LENGTH_MS: Readonly<Partial<Record<WindowKind, number>>> =
 	};
 
 /**
- * How a provider-reported window kind maps onto a tracker kind; `other` is classified by length.
+ * プロバイダーが報告するウィンドウ種別と、追跡に使う種別の対応
+ *
+ * `other` は期間の長さで分類する
  */
 export const REPORTED_KIND: Readonly<
 	Record<Exclude<UsageWindow["kind"], "other">, WindowKind>
@@ -52,12 +64,16 @@ export const REPORTED_KIND: Readonly<
 };
 
 /**
- * Which providers DISCLOSE their window's length in `UsageWindow.durationMs`,
- * and which start rule that disclosure is. Grok derives
- * `durationMs` from `currentPeriod.start`, so `resetsAt − durationMs` is the
- * disclosed start (rule 1). Codex reports `limit_window_seconds` (rule 2).
- * Claude sets `durationMs` itself from fixed values, so it is nominal (rule
- * 3) and absent here, as is Antigravity, which sets none.
+ * プロバイダーが `UsageWindow.durationMs` でウィンドウ長を開示する場合に、
+ * そのプロバイダーと開始時刻の規則を対応付ける
+ *
+ * Grok の `durationMs` は
+ * `currentPeriod.start` をもとに算出されるため、`resetsAt − durationMs` が
+ * 開示された開始時刻になる（規則 1）
+ *
+ * Codex は `limit_window_seconds` を報告する（規則 2）
+ * Claude の `durationMs` は固定値を使った公称値（規則 3）なので、
+ * 値を設定しない Antigravity と同じく、この対応表には含めない
  */
 export const DISCLOSED_START_SOURCE: Readonly<
 	Partial<Record<TrackedProvider, "disclosed" | "length">>
@@ -67,78 +83,111 @@ export const DISCLOSED_START_SOURCE: Readonly<
 };
 
 /**
- * Kinds a Codex credit redeemed through the plugin resets at the redemption instant.
+ * プラグイン経由で Codex クレジットを引き換えた時点でリセットされるウィンドウ種別
  */
 export const REDEMPTION_RESET_KINDS: readonly WindowKind[] = ["5h", "weekly"];
 
 /**
- * The strict reset-matching tolerance: an observed reset within
- * this distance of the open entry's reset is the same window (jitter); a
- * larger difference is an early reset.
+ * リセット時刻を同一とみなすための厳格な許容差
  *
- * How it was chosen (offline; no provider request was made): the only
- * provider value that moves between fetches by construction is Codex's
- * `reset_after_seconds` fallback, where `resetsAt = response time + seconds`.
- * It shifts by the response latency (bounded by the 10 s pool usage
- * timeout and the 20 s redemption read; the Settings RPC has none) plus up
- * to 1 s of second rounding. Absolute resets (`reset_at`, Claude's and
- * Grok's RFC 3339 times) are fixed between fetches. 60 s is three times the
- * longest bounded latency and stays far below any real early reset, which
- * moves the reset by minutes to days. It is strict on purpose: splitting one
- * window in two is corrected by the merge on read; merging two real
- * windows cannot be undone. Revisit with measured live jitter.
+ * 観測したリセット時刻と
+ * 開いているエントリのリセット時刻との差がこの範囲内なら、同じウィンドウに
+ * おける時刻の揺れとみなす
+ *
+ * 差がこれより大きければ早期リセットとみなす
+ *
+ * 選定根拠（オフライン
+ *
+ * プロバイダーへのリクエストは送っていない）：
+ * 取得のたびに計算上変動しうるのは Codex が `reset_after_seconds` にフォールバックする
+ * 場合だけで、`resetsAt = response time + seconds` になる
+ *
+ * ずれは応答遅延
+ * （プールの使用量取得は 10 秒、引き換え時の取得は 20 秒が上限
+ *
+ * 設定画面の RPC に
+ * 上限はない）に、秒単位の丸めによる最大 1 秒を加えたもの
+ *
+ * 絶対時刻
+ * （`reset_at`、Claude と Grok の RFC 3339 形式の時刻）は取得のたびに変わらない
+ * 60 秒は上限のある応答遅延のうち最長のものの 3 倍で、リセット時刻が数分から数日ずれる
+ * 実際の早期リセットより十分短い
+ *
+ * 意図的に許容差を小さくしている
+ *
+ * 1 つのウィンドウを
+ * 分けても読み込み時に統合できるが、別々のウィンドウを統合すると元に戻せない
+ * 実環境で時刻の揺れを測定したら見直す
  */
 export const RESET_MATCH_TOLERANCE_MS = 60_000;
 
 /**
- * The only provider whose entries keep cache writes split by duration; others store no split.
+ * キャッシュ書き込みの内訳を保持期間別に保存する唯一のプロバイダー
+ *
+ * 他のプロバイダーでは内訳を保存しない
  */
 export const CACHE_WRITE_SPLIT_PROVIDER: TrackedProvider = "claude";
 
 /**
- * The C5 save delay, counted from the first unsaved change: a crash
- * loses at most this much counting. Measured offline:
- * one save (lock, read, merge, atomic rename, unlock) of a provider with
- * three accounts' open entries took 1.1 ms median, 1.8 ms p95 over 200
- * saves, so the delay is not bounded by write
- * cost; it bounds how often two processes contend for the lock. Five
- * seconds keeps a busy agent (a request every few seconds) to at most one
- * save per delay, while a crash loses only the last few seconds.
+ * C5 の保存待ち時間
+ *
+ * 最初の未保存の変更から計り、異常終了時に失われるのは
+ * 最大でこの時間分の集計となる
+ *
+ * オフラインで、3 アカウントに開いているエントリが
+ * あるプロバイダーを 200 回保存したところ、1 回の保存（ロック取得、読み込み、統合、
+ * アトミックなリネーム、ロック解除）は中央値 1.1 ミリ秒、p95 で 1.8 ミリ秒だった
+ * この待ち時間は書き込みの所要時間ではなく、プロセス間のロック競合の頻度を抑える
+ * ために設ける
+ *
+ * 5 秒にすると、数秒おきにリクエストを送るエージェントでも保存は
+ * 待ち時間につき最大 1 回で、異常終了しても失われるのは末尾の数秒分に限られる
  */
 export const USAGE_SAVE_DELAY_MS = 5_000;
 
 /**
- * A usage lock older than this (strictly) belongs to a process that died
- * mid-save and is taken over (SAVE-LOCK). A save holds the lock for
- * milliseconds; 10 s leaves three orders of magnitude for a slow disk, and
- * also bounds how long shutdown waits on another process's lock.
- * Taking over a live lock only happens past that, and then the two saves
- * still each write whole files by atomic rename: the worst case is one save's
- * delta lost, never a corrupt file.
+ * 使用量のロックが取得されてからこの時間を超えたら、保存中にプロセスが異常終了したと
+ * みなしてロックを引き継ぐ（SAVE-LOCK）
+ *
+ * ロックを保持するのは通常ミリ秒単位なので、
+ * 10 秒なら遅いディスクでも 3 桁分の余裕があり、終了時に別プロセスのロックを
+ * 待つ時間も制限できる
+ *
+ * 実行中のプロセスのロックを引き継ぐのはこの時間を
+ * 超えたときだけ
+ *
+ * その場合も両方の保存処理がファイル全体をアトミックに置き換えるため、
+ * 最悪でも片方の増分を失うだけで、ファイルは破損しない
  */
 export const USAGE_LOCK_STALE_MS = 10_000;
 
 /**
- * How often shutdown and a clear re-try a held lock while they wait for it.
+ * 終了時とクリア時に、ロックを取得できるまで再試行する間隔
  */
 export const USAGE_LOCK_POLL_MS = 100;
 
 /**
- * The shutdown save's bound, in lock waits: one wait for a
- * held lock to turn stale, and as long again for the save's own work, so a
- * save that hangs (a stuck disk) cannot hold up shutdown indefinitely.
+ * 終了時の保存にかける時間の上限
+ *
+ * 取得済みのロックを引き継げるようになるまでの
+ * 待ち時間に、保存処理そのもののために同じ長さを加える
+ *
+ * ディスクが応答せず
+ * 保存が止まっても、終了処理がいつまでも待ち続けることはない
  */
 export const USAGE_SHUTDOWN_LOCK_WAITS = 2;
 
 /**
- * How often the store advances the tracker clock with no traffic. A window
- * still closes at its exact reset instant (the tracker applies transitions
- * at their own instants); this only bounds how late that close is saved.
+ * リクエストがないときにストアがトラッカーの時刻を進める間隔
+ *
+ * トラッカーは遷移を
+ * 本来の時刻で適用するため、ウィンドウはリセット時刻ちょうどに閉じる
+ * この間隔が制限するのは、終了が保存されるまでの遅れだけ
  */
 export const USAGE_ADVANCE_INTERVAL_MS = 60_000;
 
 /**
- * File names under the usage directory.
+ * 使用量ディレクトリ内のファイル名
  */
 export const USAGE_FILES = {
 	meta: "meta.json",
@@ -153,7 +202,7 @@ export const USAGE_FILES = {
 } as const;
 
 /**
- * The usage directory under the DSH home: `plugins/subscriptions/usage`.
+ * DSH ホーム配下の使用量ディレクトリ：`plugins/subscriptions/usage`
  */
 export const USAGE_DIR_SEGMENTS = [
 	"plugins",

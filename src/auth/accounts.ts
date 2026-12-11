@@ -10,7 +10,7 @@ import type {
 } from "./session-types.js";
 
 /**
- * The display account of a stored session, for the status endpoint.
+ * ステータス用エンドポイントで表示する、保存済みセッションのアカウント情報
  *
  * @param provider - 対象プロバイダー
  * @param session - 保存済みセッション
@@ -44,7 +44,7 @@ export function accountOf(
 }
 
 /**
- * The plan name a stored session carries, when the provider told us.
+ * プロバイダーから通知された場合に、保存済みセッションに記録されているプラン名を返す
  *
  * @param provider - 対象プロバイダー
  * @param session - 保存済みセッション

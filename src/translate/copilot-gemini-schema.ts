@@ -1,12 +1,15 @@
 /**
- * Copilot Gemini `/chat/completions` tool-schema sanitizer.
+ * Copilot 経由の Gemini `/chat/completions` 向けにツールスキーマを整える処理
  *
- * GitHub Copilot proxies Gemini models through a Vertex/Gemini Schema
- * translation layer that rejects standard JSON Schema constructs other
- * Copilot backends (Claude, GPT) accept, returning a generic HTTP 400
- * `invalid_request_body`. This module normalizes tool definitions at the
- * Copilot Gemini chat boundary without mutating caller schemas or touching
- * non-Gemini models.
+ * GitHub Copilot が Gemini モデルを仲介する際に使う Vertex/Gemini Schema の変換処理は、
+ * Copilot の別のバックエンド（Claude、GPT）が受け付ける標準の JSON Schema の構文でも
+ * 拒否し、詳細を示さない HTTP 400 の `invalid_request_body` を返す
+ *
+ * このモジュールでは、
+ * Copilot 経由の Gemini に送る段階でツール定義を正規化する
+ *
+ * 呼び出し元のスキーマは
+ * 変更せず、Gemini 以外のモデルにも手を加えない
  */
 
 import { isRecord } from "../core/is-record.js";
@@ -15,11 +18,13 @@ import { normalizeNode } from "./gemini-schema-normalize.js";
 import { preprocessSchema } from "./gemini-schema-preprocess.js";
 
 /**
- * Whether a Copilot model identifier targets a Gemini model (bare `gemini-*`
- * or vendor-prefixed `google/gemini-*`, case-insensitive).
+ * Copilot のモデル識別子が Gemini モデルを指定しているか判定する
  *
- * @param model - wire model identifier.
- * @returns true when the model is a Gemini model.
+ * 接頭辞なしの
+ * `gemini-*` またはベンダー接頭辞付きの `google/gemini-*` が対象で、大文字と小文字は区別しない
+ *
+ * @param model - ワイヤ形式のモデル識別子
+ * @returns Gemini モデルであれば true
  */
 export function isCopilotGeminiModel(model: string): boolean {
 	const trimmed = model.trim();
@@ -29,11 +34,13 @@ export function isCopilotGeminiModel(model: string): boolean {
 }
 
 /**
- * Sanitize one tool's JSON Schema `parameters` object for GitHub Copilot's
- * Gemini `/chat/completions` endpoint without mutating the input.
+ * GitHub Copilot 経由の Gemini `/chat/completions` エンドポイント向けに、ツール1件の
+ * JSON Schema の `parameters` オブジェクトを整える
  *
- * @param parameters - tool parameter schema.
- * @returns a Gemini-compatible object-rooted JSON Schema.
+ * 入力は変更しない
+ *
+ * @param parameters - ツールのパラメータースキーマ
+ * @returns ルートがオブジェクト型の、Gemini と互換性のある JSON Schema
  */
 export function sanitizeCopilotGeminiSchema(
 	parameters: Record<string, unknown>,
@@ -43,13 +50,14 @@ export function sanitizeCopilotGeminiSchema(
 }
 
 /**
- * Sanitize a Chat Completions `tools` array for GitHub Copilot's Gemini models:
- * deduplicates tools by function name (keeping the first declaration), ensures
- * a non-empty description, and normalizes every `function.parameters` schema.
- * Input objects are never mutated.
+ * GitHub Copilot 経由の Gemini 向けに Chat Completions の `tools` 配列を整える
+ * 関数名で重複を除き（最初の宣言を残す）、空でない説明を確保し、すべての
+ * `function.parameters` スキーマを正規化する
  *
- * @param tools - wire Chat Completions tools produced by `toChatTools`.
- * @returns sanitized tools array ready for Copilot Gemini `/chat/completions`.
+ * 入力オブジェクトは変更しない
+ *
+ * @param tools - `toChatTools` が作ったワイヤ形式の Chat Completions ツール
+ * @returns Copilot 経由の Gemini `/chat/completions` に送信できるツール配列
  */
 export function sanitizeCopilotGeminiChatTools(
 	tools: readonly Record<string, unknown>[],

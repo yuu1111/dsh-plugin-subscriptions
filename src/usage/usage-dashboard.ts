@@ -62,7 +62,7 @@ import type {
 } from "./dashboard-types.js";
 
 /**
- * Build the complete Usage Dashboard response from loaded provider snapshots.
+ * 取得済みのプロバイダー別スナップショットから、使用量ダッシュボードのレスポンス全体を組み立てる
  *
  * @param input - 読み込み済みのプロバイダー別データ
  * @param query - 絞り込み条件

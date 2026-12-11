@@ -9,7 +9,7 @@ import {
 } from "./constants.js";
 
 /**
- * Whether `provider` is one of the tracked subscription routes.
+ * `provider` が追跡対象のサブスクリプション経路かを判定する
  *
  * @param provider - プロバイダー ID
  * @returns 追跡対象なら true
@@ -21,7 +21,9 @@ export function isTrackedProvider(
 }
 
 /**
- * Classify a window length (inclusive ranges); anything else is unclassified.
+ * ウィンドウ長を、境界を含む範囲で分類する
+ *
+ * どの範囲にも当てはまらなければ未分類とする
  *
  * @param lengthMs - ウィンドウ長のミリ秒
  * @returns 分類した種別
@@ -43,7 +45,9 @@ export function classifyLength(lengthMs: number): WindowKind {
 }
 
 /**
- * Classify one reported window: `session` and `weekly` by name, `other` by its disclosed length.
+ * 報告されたウィンドウを分類する
+ *
+ * `session` と `weekly` は名前で、`other` は開示された期間の長さで判定する
  *
  * @param window - 報告されたウィンドウ
  * @returns 分類した種別
@@ -57,7 +61,7 @@ export function classifyWindow(window: UsageWindow): WindowKind {
 }
 
 /**
- * Return `value` when it is a finite positive length, otherwise undefined
+ * `value` が有限かつ正の長さならその値を返し、それ以外なら undefined を返す
  *
  * @param value - 検査するウィンドウ長のミリ秒
  * @returns 妥当な長さ、無効なら undefined

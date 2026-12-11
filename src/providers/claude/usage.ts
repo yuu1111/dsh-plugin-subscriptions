@@ -7,7 +7,11 @@ import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";
 import { claudeCliUserAgent, localClaudeCliVersion } from "./cli-identity.js";
 import { CLAUDE_USAGE_URL } from "./constants.js";
 
-/** RFC3339 `resets_at` value → epoch ms, or undefined when absent/unparsable. */
+/**
+ * RFC3339 形式の `resets_at` をエポックミリ秒に変換する
+ *
+ * 値がないか解析できなければ undefined を返す
+ */
 function claudeResetsAt(value: unknown): number | undefined {
 	if (typeof value !== "string" || value.length === 0) {
 		return undefined;
@@ -16,7 +20,11 @@ function claudeResetsAt(value: unknown): number | undefined {
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-/** Map one legacy `{utilization, resets_at}` bucket; undefined when null or unusable. */
+/**
+ * 旧形式の `{utilization, resets_at}` バケットを 1 件変換する
+ *
+ * null または使用できない場合は undefined を返す
+ */
 function claudeLegacyWindow(
 	value: unknown,
 	kind: "session" | "weekly",
@@ -42,7 +50,7 @@ function claudeLegacyWindow(
 	};
 }
 
-/** One entry of the modern `limits` array (subset). */
+/** 新形式の `limits` 配列の 1 要素（使用する部分のみ） */
 interface ClaudeLimitEntry {
 	kind?: string;
 	percent?: number;
@@ -50,7 +58,11 @@ interface ClaudeLimitEntry {
 	scope?: { model?: { display_name?: string } };
 }
 
-/** Map the modern `limits` array; empty when absent or carrying nothing usable. */
+/**
+ * 新形式の `limits` 配列を変換する
+ *
+ * 配列がないか使用できる要素がなければ空になる
+ */
 function claudeLimitsWindows(value: unknown): UsageWindow[] {
 	if (!Array.isArray(value)) {
 		return [];
@@ -108,16 +120,19 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
 }
 
 /**
- * Fetch the claude subscription usage from the OAuth usage endpoint (the
- * source of Claude Code's `/usage` screen). Newer responses carry a
- * structured `limits` array; older ones the flat `five_hour`/`seven_day*`
- * buckets — both shapes are read, the array winning when it has entries.
+ * OAuth の使用量エンドポイントから Claude サブスクリプションの使用量を取得する
+ * Claude Code の `/usage` 画面もこの情報を使う
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param signal - caller cancellation from the RPC transport.
- * @param cliVersion - resolves the Claude Code version to present; defaults to the local floor.
- * @returns the mapped usage snapshot.
+ * 新しい応答には構造化された `limits` 配列が、
+ * 古い応答にはフラットな `five_hour`/`seven_day*` バケットが含まれる
+ * 両形式に対応し、配列に要素がある場合はそちらを優先する
+ *
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
+ * @param cliVersion - 提示する Claude Code のバージョンを解決する関数
+ *   省略時はローカルで決まる最低バージョンを使う
+ * @returns 変換後の使用量スナップショット
  */
 export async function fetchClaudeUsage(
 	session: ClaudeSession,

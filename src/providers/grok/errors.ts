@@ -1,7 +1,7 @@
 import type { RateLimitResetReader } from "../../core/rate-limit.js";
 import { jsonBody, resetFromFields } from "../../core/rate-limit.js";
 
-/** Body fields xAI uses to name a delay or reset. */
+/** xAI が待機時間またはリセット時刻を示す応答本文のフィールド */
 const GROK_RESET_FIELDS = [
 	"retry_after",
 	"retry_after_seconds",
@@ -10,14 +10,19 @@ const GROK_RESET_FIELDS = [
 ] as const;
 
 /**
- * Reads the reset instant of the xAI window that rejected a request.
+ * リクエストを拒否した xAI の使用量ウィンドウのリセット時刻を取得する
  *
- * Body only. xAI serves the OpenAI-compatible `x-ratelimit-reset-*` family,
- * whose values are rollover durations (`6m0s`) present on every response, one
- * per bucket — on a 429 the earliest of them is usually a bucket with room
- * (`0s` for the request bucket while the token bucket is the one exhausted),
- * which would burn the whole retry budget in seconds. They reach the operator
- * through `rateLimitDiagnostics` instead.
+ * 参照するのは応答本文のみ
+ *
+ * xAI は OpenAI 互換の `x-ratelimit-reset-*` ヘッダー群を返すが、
+ * 各値はバケットの切り替わりまでの時間（`6m0s` など）であり、全応答にバケットごとに付く
+ * 429 の場合でも、通常、最短の値はまだ余裕があるバケットのものになる
+ * （たとえばトークン枠を使い切ってもリクエスト枠は `0s`）
+ *
+ * それに従って待つと再試行回数を数秒で
+ * 使い切りかねない
+ *
+ * これらのヘッダーは、代わりに `rateLimitDiagnostics` を通じて運用者に知らせる
  *
  * @param _response - 失敗したレスポンス（未使用）
  * @param body - レスポンス本文

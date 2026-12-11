@@ -1,9 +1,11 @@
 import type { CSSProperties } from "react";
 
 /**
- * The host loads one JS client bundle, so keep this small, scoped stylesheet
- * with the dialog instead of relying on a separate CSS asset. Geometry and
- * theme tokens follow the host's settings-form and ui-primitives controls.
+ * ホストはクライアント用の JS バンドルを 1 つだけ読み込むため、小規模なスコープ付き
+ * スタイルシートを別の CSS アセットにせず、ダイアログと同梱する
+ *
+ * 配置や寸法、
+ * テーマトークンはホストの settings-form と ui-primitives のコントロールに合わせる
  */
 const formScope = ":is(.dsh-subscription-manager, .dsh-subscriptions-settings)";
 
@@ -397,7 +399,7 @@ ${formScope} summary:hover {
 `;
 
 /**
- * Composer controls retain their own geometry, separate from settings forms.
+ * コンポーザーのコントロールは設定フォームとは異なる固有の寸法・配置を維持する
  */
 export const subscriptionChromeCss = `
 .dsh-subscription-usage-pill { corner-shape: round; }

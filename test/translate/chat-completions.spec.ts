@@ -22,7 +22,7 @@ import { drain as drainStream } from "../support/drain.js";
 
 let messageCounter = 0;
 
-/** Build a bare message without touching the frozen constructors. */
+/** 凍結されたコンストラクターを使わずに最小限のメッセージを作る */
 function message(
 	role: Message["role"],
 	content: ContentBlock[],
@@ -53,7 +53,7 @@ function toolResult(callId: string, text: string): ContentBlock {
 	};
 }
 
-/** Feed every event through a translator and flatten the chunks. */
+/** 各イベントを変換し、生成されたチャンクを 1 つの配列にまとめる */
 function drain(
 	translator: ChatCompletionsStreamTranslator,
 	events: ChatCompletionsStreamEvent[],
@@ -462,7 +462,7 @@ void test("translator: an empty completion finishes with an error", () => {
 	assert.equal(finish.reason.kind, "error");
 });
 
-/** A readable byte stream of one string per chunk. */
+/** 各チャンクに文字列を 1 つずつ格納した読み取り用バイトストリーム */
 function byteStream(parts: string[]): ReadableStream<Uint8Array> {
 	const encoder = new TextEncoder();
 	return new ReadableStream({
@@ -475,7 +475,7 @@ function byteStream(parts: string[]): ReadableStream<Uint8Array> {
 	});
 }
 
-/** One SSE data frame. */
+/** SSE のデータフレーム 1 件 */
 function frame(payload: unknown): string {
 	return `data: ${JSON.stringify(payload)}\n\n`;
 }

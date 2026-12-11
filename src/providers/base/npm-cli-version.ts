@@ -2,15 +2,19 @@ import type { FetchFn } from "../../core/async.js";
 import { defined } from "../../core/defined.js";
 import { proxiedFetch } from "../../core/http.js";
 
-/** Stable `major.minor.patch` only: prerelease and platform tags are not client versions. */
+/**
+ * 安定版の `major.minor.patch` のみを扱う
+ *
+ * プレリリースやプラットフォームのタグはクライアントのバージョンに含めない
+ */
 const STABLE_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 
 /**
- * Compare two stable `major.minor.patch` versions numerically.
+ * 安定版の 2 つの `major.minor.patch` バージョンを数値で比較する
  *
  * @param a - 比較元のバージョン
  * @param b - 比較先のバージョン
- * @returns negative when `a` is older, positive when newer, 0 when equal.
+ * @returns `a` が古ければ負、新しければ正、等しければ 0
  */
 export function compareVersions(a: string, b: string): number {
 	const left = a.split(".").map(Number);
@@ -23,12 +27,14 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /**
- * Where a presented CLI version came from; shown in Settings so a stale one is visible.
+ * 提示する CLI バージョンの取得元
+ *
+ * 古い値を判別できるよう、設定画面に表示する
  */
 export type CliVersionSource = "npm" | "local" | "fallback" | "config";
 
 /**
- * The CLI version a route presents, and where it came from.
+ * ルートが提示する CLI のバージョンと、その取得元
  */
 export interface CliVersion {
 	version: string;
@@ -54,10 +60,9 @@ export interface NpmCliVersionOptions {
 }
 
 /**
- * Lazy, shared-per-plugin lookup of an official CLI's newest stable version
- * on npm. Subscription endpoints gate new models on the client version they
- * see, so presenting the released CLI's version keeps new models usable
- * without a plugin release for every CLI bump.
+ * 公式 CLI の最新の安定版を npm から必要になった時点で取得し、結果をプラグイン内で共有する
+ * サブスクリプションのエンドポイントは、提示されたクライアントのバージョンで新しいモデルの利用可否を決める
+ * 公開済みの CLI のバージョンを提示すれば、CLI の更新ごとにプラグインをリリースしなくても新しいモデルを使える
  */
 export class NpmCliVersionCache {
 	private presented: CliVersion | undefined;

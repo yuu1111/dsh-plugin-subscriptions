@@ -16,7 +16,7 @@ import { isTrackedProvider } from "../usage/window-classify.js";
 import { BadRequest, Unsupported } from "./rpc-errors.js";
 import type { LoginMethod } from "./rpc-types.js";
 
-/** Media types the attachment store accepts (ImageMediaType). */
+/** 添付ストアで受け付けるメディアタイプ（ImageMediaType） */
 const IMAGE_MEDIA_TYPES = [
 	"image/png",
 	"image/jpeg",
@@ -24,10 +24,14 @@ const IMAGE_MEDIA_TYPES = [
 	"image/gif",
 ] as const;
 
-/** Bare MP4 file names the `video` endpoint accepts (no path separators). */
+/** `video` エンドポイントで受け付ける MP4 のファイル名（パス区切り文字は含まない） */
 const VIDEO_NAME_PATTERN = /^[\w.-]+\.mp4$/;
 
-/** Kinds a usage query may name; whether the account reports it is checked by the controller. */
+/**
+ * 使用量の照会で指定できる種別
+ *
+ * アカウントがその種別を報告するかはコントローラーが確認する
+ */
 const USAGE_QUERY_KINDS: readonly string[] = VIEW_KINDS;
 
 function requireRecord(payload: unknown): Record<string, unknown> {

@@ -1,16 +1,16 @@
 /**
- * Single-build compatibility with both published dsh lines (issue #53).
+ * 単一のビルドで、公開済みの dsh の両系列に対応する（issue #53）
  *
- * dsh 0.1.2-alpha renamed `CallId` to `ToolCallId` in `@deepseek-ai/dsh-llm`.
- * A named import of either symbol is an ESM link-time failure on the other
- * line (the module executes before any code runs, so the whole profile boot
- * dies). A namespace import never link-fails, and both constructors are pure
- * type brands (`id as Branded`), so one runtime lookup serves both lines.
+ * dsh 0.1.2-alpha では `@deepseek-ai/dsh-llm` の `CallId` が `ToolCallId` に改名された
+ * どちらかを名前付きインポートすると、もう一方の系列では ESM のリンク時に失敗する
  *
- * `RpcResult` also moved homes: rc.2 ships it from the removed
- * `@deepseek-ai/dsh-host-apiproxy/api`, the alpha as `ConnectionRpcResult`
- * from `@deepseek-ai/dsh-client-connection`. Both are the same structural
- * shape, so this local mirror avoids importing from either package.
+ * コードを実行する前にモジュールの読み込みが失敗するため、プロファイル全体が起動しない
+ * 名前空間インポートならリンクに失敗せず、どちらのコンストラクターも型ブランドだけを付ける（`id as Branded`）ので、実行時に一度名前を解決するだけで両系列に対応できる
+ *
+ * `RpcResult` のエクスポート元も変わった
+ *
+ * rc.2 では廃止された `@deepseek-ai/dsh-host-apiproxy/api` が公開し、alpha では `@deepseek-ai/dsh-client-connection` が `ConnectionRpcResult` として公開する
+ * 両者の構造は同じなので、同じ型をここで定義し、どちらのパッケージからもインポートしない
  */
 
 import type {
@@ -20,7 +20,7 @@ import type {
 import * as llm from "@deepseek-ai/dsh-llm";
 
 /**
- * Tool-result blocks used by older hosts and imported histories.
+ * 旧バージョンのホストやインポートした履歴で使うツール結果ブロック
  */
 export interface LegacyToolResultBlock {
 	type: "tool-result";
@@ -30,12 +30,12 @@ export interface LegacyToolResultBlock {
 }
 
 /**
- * Accept both the current host vocabulary and legacy nested tool results.
+ * 現行ホストのツール結果形式と旧来のネストした形式の両方を受け付ける
  */
 export type CompatibleContentBlock = ContentBlock | LegacyToolResultBlock;
 
 /**
- * Adapter input also accepts one-shot requests without durable identity.
+ * アダプターの入力は、永続的な識別情報を持たない単発リクエストも受け付ける
  */
 export interface CompatibleMessage {
 	id?: HostMessage["id"];
@@ -48,12 +48,14 @@ export interface CompatibleMessage {
 }
 
 /**
- * The branded tool-call id of whichever dsh-llm line is installed.
+ * インストールされている dsh-llm の系列が使う、型ブランド付きのツール呼び出し ID
  */
 export type ToolCallId = Extract<ContentBlock, { type: "tool-call" }>["id"];
 
 /**
- * Brand a string as a tool-call id: alpha's `ToolCallId`, rc.2's `CallId`.
+ * 文字列にツール呼び出し ID の型ブランドを付ける
+ *
+ * alpha では `ToolCallId`、rc.2 では `CallId`
  */
 export const ToolCallId: (id: string) => ToolCallId = (() => {
 	if ("ToolCallId" in llm && typeof llm.ToolCallId === "function") {
@@ -71,8 +73,7 @@ export const ToolCallId: (id: string) => ToolCallId = (() => {
 })();
 
 /**
- * Structural mirror of the RPC result both dsh lines use (rc.2's apiproxy
- * `RpcResult`, the alpha's connection `ConnectionRpcResult`).
+ * dsh の両系列が使う RPC 結果と同じ構造を持つ型（rc.2 の apiproxy の `RpcResult` または alpha の connection の `ConnectionRpcResult`）
  *
  * @typeParam T - 成功時の値の型
  */

@@ -20,7 +20,7 @@ import { callInternal } from "./http.js";
 const ANTIGRAVITY_CALLBACK_PATH = "/oauth-callback";
 
 /**
- * Google authorization-code + PKCE flow for Antigravity.
+ * Google の認可コードと PKCE を使う Antigravity のログインフロー
  *
  * @param oauth - OAuth クライアント設定
  * @returns ログインフローの定義
@@ -55,7 +55,7 @@ interface GoogleTokenResponse {
 	scope?: string;
 }
 
-/** Fields of the wrong type are dropped, so each caller's existing "missing field" error still fires. */
+/** 型が合わないフィールドは取り除き、各呼び出し元で従来どおりフィールド欠落のエラーが発生するようにする */
 function parseTokenResponse(value: unknown): GoogleTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -169,7 +169,7 @@ export function parseLoadCodeAssist(value: unknown): LoadCodeAssistResponse {
 }
 
 /**
- * Poll onboardUser until the project is provisioned or the attempts run out.
+ * プロジェクトの準備が完了するか、試行回数の上限に達するまで `onboardUser` を繰り返し呼び出す
  *
  * @param onboardBody - onboardUser のリクエスト本文
  * @param accessToken - アクセストークン
@@ -204,7 +204,9 @@ async function onboardAntigravityProject(
 }
 
 /**
- * Read the account email for display; any failure leaves it undefined.
+ * 表示用にアカウントのメールアドレスを取得する
+ *
+ * 取得に失敗した場合は `undefined` のままにする
  *
  * @param accessToken - アクセストークン
  * @param fetchFn - 通信に使う fetch 関数
@@ -239,7 +241,9 @@ async function fetchAntigravityEmail(
 }
 
 /**
- * Read (and, when enabled, initialize) the Antigravity project/account.
+ * Antigravity のプロジェクトとアカウントを取得する
+ *
+ * 初期化が有効な場合は、初期化も行う
  *
  * @param accessToken - アクセストークン
  * @param runtime - 実行時設定
@@ -327,7 +331,7 @@ function sessionFromTokens(
 }
 
 /**
- * Exchange a Google OAuth authorization code and discover the Antigravity project.
+ * Google OAuth の認可コードを交換し、Antigravity のプロジェクトを特定する
  *
  * @param code - 認可コード
  * @param verifier - PKCE の code verifier
@@ -376,7 +380,7 @@ export async function exchangeAntigravityCode(
 }
 
 /**
- * Refresh a stored Antigravity Google token, preserving project/account metadata.
+ * プロジェクトとアカウントのメタデータを保持したまま、保存済みの Antigravity 用 Google トークンを更新する
  *
  * @param session - 保存済みのセッション
  * @param oauth - OAuth クライアント設定
@@ -416,7 +420,7 @@ export async function refreshAntigravity(
 }
 
 /**
- * Refresh failures that require a fresh Google consent grant.
+ * Google で再度同意が必要になるトークン更新エラーかどうかを判定する
  *
  * @param error - 更新時の失敗
  * @returns 再同意が必要な失敗なら true

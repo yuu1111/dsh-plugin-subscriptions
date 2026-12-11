@@ -8,7 +8,11 @@ import type { DiscoveredModel, ModelEntry } from "../base/models.js";
 import { claudeCliUserAgent, localClaudeCliVersion } from "./cli-identity.js";
 import { CLAUDE_DEFAULT_MAX_TOKENS, CLAUDE_MODELS_URL } from "./constants.js";
 
-/** Walk `path` through nested objects of an untrusted payload; undefined when any step is not an object. */
+/**
+ * 未検証のペイロードで `path` に沿って入れ子のオブジェクトをたどる
+ *
+ * 途中にオブジェクト以外の値があれば undefined を返す
+ */
 function nested(value: unknown, ...path: string[]): unknown {
 	let current = value;
 	for (const key of path) {
@@ -36,7 +40,11 @@ function claudeThinkingType(
 	return undefined;
 }
 
-/** Effort levels in display order; a model exposes only the ones it advertises as supported. */
+/**
+ * 推論強度の表示順
+ *
+ * 各モデルには、対応していると公開された段階だけを表示する
+ */
 const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 function claudeReasoning(capabilities: unknown): DiscoveredModel["reasoning"] {
@@ -52,7 +60,11 @@ function claudeReasoning(capabilities: unknown): DiscoveredModel["reasoning"] {
 	return efforts.length > 0 ? { efforts } : undefined;
 }
 
-/** A token limit the endpoint disclosed, or undefined when absent or malformed. */
+/**
+ * エンドポイントが返したトークン上限
+ *
+ * 値がないか形式が不正なら undefined を返す
+ */
 function positiveTokenCount(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
 		? value
@@ -60,9 +72,11 @@ function positiveTokenCount(value: unknown): number | undefined {
 }
 
 /**
- * Fetch the live model catalog from the subscription endpoint. `signal`
- * cancels the request; `cliVersion` resolves the Claude Code version to
- * present (defaults to the local floor).
+ * サブスクリプションのエンドポイントから最新のモデルカタログを取得する
+ * `signal` で取得を中断できる
+ *
+ * `cliVersion` は提示する Claude Code のバージョンを解決し、
+ * 省略時はローカルで決まる最低バージョンを使う
  *
  * @param session - Claude のセッション
  * @param fetchFn - 差し替え可能な fetch
@@ -135,8 +149,10 @@ function claudeDiscoveredModel(m: unknown): DiscoveredModel | undefined {
 }
 
 /**
- * The output cap for one model: configuration may lower the default, but never
- * exceeds a server-advertised ceiling; the built-in constant is the last resort.
+ * モデルごとの出力上限
+ *
+ * 設定で既定値を引き下げられるが、サーバーが公開した上限は超えない
+ * ほかに値がなければ組み込みの定数を使う
  *
  * @param configured - 設定されたモデルエントリ
  * @param disc - 発見済みのモデル

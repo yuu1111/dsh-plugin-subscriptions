@@ -20,7 +20,11 @@ import {
 import type { Runtime } from "./runtime.js";
 import type { UsageTracking } from "./usage.js";
 
-/** Bound on one pool quota poll — member selection must not hang on a usage endpoint. */
+/**
+ * プールのクォータを 1 回取得する際の時間上限
+ *
+ * 使用量エンドポイントの応答待ちでメンバー選択を止めないため
+ */
 const POOL_USAGE_TIMEOUT_MS = DISCOVERY_TIMEOUT_MS;
 
 /**
@@ -37,12 +41,14 @@ export interface Pool {
 type PoolSources = Parameters<typeof buildAccountPools>[0];
 
 /**
- * Wraps a defined value into a usage fetcher, or yields no fetcher.
+ * 値があれば使用量の取得処理に組み込み、なければ取得処理を返さない
  *
- * @typeParam T - the value the fetcher is built from
- * @param value - the value, or undefined when the provider is not configured
- * @param make - builds the fetcher from the defined value
- * @returns the fetcher, or undefined when the value is missing
+ * @typeParam T - 取得処理の組み立てに使う値の型
+ * @param value - 取得処理の組み立てに使う値
+ *   プロバイダーが未設定の場合は undefined
+ * @param make - 値から取得処理を組み立てる関数
+ * @returns 使用量の取得処理
+ *   値がなければ undefined
  */
 function whenDefined<T>(
 	value: T | undefined,
@@ -52,16 +58,20 @@ function whenDefined<T>(
 }
 
 /**
- * Resolves the usage fetcher of one account. Every poll gets a hard timeout: a
- * cold usage cache AWAITS the first fetch during member selection, and a hanging
- * usage endpoint must degrade the strategy (zero urgency), not stall the user's
- * request. Copilot has no usage endpoint, so its accounts resolve no fetcher and
- * score zero urgency — the natural last resort.
+ * アカウント 1 件分の使用量取得処理を解決する
+ *
+ * 各ポーリングには厳格なタイムアウトを設ける
+ * 使用量キャッシュが空なら、メンバー選択は初回の取得を待つ
+ *
+ * 使用量エンドポイントから応答が
+ * 返らない場合は、ユーザーのリクエストを止めず、選択時の緊急度を 0 として扱う必要がある
+ * Copilot には使用量エンドポイントがないため取得処理がなく、緊急度は 0 となり最後の候補になる
  *
  * @param runtime - プラグインのランタイム
- * @param provider - the provider owning the account
- * @param account - the account key
- * @returns the usage fetcher, or undefined when the provider has none
+ * @param provider - アカウントが属するプロバイダー
+ * @param account - アカウントキー
+ * @returns 使用量の取得処理
+ *   プロバイダーが提供していない場合は undefined
  */
 function rawUsageFetcher(
 	runtime: Runtime,
@@ -115,13 +125,15 @@ function rawUsageFetcher(
 }
 
 /**
- * Lists one account's poolable models; a hang or discovery failure yields none.
+ * アカウント 1 件について、プールに組み入れられるモデルを列挙する
+ * 探索が終わらない場合や失敗した場合は結果を返さない
  *
  * @param runtime - プラグインのランタイム
- * @param provider - the provider owning the account
- * @param adapter - the provider adapter
- * @param account - the account key
- * @returns the account and its poolable models, or undefined when discovery timed out
+ * @param provider - アカウントが属するプロバイダー
+ * @param adapter - プロバイダーのアダプター
+ * @param account - アカウントキー
+ * @returns アカウントとプールに組み入れられるモデル
+ *   探索がタイムアウトした場合は undefined
  */
 async function accountCatalog(
 	runtime: Runtime,
@@ -150,12 +162,12 @@ async function accountCatalog(
 }
 
 /**
- * Discovers each account's catalog of one provider for pooling.
+ * プール構成のため、1 プロバイダーの各アカウントのカタログを探索する
  *
  * @param runtime - プラグインのランタイム
- * @param provider - the provider to discover
- * @param adapter - the provider adapter
- * @param sources - receives the provider's catalogs when any were found
+ * @param provider - 探索対象のプロバイダー
+ * @param adapter - プロバイダーのアダプター
+ * @param sources - カタログが見つかった場合に格納する先
  */
 async function discoverProviderSource(
 	runtime: Runtime,
@@ -189,11 +201,13 @@ async function discoverProviderSource(
 }
 
 /**
- * Discovers each account's catalog separately: a model only pools the accounts
- * that actually list it (Plus is not asked to serve Pro-only models).
+ * カタログはアカウントごとに探索する
+ *
+ * モデルのプールには、そのモデルを実際にカタログに掲載する
+ * アカウントだけを含める（Pro 専用モデルのリクエストを Plus に送らない）
  *
  * @param runtime - プラグインのランタイム
- * @returns the per-provider account catalogs
+ * @returns プロバイダーごとにまとめた各アカウントのカタログ
  */
 async function discoverAccountSources(runtime: Runtime): Promise<PoolSources> {
 	const sources: PoolSources = {};
@@ -206,11 +220,11 @@ async function discoverAccountSources(runtime: Runtime): Promise<PoolSources> {
 }
 
 /**
- * Adds the configured families to the pools, dropping cross-provider members.
+ * 設定されたファミリーをプールに追加し、別のプロバイダーに属するメンバーを除外する
  *
- * @param pools - receives one definition per configured family
- * @param families - the configured families by id
- * @param onWarn - reports ignored members
+ * @param pools - 設定済みのファミリーごとに 1 件の定義を格納する先
+ * @param families - ID ごとにまとめた設定済みファミリー
+ * @param onWarn - 除外したメンバーの通知先
  */
 function addConfiguredFamilies(
 	pools: Map<string, PoolDefinition>,

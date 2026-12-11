@@ -1,23 +1,27 @@
 import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
 
-/** Default poll interval when the device-code response omits one. */
+/** デバイスコードの応答にポーリング間隔の指定がない場合の既定値 */
 const DEFAULT_INTERVAL_SEC = 5;
 
-/** Default device-code lifetime when the response omits one (GitHub: 15 minutes). */
+/** 応答にデバイスコードの有効期間の指定がない場合の既定値（GitHub は 15 分） */
 const DEFAULT_EXPIRES_IN_SEC = 900;
 
-/** Transport attempts for one device-code request. */
+/** デバイスコードのリクエスト 1 件あたりの通信試行回数 */
 const DEVICE_CODE_ATTEMPTS = 3;
 
-/** Base backoff between device-code attempts; grows linearly per retry. */
+/**
+ * デバイスコードのリクエストを再試行する際の基本待機時間
+ *
+ * 再試行回数に比例して延びる
+ */
 const DEVICE_CODE_BACKOFF_MS = 400;
 
-/** Consecutive transport failures a poll may survive before the login fails. */
+/** ポーリングで通信に連続して失敗しても、ログインが失敗するまでに許容する回数 */
 const POLL_TRANSPORT_ATTEMPTS = 5;
 
 /**
- * Static per-provider device-flow facts.
+ * プロバイダーごとに固定のデバイスフロー情報
  */
 export interface DeviceFlowSpec {
 	clientId: string;
@@ -28,7 +32,7 @@ export interface DeviceFlowSpec {
 }
 
 /**
- * One in-flight device-flow login attempt.
+ * 進行中のデバイスフローによるログイン試行 1 件
  */
 export interface DeviceAttempt {
 	readonly verificationUrl: string;
@@ -37,7 +41,7 @@ export interface DeviceAttempt {
 	cancel(): void;
 }
 
-/** Raw device-code response shape (subset). */
+/** 未加工のデバイスコード応答の型（一部のフィールドのみ） */
 interface DeviceCodeWire {
 	device_code?: string;
 	user_code?: string;
@@ -46,14 +50,18 @@ interface DeviceCodeWire {
 	expires_in?: number;
 }
 
-/** Raw token-poll response shape (subset): success or an RFC 8628 error code. */
+/**
+ * 未加工のトークンポーリング応答の型（一部のフィールドのみ）
+ *
+ * 成功または RFC 8628 のエラーコード
+ */
 interface DeviceTokenWire {
 	access_token?: string;
 	error?: string;
 	error_description?: string;
 }
 
-/** Keep only the device-code fields that arrived with their expected type. */
+/** デバイスコードの応答から、想定した型で届いたフィールドだけを残す */
 function parseDeviceCode(value: unknown): DeviceCodeWire {
 	if (!isRecord(value)) {
 		return {};
@@ -75,7 +83,7 @@ function parseDeviceCode(value: unknown): DeviceCodeWire {
 	};
 }
 
-/** Keep only the token-poll fields that arrived with their expected type. */
+/** トークンポーリングの応答から、想定した型で届いたフィールドだけを残す */
 function parseDeviceToken(value: unknown): DeviceTokenWire {
 	if (!isRecord(value)) {
 		return {};
@@ -91,7 +99,11 @@ function parseDeviceToken(value: unknown): DeviceTokenWire {
 	};
 }
 
-/** Sleep for `ms`, rejecting early when the signal aborts. */
+/**
+ * `ms` ミリ秒待機する
+ *
+ * シグナルが中止された場合は待機を切り上げて拒否する
+ */
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
 		if (signal.aborted) {
@@ -115,7 +127,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
-/** Sleep without a cancellation signal (used before an attempt exists). */
+/** キャンセルシグナルなしで待機する（試行を作成する前に使う） */
 function wait(ms: number): Promise<void> {
 	return new Promise((resolve) => {
 		setTimeout(resolve, ms);
@@ -123,15 +135,14 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * Request a device code, retrying transport failures.
+ * デバイスコードをリクエストし、通信障害の場合は再試行する
  *
- * A device-code request is not idempotent: every call mints a new code. A retry
- * is therefore only safe when the transport failed before any response arrived,
- * which is exactly when `fetch` rejects. Any response — success or an HTTP error
- * — ends the retries so a slow network cannot orphan issued codes.
- * @param fetchFn - fetch implementation (injected by tests).
- * @param spec - the flow facts for this provider.
- * @returns the device-code response, once one arrives.
+ * デバイスコードのリクエストは、呼び出すたびに新しいコードを発行するため、冪等ではない
+ * そのため、安全に再試行できるのは、応答を一切受信せずに通信が失敗し、`fetch` が拒否された場合に限る
+ * 成功か HTTP エラーかを問わず、応答を受信した時点で再試行を打ち切り、回線の遅延で発行済みコードが未使用のまま残るのを防ぐ
+ * @param fetchFn - fetch の実装（テストが注入する）
+ * @param spec - 対象プロバイダーのフロー情報
+ * @returns 受信したデバイスコードの応答
  */
 async function requestDeviceCode(
 	fetchFn: typeof fetch,
@@ -159,18 +170,18 @@ async function requestDeviceCode(
 	}
 }
 
-/** One token-poll response paired with its HTTP status. */
+/** 1 回のトークンポーリングの応答と対応する HTTP ステータスの組 */
 interface PolledToken {
 	status: number;
 	result: DeviceTokenWire;
 }
 
-/** What one poll response means for the loop: keep polling or settle the login. */
+/** 1 回のポーリング応答を受けた後、ポーリングを続けるかログイン試行を終了するかの判定 */
 type PollStep =
 	| { kind: "continue"; intervalMs: number }
 	| { kind: "settle"; error?: Error; token?: string };
 
-/** Inputs of the token-poll loop. */
+/** トークンポーリングループの入力 */
 interface PollParams {
 	provider: string;
 	spec: DeviceFlowSpec;
@@ -183,10 +194,10 @@ interface PollParams {
 }
 
 /**
- * Post one token-poll request.
+ * トークンポーリングのリクエストを 1 回 POST する
  *
- * @param params - the poll inputs.
- * @returns the parsed response with its HTTP status.
+ * @param params - ポーリングの入力
+ * @returns 解析済みの応答と HTTP ステータス
  */
 async function requestToken(params: PollParams): Promise<PolledToken> {
 	const { spec, fetchFn, deviceCode, signal } = params;
@@ -210,12 +221,12 @@ async function requestToken(params: PollParams): Promise<PolledToken> {
 }
 
 /**
- * Decide what one poll response means for the polling loop.
+ * 1 回のポーリング応答を受けてループを続けるか判断する
  *
- * @param provider - the provider route, used in the failure message.
- * @param polled - the parsed poll response.
- * @param intervalMs - the current poll interval.
- * @returns whether to keep polling (with the next interval) or settle the login.
+ * @param provider - エラーメッセージに使うプロバイダーのルート
+ * @param polled - 解析済みのポーリング応答
+ * @param intervalMs - 現在のポーリング間隔
+ * @returns ポーリングの継続（次回の間隔を含む）またはログイン試行の終了
  */
 function interpretPoll(
 	provider: string,
@@ -257,10 +268,10 @@ function interpretPoll(
 }
 
 /**
- * Poll the token endpoint until the login settles, times out, or fails.
+ * ログイン試行の完了、タイムアウト、または失敗まで、トークンエンドポイントをポーリングする
  *
- * @param params - the poll inputs.
- * @returns resolves once the login has settled.
+ * @param params - ポーリングの入力
+ * @returns ログイン試行の結果が確定すると完了する Promise
  */
 async function pollDeviceToken(params: PollParams): Promise<void> {
 	const { provider, intervalSec, expiresInSec, signal, settle } = params;
@@ -296,8 +307,8 @@ async function pollDeviceToken(params: PollParams): Promise<void> {
 }
 
 /**
- * Own the set of in-flight device-flow attempts, keyed by provider. One
- * attempt per provider at a time; an attempt removes itself when it settles.
+ * 進行中のデバイスフローの試行をプロバイダー別に管理する
+ * 同時に進められる試行はプロバイダーごとに 1 件で、結果が確定した試行は自ら一覧から外れる
  */
 export class DeviceFlowManager {
 	private attempts = new Map<string, DeviceAttempt>();

@@ -34,7 +34,7 @@ import {
 } from "./image-generate-wire.js";
 
 /**
- * Dependencies of the `image_generate` tool.
+ * `image_generate` ツールの依存関係
  */
 export interface ImageGenerateToolOptions {
 	imagePool?: ImageAccountPool;
@@ -51,7 +51,7 @@ export interface ImageGenerateToolOptions {
 }
 
 /**
- * Directory the generated image files are written to.
+ * 生成画像ファイルの書き込み先ディレクトリ
  *
  * @returns 生成画像の保存先ディレクトリ
  */
@@ -59,14 +59,14 @@ export function imagesDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "images");
 }
 
-/** File extension for one sniffed media type. */
+/** 判定したメディアタイプに対応するファイル拡張子 */
 const MEDIA_TYPE_EXTENSIONS: Record<GeneratedImageMediaType, string> = {
 	"image/png": "png",
 	"image/jpeg": "jpg",
 	"image/webp": "webp",
 };
 
-/** Timestamped, collision-safe file name for one generated image. */
+/** 生成画像 1 枚に付ける、名前の衝突を避けるためのタイムスタンプ付きファイル名 */
 function imageFileName(
 	index: number,
 	mediaType: GeneratedImageMediaType,
@@ -75,17 +75,22 @@ function imageFileName(
 	return `image-${stamp}-${Math.random().toString(36).slice(2, 8)}-${index}.${MEDIA_TYPE_EXTENSIONS[mediaType]}`;
 }
 
-/** Bound a call-card title's prompt. */
+/** ツール呼び出しカードのタイトルに表示するプロンプトの長さを制限する */
 function truncate(text: string, max = 60): string {
 	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 /**
- * Non-throwing image-capability check for the calling route (read_image's
- * gate, softened: a generated image that cannot enter history degrades to the
- * text-only result instead of failing the call). Resolves the session's
- * latest routed provider/model and answers whether the exact route declares
- * image input; any resolution failure means "no".
+ * 呼び出し元ルートの画像入力対応を、例外を投げずに確認する
+ *
+ * read_image と同じ
+ * 判定を使うが、生成画像を履歴に追加できない場合は呼び出しを失敗させず、
+ * テキストだけの結果を返す
+ *
+ * セッションが現在使用するプロバイダーとモデルを解決し、
+ * その組み合わせのルートが画像入力に対応すると宣言しているかを返す
+ *
+ * 解決に失敗した場合は対応なしとする
  */
 async function routeDeclaresImageInput(
 	resolveLlm: (() => LlmRuntime | undefined) | undefined,
@@ -130,9 +135,11 @@ interface ImageRequestContext {
 }
 
 /**
- * Pick the provider: the preferred one (default gpt) when logged in, the
- * other as the fallback. A configured-but-logged-out manager still resolves
- * through `session()` later so the standard log-in hint surfaces.
+ * 優先プロバイダー（既定は gpt）にログイン済みならそれを選び、そうでなければ
+ * もう一方を使う
+ *
+ * 設定済みでもログアウト中のマネージャーは後で `session()` を通じて
+ * 解決するため、標準のログイン案内が表示される
  *
  * @param args - ツール引数
  * @param options - ツールの依存
@@ -357,10 +364,10 @@ async function attachGeneratedImages(
 }
 
 /**
- * Build the `image_generate` tool definition.
+ * `image_generate` のツール定義を組み立てる
  *
- * @param options - codex session source, fetch implementation, and image directory.
- * @returns the tool to register on `ctx.tools`.
+ * @param options - Codex セッションの取得元、fetch の実装、画像の保存先ディレクトリ
+ * @returns `ctx.tools` に登録するツール
  */
 export function createImageGenerateTool(
 	options: ImageGenerateToolOptions,

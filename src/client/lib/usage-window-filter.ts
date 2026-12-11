@@ -5,7 +5,9 @@ import {
 import type { SubscriptionProvider, UsageWindow } from "../types.js";
 
 /**
- * Presentation only: never trim the raw snapshots used by quota/routing logic.
+ * 絞り込みは表示用に限る
+ *
+ * クォータ判定やルーティングに使う元のスナップショットは削らない
  *
  * @param provider - 対象のプロバイダー
  * @param windows - 使用量ウィンドウの一覧

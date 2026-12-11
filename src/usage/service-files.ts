@@ -7,7 +7,7 @@ import { errorCode } from "./usage-files.js";
 import type { WindowUsageEntry } from "./window-types.js";
 
 /**
- * What a clear would remove.
+ * クリアすると削除される内容
  */
 export interface StoredSummary {
 	// Accounts with visible stored history.
@@ -24,7 +24,7 @@ export interface StoredSummary {
 }
 
 /**
- * Stands in for an error with no plain code.
+ * 単純なエラーコードがない場合に使う代替値
  */
 const NO_ERROR_CODE = "no error code";
 
@@ -52,7 +52,9 @@ export const SERVICE_ERRORS = {
 } as const;
 
 /**
- * One file's parsed content, valid while its stat key is unchanged.
+ * 1 ファイル分の解析済みデータ
+ *
+ * ファイルの stat キーが変わらない間は有効
  */
 export interface CachedFile {
 	key: string;
@@ -61,7 +63,9 @@ export interface CachedFile {
 }
 
 /**
- * Compute clear-confirmation summary from already-loaded entries without spread stack limits.
+ * 読み込み済みのエントリから削除確認用の概要を作る
+ *
+ * スプレッド構文で引数を展開するとスタックの上限に達することがあるため、その方法は使わない
  *
  * @param all - 読み込み済みの全エントリ
  * @param total - 追跡開始前の合計

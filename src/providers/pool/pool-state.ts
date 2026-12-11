@@ -13,10 +13,18 @@ import type {
 import { poolKey } from "./family.js";
 import { memberKey } from "./health.js";
 
-/** Bound on sticky-session memory; oldest entries evict past it. */
+/**
+ * セッション固定の記録件数の上限
+ *
+ * 超過したら古い項目から削除する
+ */
 const STICKY_SESSION_LIMIT = 1000;
 
-/** How long a pools snapshot is trusted (auth changes invalidate immediately). */
+/**
+ * プールのスナップショットを有効とみなす期間
+ *
+ * 認証が変わった場合は直ちに無効化する
+ */
 const POOLS_CACHE_TTL_MS = 5_000;
 
 /**

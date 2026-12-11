@@ -1,15 +1,19 @@
 /**
- * Codex Speed toggle: one small control in the composer's right tool row
- * (`conversation.input.right`), switching the session between standard routing
- * and the fast (priority) service tier — the Codex desktop app's Speed menu.
- * The choice is per session and lives in the node half (in-memory); this
- * component holds only viewing state. The control renders nothing until the
- * first load proves the session's current model is a codex model whose catalog
- * advertises the fast tier.
+ * Codex の速度切り替え
  *
- * Every color resolves through a `--dsw-alias-*` design token and every
- * user-visible string goes through the locale `t` of the
- * 'settings.subscriptions' namespace, same as the settings section.
+ * コンポーザー右側のツール行
+ * （`conversation.input.right`）に配置する小さなコントロールで、Codex デスクトップアプリの
+ * Speed メニューと同様に、セッションを標準ルーティングと高速（優先）ティアの間で切り替える
+ * 選択はセッションごとに Node 側のメモリーに保持し、このコンポーネントには
+ * 表示状態だけを保持する
+ *
+ * 初回の読み込みで、セッションの現在のモデルが Codex で、
+ * そのカタログに高速ティアが掲載されていると確認できるまでは、
+ * コントロールを描画しない
+ *
+ * 設定セクションと同様に、すべての色に `--dsw-alias-*` デザイントークンを使う
+ * ユーザーに表示する文言はすべて、'settings.subscriptions' 名前空間の
+ * ロケールに対応した `t` で取得する
  */
 
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
@@ -25,12 +29,14 @@ import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 import { subscriptionChromeCss } from "../../styles/provider-settings-styles.js";
 
 /**
- * One session's speed choice: standard routing or the fast (priority) tier.
+ * セッション 1 件の速度設定
+ *
+ * 標準ルーティングか、高速（優先）ティアを選ぶ
  */
 export type SpeedTier = "standard" | "fast";
 
 /**
- * `speed` endpoint value, mirrored from the node half.
+ * Node 側と同じ形の `speed` エンドポイントの値
  */
 export interface SpeedState {
 	tier: SpeedTier;
@@ -38,7 +44,7 @@ export interface SpeedState {
 }
 
 /**
- * What {@link SpeedSelect} renders from: visibility plus the current tier.
+ * {@link SpeedSelect} の描画に使う表示可否と現在のティア
  */
 export interface SpeedSelectState {
 	visible: boolean;
@@ -47,11 +53,13 @@ export interface SpeedSelectState {
 }
 
 /**
- * Minimal structural face of ui-model-selection's `ctx.modelDirectories`
- * service (the sanctioned cross-plugin channel: cordis services, not value
- * imports — same mirroring discipline as ToolCallOwnerProps). Both dsh lines
- * ship it with this shape; it replaces rc.2's `connection.api.sessions.models`
- * read, which the 0.1.2-alpha removed along with the whole `.api` face.
+ * ui-model-selection のサービス `ctx.modelDirectories` に構造を合わせた最小限の型
+ * プラグイン間の正式な連携手段は値のインポートではなく Cordis サービスであり、
+ * ToolCallOwnerProps と同じ方法で型を合わせている
+ *
+ * dsh の両系列で同じ構造を使う
+ * rc.2 で使っていた `connection.api.sessions.models` による取得は
+ * 0.1.2-alpha で `.api` ごと廃止されたため、このサービスに切り替える
  */
 export interface ModelDirectoriesLike {
 	// Resolve one session's shared model directory (throws for unknown sessions).
@@ -62,7 +70,7 @@ export interface ModelDirectoriesLike {
 }
 
 /**
- * Injected dependencies of {@link SpeedSelect} (slot `inject`, session-bound).
+ * {@link SpeedSelect} に注入する依存関係（スロット `inject`、セッションに紐づく）
  */
 export interface SpeedSelectInjected {
 	// Load the session's speed state; `visible` false keeps the control hidden.
@@ -72,26 +80,42 @@ export interface SpeedSelectInjected {
 }
 
 /**
- * Props delivered by the slot outlet: the framework session kit and InputZone
- * owner share (unused — everything arrives session-bound through the inject
- * face), the injected callbacks, and the locale seat.
+ * スロットの描画側が渡すプロパティ
+ *
+ * フレームワークのセッションキットと InputZone の
+ * 所有側の共有プロパティは使わない
+ *
+ * セッションに紐づく情報はすべて注入用
+ * インターフェースから受け取る
+ *
+ * 注入されたコールバックとロケール情報も含む
  */
 export type SpeedSelectProps = PropsRuntime<"conversation.input.right"> &
 	Partial<SpeedSelectInjected> &
 	Partial<PropsLocale<"settings.subscriptions">>;
 
 /**
- * The `loadSpeed` half of the inject face: the plugin's own speed state plus
- * the host's current model selection (the visibility gate). A model-RPC
- * failure throws rather than answering "hidden" — the caller keeps its last
- * known state, so a transient failure never locks the toggle away.
+ * 注入用インターフェースの `loadSpeed`
  *
- * `sessionId` is a plain string: slot and command contexts brand it through
- * different dsh-session copies, and only the service boundary needs one.
+ * プラグインが保持する速度設定と、
+ * 表示可否を決めるホストの現在のモデル選択を取得する
  *
- * `models` resolves lazily per call: the ui-model-selection service may
- * register after this plugin applies, and a shell without it (no model seat
- * at all) simply keeps the toggle hidden.
+ * モデルの RPC が
+ * 失敗したときは非表示と答えずに例外を送出する
+ *
+ * 呼び出し側が最後に
+ * 取得した状態を保つため、一時的な失敗で切り替えが使えなくなることはない
+ *
+ * `sessionId` はプレーンな文字列
+ *
+ * スロットとコマンドのコンテキストは異なる
+ * dsh-session でブランド型を付けており、ブランド型が必要なのはサービスとの境界だけである
+ *
+ * `models` は呼び出しごとに遅延解決する
+ *
+ * ui-model-selection サービスはこの
+ * プラグインの適用後に登録される場合があり、モデル選択スロット自体がないシェルでは
+ * 切り替えを非表示のままにする
  *
  * @param connection - RPC を持つ接続ハンドル
  * @param models - ホストのモデル選択を遅延解決する関数
@@ -136,7 +160,9 @@ export function createSpeedLoader(
 }
 
 /**
- * The `setSpeed` half of the inject face: boolean outcome for the component's busy state.
+ * 注入用インターフェースの `setSpeed`
+ *
+ * コンポーネントの処理中状態の制御に使う真偽値を返す
  *
  * @param connection - RPC を持つ接続ハンドル
  * @param sessionId - 対象セッションの ID
@@ -173,7 +199,7 @@ export function createSpeedSetter(
 	};
 }
 
-/** English-dictionary fallback for a missing inject `t` (standalone renders). */
+/** 注入された `t` がない単独描画時に使う英語の代替辞書 */
 function fallbackTranslate(key: SubscriptionsKey): string {
 	return en[key];
 }
@@ -184,16 +210,26 @@ const TIERS: readonly SpeedTier[] = ["standard", "fast"];
 // that opens a two-row menu (standard/fast with descriptions, check mark on
 // the current tier). Mount and every open reload the host state so a model
 // switch made since the last open self-corrects.
-/** How often the control re-reads the host state (model switches arrive only by asking). */
+/**
+ * ホストの状態を読み直す間隔
+ *
+ * モデルの切り替えは問い合わせたときにだけ分かる
+ */
 const POLL_INTERVAL_MS = 3000;
 
 /**
- * The composer Speed control: a trigger reading `速度 · 快速`/`速度 · 标准`
- * that opens a two-row menu (standard/fast with descriptions, check mark on
- * the current tier). The host pushes nothing on a model switch, so the
- * control re-reads on a slow poll with a single-flight guard; a failed read
- * keeps the last known state, so a transient RPC failure can never lock the
- * toggle away (the earlier mount-only load had no recovery path).
+ * コンポーザーの速度切り替え
+ *
+ * `速度 · 快速` または `速度 · 标准` と表示し、
+ * 開くと説明付きの標準・高速の 2 項目が並ぶ
+ *
+ * 現在のティアにはチェック印を付ける
+ * ホストはモデル切り替えを通知しないため、長めの間隔でポーリングし、
+ * 同時に複数の読み込みを行わない
+ *
+ * 読み込みに失敗しても最後に
+ * 取得した状態を保つため、一時的な RPC の失敗で切り替えが使えなくなる
+ * ことはない（以前はマウント時にしか読み込まず、復旧できなかった）
  */
 export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 	const translate = t ?? fallbackTranslate;

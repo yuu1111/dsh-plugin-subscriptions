@@ -1,9 +1,11 @@
 /**
- * Generic OAuth authorization-code flow engine: one temporary loopback HTTP
- * server per login attempt receives the provider's redirect, validates
- * `state`, and yields the authorization `code`. A pasted callback URL or bare
- * code can substitute for the browser redirect (`manual`), and the user can
- * abort (`cancel`). At most one attempt per provider runs at a time.
+ * OAuth 認可コードフローの汎用実装
+ *
+ * ログイン試行ごとに一時的なループバック HTTP サーバーを 1 つ立てて、プロバイダーからのリダイレクトを受け付け、`state` を検証し、認可 `code` を返す
+ * ブラウザーからのリダイレクトに代えて、コールバック URL またはコード単体を貼り付けることもできる（`manual`）
+ *
+ * ユーザーは試行を中止できる（`cancel`）
+ * 同時に実行できる試行はプロバイダーごとに 1 件まで
  */
 
 import { createServer, type RequestListener, type Server } from "node:http";
@@ -11,12 +13,16 @@ import type { AddressInfo } from "node:net";
 import { createPkce, type PkcePair, randomHex, randomToken } from "./pkce.js";
 
 /**
- * Default attempt lifetime: three minutes for the user to complete login.
+ * 試行の既定の有効期間
+ *
+ * ユーザーがログインを完了するまで 3 分間待つ
  */
 export const DEFAULT_FLOW_TIMEOUT_MS = 180_000;
 
 /**
- * Where the temporary callback server listens; port 0 asks the OS for an ephemeral port.
+ * 一時コールバックサーバーの待ち受け先
+ *
+ * ポート 0 を指定すると、OS が一時ポートを割り当てる
  */
 export interface ListenSpec {
 	host: string;
@@ -25,7 +31,7 @@ export interface ListenSpec {
 }
 
 /**
- * Inputs an authorize-URL builder may need for one attempt.
+ * 認可 URL の組み立て処理が 1 回の試行に使う入力
  */
 export interface AuthorizeInput {
 	// Loopback redirect URI pointing at the temporary server.
@@ -37,7 +43,7 @@ export interface AuthorizeInput {
 }
 
 /**
- * Static per-provider flow facts.
+ * プロバイダーごとに固定のフロー情報
  */
 export interface FlowSpec {
 	// Path the provider redirects to on the loopback server.
@@ -52,7 +58,7 @@ export interface FlowSpec {
 }
 
 /**
- * One in-flight login attempt.
+ * 進行中のログイン試行 1 件
  */
 export interface OAuthAttempt {
 	// URL to open in the user's browser.
@@ -90,22 +96,30 @@ function failurePage(detail: string): string {
 }
 
 /**
- * Loopback addresses one listen host covers. `localhost` resolves to ::1 or
- * 127.0.0.1 depending on the client, and Node binds exactly one of them per
- * listen call — a browser picking the other family gets connection-refused
- * and the login times out, so both families must serve the callback.
+ * 1 つの待ち受けホストに対応するループバックアドレス
+ *
+ * クライアントによって `localhost` は ::1 または 127.0.0.1 に解決されるが、Node は listen を 1 回呼び出すごとに、そのうち片方だけにバインドする
+ * ブラウザーが待ち受けていない側を選ぶと接続が拒否されてログインがタイムアウトするため、両方のアドレスファミリーでコールバックを受け付ける
  */
 function listenHosts(host: string): readonly string[] {
 	return host === "localhost" ? ["127.0.0.1", "::1"] : [host];
 }
 
-/** One bound callback port: every server answers the same handler on the same port. */
+/**
+ * コールバック用にバインドした 1 つのポート
+ *
+ * 全サーバーが同じポートで同じハンドラーを使って応答する
+ */
 interface BoundServers {
 	servers: Server[];
 	port: number;
 }
 
-/** True when the address family does not exist on this machine (safe to skip), unlike a taken port. */
+/**
+ * このマシンにアドレスファミリーが存在しない場合に true
+ *
+ * ポートが使用中の場合とは異なり、そのアドレスファミリーはスキップしてよい
+ */
 function familyUnavailable(error: unknown): boolean {
 	const code =
 		error instanceof Error && "code" in error ? error.code : undefined;
@@ -195,9 +209,10 @@ async function bindCandidate(
 }
 
 /**
- * Listen on the first port of the spec free on every loopback family;
- * rejects when every port fails. Ephemeral ports (0) are retried so each
- * family can be re-bound onto the first family's assigned port.
+ * 指定されたポートのうち、すべてのループバックアドレスファミリーで空いている最初のポートで待ち受ける
+ *
+ * すべての候補ポートで失敗した場合は Promise を拒否する
+ * 一時ポート（0）を指定した場合は、最初のファミリーに割り当てられたポートに各ファミリーをバインドできるように再試行する
  */
 async function listen(
 	handler: RequestListener,
@@ -263,8 +278,8 @@ function paramsCodeAndState(params: URLSearchParams): {
 }
 
 /**
- * Own the set of in-flight login attempts, keyed by provider. One attempt per
- * provider at a time; an attempt removes itself when it settles.
+ * 進行中のログイン試行をプロバイダー別に管理する
+ * 同時に進められる試行はプロバイダーごとに 1 件で、結果が確定した試行は自ら一覧から外れる
  */
 export class OAuthFlowManager {
 	private attempts = new Map<string, OAuthAttempt>();

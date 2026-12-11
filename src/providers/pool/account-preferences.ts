@@ -56,7 +56,7 @@ export function accountAllowsPool(
 		selected.some((id) => antigravitySelectionId(id, models) === model)
 	);
 }
-/** Cheap pre-discovery filter: skips accounts whose allowlist cannot match even after legacy family mapping. */
+/** モデル検出前に、旧来のファミリー対応表を適用しても許可リストに一致しないアカウントを除く */
 
 function mayAllowPool(
 	preferences: AccountPreferences | undefined,
@@ -91,7 +91,7 @@ interface Options {
 }
 
 /**
- * Keeps the registered route separate from raw adapters and pool member seams.
+ * 登録済みルートを、プロバイダーアダプターそのものやプールがメンバーを呼び出すインターフェースから分離する
  */
 export class AccountPreferencesAdapter extends LlmAdapter {
 	constructor(private readonly options: Options) {

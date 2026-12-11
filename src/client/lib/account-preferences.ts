@@ -16,7 +16,9 @@ export interface AccountCatalogRow {
 }
 
 /**
- * Missing allowlist follows discovery; explicit [] must remain empty.
+ * 許可リストが未設定なら検出結果に従う
+ *
+ * 明示的に [] が指定されていれば、空のままにする
  *
  * @param account - アカウントの設定
  * @param models - 発見済みのモデル
@@ -37,7 +39,7 @@ export function accountPoolSelection(
 }
 
 /**
- * Retain unavailable saved IDs so a temporary catalog failure cannot erase them.
+ * カタログの一時的な障害で失われないよう、現在取得できない保存済み ID も残す
  *
  * @param account - アカウントのカタログ行
  * @param preferences - アカウントの設定
@@ -59,7 +61,7 @@ export function accountModelRows(
 }
 
 /**
- * The model editor owns everything except the separately managed accounts.
+ * 個別に管理するアカウントを除き、モデルエディターが設定を管理する
  *
  * @param draft - 編集中の設定
  * @param latest - 最新の保存済み設定
@@ -77,7 +79,7 @@ export function mergeLatestAccounts(
 }
 
 /**
- * Only touched accounts replace their latest preferences; other settings survive.
+ * 変更したアカウントの設定だけを最新の設定に上書きし、それ以外の設定はそのまま残す
  *
  * @param latest - 最新の保存済み設定
  * @param changes - 変更のあったアカウントの設定

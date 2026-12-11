@@ -1,10 +1,11 @@
 /**
- * The per-provider TokenManager that owns session freshness. Concurrent refreshes for one provider coalesce behind a single in-flight promise, so a rotating refresh token is never spent twice.
+ * プロバイダーごとにセッションの有効性を管理する TokenManager
+ * 同じプロバイダーへの同時更新では処理中の Promise を共有するため、ローテーションするリフレッシュトークンを二重に使わない
  */
 
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
-/** A session fresh enough to serve a request without a refresh. */
+/** 更新せずにリクエストに使える、有効期限に余裕のあるセッション */
 interface TimedSession {
 	accessToken: string;
 	refreshToken: string;
@@ -12,7 +13,7 @@ interface TimedSession {
 }
 
 /**
- * Provider hooks the token manager needs.
+ * トークンマネージャーに必要なプロバイダー側のフック
  *
  * @typeParam S - 管理するセッションの型
  */
@@ -33,11 +34,16 @@ export interface TokenManagerOptions<S extends TimedSession> {
 }
 
 /**
- * Per-provider session freshness: loads the stored session, refreshes
- * proactively inside the preempt window or on demand after a 401, and
- * coalesces concurrent refreshes behind one in-flight promise. Permanent
- * refresh failures delete the stored session and surface INVALID_CREDENTIAL
- * with a re-login hint; transient failures fall back to a still-valid token.
+ * プロバイダーごとにセッションの有効性を管理する
+ *
+ * 保存済みのセッションを読み込み、
+ * 期限前の更新期間に入った場合は先回りして、401 を受けた場合はその時点で更新する
+ * 同時更新では処理中の Promise を共有する
+ *
+ * 回復不能な更新エラーでは保存済みのセッションを削除し、
+ * 再ログインを案内する `INVALID_CREDENTIAL` を返す
+ *
+ * 一時的な失敗では、まだ有効なトークンを使う
  *
  * @typeParam S - 管理するセッションの型
  */

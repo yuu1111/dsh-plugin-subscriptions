@@ -12,10 +12,13 @@ import {
 } from "./sanitize.js";
 
 /**
- * The chat tools of one request, repaired for Gemini models.
+ * 1 リクエスト分のチャット用ツール定義
  *
- * @param options - the harness generate options
- * @returns the wire tools, or undefined when the request carries none
+ * Gemini モデル向けの補正を施す
+ *
+ * @param options - ハーネスの生成オプション
+ * @returns 送信用のツール定義
+ *   リクエストにツールがなければ undefined
  */
 function copilotChatTools(options: GenerateOptions) {
 	if (options.tools === undefined || options.tools.length === 0) {
@@ -28,14 +31,15 @@ function copilotChatTools(options: GenerateOptions) {
 }
 
 /**
- * The chat completions request body for one generation. The output cap rides
- * `max_completion_tokens` — the newer OpenAI-family models on Copilot reject
- * the legacy `max_tokens` parameter outright (HTTP 400 "Unsupported
- * parameter"), and the rest of the catalog accepts the new spelling.
+ * 1 回の生成に使う Chat Completions のリクエスト本文
  *
- * @param options - the harness generate options.
- * @param messages - translated wire messages (images pre-resolved).
- * @returns the JSON body.
+ * 出力上限には `max_completion_tokens` を使う
+ * Copilot の新しい OpenAI 系モデルは旧来の `max_tokens` を拒否する（HTTP 400 "Unsupported parameter"）
+ * 残りのモデルも新しい方のパラメーター名を受け付ける
+ *
+ * @param options - ハーネスの生成オプション
+ * @param messages - 通信形式に変換したメッセージ（画像は解決済み）
+ * @returns JSON 本文
  */
 export function copilotChatRequestBody(
 	options: GenerateOptions,
@@ -64,12 +68,12 @@ export function copilotChatRequestBody(
 }
 
 /**
- * The Responses request body for one generation (the wire the `/responses`-
- * only model families speak). Usage arrives on `response.completed`.
+ * 1 回の生成に使う Responses のリクエスト本文（`/responses` にのみ対応するモデル群の通信形式）
+ * 使用量は `response.completed` で届く
  *
- * @param options - the harness generate options.
- * @param resolved - translated instructions + input (images pre-resolved).
- * @returns the JSON body.
+ * @param options - ハーネスの生成オプション
+ * @param resolved - 通信形式に変換した指示と入力（画像は解決済み）
+ * @returns JSON 本文
  */
 export function copilotResponsesRequestBody(
 	options: GenerateOptions,

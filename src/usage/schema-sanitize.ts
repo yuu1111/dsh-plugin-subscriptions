@@ -60,12 +60,14 @@ const WINDOW0_REASONS: readonly Window0Reason[] = ["tracking-start", "cleared"];
 const END_REASONS: readonly EndReason[] = ["detected", "redemption"];
 
 /**
- * Per-model sums with exactly the allowlisted buckets: the five disjoint ones,
- * plus the two cache-write durations for Claude only.
+ * 許可された集計区分だけを含むモデル別の合計
+ *
+ * 重複しない 5 区分に加え、
+ * Claude に限ってキャッシュ書き込みの保持期間別の 2 区分を含む
  *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値
- * @returns `undefined` when any bucket is missing or not a non-negative safe integer.
+ * @returns いずれかの区分が欠けているか、値が非負の安全な整数でなければ `undefined`
  */
 export function sanitizeModels(
 	provider: TrackedProvider,
@@ -121,7 +123,7 @@ function sanitizeCounts(sums: Json, split: boolean): TokenCounts | undefined {
 }
 
 /**
- * {@link sanitizeModels} with the split buckets kept only when `split`.
+ * `split` が有効なときにだけキャッシュ書き込みの内訳を残す {@link sanitizeModels}
  *
  * @param value - 検証する値
  * @param split - キャッシュ書き込みの内訳を残すかどうか
@@ -153,7 +155,11 @@ export function sanitizeBuckets(
 	return models;
 }
 
-/** Keep only validated UTC dates and token counters; do not invent dates for old totals. */
+/**
+ * 検証済みの UTC 日付とトークン数だけを残す
+ *
+ * 古い合計に日付を補わない
+ */
 function sanitizeDays(
 	provider: TrackedProvider,
 	value: unknown,
@@ -197,8 +203,8 @@ export function sanitizeDaysWith(
 }
 
 /**
- * A copy of `value` holding only {@link WindowUsageEntry} keys, or
- * `undefined` when it is not a valid entry of `provider`.
+ * `value` のコピーに {@link WindowUsageEntry} のキーだけを残す
+ * `provider` の有効なエントリでなければ `undefined` を返す
  *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値
@@ -268,7 +274,11 @@ export function sanitizeEntry(
 	return entry;
 }
 
-/** The held sum of a series: aggregate instants and sums only. */
+/**
+ * 系列の保持分
+ *
+ * 集計に関する時刻と合計だけを含む
+ */
 function sanitizeHeld(
 	provider: TrackedProvider,
 	value: unknown,
@@ -297,7 +307,11 @@ function sanitizeHeld(
 	};
 }
 
-/** A copy of one series holding only {@link SeriesState} keys, or `undefined` when invalid. */
+/**
+ * 1 系列のコピーに {@link SeriesState} のキーだけを残す
+ *
+ * 不正なら `undefined` を返す
+ */
 function sanitizeSeries(
 	provider: TrackedProvider,
 	value: unknown,
@@ -346,7 +360,9 @@ function sanitizeSeries(
 }
 
 /**
- * A copy of one account's tracker state holding only {@link AccountState} keys, or `undefined` when invalid.
+ * 1 アカウントの追跡状態のコピーに {@link AccountState} のキーだけを残す
+ *
+ * 不正なら `undefined` を返す
  *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値

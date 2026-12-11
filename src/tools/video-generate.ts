@@ -1,12 +1,17 @@
 /**
- * `video_generate` tool: generate videos through the grok subscription's
- * Imagine video endpoint and save them as MP4 files under the harness home.
- * The xAI API is asynchronous: POST `/v1/videos/generations` returns a
- * `request_id`, GET `/v1/videos/{request_id}` is polled until the status
- * leaves `pending`, and the completed response carries a temporary MP4 URL
- * that is downloaded promptly (the URL expires). The canonical result is the
- * saved file path; videos have no attachment surface, so the result stays
- * text-only (unlike image_generate).
+ * `video_generate` ツール
+ *
+ * Grok サブスクリプションの Imagine 動画エンドポイントで動画を生成し、
+ * ハーネスのホームディレクトリに MP4 ファイルとして保存する
+ * xAI API は非同期で動作する
+ *
+ * POST `/v1/videos/generations` が `request_id` を返したら、
+ * 状態が `pending` でなくなるまで GET `/v1/videos/{request_id}` を繰り返す
+ * 生成完了時のレスポンスには有効期限付きの MP4 URL が含まれるため、すぐにダウンロードする
+ * 正規の結果は保存先のファイルパス
+ *
+ * 動画を添付する仕組みがないため、
+ * image_generate とは異なり、結果はテキストのみ
  */
 
 import { mkdir, writeFile } from "node:fs/promises";
@@ -22,17 +27,17 @@ import { isRecord } from "../core/is-record.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
 
 /**
- * Endpoint the generation request is posted to.
+ * 動画生成リクエストを POST するエンドポイント
  */
 export const VIDEO_GENERATE_URL = "https://api.x.ai/v1/videos/generations";
 
 /**
- * The video model the grok subscription endpoint serves.
+ * Grok のサブスクリプション用エンドポイントで提供する動画モデル
  */
 export const VIDEO_GENERATE_MODEL = "grok-imagine-video-1.5";
 
 /**
- * Polling endpoint for one generation request.
+ * 生成リクエスト 1 件の状態をポーリングするエンドポイント
  *
  * @param requestId - 生成リクエスト ID
  * @returns ポーリング URL
@@ -42,19 +47,19 @@ export function videoStatusUrl(requestId: string): string {
 }
 
 /**
- * Default delay between two status polls.
+ * 状態のポーリング間隔の既定値
  */
 export const DEFAULT_POLL_INTERVAL_MS = 3_000;
 
 /**
- * Default overall deadline for one generation (submit → done).
+ * 動画生成 1 回の制限時間（送信から完了まで）の既定値
  */
 export const DEFAULT_MAX_WAIT_MS = 10 * 60_000;
-/** xAI's supported clip length range in seconds. */
+/** xAI が対応する動画の長さの範囲（秒） */
 const DURATION_RANGE = { min: 1, max: 15 } as const;
 
 /**
- * Dependencies of the `video_generate` tool.
+ * `video_generate` ツールの依存関係
  */
 export interface VideoGenerateToolOptions {
 	// Grok session source; a missing session throws the log-in hint.
@@ -70,7 +75,7 @@ export interface VideoGenerateToolOptions {
 }
 
 /**
- * The wire request body for one generation call.
+ * 動画生成リクエスト 1 回分の送信本文
  */
 export interface VideoGenerateRequestBody {
 	prompt: string;
@@ -82,8 +87,10 @@ export interface VideoGenerateRequestBody {
 }
 
 /**
- * Assemble the request body from tool arguments (hand-checks the non-empty
- * prompt and the duration range the schema DSL cannot express).
+ * ツール引数からリクエスト本文を組み立てる
+ *
+ * プロンプトが空でないことと、
+ * 動画の長さが範囲内であることは、スキーマ DSL で表現できないためここで検証する
  *
  * @param args - ツール引数
  * @returns リクエストボディ
@@ -125,8 +132,8 @@ export function buildVideoGenerateBody(args: {
 }
 
 /**
- * Extract the request id from the submit response. Throws when the payload
- * carries none.
+ * 送信時のレスポンスからリクエスト ID を取り出す
+ * 本文に ID がなければ例外を投げる
  *
  * @param payload - 送信レスポンスの本文
  * @returns リクエスト ID
@@ -140,7 +147,7 @@ export function parseVideoStartResponse(payload: unknown): string {
 }
 
 /**
- * One decoded poll response.
+ * デコード済みのポーリングレスポンス 1 件
  */
 export type VideoStatus =
 	| { status: "pending" }
@@ -148,10 +155,11 @@ export type VideoStatus =
 	| { status: "failed" | "expired"; detail?: string };
 
 /**
- * Pick the failure message out of a failed or expired poll response.
+ * 失敗または期限切れを示すポーリングレスポンスからエラーメッセージを取り出す
  *
- * @param body - the decoded poll response body
- * @returns the message, or undefined when the response carried none
+ * @param body - デコード済みのポーリングレスポンス本文
+ * @returns メッセージ
+ *   レスポンスに含まれない場合は undefined
  */
 function failureDetail(body: Record<string, unknown>): string | undefined {
 	const error = isRecord(body.error) ? body.error : {};
@@ -165,9 +173,10 @@ function failureDetail(body: Record<string, unknown>): string | undefined {
 }
 
 /**
- * Decode one poll response. A `done` payload without a video URL and an
- * unrecognized status both throw (the poll loop cannot make progress on
- * either).
+ * ポーリングレスポンスを 1 件デコードする
+ *
+ * `done` なのに動画 URL がない場合と、
+ * 状態を認識できない場合は、どちらもポーリングを進められないため例外を投げる
  *
  * @param payload - ポーリングレスポンスの本文
  * @returns 解釈済みの状態
@@ -208,7 +217,7 @@ export function parseVideoStatusResponse(payload: unknown): VideoStatus {
 }
 
 /**
- * Directory the downloaded MP4 files are written to.
+ * ダウンロードした MP4 ファイルの書き込み先ディレクトリ
  *
  * @returns 保存先ディレクトリのパス
  */
@@ -216,18 +225,18 @@ export function videosDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "videos");
 }
 
-/** Timestamped, collision-safe file name for one generated video. */
+/** 生成動画 1 本に付ける、名前の衝突を避けるためのタイムスタンプ付きファイル名 */
 function videoFileName(): string {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	return `video-${stamp}-${Math.random().toString(36).slice(2, 8)}.mp4`;
 }
 
-/** Bound a call-card title's prompt. */
+/** ツール呼び出しカードのタイトルに表示するプロンプトの長さを制限する */
 function truncate(text: string, max = 60): string {
 	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
-/** Abort-aware sleep between two polls. */
+/** 中断シグナルに応じて打ち切れる、ポーリング間の待機 */
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	if (ms <= 0) {
 		return Promise.resolve();
@@ -253,14 +262,14 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
-/** The canonical output value of one successful generation. */
+/** 動画生成 1 回が成功したときの正規の出力値 */
 interface VideoGenerateValue {
 	path: string;
 	url: string;
 	duration?: number;
 }
 
-/** Inputs of the status poll loop. */
+/** 状態を確認するポーリングループへの入力 */
 interface PollParams {
 	fetchFn: FetchFn;
 	headers: Record<string, string>;
@@ -271,10 +280,10 @@ interface PollParams {
 }
 
 /**
- * Poll the generation request until it completes.
+ * 動画の生成が完了するまでリクエストの状態をポーリングする
  *
- * @param params - the poll inputs
- * @returns the completed response's video URL and duration
+ * @param params - ポーリングへの入力
+ * @returns 生成完了時のレスポンスに含まれる動画の URL と長さ
  */
 async function pollUntilDone(
 	params: PollParams,
@@ -311,13 +320,13 @@ async function pollUntilDone(
 }
 
 /**
- * Download the finished MP4 and save it under a fresh file name.
+ * 生成した MP4 をダウンロードし、新しいファイル名で保存する
  *
- * @param fetchFn - fetch implementation
- * @param url - temporary signed MP4 URL
- * @param signal - abort signal of the tool call
- * @param directory - directory to save into
- * @returns the saved file path
+ * @param fetchFn - fetch の実装
+ * @param url - 有効期限付きの署名済み MP4 URL
+ * @param signal - ツール呼び出しの中断シグナル
+ * @param directory - 保存先ディレクトリ
+ * @returns 保存したファイルのパス
  */
 async function downloadVideo(
 	fetchFn: FetchFn,
@@ -338,10 +347,10 @@ async function downloadVideo(
 }
 
 /**
- * Build the `video_generate` tool definition.
+ * `video_generate` のツール定義を組み立てる
  *
- * @param options - grok session source, fetch implementation, and video directory.
- * @returns the tool to register on `ctx.tools`.
+ * @param options - Grok セッションの取得元、fetch の実装、動画の保存先ディレクトリ
+ * @returns `ctx.tools` に登録するツール
  */
 export function createVideoGenerateTool(
 	options: VideoGenerateToolOptions,

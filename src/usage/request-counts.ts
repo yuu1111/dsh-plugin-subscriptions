@@ -4,7 +4,9 @@ import type { HostTokenUsage } from "./host-events.js";
 import type { TokenCounts } from "./window-types.js";
 
 /**
- * Copy only the token buckets reported by DSH. No message or request data is retained.
+ * DSH が報告したトークンの集計区分だけをコピーする
+ *
+ * メッセージやリクエストのデータは保持しない
  *
  * @param usage - ホストのトークン使用量
  * @returns 許可されたバケットだけの集計
@@ -30,7 +32,7 @@ export function requestCounts(chunk: UsageChunk): TokenCounts {
 }
 
 /**
- * Keep the actual model id, not the account-prefixed picker alias.
+ * アカウント名を先頭に付けたピッカー用の別名ではなく、実際のモデル ID を使う
  *
  * @param model - ピッカー上のモデル ID
  * @returns 実際に応答したモデル ID

@@ -181,8 +181,8 @@ function pickBestCandidates(
 }
 
 /**
- * Deduplicate daily per-model counts for one account across overlapping
- * `(kind, scope)` series.
+ * 1 アカウントについて、期間が重なる `(kind, scope)` 系列間で
+ * 日別・モデル別のカウントの重複を除く
  *
  * @param entries - 1 アカウント分の窓エントリー
  * @returns 重複を除いた日別集計

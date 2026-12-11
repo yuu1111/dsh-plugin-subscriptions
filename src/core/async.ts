@@ -1,15 +1,19 @@
 /**
- * Fetch signature adapters accept for discovery calls (injectable for tests).
+ * アダプターが情報の取得に使う fetch のシグネチャー
+ *
+ * テストから差し替えられる
  */
 export type FetchFn = typeof fetch;
 
 /**
- * Bound on one account catalog fetch or usage poll — a hang must not block the picker.
+ * アカウントのカタログ取得または使用量ポーリング 1 回の時間上限
+ *
+ * 応答がなくても選択欄を操作不能にしない
  */
 export const DISCOVERY_TIMEOUT_MS = 10_000;
 
 /**
- * Cancel one caller's wait without cancelling catalog work shared with other callers.
+ * ほかの呼び出し元と共有するカタログ処理は中止せず、1 つの呼び出し元の待機だけを中止する
  *
  * @typeParam T - 処理の結果の型
  * @param work - 共有される非同期処理
@@ -50,8 +54,9 @@ export async function withAbortSignal<T>(
 }
 
 /**
- * Run `work` with an aborting signal. Resolves undefined when the timeout
- * fires (the fetch is aborted); other failures propagate.
+ * 中止シグナル付きで `work` を実行する
+ *
+ * タイムアウト時は fetch を中止して undefined で解決し、ほかの失敗は呼び出し元に伝える
  *
  * @typeParam T - 処理の結果の型
  * @param work - 中断シグナルを受け取る非同期処理
@@ -87,7 +92,7 @@ export function withTimeout<T>(
 }
 
 /**
- * An idle watchdog: aborts its signal when no SSE activity arrives within the timeout.
+ * SSE の無通信を監視し、制限時間内に通信がなければ自身のシグナルを中止する
  */
 export interface IdleWatchdog {
 	// Signal to pass to fetch and body reads; aborts on caller cancel or idle expiry.
@@ -101,11 +106,12 @@ export interface IdleWatchdog {
 }
 
 /**
- * Create an idle watchdog chained to the caller's signal.
+ * 呼び出し元のシグナルに連動する無通信監視を作成する
  *
- * @param caller - the request's own abort signal, when present.
- * @param timeoutMs - maximum idle interval while a stream read is outstanding.
- * @returns the watchdog; always {@link IdleWatchdog.stop} it when the stream ends.
+ * @param caller - リクエスト自身の中止シグナル（指定された場合）
+ * @param timeoutMs - ストリームの読み取りを待っている間に許容する無通信時間の上限
+ * @returns 無通信監視
+ *   ストリームが終了したら必ず {@link IdleWatchdog.stop} で停止する
  */
 export function idleWatchdog(
 	caller: AbortSignal | undefined,

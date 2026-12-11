@@ -54,7 +54,7 @@ const grokSession: GrokSession = {
 	tokenEndpoint: "https://auth.x.ai/token",
 };
 
-/** A fetch implementation answering one JSON payload; records the request. */
+/** 指定された JSON を返し、リクエストを記録する fetch の実装 */
 function fakeFetch(
 	payload: unknown,
 	status = 200,
@@ -445,7 +445,7 @@ void test("fetchGrokUsage derives the percent from the legacy cent-valued shape"
 	]);
 });
 
-/** Build an unsigned JWT with the given payload (header.payload.sig, base64url). */
+/** 指定されたペイロードを含む署名なし JWT を作る（header.payload.sig、base64url） */
 function unsignedJwt(payload: Record<string, unknown>): string {
 	const encode = (value: unknown): string =>
 		Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -506,7 +506,7 @@ void test("fetchGrokUsage extracts reset window when creditUsagePercent is absen
 	assert.equal(usage.windows[0]?.resetsAt, Date.parse("2026-09-10T12:00:00Z"));
 });
 
-/** Mount the plugin with fake llm/connection; return the RPC handler. */
+/** テスト用の llm と接続でプラグインをマウントし、RPC ハンドラーを返す */
 async function mount(): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {
@@ -570,7 +570,7 @@ void test("usage endpoint: payload validation rejects a non-boolean force flag",
 	}
 });
 
-/** A usage fetcher the delegation tests assert is never reached once a pool tracker is wired in. */
+/** プールのトラッカーを接続すると利用状況の取得が委譲されるため、呼ばれないことを検証する取得関数 */
 function unreachableFetcher(): Promise<ProviderUsage> {
 	throw new Error(
 		"the raw fetcher must not be called once the pool usage cache is wired in",

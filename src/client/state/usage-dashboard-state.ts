@@ -251,7 +251,7 @@ export type ClearConfirmAction =
 export const CLEAR_CONFIRM_OPEN: ClearConfirmState = { phase: "open" };
 
 /**
- * Cancel and success close the confirmation, so they are the caller's, not states here.
+ * キャンセル時と成功時は確認ダイアログを閉じるため、ここで状態として扱わず、呼び出し元で処理する
  *
  * @param state - 現在の状態
  * @param action - 適用するアクション

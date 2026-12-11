@@ -1,11 +1,11 @@
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
 
 /**
- * Order two names by code unit.
+ * 2つの名前をコード単位で比較する
  *
- * @param left - first name.
- * @param right - second name.
- * @returns a negative, zero or positive number for sorting.
+ * @param left - 1つ目の名前
+ * @param right - 2つ目の名前
+ * @returns 並べ替え用の負数、ゼロ、または正数
  */
 function compareNames(left: string, right: string): number {
 	if (left < right) {
@@ -15,16 +15,18 @@ function compareNames(left: string, right: string): number {
 }
 
 /**
- * Map harness tool schemas to Anthropic tools, in name order.
+ * ハーネスのツールスキーマを Anthropic のツールに変換し、名前順に並べる
  *
- * `tools` renders at position 0 of the cached prefix, so any reordering
- * invalidates every cache entry behind it — `system` and the whole
- * conversation included. Registration order belongs to the caller and plugin
- * load order can differ between processes, so the wire order is fixed here
- * instead. Anthropic selects a tool by name; the array order carries nothing.
+ * `tools` はキャッシュ対象のプレフィックスの先頭にあるため、順序が変わると
+ * `system` と会話全体を含む、それ以降のキャッシュエントリがすべて無効になる
+ * 登録順序は呼び出し側が決め、プラグインの読み込み順序はプロセスによって異なりうる
+ * そこで、ここで送信順序を固定する
  *
- * @param tools - tool schemas from the request.
- * @returns Anthropic `tools` array entries, ordered by tool name.
+ * Anthropic は名前でツールを選ぶので、
+ * 配列内の順序に意味はない
+ *
+ * @param tools - リクエストのツールスキーマ
+ * @returns ツール名順に並んだ Anthropic の `tools` 配列の要素
  */
 export function toAnthropicTools(
 	tools: readonly ToolSchema[],
@@ -39,25 +41,28 @@ export function toAnthropicTools(
 }
 
 /**
- * Name of the server-side tool search tool this adapter adds (regex variant).
+ * このアダプターが追加するサーバー側のツール検索ツール名（正規表現版）
  */
 export const TOOL_SEARCH_TOOL_NAME = "tool_search_tool_regex";
 
 /**
- * Version tag of the regex tool search tool, as documented for the Messages API.
+ * Messages API で定められた正規表現版ツール検索ツールのバージョンタグ
  */
 export const TOOL_SEARCH_TOOL_TYPE = "tool_search_tool_regex_20251119";
 
 /**
- * Whether a tool name matches one `claudeDeferTools` pattern. A pattern is a
- * literal name, or a literal prefix followed by a single trailing `*`
- * (`mcp__*`); a bare `*` matches everything. Nothing else is a wildcard, so
- * a pattern can never be a regular expression a model or a config typo could
- * turn into something unexpected.
+ * ツール名が1つの `claudeDeferTools` パターンに一致するか判定する
  *
- * @param name - tool name.
- * @param pattern - one configured pattern.
- * @returns true when the pattern covers the name.
+ * パターンは
+ * 名前そのものか、固定の接頭辞に1つだけ `*` を付けたもの（`mcp__*`）
+ * 単独の `*` はすべてに一致する
+ *
+ * 他にワイルドカードはないため、モデルや設定の
+ * 入力ミスによって意図しない挙動をする正規表現にはならない
+ *
+ * @param name - ツール名
+ * @param pattern - 設定されたパターンの1つ
+ * @returns ツール名がパターンに一致する場合は true
  */
 export function matchesDeferPattern(name: string, pattern: string): boolean {
 	if (pattern.length === 0) {
@@ -70,7 +75,7 @@ export function matchesDeferPattern(name: string, pattern: string): boolean {
 }
 
 /**
- * Options for {@link toAnthropicToolsDeferred}.
+ * {@link toAnthropicToolsDeferred} のオプション
  */
 export interface DeferredToolsOptions {
 	// Name patterns whose tools are sent with `defer_loading: true`.
@@ -78,22 +83,28 @@ export interface DeferredToolsOptions {
 }
 
 /**
- * Like {@link toAnthropicTools}, with deferred loading and the tool search
- * tool added. A tool is deferred when DSH marked it (`deferLoading`) or when
- * its name matches one of `deferPatterns`.
+ * {@link toAnthropicTools} と同じ変換に、遅延読み込みとツール検索ツールを加える
+ * DSH が `deferLoading` を設定したツールか、名前が `deferPatterns` のいずれかに
+ * 一致するツールは遅延読み込みの対象になる
  *
- * The API rejects a request in which every tool is deferred, but the search
- * tool is itself a loaded tool, so deferring every other tool is valid
- * (verified against the endpoint). It is added only when something is
- * actually deferred; otherwise the output equals {@link toAnthropicTools}.
- * The API also rejects `cache_control` on a deferred tool: this function never
- * adds one, and the request body places its cache mark on `system`. The wire
- * order stays name-sorted for the existing cache-prefix reason, with the
- * search tool first so that the deferred set never moves a loaded tool.
+ * API は全ツールの読み込みを遅延させるリクエストを拒否する
  *
- * @param tools - tool schemas from the request.
- * @param options - defer rule.
- * @returns Anthropic `tools` array entries.
+ * ただし、検索ツール自体は
+ * 読み込み済みなので、それ以外をすべて遅延させてもよい（エンドポイントで確認済み）
+ * 実際に遅延読み込みの対象がある場合にだけ検索ツールを追加する
+ *
+ * 対象がなければ
+ * {@link toAnthropicTools} と同じ出力になる
+ * API は遅延読み込み対象のツールに付いた `cache_control` も拒否する
+ *
+ * この関数では
+ * それを追加せず、リクエスト本文では `system` にキャッシュマーカーを付ける
+ * キャッシュプレフィックスの都合で送信順は名前順のままとし、遅延対象の変更で読み込み済み
+ * ツールの位置がずれないよう、検索ツールは先頭に置く
+ *
+ * @param tools - リクエストのツールスキーマ
+ * @param options - 遅延読み込みのルール
+ * @returns Anthropic の `tools` 配列の要素
  */
 export function toAnthropicToolsDeferred(
 	tools: readonly ToolSchema[],

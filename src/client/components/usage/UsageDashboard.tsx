@@ -8,7 +8,7 @@ import { ClearUsageHistoryDialog } from "./ClearUsageHistoryDialog.js";
 import { UsageDashboardView } from "./UsageDashboardView.js";
 
 /**
- * Injected dependencies of {@link UsageDashboard} (slot `main` inject).
+ * {@link UsageDashboard} に注入する依存関係（スロット `main` の inject）
  */
 export interface UsageDashboardInjected {
 	rpc: ConnectionHandle["rpc"];
@@ -26,7 +26,7 @@ export type UsageDashboardProps = Partial<UsageDashboardInjected> & {
 };
 
 /**
- * Sidebar plugin home page for Subscription Usage.
+ * サイドバープラグインのホームページとして表示する Subscription Usage
  *
  * @param props - 注入された依存と埋め込み・更新キーの指定
  */

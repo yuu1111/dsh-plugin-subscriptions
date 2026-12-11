@@ -6,7 +6,9 @@ import {
 } from "./window-types.js";
 
 /**
- * Every bucket a non-negative safe integer; exported so the store can validate a usage chunk once.
+ * すべての集計区分が非負の安全な整数かを判定する
+ *
+ * ストアが使用量チャンクを一度だけ検証できるように公開する
  *
  * @param counts - 検査するトークン集計
  * @returns すべて妥当なら true
@@ -22,7 +24,9 @@ export function validCounts(counts: TokenCounts): boolean {
 }
 
 /**
- * All buckets zero: such a chunk adds nothing and creates no entry.
+ * すべての集計区分が 0 かを判定する
+ *
+ * このようなチャンクは加算せず、エントリも作らない
  *
  * @param counts - 検査するトークン集計
  * @returns すべて 0 なら true
@@ -41,7 +45,9 @@ function zeroCounts(): TokenCounts {
 }
 
 /**
- * Whether adding `counts` to `models[model]` would pass `MAX_SAFE_INTEGER` in any bucket; exported for the before-tracking fold.
+ * `models[model]` に `counts` を加えたとき、いずれかの区分が `MAX_SAFE_INTEGER` を超えるかを判定する
+ *
+ * 追跡開始前の集計からも使えるように公開する
  *
  * @param models - モデルごとの集計
  * @param model - 加算先のモデル
@@ -64,7 +70,9 @@ export function overflows(
 }
 
 /**
- * Add `counts` into `models[model]` in place; exported for the before-tracking fold.
+ * `counts` を `models[model]` に直接加算する
+ *
+ * 追跡開始前の集計からも使えるように公開する
  *
  * @param models - モデルごとの集計
  * @param model - 加算先のモデル
@@ -89,7 +97,7 @@ export function addModel(
 }
 
 /**
- * Add every model sum of `from` (those `applies` accepts) into `models`, in place.
+ * `from` にあるモデル別の合計のうち `applies` が対象とするものを、`models` に直接加算する
  *
  * @param models - 加算先のモデルごとの集計
  * @param from - 加算元のモデルごとの集計
@@ -108,12 +116,16 @@ export function addModels(
 }
 
 /**
- * A running sum one request is added to: an entry, or a series' held sum
+ * 1 リクエスト分を加える累計
+ *
+ * エントリまたは系列の保持分
  */
 export type Sum = Pick<WindowUsageEntry, "models" | "lastAddedAt" | "days">;
 
 /**
- * Where one request goes for one series; `id` is absent for a held sum, which is not an entry yet
+ * 1 リクエスト分の、1 系列での加算先
+ *
+ * 保持分はまだエントリではないため、`id` を持たない
  */
 export interface Target {
 	sum: Sum;
@@ -121,7 +133,7 @@ export interface Target {
 }
 
 /**
- * Add one request's `counts` for `model`, finished at `at`, to `sum`
+ * `at` に完了した 1 リクエストのモデル `model` の集計値 `counts` を `sum` に加える
  *
  * @param sum - 加算先の集計
  * @param model - 加算するモデル

@@ -16,7 +16,7 @@ import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 
 /**
- * Builds the Grok token manager and adapter, then registers the route.
+ * Grok のトークンマネージャーとアダプターを組み立ててから、ルートを登録する
  *
  * @param runtime - 共有ランタイム
  */

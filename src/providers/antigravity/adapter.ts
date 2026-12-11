@@ -54,7 +54,9 @@ interface ModelSelection {
 }
 
 /**
- * Selection for a concrete (non-grouped) model id, validating any requested effort.
+ * モデル群ではなく個別のモデル ID が指定された場合の選択処理
+ *
+ * 推論の努力度が指定されていれば検証する
  *
  * @param options - 生成オプション
  * @param models - アカウントで利用できるモデル
@@ -97,7 +99,7 @@ function concreteModelSelection(
 }
 
 /**
- * DSH provider adapter for the `antigravity` route.
+ * `antigravity` ルート用の DSH プロバイダーアダプター
  */
 export class AntigravityAdapter extends LlmAdapter {
 	private readonly catalogs: AccountCatalogSet;
@@ -526,7 +528,7 @@ export class AntigravityAdapter extends LlmAdapter {
 	}
 }
 
-/** Bind replay signatures to the effective variant, not just its presentation group. */
+/** 再生署名は、表示用のモデル群だけでなく、実際に使う派生モデルに結び付ける */
 function withWireModel(chunk: StreamChunk, wireModel: string): StreamChunk {
 	if (chunk.type !== "finish" || chunk.replayState === undefined) {
 		return chunk;

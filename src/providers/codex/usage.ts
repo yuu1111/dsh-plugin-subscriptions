@@ -21,7 +21,9 @@ function parseResetDate(value: unknown): number | undefined {
 }
 
 /**
- * Read available banked resets. This endpoint is private and intentionally read-only.
+ * 貯めておいたリセットクレジットのうち、利用できるものを取得する
+ *
+ * このエンドポイントは非公開で、意図的に読み取り専用としている
  *
  * @param session - Codex セッション
  * @param fetchFn - fetch 実装
@@ -78,7 +80,9 @@ export async function fetchCodexResetCredits(
 }
 
 /**
- * Spend one banked reset. The caller must already have confirmed the credit is still available.
+ * 貯めておいたリセットクレジットを 1 つ消費する
+ *
+ * 呼び出し元は、クレジットがまだ利用可能であることを事前に確認しておく
  *
  * @param session - Codex セッション
  * @param creditId - 消費するクレジットの ID
@@ -118,7 +122,7 @@ export async function consumeCodexResetCredit(
 	}
 }
 
-/** One `rate_limit.*_window` object of the wham/usage payload (subset). */
+/** wham/usage のペイロードに含まれる `rate_limit.*_window` オブジェクト 1 件（使用する部分のみ） */
 interface CodexUsageWindow {
 	used_percent?: number;
 	// Window duration in seconds (18000 = 5 hours, 604800 = 7 days).
@@ -129,7 +133,7 @@ interface CodexUsageWindow {
 	reset_after_seconds?: number;
 }
 
-/** Seconds of the canonical 5-hour session and 7-day weekly windows. */
+/** 標準のウィンドウ（5 時間のセッションと 7 日間の週次期間）の秒数 */
 const SESSION_WINDOW_SECONDS = 5 * 60 * 60;
 const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 
@@ -137,10 +141,11 @@ const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 // The usage window tracker's 5-hour and weekly classification ranges
 // use it too, through {@link matchesWindow}.
 /**
- * Classify a wham/usage window by its reported duration. The backend has been
- * observed to place the weekly lane in `primary_window` with no secondary
- * window, so slot position alone is unreliable; the caller's positional
- * fallback applies only when the duration is absent.
+ * wham/usage のウィンドウを、応答に記載された期間で分類する
+ *
+ * バックエンドが週次ウィンドウを
+ * `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されている
+ * スロットの位置だけでは判定できないため、呼び出し元は期間がない場合に限り位置で判定する
  */
 
 function codexWindowKind(
@@ -164,7 +169,7 @@ function codexWindowKind(
 	return "other";
 }
 
-/** One `credits` object of the wham/usage payload (subset). */
+/** wham/usage のペイロードに含まれる `credits` オブジェクト 1 件（使用する部分のみ） */
 interface CodexCreditBalance {
 	has_credits?: unknown;
 	unlimited?: unknown;
@@ -172,7 +177,11 @@ interface CodexCreditBalance {
 	overage_limit_reached?: unknown;
 }
 
-/** Keep a finite decimal balance; drop blanks and non-numeric values. */
+/**
+ * 有限の十進数で表された残高だけを残す
+ *
+ * 空欄や数値でない値は除外する
+ */
 function codexCreditBalanceString(value: unknown): string | undefined {
 	if (typeof value === "number" && Number.isFinite(value)) {
 		return String(value);
@@ -187,8 +196,10 @@ function codexCreditBalanceString(value: unknown): string | undefined {
 }
 
 /**
- * Map the purchased-credit object from `wham/usage`. Undefined when the
- * backend omitted it, so a missing field is not reported as a zero balance.
+ * `wham/usage` の購入済みクレジットのオブジェクトを変換する
+ *
+ * フィールドが応答になければ undefined を返し、
+ * 欠落を残高ゼロとして報告しない
  *
  * @param value - 使用量レスポンスのクレジット欄
  * @returns 解釈したクレジット残高（形式が不正なら undefined）
@@ -222,7 +233,11 @@ export function codexCreditBalance(value: unknown): CreditBalance | undefined {
 	};
 }
 
-/** Map one wham/usage window into a {@link UsageWindow}; undefined when unusable. */
+/**
+ * wham/usage のウィンドウ 1 件を {@link UsageWindow} に変換する
+ *
+ * 使用できなければ undefined を返す
+ */
 function codexUsageWindow(
 	value: unknown,
 	fallbackKind: UsageWindow["kind"],
@@ -263,18 +278,22 @@ function codexUsageWindow(
 }
 
 /**
- * Fetch the codex subscription usage from the ChatGPT backend wham/usage
- * endpoint (the source of the codex CLI `/status` rate-limit lines). The
- * windows are classified by their reported duration (`limit_window_seconds`)
- * rather than by slot, since the backend has been observed to report the
- * weekly lane as `primary_window` without a secondary window; slot order is
- * kept only as a fallback when the duration is absent. The lookup itself
- * consumes no rate-limit budget.
+ * ChatGPT バックエンドの wham/usage エンドポイントから Codex サブスクリプションの使用量を取得する
+ * Codex CLI の `/status` にあるレート制限の表示もこの情報を使う
  *
- * @param session - the stored session (used as-is; never refreshed here).
- * @param fetchFn - fetch implementation (injectable for tests).
- * @param signal - caller cancellation from the RPC transport.
- * @returns the mapped usage snapshot.
+ * ウィンドウの分類にはスロットではなく
+ * 応答に記載された期間（`limit_window_seconds`）を使う
+ *
+ * バックエンドが週次ウィンドウを
+ * `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されているため、
+ * スロット順を使うのは期間がない場合に限る
+ *
+ * この照会自体はレート制限の枠を消費しない
+ *
+ * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
+ * @param fetchFn - fetch の実装（テストで差し替え可能）
+ * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
+ * @returns 変換後の使用量スナップショット
  */
 export async function fetchCodexUsage(
 	session: CodexSession,
