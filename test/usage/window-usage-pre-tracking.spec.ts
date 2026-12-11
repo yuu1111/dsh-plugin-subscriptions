@@ -3,15 +3,15 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type { HostSessionLog } from "../../src/usage/host-events.js";
-import { PreTracking } from "../../src/usage/pre-tracking.js";
+import { buildUsageDashboard } from "../../src/usage/dashboard/usage-dashboard.js";
+import { parsePreTracking } from "../../src/usage/store/schema-parse.js";
+import type { HostSessionLog } from "../../src/usage/tracking/host-events.js";
+import { PreTracking } from "../../src/usage/tracking/pre-tracking.js";
 import {
 	foldSessions,
 	PreTrackingFolder,
-} from "../../src/usage/pre-tracking-fold.js";
-import { parsePreTracking } from "../../src/usage/schema-parse.js";
-import { buildUsageDashboard } from "../../src/usage/usage-dashboard.js";
-import type { TokenCounts } from "../../src/usage/window-types.js";
+} from "../../src/usage/tracking/pre-tracking-fold.js";
+import type { TokenCounts } from "../../src/usage/windows/window-types.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const START = Date.UTC(2026, 4, 1, 0, 0, 0); // 2026-05-01T00:00:00Z

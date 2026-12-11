@@ -7,15 +7,15 @@ import { Context } from "@deepseek-ai/cordis";
 import { registerAuthRpc } from "../../src/auth/rpc.js";
 import { defined } from "../../src/core/defined.js";
 import { noopAsync } from "../../src/core/noop.js";
+import { buildUsageDashboard } from "../../src/usage/dashboard/usage-dashboard.js";
 import { UsageService } from "../../src/usage/service.js";
-import { summarizeStored } from "../../src/usage/service-files.js";
-import { buildUsageDashboard } from "../../src/usage/usage-dashboard.js";
+import { summarizeStored } from "../../src/usage/store/service-files.js";
+import { WindowStore } from "../../src/usage/store/window-store.js";
 import { createUsageHistoryController } from "../../src/usage/usage-rpc.js";
-import { WindowStore } from "../../src/usage/window-store.js";
 import type {
 	TokenCounts,
 	WindowUsageEntry,
-} from "../../src/usage/window-types.js";
+} from "../../src/usage/windows/window-types.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 
 const DAY_MS = 24 * 60 * 60_000;

@@ -3,14 +3,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type { PreTrackingStatus } from "../../src/usage/pre-tracking.js";
 import { UsageService, type UsageStoreView } from "../../src/usage/service.js";
+import type { PreTrackingStatus } from "../../src/usage/tracking/pre-tracking.js";
 import {
 	createUsageHistoryController,
 	UsageQueryRejected,
 } from "../../src/usage/usage-rpc.js";
-import type { WindowUsageEntry } from "../../src/usage/window-types.js";
-import { buildUsageView } from "../../src/usage/window-view.js";
+import type { WindowUsageEntry } from "../../src/usage/windows/window-types.js";
+import { buildUsageView } from "../../src/usage/windows/window-view.js";
 
 const started = Date.UTC(2026, 10, 20, 19);
 const reset = Date.UTC(2026, 10, 21, 0);
@@ -209,7 +209,7 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 		},
 	};
 	const { nodeUsageFileSystem } = await import(
-		"../../src/usage/usage-files.js"
+		"../../src/usage/store/usage-files.js"
 	);
 	const service = new UsageService({
 		store,

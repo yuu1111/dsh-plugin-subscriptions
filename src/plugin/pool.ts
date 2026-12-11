@@ -16,7 +16,7 @@ import { PoolUsageTracker } from "../providers/pool/usage.js";
 import {
 	observeUsageFetchers,
 	type SnapshotObserver,
-} from "../usage/snapshot-hook.js";
+} from "../usage/tracking/snapshot-hook.js";
 import type { Runtime } from "./runtime.js";
 import type { UsageTracking } from "./usage.js";
 

@@ -3,7 +3,7 @@ import {
 	REQUIRED_BUCKETS,
 	SPLIT_BUCKETS,
 	type TokenCounts,
-} from "./window-types.js";
+} from "./windows/window-types.js";
 
 /**
  * 日ごとの合計を全日分足し合わせたモデル別の合計
@@ -95,8 +95,6 @@ export function pruneModels(models: ModelSums): ModelSums {
 
 /**
  * 日ごとに加算・減算する
- *
- * 旧形式のウィンドウの集計のうち、日付が割り当てられていない分は別に保持する
  *
  * @param a - 基準となる日別合計
  * @param b - 加減する日別合計

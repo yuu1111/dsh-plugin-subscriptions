@@ -2,7 +2,7 @@ import { useState } from "react";
 import type {
 	DashboardModelSummary,
 	DashboardProviderBreakdown,
-} from "../../../usage/dashboard-types.js";
+} from "../../../usage/dashboard/dashboard-types.js";
 import {
 	formatCompactTokens,
 	formatPercent,

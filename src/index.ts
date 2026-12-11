@@ -196,14 +196,11 @@ export function apply(ctx: Context, config: Config): void {
 			fullCatalogs,
 			poolTierIds,
 		}),
-		createUsageHistoryController(
-			usageService,
-			// The auth store's list (default first), as the card shows it; reading it refreshes no token.
-			async (provider) =>
-				(await listAccounts(provider)).map(({ key, session }) => {
-					const label = accountOf(provider, session);
-					return label === undefined ? { key } : { key, label };
-				}),
+		createUsageHistoryController(usageService, async (provider) =>
+			(await listAccounts(provider)).map(({ key, session }) => {
+				const label = accountOf(provider, session);
+				return label === undefined ? { key } : { key, label };
+			}),
 		),
 	);
 

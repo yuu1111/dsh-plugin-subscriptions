@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { defined } from "../../src/core/defined.js";
-import { parseClosed } from "../../src/usage/closed-lines.js";
-import { parseOpenFile } from "../../src/usage/schema-parse.js";
+import { parseClosed } from "../../src/usage/store/closed-lines.js";
+import { parseOpenFile } from "../../src/usage/store/schema-parse.js";
 import {
 	nodeUsageFileSystem,
 	type UsageFileSystem,
-} from "../../src/usage/usage-files.js";
-import { WindowStore } from "../../src/usage/window-store.js";
-import type { WindowUsageEntry } from "../../src/usage/window-types.js";
+} from "../../src/usage/store/usage-files.js";
+import { WindowStore } from "../../src/usage/store/window-store.js";
+import type { WindowUsageEntry } from "../../src/usage/windows/window-types.js";
 
 const t0 = Date.UTC(2026, 0, 1, 22);
 const hour = 3_600_000;
@@ -507,7 +507,9 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 });
 
 void test("sanitizeEntry remains backwards-compatible without quota % and rejects out-of-range percentages", async () => {
-	const { sanitizeEntry } = await import("../../src/usage/schema-sanitize.js");
+	const { sanitizeEntry } = await import(
+		"../../src/usage/store/schema-sanitize.js"
+	);
 	const base = {
 		v: 1,
 		id: "legacy-1",

@@ -1,6 +1,6 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useEffect, useReducer, useRef, useState } from "react";
-import type { UsageDashboardResponse } from "../../usage/dashboard-types.js";
+import type { UsageDashboardResponse } from "../../usage/dashboard/dashboard-types.js";
 import type { ClearResult } from "../../usage/service.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import {

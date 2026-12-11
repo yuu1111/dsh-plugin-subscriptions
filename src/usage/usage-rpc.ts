@@ -2,34 +2,30 @@ import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "./constants.js";
 import type {
 	UsageDashboardPayload,
 	UsageDashboardResponse,
-} from "./dashboard-types.js";
+} from "./dashboard/dashboard-types.js";
+import { buildUsageDashboard } from "./dashboard/usage-dashboard.js";
 import type {
 	AccountUsageQuery,
 	ClearResult,
 	ProviderUsageSnapshot,
 	UsageService,
 } from "./service.js";
-import type { StoredSummary } from "./service-files.js";
-import { buildUsageDashboard } from "./usage-dashboard.js";
-import type { UsageView, ViewKind } from "./view-types.js";
-import { buildUsageView } from "./window-view.js";
+import type { StoredSummary } from "./store/service-files.js";
+import type { UsageView, ViewKind } from "./windows/view-types.js";
+import { buildUsageView } from "./windows/window-view.js";
 
 /**
  * ダイアログで切り替え先に選べるアカウント 1 件
  */
 export interface UsageAccount {
 	key: string;
-	// Display identity (email or login) of a logged-in account; a removed account shows its key.
 	label?: string;
-	// False: history only, read-only, no live quota.
 	loggedIn: boolean;
 	isDefault: boolean;
 }
 
 /**
  * 認証ストアに載るログイン済みアカウント
- *
- * 既定のアカウントが先頭
  */
 export interface LoggedInAccount {
 	key: string;
@@ -52,12 +48,9 @@ export interface AccountUsagePayload {
  */
 export interface AccountUsageResponse {
 	provider: TrackedProvider;
-	// Absent when the provider has no logged-in account and no stored history.
 	account?: string;
-	// Logged-in accounts in the card's order (default first), then accounts with stored history only.
 	accounts: UsageAccount[];
 	view: UsageView;
-	// The provider's stored history, for the clear confirmation.
 	stored: StoredSummary;
 	errors: string[];
 }
@@ -80,12 +73,6 @@ export class UsageQueryRejected extends Error {}
 
 /**
  * 保存済みエントリには存在しないアカウントキー
- *
- * このキーの表示には、プロバイダーの
- * 空の状態とプロバイダー全体の合計を使う
- *
- * §4 では、アカウントが 1 件もない場合に
- * この表示を使う
  */
 const NO_ACCOUNT = "";
 
@@ -99,8 +86,6 @@ const REJECTIONS = {
 
 /**
  * ダイアログのアカウント一覧
- *
- * 先にログイン済みのアカウントをカードの表示順で並べ、次に保存済み履歴にだけあるアカウントをキー順で並べる
  */
 function usageAccounts(
 	loggedIn: readonly LoggedInAccount[],
@@ -122,17 +107,11 @@ function usageAccounts(
 
 /**
  * 表示の選択肢と完全に一致しない種別やスコープは拒否する
- *
- * スコープ付きでのみ
- * 報告される種別（モデル別ウィンドウ）には、そのスコープのどれかを指定する
- * 報告済みの組み合わせが分かるのは表示を組み立てた後なので、読み込み後に検証する
  */
 function checkReported(view: UsageView, payload: AccountUsagePayload): void {
 	if (payload.kind === undefined) {
 		return;
 	}
-	// An open pending dialog can retry after the first snapshot classifies
-	// its usage. The view has already selected a currently valid kind.
 	if (
 		payload.kind === "pending" &&
 		payload.scope === undefined &&
@@ -352,8 +331,6 @@ function failureOf(failure: unknown): Error {
 /**
  * @param service - 使用量を読み込むサービス
  * @param loggedInAccounts - プロバイダーのログイン済みアカウント
- *   既定のアカウントが先頭
- *   ストアを読み取るだけで、トークンの更新は行わない
  * @param now - ダッシュボードのテストで実行時刻に依存しないよう、時計を差し替えるためのオプション
  * @returns 使用量履歴のコントローラー
  */

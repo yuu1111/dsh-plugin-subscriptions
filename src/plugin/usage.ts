@@ -1,9 +1,9 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { RequestEnd } from "../core/request-end.js";
-import type { HostSessionQuery } from "../usage/host-events.js";
-import { PreTracking } from "../usage/pre-tracking.js";
 import { UsageService } from "../usage/service.js";
-import { WindowStore } from "../usage/window-store.js";
+import { WindowStore } from "../usage/store/window-store.js";
+import type { HostSessionQuery } from "../usage/tracking/host-events.js";
+import { PreTracking } from "../usage/tracking/pre-tracking.js";
 
 /**
  * 使用量の追跡に使うストア・サービス・リクエスト終了フック

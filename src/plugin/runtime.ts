@@ -27,7 +27,7 @@ import { ImageAccountPool } from "../providers/pool/image.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import type { ProviderSettingsStore } from "../settings/provider-settings.js";
 import type { HostPathMapper } from "../translate/resolved.js";
-import type { UsageFetchers } from "../usage/snapshot-hook.js";
+import type { UsageFetchers } from "../usage/tracking/snapshot-hook.js";
 import type { SpeedState } from "./speed.js";
 import type { UsageTracking } from "./usage.js";
 

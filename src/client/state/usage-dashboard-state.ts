@@ -1,7 +1,7 @@
 import type {
 	DashboardRange,
 	UsageDashboardResponse,
-} from "../../usage/dashboard-types.js";
+} from "../../usage/dashboard/dashboard-types.js";
 import type { TrackedProvider } from "../../usage/usage-schema.js";
 
 /**

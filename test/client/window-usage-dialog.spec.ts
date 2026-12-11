@@ -27,7 +27,7 @@ import {
 	usageDashboardReducer as reduce,
 } from "../../src/client/state/usage-dashboard-state.js";
 import { noop } from "../../src/core/noop.js";
-import type { UsageDashboardResponse } from "../../src/usage/dashboard-types.js";
+import type { UsageDashboardResponse } from "../../src/usage/dashboard/dashboard-types.js";
 import { interpolate } from "../support/interpolate.js";
 
 const { SubscriptionsPage } = await import(

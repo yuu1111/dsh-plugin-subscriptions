@@ -1,6 +1,6 @@
-import type { DashboardDailyBucket } from "../../usage/dashboard-types.js";
+import type { DashboardDailyBucket } from "../../usage/dashboard/dashboard-types.js";
 import type { TrackedProvider } from "../../usage/usage-schema.js";
-import type { KindOption, ViewMarker } from "../../usage/view-types.js";
+import type { KindOption, ViewMarker } from "../../usage/windows/view-types.js";
 import type { SubscriptionsKey } from "../i18n/locales.js";
 
 /**

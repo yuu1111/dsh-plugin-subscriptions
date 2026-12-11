@@ -1,4 +1,4 @@
-import type { TokenTotals } from "../../../usage/dashboard-types.js";
+import type { TokenTotals } from "../../../usage/dashboard/dashboard-types.js";
 
 /**
  * トークン内訳を最大値に対する割合の積み上げバーで表示する

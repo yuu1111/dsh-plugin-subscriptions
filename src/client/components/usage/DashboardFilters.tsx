@@ -1,4 +1,4 @@
-import type { UsageDashboardResponse } from "../../../usage/dashboard-types.js";
+import type { UsageDashboardResponse } from "../../../usage/dashboard/dashboard-types.js";
 import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import {
 	accountLabel,

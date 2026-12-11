@@ -1,4 +1,4 @@
-import type { DashboardActiveWindow } from "../../usage/dashboard-types.js";
+import type { DashboardActiveWindow } from "../../usage/dashboard/dashboard-types.js";
 import {
 	formatCycleTimeRange,
 	formatRelativeDuration,

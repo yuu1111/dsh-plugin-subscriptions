@@ -1,4 +1,4 @@
-import type { UsageDashboardResponse } from "../../../usage/dashboard-types.js";
+import type { UsageDashboardResponse } from "../../../usage/dashboard/dashboard-types.js";
 import type { Translate } from "../../lib/usage-format.js";
 import type { UsageDashboardAction } from "../../state/usage-dashboard-state.js";
 

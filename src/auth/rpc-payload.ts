@@ -9,10 +9,10 @@ import {
 	DASHBOARD_RANGES,
 	type DashboardRange,
 	type UsageDashboardPayload,
-} from "../usage/dashboard-types.js";
+} from "../usage/dashboard/dashboard-types.js";
 import type { AccountUsagePayload } from "../usage/usage-rpc.js";
-import { VIEW_KINDS } from "../usage/view-types.js";
-import { isTrackedProvider } from "../usage/window-classify.js";
+import { VIEW_KINDS } from "../usage/windows/view-types.js";
+import { isTrackedProvider } from "../usage/windows/window-classify.js";
 import { BadRequest, Unsupported } from "./rpc-errors.js";
 import type { LoginMethod } from "./rpc-types.js";
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { DashboardActiveWindow } from "../../../usage/dashboard-types.js";
+import type { DashboardActiveWindow } from "../../../usage/dashboard/dashboard-types.js";
 import {
 	CHART_H,
 	CHART_W,

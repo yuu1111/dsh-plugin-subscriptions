@@ -3,7 +3,7 @@ import type {
 	DashboardDailyBucket,
 	DashboardModelSummary,
 	DashboardProviderBreakdown,
-} from "../../../usage/dashboard-types.js";
+} from "../../../usage/dashboard/dashboard-types.js";
 import {
 	computeNiceTicks,
 	formatCompactTokens,

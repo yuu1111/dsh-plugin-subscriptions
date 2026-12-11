@@ -116,7 +116,9 @@ export const Config: z<Config> = z.object({
 	}),
 });
 
-/** プロバイダーのモデル一覧に設定で上書きがない場合に使う組み込みカタログ */
+/**
+ * プロバイダーのモデル一覧に設定で上書きがない場合に使う組み込みカタログ
+ */
 const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 	codex: [
 		{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" },
@@ -173,7 +175,6 @@ const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 			inputModalities: ["text", "image"],
 		},
 	],
-	// Static fallback only; the authenticated fetchAvailableModels response wins.
 	antigravity: [
 		{
 			id: "gemini-3-flash",
