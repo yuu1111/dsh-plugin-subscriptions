@@ -1,7 +1,3 @@
-/**
- * image_generate のエンドポイント定数、リクエスト本文の組み立て、参照画像の解決、レスポンスの解析
- */
-
 import type {
 	AttachmentStore,
 	ImageAttachmentRef,
@@ -162,7 +158,6 @@ export async function resolveReferenceImages(
 
 /**
  * ツール引数から Codex のリクエスト本文を組み立てる
- * プロンプトが空でないことは、スキーマ DSL では表現できないためここで検証する
  *
  * @param args - ツール引数
  * @returns 画像生成のリクエスト本文
@@ -224,8 +219,6 @@ function grokQuality(
 
 /**
  * 同じツール引数から Grok のリクエスト本文を組み立てる
- * `size` は最も近い `aspect_ratio` に対応づけ、`quality` は Grok の low と medium に合わせる
- * （`high` → `medium`、`auto` → プロバイダーの既定値）
  *
  * @param args - ツール引数
  * @returns Grok 画像生成のリクエスト本文
@@ -259,7 +252,6 @@ export interface GeneratedImage {
 
 /**
  * 画像生成レスポンスを解析し、デコード可能な画像を取り出す
- * 本文に使用可能な `b64_json` の項目がなければ例外を投げる
  *
  * @param payload - レスポンス JSON
  * @returns 取り出した生成画像の配列
@@ -303,10 +295,6 @@ export type GeneratedImageMediaType = "image/png" | "image/jpeg" | "image/webp";
 
 /**
  * 生成画像のマジックバイトからメディアタイプを判定する
- *
- * Codex は PNG を返すが、
- * Grok の形式は文書化されていないため、実際のバイト列で判定する
- * 判定できない場合は、従来どおり PNG として扱う
  *
  * @param data - 画像のバイト列
  * @returns 先頭バイトから判定したメディアタイプ
@@ -370,7 +358,9 @@ export function imageGenerateContent(
 	];
 }
 
-/** モデルに渡す内容と UI カードで共用する、画像生成 1 回分のテキスト要約 */
+/**
+ * モデルに渡す内容と UI カードで共用する、画像生成 1 回分のテキスト要約
+ */
 function imageGenerateText(value: ImageGenerateValue): ContentBlock {
 	const text =
 		`Saved ${value.paths.length} image(s):\n${value.paths.map((path) => `- ${path}`).join("\n")}` +

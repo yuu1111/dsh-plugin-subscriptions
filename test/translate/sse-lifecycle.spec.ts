@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { streamResponses } from "../../src/translate/responses-stream.js";
+import { streamResponses } from "../../src/translate/openai/responses-stream.js";
 import { parseSse } from "../../src/translate/sse.js";
 
 for (const stop of [

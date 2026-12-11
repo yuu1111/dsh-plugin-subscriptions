@@ -1,11 +1,11 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import { toChatTools } from "../../translate/chat-completions-messages.js";
 import {
 	isCopilotGeminiModel,
 	sanitizeCopilotGeminiChatTools,
-} from "../../translate/copilot-gemini-schema.js";
-import type { ResponsesRequestInput } from "../../translate/responses.js";
-import { toResponsesTools } from "../../translate/responses.js";
+} from "../../translate/gemini/copilot-schema.js";
+import { toChatTools } from "../../translate/openai/chat-completions-messages.js";
+import type { ResponsesRequestInput } from "../../translate/openai/responses.js";
+import { toResponsesTools } from "../../translate/openai/responses.js";
 import {
 	sanitizeCopilotChatMessages,
 	sanitizeCopilotResponsesInput,

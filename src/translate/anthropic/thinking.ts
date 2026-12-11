@@ -1,10 +1,7 @@
 import type { LlmError } from "@deepseek-ai/dsh-llm";
-import { replayDigest, responseContentDigest } from "./anthropic-digest.js";
-import type {
-	AnthropicReplayResponse,
-	ThinkingBinding,
-} from "./anthropic-types.js";
-import type { TranslatableMessage } from "./resolved.js";
+import type { TranslatableMessage } from "../resolved.js";
+import { replayDigest, responseContentDigest } from "./digest.js";
+import type { AnthropicReplayResponse, ThinkingBinding } from "./types.js";
 
 /**
  * 1件のリクエストで推論を再送するための情報

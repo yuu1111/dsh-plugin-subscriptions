@@ -13,7 +13,7 @@ import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import { isRecord } from "../../../src/core/is-record.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
-import type { PromptCacheTtl } from "../../../src/translate/anthropic-cache.js";
+import type { PromptCacheTtl } from "../../../src/translate/anthropic/cache.js";
 import { requestBody } from "../../support/request-info.js";
 
 const session: ClaudeSession = {

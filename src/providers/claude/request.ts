@@ -1,16 +1,16 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import type { PromptCacheTtl } from "../../translate/anthropic-cache.js";
-import { requestBaseDigest } from "../../translate/anthropic-digest.js";
+import type { PromptCacheTtl } from "../../translate/anthropic/cache.js";
+import { requestBaseDigest } from "../../translate/anthropic/digest.js";
 import {
 	assembleAnthropicMessages,
 	markMessageCache,
-} from "../../translate/anthropic-messages.js";
-import { toAnthropicSystem } from "../../translate/anthropic-system.js";
+} from "../../translate/anthropic/messages.js";
+import { toAnthropicSystem } from "../../translate/anthropic/system.js";
 import {
 	toAnthropicTools,
 	toAnthropicToolsDeferred,
-} from "../../translate/anthropic-tools.js";
-import type { ThinkingBinding } from "../../translate/anthropic-types.js";
+} from "../../translate/anthropic/tools.js";
+import type { ThinkingBinding } from "../../translate/anthropic/types.js";
 import type {
 	ImageRequestLimit,
 	TranslatableMessage,

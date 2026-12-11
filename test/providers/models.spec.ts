@@ -38,7 +38,7 @@ import { PoolAdapter } from "../../src/providers/pool/adapter.js";
 import { poolKey } from "../../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../src/providers/pool/usage.js";
-import { toResponsesInput } from "../../src/translate/responses.js";
+import { toResponsesInput } from "../../src/translate/openai/responses.js";
 import { requestUrl } from "../support/request-info.js";
 
 const STATIC_CODEX = [{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" }];

@@ -3,8 +3,8 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 import type {
 	ResolvedToolResultBlock,
 	TranslatableMessage,
-} from "./resolved.js";
-import { withToolResultImages } from "./resolved.js";
+} from "../resolved.js";
+import { withToolResultImages } from "../resolved.js";
 
 /**
  * 1件の Responses リクエスト向けに組み立てた `instructions` と `input` の組

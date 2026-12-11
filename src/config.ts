@@ -6,8 +6,8 @@ import type { AntigravityRuntimeConfig } from "./providers/antigravity/config.js
 import type { ModelEntry } from "./providers/base/models.js";
 import { validateModels } from "./providers/base/models.js";
 import type { PoolMemberRef } from "./providers/pool/family.js";
-import type { PromptCacheTtl } from "./translate/anthropic-cache.js";
-import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic-cache.js";
+import type { PromptCacheTtl } from "./translate/anthropic/cache.js";
+import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic/cache.js";
 
 /**
  * プラグイン名

@@ -1,6 +1,6 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import type { ResponsesRequestInput } from "../../translate/responses.js";
-import { toResponsesTools } from "../../translate/responses.js";
+import type { ResponsesRequestInput } from "../../translate/openai/responses.js";
+import { toResponsesTools } from "../../translate/openai/responses.js";
 
 /**
  * xAI Responses のリクエスト本文を組み立てる（{@link codexRequestBody} と同様にテスト用に公開する）

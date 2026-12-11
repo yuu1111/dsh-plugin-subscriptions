@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { defined } from "../../core/defined.js";
 import { isRecord } from "../../core/is-record.js";
-import type { ResponsesRequestInput } from "../../translate/responses.js";
+import type { ResponsesRequestInput } from "../../translate/openai/responses.js";
 import { COPILOT_UNKNOWN_TOOL_OUTCOME } from "./constants.js";
 
 const COPILOT_CHAT_CALL_ID_MAX_LENGTH = 40;

@@ -12,10 +12,10 @@
  * 変更せず、Gemini 以外のモデルにも手を加えない
  */
 
-import { isRecord } from "../core/is-record.js";
-import type { Schema } from "./gemini-schema-common.js";
-import { normalizeNode } from "./gemini-schema-normalize.js";
-import { preprocessSchema } from "./gemini-schema-preprocess.js";
+import { isRecord } from "../../core/is-record.js";
+import type { Schema } from "./schema-common.js";
+import { normalizeNode } from "./schema-normalize.js";
+import { preprocessSchema } from "./schema-preprocess.js";
 
 /**
  * Copilot のモデル識別子が Gemini モデルを指定しているか判定する

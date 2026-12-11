@@ -10,8 +10,8 @@ import {
 	LlmError,
 	QUOTA_EXCEEDED_CODE,
 } from "@deepseek-ai/dsh-llm";
-import { isAbsent } from "../core/is-absent.js";
-import { isRecord } from "../core/is-record.js";
+import { isAbsent } from "../../core/is-absent.js";
+import { isRecord } from "../../core/is-record.js";
 
 /**
  * この変換処理が読み取る Responses SSE イベントの型のサブセット

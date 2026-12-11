@@ -1,13 +1,13 @@
 import type { ContentBlock, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../core/compat.js";
+import { ToolCallId } from "../../core/compat.js";
+import { parseSse } from "../sse.js";
 import type { ResponsesStreamEvent } from "./responses-events.js";
 import {
 	isResponsesStreamEvent,
 	mapResponsesUsage,
 	responsesFailure,
 } from "./responses-events.js";
-import { parseSse } from "./sse.js";
 
 /** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
 interface OpenBlock {

@@ -5,7 +5,7 @@ import {
 	isCopilotGeminiModel,
 	sanitizeCopilotGeminiChatTools,
 	sanitizeCopilotGeminiSchema,
-} from "../../src/translate/copilot-gemini-schema.js";
+} from "../../src/translate/gemini/copilot-schema.js";
 
 void test("isCopilotGeminiModel matches bare and prefixed Gemini model IDs only", () => {
 	assert.equal(isCopilotGeminiModel("gemini-4-hydrogen"), true);

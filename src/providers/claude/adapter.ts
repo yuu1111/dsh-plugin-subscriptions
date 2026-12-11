@@ -27,9 +27,9 @@ import {
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
-import { streamAnthropic } from "../../translate/anthropic-stream.js";
-import { isRefusedThinkingError } from "../../translate/anthropic-thinking.js";
-import type { ThinkingBinding } from "../../translate/anthropic-types.js";
+import { streamAnthropic } from "../../translate/anthropic/stream.js";
+import { isRefusedThinkingError } from "../../translate/anthropic/thinking.js";
+import type { ThinkingBinding } from "../../translate/anthropic/types.js";
 import {
 	hostSupportsImageOffload,
 	IMAGE_OFFLOAD_REQUIRED,

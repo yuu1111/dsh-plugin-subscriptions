@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { isRecord } from "../core/is-record.js";
-import type { TranslatableMessage } from "./resolved.js";
+import { isRecord } from "../../core/is-record.js";
+import type { TranslatableMessage } from "../resolved.js";
 
 /**
  * ツール呼び出しの生の JSON 引数を、Anthropic の `input` が取るオブジェクト形式へ変換する

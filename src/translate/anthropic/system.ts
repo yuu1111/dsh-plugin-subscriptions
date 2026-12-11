@@ -1,9 +1,9 @@
+import type { TranslatableMessage } from "../resolved.js";
 import {
 	CLAUDE_CODE_IDENTITY,
 	cacheControl,
 	type PromptCacheTtl,
-} from "./anthropic-cache.js";
-import type { TranslatableMessage } from "./resolved.js";
+} from "./cache.js";
 
 /**
  * 最初の非システムメッセージのインデックス

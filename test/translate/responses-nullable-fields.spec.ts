@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isResponsesStreamEvent } from "../../src/translate/responses-events.js";
-import { streamResponses } from "../../src/translate/responses-stream.js";
+import { isResponsesStreamEvent } from "../../src/translate/openai/responses-events.js";
+import { streamResponses } from "../../src/translate/openai/responses-stream.js";
 
 const bodyOf = (events: readonly unknown[]): ReadableStream<Uint8Array> => {
 	const text = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");

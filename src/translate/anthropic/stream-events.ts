@@ -1,4 +1,4 @@
-import { isRecord } from "../core/is-record.js";
+import { isRecord } from "../../core/is-record.js";
 
 /**
  * この変換処理が読み取る Anthropic SSE イベントの型のサブセット

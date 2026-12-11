@@ -9,21 +9,18 @@ import {
 	EMPTY_RESPONSE_CODE,
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../core/compat.js";
-import {
-	REDACTED_THINKING_TEXT,
-	responseContentDigest,
-} from "./anthropic-digest.js";
+import { ToolCallId } from "../../core/compat.js";
+import { parseSse } from "../sse.js";
+import { REDACTED_THINKING_TEXT, responseContentDigest } from "./digest.js";
 import {
 	type AnthropicStreamEvent,
 	parseStreamEvent,
-} from "./anthropic-stream-events.js";
+} from "./stream-events.js";
 import type {
 	AnthropicBlockReplay,
 	AnthropicReplayResponse,
 	ThinkingBinding,
-} from "./anthropic-types.js";
-import { parseSse } from "./sse.js";
+} from "./types.js";
 
 /** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
 interface OpenBlock {

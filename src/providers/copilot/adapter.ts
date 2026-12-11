@@ -40,16 +40,16 @@ import {
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
-import { streamChatCompletions } from "../../translate/chat-completions.js";
-import { toChatMessages } from "../../translate/chat-completions-messages.js";
+import { streamChatCompletions } from "../../translate/openai/chat-completions.js";
+import { toChatMessages } from "../../translate/openai/chat-completions-messages.js";
+import type { ReasoningReplayItem } from "../../translate/openai/responses.js";
+import { toResponsesInput } from "../../translate/openai/responses.js";
+import { streamResponses } from "../../translate/openai/responses-stream.js";
 import type {
 	TranslatableBlock,
 	TranslatableMessage,
 } from "../../translate/resolved.js";
 import { resolveImages } from "../../translate/resolved.js";
-import type { ReasoningReplayItem } from "../../translate/responses.js";
-import { toResponsesInput } from "../../translate/responses.js";
-import { streamResponses } from "../../translate/responses-stream.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";
 import {

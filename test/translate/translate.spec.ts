@@ -20,28 +20,28 @@ import { ToolCallId } from "../../src/core/compat.js";
 import {
 	CLAUDE_CODE_IDENTITY,
 	cacheControl,
-} from "../../src/translate/anthropic-cache.js";
+} from "../../src/translate/anthropic/cache.js";
 import {
 	markMessageCache,
 	toAnthropicMessages,
-} from "../../src/translate/anthropic-messages.js";
-import { AnthropicStreamTranslator } from "../../src/translate/anthropic-stream.js";
-import type { AnthropicStreamEvent } from "../../src/translate/anthropic-stream-events.js";
-import { toAnthropicSystem } from "../../src/translate/anthropic-system.js";
-import { toAnthropicTools } from "../../src/translate/anthropic-tools.js";
-import type { AnthropicMessage } from "../../src/translate/anthropic-types.js";
-import { toChatMessages } from "../../src/translate/chat-completions-messages.js";
+} from "../../src/translate/anthropic/messages.js";
+import { AnthropicStreamTranslator } from "../../src/translate/anthropic/stream.js";
+import type { AnthropicStreamEvent } from "../../src/translate/anthropic/stream-events.js";
+import { toAnthropicSystem } from "../../src/translate/anthropic/system.js";
+import { toAnthropicTools } from "../../src/translate/anthropic/tools.js";
+import type { AnthropicMessage } from "../../src/translate/anthropic/types.js";
+import { toChatMessages } from "../../src/translate/openai/chat-completions-messages.js";
+import type { ReasoningReplayItem } from "../../src/translate/openai/responses.js";
+import {
+	toResponsesInput,
+	toResponsesTools,
+} from "../../src/translate/openai/responses.js";
+import type { ResponsesStreamEvent } from "../../src/translate/openai/responses-events.js";
+import { ResponsesStreamTranslator } from "../../src/translate/openai/responses-stream.js";
 import {
 	resolveImages,
 	type TranslatableMessage,
 } from "../../src/translate/resolved.js";
-import type { ReasoningReplayItem } from "../../src/translate/responses.js";
-import {
-	toResponsesInput,
-	toResponsesTools,
-} from "../../src/translate/responses.js";
-import type { ResponsesStreamEvent } from "../../src/translate/responses-events.js";
-import { ResponsesStreamTranslator } from "../../src/translate/responses-stream.js";
 
 let messageCounter = 0;
 

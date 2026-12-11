@@ -1,7 +1,12 @@
 import type { Hash } from "node:crypto";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../core/compat.js";
-import { defined } from "../core/defined.js";
+import { ToolCallId } from "../../core/compat.js";
+import { defined } from "../../core/defined.js";
+import type {
+	ResolvedToolResultBlock,
+	TranslatableBlock,
+	TranslatableMessage,
+} from "../resolved.js";
 import {
 	CACHE_BLOCK_STRIDE,
 	cacheControl,
@@ -9,28 +14,23 @@ import {
 	type PromptCacheTtl,
 	SYSTEM_REMINDER_CLOSE,
 	SYSTEM_REMINDER_OPEN,
-} from "./anthropic-cache.js";
+} from "./cache.js";
 import {
 	hashBlock,
 	isThinkingBlock,
 	prefixDigest,
 	prefixHash,
 	toolUseWireBlock,
-} from "./anthropic-digest.js";
-import { conversationStart } from "./anthropic-system.js";
+} from "./digest.js";
+import { conversationStart } from "./system.js";
 import {
 	type ReplayHistory,
 	replayHistory,
 	selectThinking,
 	type ThinkingReplayContext,
-} from "./anthropic-thinking.js";
-import { anthropicToolIds, toolMessageCallId } from "./anthropic-tool-ids.js";
-import type { AnthropicMessage, ThinkingBinding } from "./anthropic-types.js";
-import type {
-	ResolvedToolResultBlock,
-	TranslatableBlock,
-	TranslatableMessage,
-} from "./resolved.js";
+} from "./thinking.js";
+import { anthropicToolIds, toolMessageCallId } from "./tool-ids.js";
+import type { AnthropicMessage, ThinkingBinding } from "./types.js";
 
 /**
  * 送信するメッセージと、その応答に記録する必要がある関連付け情報

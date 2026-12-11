@@ -1,5 +1,5 @@
-import { isRecord } from "../core/is-record.js";
-import type { Schema } from "./gemini-schema-common.js";
+import { isRecord } from "../../core/is-record.js";
+import type { Schema } from "./schema-common.js";
 
 const MAX_REF_DEPTH = 32;
 

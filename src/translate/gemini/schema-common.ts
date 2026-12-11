@@ -1,4 +1,4 @@
-import { isRecord } from "../core/is-record.js";
+import { isRecord } from "../../core/is-record.js";
 
 /**
  * Copilot Gemini スキーマ整形で共有するスキーマ型 キー名から値への対応を表す

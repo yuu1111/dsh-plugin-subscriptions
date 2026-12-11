@@ -1,5 +1,5 @@
-import type { ReasoningReplayItem } from "../../translate/responses.js";
-import type { ResponsesStreamEvent } from "../../translate/responses-events.js";
+import type { ReasoningReplayItem } from "../../translate/openai/responses.js";
+import type { ResponsesStreamEvent } from "../../translate/openai/responses-events.js";
 
 /**
  * 完了済み推論アイテムの再送用データ

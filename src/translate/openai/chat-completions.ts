@@ -10,8 +10,8 @@ import type {
 	TokenUsage,
 } from "@deepseek-ai/dsh-llm";
 import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../core/compat.js";
-import { parseSse } from "./sse.js";
+import { ToolCallId } from "../../core/compat.js";
+import { parseSse } from "../sse.js";
 
 /**
  * この変換処理が読み取る Chat Completions チャンクの型のサブセット

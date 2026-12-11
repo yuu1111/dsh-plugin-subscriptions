@@ -1420,7 +1420,7 @@ void test("Codex stream overload preserves the reported seconds through pool exh
 	const now = Date.now();
 	t.mock.timers.enable({ apis: ["Date"], now });
 	const { ResponsesStreamTranslator } = await import(
-		"../../../src/translate/responses-stream.js"
+		"../../../src/translate/openai/responses-stream.js"
 	);
 	const codex = new FakeAdapter(() =>
 		serveThrowing(() => {

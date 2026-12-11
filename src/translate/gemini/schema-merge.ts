@@ -1,11 +1,11 @@
-import { defined } from "../core/defined.js";
-import { isRecord } from "../core/is-record.js";
+import { defined } from "../../core/defined.js";
+import { isRecord } from "../../core/is-record.js";
 import {
 	NUMERIC_TYPES,
 	SCALAR_TYPES,
 	type Schema,
 	uniqueStrings,
-} from "./gemini-schema-common.js";
+} from "./schema-common.js";
 
 /**
  * 同じ型のブランチをまとめるときに引き継ぐ注釈

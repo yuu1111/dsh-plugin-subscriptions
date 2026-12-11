@@ -1,4 +1,4 @@
-import { isRecord } from "../core/is-record.js";
+import { isRecord } from "../../core/is-record.js";
 import {
 	absorbIntersection,
 	appendDescription,
@@ -7,11 +7,8 @@ import {
 	SCALAR_TYPES,
 	type Schema,
 	uniqueStrings,
-} from "./gemini-schema-common.js";
-import {
-	mergeUnionBranches,
-	type UnionAnnotations,
-} from "./gemini-schema-merge.js";
+} from "./schema-common.js";
+import { mergeUnionBranches, type UnionAnnotations } from "./schema-merge.js";
 
 /** 生のスキーマノードが JSON Schema の `null` だけを表すか判定する */
 function isNullSchema(value: unknown): boolean {

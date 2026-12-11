@@ -8,8 +8,8 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 import type {
 	ResolvedToolResultBlock,
 	TranslatableMessage,
-} from "./resolved.js";
-import { withToolResultImages } from "./resolved.js";
+} from "../resolved.js";
+import { withToolResultImages } from "../resolved.js";
 
 /** `tool` メッセージ用に、ツール結果の内容をプレーンテキストにまとめる */
 function toolResultText(block: ResolvedToolResultBlock): string {

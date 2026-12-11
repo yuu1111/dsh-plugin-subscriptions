@@ -1,8 +1,8 @@
 import { createHash, type Hash } from "node:crypto";
 import type { ContentBlock } from "@deepseek-ai/dsh-llm";
-import { isRecord } from "../core/is-record.js";
-import { parseToolInput } from "./anthropic-tool-ids.js";
-import type { TranslatableBlock } from "./resolved.js";
+import { isRecord } from "../../core/is-record.js";
+import type { TranslatableBlock } from "../resolved.js";
+import { parseToolInput } from "./tool-ids.js";
 
 /**
  * 推論内容を読み取れない `redacted_thinking` ブロックを表すハーネスのテキスト

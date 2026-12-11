@@ -2,7 +2,7 @@ import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { ClaudeSession } from "../../auth/session-types.js";
 import type { FetchFn } from "../../core/async.js";
 import type { RateLimitWait } from "../../core/rate-limit.js";
-import type { PromptCacheTtl } from "../../translate/anthropic-cache.js";
+import type { PromptCacheTtl } from "../../translate/anthropic/cache.js";
 import type { HostPathMapper } from "../../translate/resolved.js";
 import type { AccountTokenManager } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
