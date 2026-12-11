@@ -68,8 +68,6 @@ function rebindReplay(
 		const { replayState: _discarded, ...withoutReplay } = source;
 		return { ...message, source: withoutReplay };
 	}
-	// Unwrapped older histories retain their existing direct-route behavior.
-	// An alias alone cannot identify which concrete member produced old replay.
 	if (source.provider === options.provider && source.model === model) {
 		return message;
 	}
@@ -147,7 +145,7 @@ export async function* streamAccountWithReplay(
 					finishedAt: Date.now(),
 				});
 			} catch {
-				// Tracking must never alter the stream (HOOK-NONBLOCK); the observer warns itself.
+				/* 利用状況の記録失敗で、生成結果や生成時のエラーを上書きしない */
 			}
 		}
 	}

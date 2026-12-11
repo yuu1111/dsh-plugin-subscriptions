@@ -32,8 +32,6 @@ void test("media tool views render the preparing phase before arguments are avai
 		[ImageGenerateToolview, "image_generate"],
 		[VideoGenerateToolview, "video_generate"],
 	] as const) {
-		// `args` is required on every tool-call head since DSH 0.2.1-rc.2; EMPTY is
-		// the honest view for a call whose arguments have not arrived yet.
 		const block = {
 			phase: "preparing" as const,
 			callId: "media-call",

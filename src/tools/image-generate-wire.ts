@@ -253,9 +253,7 @@ export function buildGrokImageGenerateBody(
  * レスポンスからデコードした生成画像 1 枚
  */
 export interface GeneratedImage {
-	// PNG bytes.
 	data: Buffer;
-	// Provider-revised prompt, when the response carries one.
 	revisedPrompt?: string;
 }
 

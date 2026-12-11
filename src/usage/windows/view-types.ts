@@ -18,8 +18,6 @@ export interface KindOption {
 
 /**
  * 表示順に並べたマーカー ID
- *
- * "estimated" マーカーもローリング期間もない
  */
 export const VIEW_MARKERS = [
 	"window0-tracking-start",
@@ -46,25 +44,18 @@ export interface ViewWindow {
 	kind: ViewKind;
 	scope?: string;
 	window0: boolean;
-	// Absent on Window 0.
 	startsAt?: number;
 	countedFrom: number;
-	// `endedAt ?? resetsAt`; absent when neither is known (an open Window 0, boundaries not known yet).
 	end?: number;
 	resetsAt?: number;
 	status: WindowUsageEntry["status"];
-	// The newest window of its kind and scope.
 	current: boolean;
 	oldest: boolean;
-	// Latest observed provider quota utilization for this window (0–100), when reported.
 	quotaUsedPercent?: number;
-	// Peak observed provider quota utilization during this window (0–100), when reported.
 	quotaPeakPercent?: number;
 	markers: ViewMarker[];
 	models: ModelSums;
-	// UTC day -> per-model totals inside this window only.
 	days: DaySums;
-	// The stored entries shown as this window; more than one when merged.
 	entryIds: string[];
 }
 
@@ -81,9 +72,7 @@ export type ProviderTotalView =
 export interface ViewInput {
 	provider: TrackedProvider;
 	account: string;
-	// Every stored entry of the provider: any account, open and closed, possibly one id twice.
 	entries: readonly WindowUsageEntry[];
-	// What the account's latest snapshot reported; `[]` before its first snapshot or when unknown.
 	observed: readonly ObservedWindow[];
 	trackingStartedAt: number;
 	clearedAt?: number;
@@ -96,7 +85,6 @@ export interface ViewInput {
 export interface ViewQuery {
 	kind?: ViewKind;
 	scope?: string;
-	// "The window containing this instant". Omitted: the current window.
 	at?: number;
 }
 
@@ -108,24 +96,17 @@ export interface UsageView {
 	account: string;
 	kinds: KindOption[];
 	selected?: KindOption;
-	// Absent: "no window".
 	window?: ViewWindow;
-	// `countedFrom` of the nearest older window; absent at the oldest.
 	previousAt?: number;
-	// `countedFrom` of the nearest newer window; absent at the current one.
 	nextAt?: number;
-	// Set only when the account has no visible window in any kind.
 	empty?: "no-usage" | "cleared" | "not-observed";
 	clearedAt?: number;
 	trackingStartedAt: number;
-	// The before-tracking block, independent of the selected window.
 	providerTotal: ProviderTotalView;
 }
 
 /**
  * セレクターの順に並べた全表示種別
- *
- * 観測待ちのウィンドウ 0 は最後に表示する（"Not observed yet"）
  */
 export const VIEW_KINDS: readonly ViewKind[] = [
 	"5h",

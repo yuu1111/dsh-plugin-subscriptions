@@ -45,15 +45,9 @@ export function stickyKey(
  * セッション固定とプールのスナップショットを持つアダプターの基底
  */
 export abstract class PoolState extends LlmAdapter {
-	// sessionId|poolId → member key of the last member that served a chunk.
 	protected readonly sticky = new Map<string, string>();
-	// Messages already warned about — configuration diagnostics repeat every request otherwise.
 	protected readonly warned = new Set<string>();
 
-	// Short-lived pools snapshot. `owns()` runs on every resolveModel — the
-	// model picker issues one per entry — and pool assembly touches every
-	// provider's catalog and account store, so recompute at most this often.
-	// Auth changes bump {@link generation} so a stale snapshot cannot land.
 	protected poolsCache:
 		| { at: number; pools: Map<string, PoolDefinition> }
 		| undefined;
@@ -64,14 +58,12 @@ export abstract class PoolState extends LlmAdapter {
 		super();
 	}
 
-	// Drop the pools snapshot so the next read reflects the current accounts.
 	invalidate(): void {
 		this.generation += 1;
 		this.poolsCache = undefined;
 		this.poolsInflight = undefined;
 	}
 
-	// Warn once per distinct message (pools() runs on every request).
 	protected warnOnce(message: string): void {
 		if (this.warned.has(message)) {
 			return;
@@ -80,7 +72,6 @@ export abstract class PoolState extends LlmAdapter {
 		this.options.onWarn(message);
 	}
 
-	// Drop members whose adapter is not registered (copy — caller state is shared).
 	protected usable(
 		pools: Map<string, PoolDefinition>,
 	): Map<string, PoolDefinition> {
@@ -98,14 +89,12 @@ export abstract class PoolState extends LlmAdapter {
 		return result;
 	}
 
-	// Account pools (auto-aggregated plus config overrides) with usable members.
 	protected async familyPools(): Promise<Map<string, PoolDefinition>> {
 		return this.usable(
 			new Map<string, PoolDefinition>(await this.options.families()),
 		);
 	}
 
-	// All pools (account pools merged with extra tiers) with usable members.
 	protected async pools(): Promise<Map<string, PoolDefinition>> {
 		const cached = this.poolsCache;
 		if (cached !== undefined && Date.now() - cached.at < POOLS_CACHE_TTL_MS) {
@@ -125,7 +114,6 @@ export abstract class PoolState extends LlmAdapter {
 		return this.poolsInflight;
 	}
 
-	// Recompute the pools snapshot (account pools merged with extra tiers).
 	protected async assemblePools(): Promise<Map<string, PoolDefinition>> {
 		const pools = await this.familyPools();
 		for (const [id, members] of Object.entries(this.options.tiers)) {
@@ -145,9 +133,6 @@ export abstract class PoolState extends LlmAdapter {
 		return this.usable(pools);
 	}
 
-	// Resolve every member's account (config members may omit it to mean "the
-	// default account") and drop members with no resolvable login. Duplicates
-	// collapse — an explicitly pinned account and the default may coincide.
 	protected async concrete(
 		members: readonly PoolMemberRef[],
 	): Promise<ConcretePoolMember[]> {
@@ -177,7 +162,6 @@ export abstract class PoolState extends LlmAdapter {
 		return resolved;
 	}
 
-	// Pin the serving member to the session (with bounded memory).
 	protected remember(
 		poolId: string,
 		sessionId: GenerateOptions["sessionId"],

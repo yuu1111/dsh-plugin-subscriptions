@@ -7,7 +7,6 @@ import type { AccountState, SeriesState, TokenCounts } from "./window-types.js";
  * リクエストの集計先を決めて加算する中間クラス
  */
 export abstract class TargetsLayer extends WindowsLayer {
-	// Before the account's first snapshot its kinds are unknown: the request goes to the pending Window 0.
 	protected addToPending(
 		state: AccountState,
 		model: string,
@@ -29,7 +28,6 @@ export abstract class TargetsLayer extends WindowsLayer {
 		return [pending.id];
 	}
 
-	// After the first snapshot: into the {@link target} of every series the model applies to.
 	protected addToSeries(
 		state: AccountState,
 		model: string,
@@ -40,9 +38,6 @@ export abstract class TargetsLayer extends WindowsLayer {
 		const applicable = state.series.filter((series) =>
 			windowApplies(series, model, state.provider),
 		);
-		// check every existing target before anything is created or
-		// added, so a rejected chunk changes no window (a target created below
-		// starts at zero and cannot overflow).
 		const existing = applicable.flatMap(
 			(series) => this.existingTarget(series)?.sum ?? [],
 		);
@@ -64,7 +59,6 @@ export abstract class TargetsLayer extends WindowsLayer {
 		return ids;
 	}
 
-	// Whether adding `counts` would pass `MAX_SAFE_INTEGER` in any of `sums`; warns when it would.
 	protected rejectsOverflow(
 		state: AccountState,
 		model: string,
@@ -80,15 +74,6 @@ export abstract class TargetsLayer extends WindowsLayer {
 		return true;
 	}
 
-	// Where a request for `series` goes: what the series already has
-	// ({@link existingTarget}), else a new held sum (anchored) or a
-	// new Window 0 (created lazily before anchoring).
-	//
-	// An absent series creates nothing new (decision T2-4), so with no
-	// existing target the request is turned away. What it already has keeps
-	// counting, so each entry covers exactly the requests it received.
-	// A renamed scope that still matches by `windowApplies` counts
-	// into the old target too until it ends or the user clears.
 	protected target(
 		state: AccountState,
 		series: SeriesState,
@@ -107,7 +92,6 @@ export abstract class TargetsLayer extends WindowsLayer {
 		return { sum: window0, id: window0.id };
 	}
 
-	// The series' open real entry; else, once anchored, its held sum; before anchoring, its Window 0.
 	protected existingTarget(series: SeriesState): Target | undefined {
 		const open = this.openEntry(series);
 		if (open !== undefined) {

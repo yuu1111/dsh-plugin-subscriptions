@@ -29,13 +29,9 @@ export interface AnthropicMessage {
  * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#prefix-check
  */
 export interface ThinkingBinding {
-	// {@link prefixDigest} of the request the response was produced for.
 	prefix: string;
-	// {@link replayDigest} of the last thinking block that request sent; null when it sent none.
 	prev: string | null;
 
-	// Set on the response to a request sent after the API refused replayed
-	// thinking: no thinking from before that response is sent again.
 	reset?: true;
 }
 
@@ -49,7 +45,6 @@ export interface ThinkingBinding {
 export interface AnthropicReplayResponse extends Partial<ThinkingBinding> {
 	kind: "anthropic";
 	version: 2;
-	// {@link responseContentDigest} of the response's own non-thinking content, as streamed.
 	content?: string;
 }
 

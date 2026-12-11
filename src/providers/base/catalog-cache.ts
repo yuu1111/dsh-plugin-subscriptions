@@ -17,7 +17,6 @@ export const DISCOVERY_TTL_MS = 5 * 60_000;
  * 1 プロバイダーで検出したカタログの永続化スナップショット
  */
 export interface CatalogSnapshot {
-	// Epoch milliseconds of the successful fetch that produced it.
 	at: number;
 	models: DiscoveredModel[];
 }
@@ -26,11 +25,8 @@ export interface CatalogSnapshot {
  * {@link ModelCatalogCache} の永続化部分（`models.json` ストア）
  */
 export interface CatalogPersistence {
-	// The last persisted snapshot, or undefined when absent or unusable.
 	load(): Promise<CatalogSnapshot | undefined>;
-	// Persist a fresh snapshot (write-through after every successful fetch).
 	save(snapshot: CatalogSnapshot): Promise<void>;
-	// Drop the persisted snapshot (a 401 proved the credential changed).
 	clear(): Promise<void>;
 }
 
@@ -53,11 +49,8 @@ export interface CatalogPersistence {
 export class ModelCatalogCache {
 	private entry: CatalogSnapshot | undefined;
 	private inflight: Promise<DiscoveredModel[]> | undefined;
-	// Settles once the persisted snapshot (when any) has been considered.
 	private seeded: Promise<void> | undefined;
-	// Set by {@link invalidate} so an in-flight disk read cannot resurrect dropped state.
 	private seedDisabled = false;
-	// Bumped by {@link invalidate} so a loser in-flight fetch cannot write back.
 	private generation = 0;
 
 	constructor(
@@ -66,8 +59,6 @@ export class ModelCatalogCache {
 		private readonly onChanged?: () => void,
 	) {}
 
-	// The cached catalog when fresh, without fetching.
-	// @returns the cached models, or `undefined` when absent or stale.
 	cached(): readonly DiscoveredModel[] | undefined {
 		if (this.entry === undefined || Date.now() - this.entry.at >= this.ttlMs) {
 			return undefined;
@@ -75,14 +66,10 @@ export class ModelCatalogCache {
 		return this.entry.models;
 	}
 
-	// The last successfully fetched catalog, ignoring TTL. Used to carry
-	// capability metadata forward when a later fetch cannot re-enrich.
-	// @returns the last-known models, or `undefined` when nothing has been stored.
 	lastKnown(): readonly DiscoveredModel[] | undefined {
 		return this.entry?.models;
 	}
 
-	// Load the persisted snapshot once; a fetch or invalidate that landed first wins.
 	private ensureSeeded(): Promise<void> {
 		if (this.persistence === undefined) {
 			return Promise.resolve();
@@ -102,7 +89,6 @@ export class ModelCatalogCache {
 		return this.seeded;
 	}
 
-	// Run (or join) the single in-flight fetch, updating memory and disk on success.
 	private refresh(
 		fetcher: () => Promise<DiscoveredModel[]>,
 	): Promise<DiscoveredModel[]> {
@@ -120,7 +106,6 @@ export class ModelCatalogCache {
 					JSON.stringify(this.entry.models) !== JSON.stringify(models);
 				const snapshot: CatalogSnapshot = { at: Date.now(), models };
 				this.entry = snapshot;
-				// Write-through is fire-and-forget: a failed save only costs durability.
 				void this.persistence?.save(snapshot).catch(() => undefined);
 				if (changed) {
 					this.onChanged?.();
@@ -136,11 +121,6 @@ export class ModelCatalogCache {
 		return pending;
 	}
 
-	// Return the cached catalog when fresh, otherwise fetch and cache it.
-	// @param fetcher - performs the provider's model-list request.
-	// @param preferCached - serve saved metadata; the startup/hourly job owns automatic refreshes.
-	// @returns the discovered models.
-	// @throws the fetcher's failure (the `listModels` caller warns and falls back).
 	async get(
 		fetcher: () => Promise<DiscoveredModel[]>,
 		preferCached = false,
@@ -151,20 +131,11 @@ export class ModelCatalogCache {
 			return fresh;
 		}
 		if (preferCached && this.entry !== undefined) {
-			// Menu reads do not increase network frequency. Scheduled and explicit
-			// refreshes call get without preferCached and still honor the five-minute TTL.
 			return this.entry.models;
 		}
 		return this.refresh(fetcher);
 	}
 
-	// The models for capability resolution. A fresh cache answers directly; a
-	// stale one answers immediately from the last-known catalog. Only the
-	// startup/hourly job refreshes known metadata automatically; a cold cache
-	// awaits one fetch.
-	// @param fetcher - performs the provider's model-list request.
-	// @returns the models, or `undefined` when nothing is known (the caller
-	//   falls back to its static metadata). Never throws.
 	async resolve(
 		fetcher: () => Promise<DiscoveredModel[]>,
 	): Promise<readonly DiscoveredModel[] | undefined> {
@@ -184,7 +155,6 @@ export class ModelCatalogCache {
 		}
 	}
 
-	// Drop the cached catalog (e.g. after a 401 proved the credential changed).
 	invalidate(): void {
 		this.generation += 1;
 		this.entry = undefined;
@@ -221,8 +191,6 @@ export function isDiscoveryAborted(
 	if (signal?.aborted === true) {
 		return true;
 	}
-	// Only treat abort-shaped errors as cancellation when this call had a signal;
-	// a refresh TimeoutError must not fail the whole picker union.
 	return (
 		signal !== undefined &&
 		error instanceof Error &&

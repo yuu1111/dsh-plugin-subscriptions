@@ -57,7 +57,6 @@ export async function callSubscriptionsAuth<T>(
 		if (usageKey) {
 			failUsage(rpc, usageKey);
 		}
-		// The transport rejected rather than answering; surface the same way.
 		throw new SubscriptionsAuthError(
 			error instanceof Error ? error.message : String(error),
 			{ cause: error },
@@ -71,8 +70,6 @@ export async function callSubscriptionsAuth<T>(
 	}
 	let value = result.value;
 	if (usageKey) {
-		// The server may return cached usage even for force=true. Keep receipt
-		// time separate; never manufacture fetchedAt or reset server freshness.
 		value = { ...(value as ProviderUsage), receivedAt: Date.now() };
 		publishUsage(rpc, usageKey, value as ProviderUsage);
 	}

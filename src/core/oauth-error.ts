@@ -13,16 +13,9 @@ import { isRecord } from "./is-record.js";
  * プロバイダーが送信した場合は `error` コードも保持する
  */
 export class OAuthEndpointError extends Error {
-	// HTTP status of the token endpoint response.
 	readonly status: number;
-	// The provider's OAuth `error` code (e.g. `invalid_grant`), when present.
 	readonly oauthCode: string | undefined;
 
-	// The endpoint's `retry-after`, in ms, when it sent one. Usage/models
-	// endpoints reuse this error type and can rate-limit progressively (each
-	// hit within the window extends the next one), so a caller retrying on a
-	// fixed schedule instead of honoring this can keep an account locked out
-	// indefinitely.
 	readonly retryAfterMs: number | undefined;
 
 	constructor(
@@ -95,7 +88,7 @@ export async function oauthEndpointError(
 			detail = oauthCode ?? "";
 		}
 	} catch {
-		// Only swallow error-body parsing: the HTTP status still identifies the failure.
+		/* 応答を解析できなくても、トークン交換の HTTP エラーを優先する */
 	}
 	const message =
 		detail.length > 0

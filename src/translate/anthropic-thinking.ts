@@ -22,18 +22,14 @@ export interface ThinkingReplayContext {
 	provider: string;
 	model: string;
 	base: string;
-	// Send no thinking at all: the one-time fallback after the API refused replayed thinking.
 	disabled?: boolean;
 }
 
 /** 保存済みで、再送の候補になる推論ブロック1件 */
 interface ThinkingCandidate {
-	// The wire block to send.
 	block: Record<string, unknown>;
 	digest: string;
-	// The thinking block it followed when produced; null for none.
 	predecessor: string | null;
-	// Index into {@link ReplayHistory.responses}.
 	response: number;
 }
 
@@ -44,11 +40,8 @@ interface ThinkingCandidate {
  */
 interface StoredResponse {
 	binding: Partial<ThinkingBinding>;
-	// The response's own content is what it was when its thinking was produced.
 	contentIntact: boolean;
-	// Running prefix digest where the response starts in this request (set while assembling).
 	prefixHere?: string;
-	// Index of the wire message holding the response's first block (set while assembling).
 	wireMessage?: number;
 }
 
@@ -58,9 +51,7 @@ interface StoredResponse {
 export interface ReplayHistory {
 	responses: StoredResponse[];
 	candidates: ThinkingCandidate[];
-	// Response index of each assistant message (by message index) that has an envelope.
 	responseOf: Map<number, number>;
-	// Candidate index of each replayable reasoning block, by message index then content position.
 	slots: Map<number, Map<number, number>>;
 }
 
@@ -154,7 +145,6 @@ function replayWire(
 		};
 	}
 	if (typeof entry.signature === "string" && entry.signature.length > 0) {
-		// The text goes back exactly as it was received, with its signature.
 		return {
 			wire: { type: "thinking", thinking: text, signature: entry.signature },
 			digest: replayDigest(entry.signature),
@@ -180,8 +170,6 @@ function registerCandidates(
 	envelope: ReadableEnvelope,
 	responseIndex: number,
 ): Map<number, number> {
-	// The first thinking block followed whatever the request sent last; each
-	// later one follows the previous thinking block of the same response.
 	let predecessor: string | null | undefined = envelope.binding.prev;
 	const slots = new Map<number, number>();
 	for (const [position, block] of message.content.entries()) {
@@ -203,7 +191,6 @@ function registerCandidates(
 				}) - 1,
 			);
 		}
-		// An unsigned block breaks the chain: nothing after it in this response can be placed.
 		predecessor = replayable?.digest;
 	}
 	return slots;

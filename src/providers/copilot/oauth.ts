@@ -35,7 +35,6 @@ export function copilotDeviceFlow(): DeviceFlowSpec {
 /** Copilot のトークン交換の応答形式（使用する部分のみ） */
 interface CopilotTokenWire {
 	token?: string;
-	// Epoch SECONDS at which the Copilot API token expires.
 	expires_at?: number;
 }
 
@@ -84,8 +83,6 @@ export async function exchangeCopilotToken(
 	}
 	return {
 		accessToken: wire.token,
-		// A missing expiry falls back to a conservative 25 minutes (the tokens
-		// typically live ~30).
 		expiresAt:
 			typeof wire.expires_at === "number" && wire.expires_at > 0
 				? wire.expires_at * 1000
@@ -112,7 +109,6 @@ export async function completeCopilotLogin(
 			headers: {
 				authorization: `Bearer ${githubToken}`,
 				accept: "application/json",
-				// api.github.com only demands a user agent; no editor disguise needed.
 				"user-agent": "GitHubCopilotChat/0.35.0",
 			},
 		});
@@ -127,7 +123,7 @@ export async function completeCopilotLogin(
 			}
 		}
 	} catch {
-		// A profile lookup failure must not fail the login; the session works without a display name.
+		/* プロフィールを取得できなくても、取得済みのトークンは返す */
 	}
 	return {
 		accessToken: pair.accessToken,

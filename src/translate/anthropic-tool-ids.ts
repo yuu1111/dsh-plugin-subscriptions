@@ -13,7 +13,6 @@ export function parseToolInput(raw: string): Record<string, unknown> {
 		const parsed: unknown = JSON.parse(raw);
 		return isRecord(parsed) ? parsed : {};
 	} catch {
-		// The model produced malformed JSON; an empty object keeps the request valid.
 		return {};
 	}
 }

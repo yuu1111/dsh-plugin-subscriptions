@@ -140,8 +140,6 @@ async function persistSettings(request: PersistRequest) {
 	) {
 		return undefined;
 	}
-	// Re-read before writing: another client may have saved since this
-	// dialog loaded, and a stale snapshot must never be written back.
 	const latest = await callSubscriptionsAuth<AccountManagerCatalog>(
 		rpc,
 		"providerSettings",

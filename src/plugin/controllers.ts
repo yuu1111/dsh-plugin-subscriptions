@@ -108,8 +108,6 @@ function modelDefaultView(
 	model: { id: string; name: string },
 	info: LlmResolvedModelInfo,
 ): ModelDefaultView {
-	// `defaultEffortOf` rather than a bare index: model ids are catalog
-	// data, and an id like `toString` would otherwise inherit a function.
 	const override = defaultEffortOf(provider, model.id);
 	return {
 		id: model.id,
@@ -147,7 +145,7 @@ async function modelDefaultViews(
 		try {
 			info = await runtime.ctx.llm.resolveModelInfo(provider, model.id);
 		} catch {
-			continue; // one broken entry must not hide the rest
+			continue;
 		}
 		if (info === undefined) {
 			continue;
@@ -166,8 +164,6 @@ function invalidateModelCatalogs(runtime: Runtime): void {
 	const { codexVersion, claudeVersion, adapters, handles } = runtime;
 	codexVersion.invalidate();
 	claudeVersion.invalidate();
-	// This is not an auth transition: retain health, usage and Copilot
-	// reasoning replay, but bypass every account's discovery cache.
 	for (const adapter of adapters.values()) {
 		adapter.clearAccountCatalog();
 	}
@@ -210,12 +206,8 @@ export function createModelDefaultsController(
 				try {
 					models = await ctx.llm.listModels(provider);
 				} catch {
-					continue; // provider unregistered or catalog unavailable; leave it out
+					continue;
 				}
-				// Configured tier rows resolve through the pool, which intersects its
-				// members' own capabilities and never consults defaultEffortOf for the
-				// tier id — an override on one would save cleanly and do nothing. Leave
-				// them out rather than offer a control that cannot take effect.
 				const tierIds = await poolTierIds(provider);
 				catalog.push({
 					provider,
@@ -225,18 +217,12 @@ export function createModelDefaultsController(
 			return catalog;
 		},
 		async set(provider, model, effort) {
-			// Garbage in, garbage out: accept only levels the model's own catalog
-			// actually advertises (clearing with `undefined` always passes). A value
-			// from elsewhere — a hand-edited store file — would otherwise ride on
-			// every request and 400. An unknown effort fails the save instead of
-			// silently saving something unusable.
 			if (effort !== undefined) {
 				let info: LlmResolvedModelInfo | undefined;
 				try {
 					info = await ctx.llm.resolveModelInfo(provider, model);
 				} catch {
-					// Fall through when the catalog is unavailable: rejecting the save
-					// here would make every write fail during an outage.
+					/* モデル情報を取得できないだけでは、設定した推論レベルを拒まない */
 				}
 				const offered = info?.reasoning?.efforts ?? [];
 				if (
@@ -249,8 +235,6 @@ export function createModelDefaultsController(
 				}
 			}
 			await setDefaultEffort(provider, model, effort);
-			// Re-announce the route so the model picker re-queries `listModels` and
-			// reflects the new default immediately (same path as auth changes).
 			handles.get(provider)?.replace([provider]);
 		},
 	};

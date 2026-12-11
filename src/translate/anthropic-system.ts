@@ -62,13 +62,6 @@ export function toAnthropicSystem(
 			}
 		}
 	}
-	// `tools` renders ahead of `system`, so this one marker caches both. It is
-	// deliberately separate from the message marks: a tool_choice or thinking
-	// change invalidates the messages tier only, and this entry survives it.
-	//
-	// Anthropic processes `tools`, `system`, then `messages`, and rejects a
-	// one-hour mark that follows a five-minute one (HTTP 400). This mark and the
-	// message marks therefore share one TTL, which can never hit that ordering.
 	const last = blocks.at(-1) ?? identity;
 	last.cache_control = cacheControl(ttl);
 	return blocks;

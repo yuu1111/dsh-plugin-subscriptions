@@ -1,19 +1,3 @@
-// Per-model default reasoning effort overrides — the durable half of the
-// Settings page's per-model "default effort" pickers.
-//
-// The file lives at `~/.dsh/plugins/subscriptions/model-defaults.json`
-// (mode 0600, atomic replace). Shape: `{ "<provider>": { "<model id>": "<effort>" } }`.
-// An absent entry means "follow the provider's own default": the `Default`
-// chip the model picker shows when the discovered catalog advertises no
-// default at all.
-//
-// Writes are single-process and atomic, but *not* as serialised as the rest
-// of the page: the Settings page disables only the row being saved, so two
-// rows saved back to back can overlap. The write chain below serialises them,
-// so no update is lost to a read-modify-write race. Every read comes from the
-// in-memory snapshot, so the on-disk file only needs to survive a restart: a
-// malformed file reads as empty and is rewritten on the next save, never
-// taking the plugin down with it.
 import {
 	chmod,
 	mkdir,
@@ -161,7 +145,6 @@ async function ensureReady(): Promise<void> {
 	ready ??= loadFile(modelDefaultsFilePath()).then(
 		(loaded) => {
 			current = loaded;
-			// loadFile itself sets loadError for skipped entries; do not clobber it.
 		},
 		(error) => {
 			loadError = error;
@@ -254,10 +237,6 @@ export function defaultEffortOf(
 	if (section === undefined) {
 		return undefined;
 	}
-	// Own-property lookup: a model id is provider-supplied catalog data, and a
-	// plain index would inherit from Object.prototype for names like
-	// `toString`, handing a *function* to mergeReasoning (which then throws and
-	// breaks that model's resolution).
 	return Object.hasOwn(section, model) ? section[model] : undefined;
 }
 
@@ -292,10 +271,6 @@ export function setDefaultEffort(
 	model: string,
 	effort: string | undefined,
 ): Promise<void> {
-	// Chained behind every earlier write: the snapshot `current` is read inside
-	// the chain, so two overlapping saves cannot lose either update. The caller
-	// receives the promise of its own write (a rejection propagates), not the
-	// shared chain.
 	const run = writeChain.then(async () => {
 		await ensureReady();
 		const section = { ...sectionOf(current, provider) };
@@ -314,9 +289,6 @@ export function setDefaultEffort(
 		await persistDefaults(frozen, modelDefaultsFilePath());
 		current = frozen;
 	});
-	// Keep the chain alive even when one write fails, or every later save would
-	// be stuck behind the rejected promise. The caller has already received the
-	// rejection through `run`.
 	writeChain = run.catch(() => undefined);
 	return run;
 }

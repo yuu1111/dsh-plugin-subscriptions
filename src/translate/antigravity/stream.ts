@@ -295,7 +295,6 @@ export class AntigravityStreamTranslator {
 		};
 	}
 
-	// Process one decoded Antigravity response frame.
 	async push(event: AntigravityResponseEvent): Promise<StreamChunk[]> {
 		if (this.terminated) {
 			return [];
@@ -322,7 +321,6 @@ export class AntigravityStreamTranslator {
 		return chunks;
 	}
 
-	// Translate one response part into chunks, by the kind of content it carries.
 	private async pushPart(
 		part: AntigravityResponsePart,
 		partIndex: number,
@@ -330,8 +328,6 @@ export class AntigravityStreamTranslator {
 	): Promise<void> {
 		const hasText = typeof part.text === "string" && part.text.length > 0;
 		if (part.thought === true && part.inlineData !== undefined) {
-			// Intermediate sketches are not answer attachments or replayable final images.
-			// Keep the parts on either side separate so their signatures stay aligned.
 			this.closeAll(chunks);
 			this.sawThoughtImage = true;
 		} else if (hasText) {
@@ -343,7 +339,6 @@ export class AntigravityStreamTranslator {
 		}
 	}
 
-	// Append a text or reasoning delta to its open block.
 	private pushText(
 		part: AntigravityResponsePart,
 		reasoning: boolean,
@@ -365,14 +360,11 @@ export class AntigravityStreamTranslator {
 		}
 	}
 
-	// Store an inline image and emit it as its own block.
 	private async pushImage(
 		part: AntigravityResponsePart,
 		inlineData: unknown,
 		chunks: StreamChunk[],
 	): Promise<void> {
-		// Finish preceding text so later text cannot coalesce across an image.
-		// Do not publish a partial image before storage/admission succeeds.
 		const block = await this.images.save(inlineData);
 		this.closeAll(chunks);
 		const index = this.nextIndex++;
@@ -385,7 +377,6 @@ export class AntigravityStreamTranslator {
 		this.sawContent = true;
 	}
 
-	// Emit one complete function call as its own block.
 	private pushFunctionCall(
 		part: AntigravityResponsePart,
 		call: NonNullable<AntigravityResponsePart["functionCall"]>,

@@ -4,7 +4,6 @@ import type { ProviderUsage } from "../types.js";
 type Rpc = ConnectionHandle["rpc"];
 
 type Listener = (key: string, usage: ProviderUsage) => void;
-// Connection-local, memory-only cache: no credentials or account history on disk.
 
 const caches = new WeakMap<
 	Rpc,

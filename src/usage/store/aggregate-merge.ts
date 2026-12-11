@@ -354,10 +354,6 @@ function mergeHeldSeries(input: HeldSeriesInput): SeriesState {
 		promotedId !== undefined &&
 		(other !== undefined || previous !== undefined)
 	) {
-		// The local tracker already included `previous` in `promotedId` (which
-		// may still be open or may have closed before this flush). Replace that
-		// committed snapshot with the current disk allocation, which is empty if
-		// another process already promoted the same hold.
 		transfer(promotedId, aggregateDelta(other ?? { models: {} }, previous));
 		return series;
 	}

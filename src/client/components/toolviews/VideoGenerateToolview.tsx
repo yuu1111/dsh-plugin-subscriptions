@@ -56,7 +56,6 @@ export interface VideoBytes {
  * {@link VideoGenerateToolview} に注入する依存関係（スロット `inject`）
  */
 export interface VideoGenerateToolviewInjected {
-	// Loads one generated video's bytes by bare file name.
 	loadVideo: (name: string) => Promise<VideoBytes>;
 }
 
@@ -239,7 +238,6 @@ export function VideoGenerateToolview(props: VideoGenerateToolviewProps) {
 				if (cancelled) {
 					return;
 				}
-				// Uint8Array#slice detaches a plain ArrayBuffer view for BlobPart.
 				objectUrl = URL.createObjectURL(
 					new Blob([base64Bytes(video.dataBase64).slice()], {
 						type: video.mediaType,

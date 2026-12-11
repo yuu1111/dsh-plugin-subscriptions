@@ -17,7 +17,6 @@ import type { ProviderId } from "../../core/provider-id.js";
  */
 export interface PoolMemberRef {
 	provider: ProviderId;
-	// Account key; omitted in configured members to mean "the default account".
 	account?: string;
 	model: string;
 }
@@ -34,13 +33,9 @@ export type ConcretePoolMember = PoolMemberRef & { account: string };
  */
 export interface PoolDefinition {
 	members: PoolMemberRef[];
-	// Display name of the catalog entry (account pools) or the pool id (extras).
 	name?: string;
-	// Description of the catalog entry, when the pool borrowed one.
 	description?: string;
 
-	// When true, the pool is an extra picker entry (a configured tier). Account
-	// pools leave this unset so they reuse the provider's existing catalog row.
 	extra?: boolean;
 }
 
@@ -56,7 +51,6 @@ export interface AccountCatalog {
  * アカウントプールの集約に使う 1 プロバイダー分の情報
  */
 export interface ProviderPoolSource {
-	// Per-account catalogs, default first. A model pools only the accounts that list it.
 	catalogs: readonly AccountCatalog[];
 }
 

@@ -34,16 +34,9 @@ export function grokRequestBody(
 		...(options.maxTokens !== undefined
 			? { max_output_tokens: options.maxTokens }
 			: {}),
-		// The harness only passes an effort the resolved model advertised (the
-		// CLI catalog's), so this never reaches a model that rejects it.
 		...(options.reasoningEffort !== undefined
 			? { reasoning: { effort: String(options.reasoningEffort) } }
 			: {}),
-		// Cache-affinity hint (mirrors codex): xAI caches prompts per server,
-		// and `prompt_cache_key` is the Responses-API signal that routes repeat
-		// requests back to the cache-holding shard — without it every turn's
-		// cache hit is shard-routing luck. The session id is the stable key
-		// xAI's own docs recommend.
 		...(options.sessionId !== undefined
 			? { prompt_cache_key: String(options.sessionId) }
 			: {}),

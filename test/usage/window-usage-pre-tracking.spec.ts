@@ -14,7 +14,7 @@ import {
 import type { TokenCounts } from "../../src/usage/windows/window-types.js";
 
 const DAY_MS = 24 * 60 * 60_000;
-const START = Date.UTC(2026, 4, 1, 0, 0, 0); // 2026-05-01T00:00:00Z
+const START = Date.UTC(2026, 4, 1, 0, 0, 0);
 
 function counts(inputTokens: number, outputTokens = 0): TokenCounts {
 	return {
@@ -60,7 +60,6 @@ void test("pre-tracking fold keeps UTC daily sums and their model totals in step
 			data: { provider: "codex", model: "gpt-5.4" },
 		},
 		message(apr28, 1, 1, counts(100, 10)),
-		// A later sample in the same (turn, step) slot replaces the earlier one across days.
 		message(apr29, 1, 1, counts(200, 20)),
 		message(apr29 + 3_600_000, 2, 1, counts(50)),
 		{
@@ -69,7 +68,6 @@ void test("pre-tracking fold keeps UTC daily sums and their model totals in step
 			seq: 5,
 			data: { provider: "codex", model: "gpt-5.4", usage: counts(7) },
 		},
-		// At the boundary belongs to the window entries, not here.
 		message(START, 3, 1, counts(999)),
 	];
 	const fold = foldSessions([log(events)], START);
@@ -149,7 +147,6 @@ void test("pre-tracking files keep version 1 totals readable and reject malforme
 	assert.deepEqual(total?.models, { "gpt-5.4": counts(15, 2) });
 	assert.deepEqual(total?.days["2026-04-28"], { "gpt-5.4": counts(10, 2) });
 
-	// A version 1 total still reads, so a host without session history can keep showing it.
 	const legacy = parsePreTracking({
 		v: 1,
 		trackingStartedAt: START,
@@ -185,7 +182,6 @@ void test("the one-time scan rewrites an old total with daily buckets and keeps 
 	);
 	await mkdir(join(dir, "codex"), { recursive: true });
 	const path = join(dir, "codex", "pre-tracking.json");
-	// A version 1 file has totals but no days: it does not count as computed, so the scan runs again.
 	await writeFile(
 		path,
 		JSON.stringify({
@@ -245,7 +241,6 @@ void test("the one-time scan rewrites an old total with daily buckets and keeps 
 	const status = await preTracking.status("codex");
 	assert.deepEqual(status, { state: "stored", total: stored });
 
-	// With no ledger entries at all, the scanned days are the dashboard's only usage.
 	const dashboard = buildUsageDashboard(
 		{
 			now: Date.UTC(2026, 4, 2, 12),

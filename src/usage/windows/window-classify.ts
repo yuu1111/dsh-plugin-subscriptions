@@ -23,8 +23,6 @@ export function isTrackedProvider(
 /**
  * ウィンドウ長を、境界を含む範囲で分類する
  *
- * どの範囲にも当てはまらなければ未分類とする
- *
  * @param lengthMs - ウィンドウ長のミリ秒
  * @returns 分類した種別
  */
@@ -46,8 +44,6 @@ export function classifyLength(lengthMs: number): WindowKind {
 
 /**
  * 報告されたウィンドウを分類する
- *
- * `session` と `weekly` は名前で、`other` は開示された期間の長さで判定する
  *
  * @param window - 報告されたウィンドウ
  * @returns 分類した種別

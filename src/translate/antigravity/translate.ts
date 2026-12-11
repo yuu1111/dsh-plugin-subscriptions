@@ -329,7 +329,6 @@ function blockToPart(
 		signature === undefined ? {} : { thoughtSignature: signature };
 	switch (block.type) {
 		case "text":
-			// Antigravity's Claude-backed models reject empty text parts.
 			return {
 				text: block.text.trim().length > 0 ? block.text : ".",
 				...withSignature,
@@ -358,8 +357,6 @@ function blockToPart(
 			};
 		}
 		default:
-			// Reasoning is not replayed without its provider signature. The
-			// signature-bearing metadata remains attached to tool-call blocks.
 			return undefined;
 	}
 }
@@ -489,7 +486,6 @@ function maxOutputTokensFor(
 	forStreaming: boolean,
 ): number | undefined {
 	const requested = options.maxTokens;
-	// Claude models on the streaming path reject maxOutputTokens >= 65535
 	if (
 		forStreaming &&
 		requested !== undefined &&

@@ -78,7 +78,6 @@ export class ProviderSettingsStore {
 		if (selected.includes(model)) {
 			return true;
 		}
-		// Old selections name concrete variants; the picker now enumerates families.
 		return (
 			provider === "antigravity" &&
 			antigravityModelId(model) === model &&
@@ -100,7 +99,6 @@ export class ProviderSettingsStore {
 			: undefined;
 	}
 
-	// Read on every request so saved changes apply to the next subagent request.
 	subagentSpeed(model: string): SubagentSpeedTier {
 		const speeds = this.current.providers.codex?.subagentSpeeds;
 		return speeds && Object.hasOwn(speeds, model)
@@ -108,12 +106,10 @@ export class ProviderSettingsStore {
 			: "standard";
 	}
 
-	// The Settings-page Claude cache TTL; undefined follows the plugin config. Read per request, so no clone.
 	promptCacheTtl(): PromptCacheTtlSetting | undefined {
 		return this.current.providers.claude?.promptCacheTtl;
 	}
 
-	// Antigravity is opt-in (disabled by default); every other provider stays enabled.
 	providerEnabled(provider: ProviderId): boolean {
 		return (
 			provider !== "antigravity" ||
@@ -121,7 +117,6 @@ export class ProviderSettingsStore {
 		);
 	}
 
-	// Creation-time policy survives restarts and never changes an existing session.
 	toolEnabled(
 		provider: ProviderId,
 		tool: SubscriptionTool,

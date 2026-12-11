@@ -185,7 +185,6 @@ async function buildModelRow(ctx: ModelRowContext, model: LlmModelInfo) {
 	const { provider, tierIds } = ctx;
 	const contexts = await codexContexts(ctx, model.id);
 	const grokLimits = aggregateGrokContext(await grokContexts(ctx, model.id));
-	// A model with unavailable capabilities can still be hidden or restored.
 	const info = await withTimeout(
 		() => ctx.adapter.resolveModel(provider, model.id),
 		DISCOVERY_TIMEOUT_MS,
@@ -328,7 +327,6 @@ export function createProviderSettingsController(
 				throw new BadRequest(`provider ${provider} is not configured`);
 			}
 			const models = await listFull(provider);
-			// Enumerate each account once, with the same bounds used by pool discovery.
 			const accounts = (await accountTokens.get(provider)?.list()) ?? [];
 			const accountCatalogs = await Promise.all(
 				accounts.map(async (account) => ({
@@ -355,7 +353,6 @@ export function createProviderSettingsController(
 			const rows = await Promise.all(
 				models.map((model) => buildModelRow(rowContext, model)),
 			);
-			// Announce forced refresh only after the replacement catalog is ready.
 			if (force) {
 				handles.get(provider)?.replace([provider]);
 			}
@@ -364,7 +361,6 @@ export function createProviderSettingsController(
 				settings: preferences.get(provider),
 				models: rows,
 				tools: PROVIDER_TOOLS[provider],
-				// The config value the "follow config" choice resolves to, for the Settings page to label it.
 				...(provider === "claude"
 					? { promptCacheTtlDefault: resolved.claudePromptCacheTtl }
 					: {}),

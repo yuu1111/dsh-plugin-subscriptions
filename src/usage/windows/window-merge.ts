@@ -3,8 +3,6 @@ import type { WindowUsageEntry } from "./window-types.js";
 
 /**
  * 表示前の 1 ウィンドウ
- *
- * 保存済みのエントリ 1 件か、複数のエントリを統合したもの
  */
 export interface Group {
 	entries: WindowUsageEntry[];
@@ -130,7 +128,6 @@ export function merge(a: Group, b: Group): Group {
 					Math.max(a.range[1], b.range[1]),
 				] as [number, number]);
 	const status = mergedStatus(a, b);
-	// Only a merge of Window 0 entries is a Window 0; a zero-length Window 0 joined to the real window starting at its instant is real (V-SAME-START).
 	const window0 = a.window0 && b.window0;
 	return {
 		entries: [...a.entries, ...b.entries],
@@ -138,7 +135,6 @@ export function merge(a: Group, b: Group): Group {
 		countedFrom: Math.min(a.countedFrom, b.countedFrom),
 		...(startsAt === undefined ? {} : { startsAt }),
 		...(resetsAt === undefined ? {} : { resetsAt }),
-		// An open Window 0 has no end yet, so a merge with one is still open-ended.
 		...(endedAt === undefined || (window0 && status === "open")
 			? {}
 			: { endedAt }),
@@ -149,20 +145,14 @@ export function merge(a: Group, b: Group): Group {
 
 /**
  * ウィンドウの一覧を区間として統合する規則
- *
- * 各グループの区間の取り方と、
- * 2 区間を統合できる最大の間隔を定める
  */
 export interface MergeRule {
 	interval: (group: Group) => [number, number] | undefined;
-	// Inclusive for real windows; Window 0 intervals must strictly overlap.
 	touches: (gap: number) => boolean;
 }
 
 /**
  * 実ウィンドウはリセット時刻の範囲どうしの間隔が許容差以下なら統合する
- *
- * リセット時刻がないものは統合しない
  */
 export const REAL_MERGE: MergeRule = {
 	interval: (group) => group.range,
@@ -186,8 +176,6 @@ export const WINDOW0_MERGE: MergeRule = {
 
 /**
  * 区間の開始時刻で並べたグループを 1 回走査し、間接的に重なる区間もまとめて統合する
- * 計算量は O(n log n) なので、数年分のウィンドウを保存していても、
- * 読み込みごとの表示処理にかかる負荷を抑えられる
  *
  * @param groups - 統合するグループ
  * @param rule - 区間の取り方と統合する間隔の規則
@@ -239,9 +227,6 @@ export function endOf(group: Group): number | undefined {
 
 /**
  * 同じ時刻に集計を始めたウィンドウは 1 つにまとめて表示する
- * ウィンドウは時刻で指定するため、`countedFrom` が同じウィンドウを
- * 別々に表示すると両方を選ぶことができず、「前へ」の操作がループする
- * グループは `countedFrom` 順なので、開始時刻が同じものは隣り合う
  *
  * @param sorted - `countedFrom` で並べたグループ
  * @returns 開始が同じグループを統合した一覧

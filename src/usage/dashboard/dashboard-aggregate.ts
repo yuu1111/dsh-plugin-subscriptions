@@ -62,7 +62,6 @@ export function computeProviderRangeTotals(
 		for (const acct of p.accounts) {
 			total += sumDaysInRange(acct.days, bounds);
 		}
-		// The provider pill counts the whole provider, and earlier history belongs to no account.
 		total += sumDaysInRange(p.preTrackingDays, bounds);
 		totals.set(p.provider, total);
 	}
@@ -173,7 +172,6 @@ function accumulateInRange(
 	if (totals.totalTokens > 0) {
 		agg.activeModelsSet.add(`${provider}\u0000${model}`);
 		agg.activeDaysSet.add(date);
-		// Earlier history has no account, so it never adds one.
 		if (account !== undefined) {
 			agg.activeAccountsSet.add(`${provider}\u0000${account}`);
 		}
@@ -237,7 +235,6 @@ export function aggregateScope(
 				accumulateModels(agg, bounds, p.provider, acct.key, date, models);
 			}
 		}
-		// The before-tracking days belong to no account: only the "all accounts" view can show them.
 		if (filterAccount === "all") {
 			for (const [date, models] of Object.entries(p.preTrackingDays)) {
 				accumulateModels(agg, bounds, p.provider, undefined, date, models);

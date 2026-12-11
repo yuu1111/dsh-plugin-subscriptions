@@ -1,4 +1,3 @@
-// Presentation groups over the original, account-scoped Antigravity catalog.
 import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { antigravityModelId } from "../../core/antigravity-model-id.js";
 import { defined } from "../../core/defined.js";
@@ -94,7 +93,6 @@ function reasoningOf(
 					? "Extra High"
 					: id.charAt(0).toUpperCase() + id.slice(1),
 		})),
-		// Keep High as the default: XHigh is opt-in, not a silent behavior change.
 		defaultEffort: ReasoningEffortId(
 			efforts.includes("high")
 				? "high"
@@ -114,7 +112,6 @@ function finalizeVariantGroup(
 	variants: Partial<Record<Effort, DiscoveredModel>>,
 ): void {
 	const efforts = EFFORTS.filter((effort) => variants[effort] !== undefined);
-	// Prefer High, matching the previous Claude/Pro behavior; never invent a missing tier.
 	group.reasoning = reasoningOf(efforts);
 	for (const field of ["contextWindow", "maxOutputTokens"] as const) {
 		const limits = Object.values(variants)

@@ -18,18 +18,13 @@ interface TimedSession {
  * @typeParam S - 管理するセッションの型
  */
 export interface TokenManagerOptions<S extends TimedSession> {
-	// Human-readable provider name for error messages.
 	displayName: string;
-	// Refresh this long before `expiresAt`.
 	preemptMs: number;
 	load(): Promise<S | undefined>;
 	save(session: S): Promise<void>;
 	remove(): Promise<void>;
-	// Perform the provider's refresh-token grant.
 	refresh(session: S): Promise<S>;
-	// Whether a refresh failure is permanent (re-login required).
 	isPermanent(error: unknown): boolean;
-	// Called after a permanent refresh failure deleted the stored session.
 	onRemoved?(): void;
 }
 
@@ -49,29 +44,18 @@ export interface TokenManagerOptions<S extends TimedSession> {
  */
 export class TokenManager<S extends TimedSession> {
 	private inflight: Promise<S> | undefined;
-	// The session whose refresh token the in-flight refresh is spending.
 	private attempted: S | undefined;
 
 	constructor(private readonly options: TokenManagerOptions<S>) {}
 
-	// Read the stored session without any refresh side effect. Catalog queries
-	// (`listModels`) use this to decide whether the provider is logged in.
-	// @returns the stored session, or `undefined` when logged out.
 	peek(): Promise<S | undefined> {
 		return this.options.load();
 	}
 
-	// Whether a session is currently stored (cheap; never refreshes).
-	// @returns true when logged in.
 	async hasSession(): Promise<boolean> {
 		return (await this.options.load()) !== undefined;
 	}
 
-	// Resolve a usable session, refreshing proactively or on demand.
-	// @param forceRefresh - refresh regardless of expiry (used after a 401).
-	// @returns the persisted session to send.
-	// @throws LlmError MISSING_CREDENTIAL when logged out, INVALID_CREDENTIAL
-	//   when the refresh grant is permanently rejected.
 	async session(forceRefresh = false): Promise<S> {
 		const session = await this.options.load();
 		if (session === undefined) {
@@ -94,9 +78,6 @@ export class TokenManager<S extends TimedSession> {
 			return await this.inflight;
 		} catch (error) {
 			if (this.options.isPermanent(error)) {
-				// A re-login may have landed while this refresh was failing: its
-				// session carries a different refresh token, and deleting it would
-				// log out an account that just signed in. Serve it instead.
 				const attempted = this.attempted;
 				const stored = await this.options.load();
 				if (
@@ -115,7 +96,6 @@ export class TokenManager<S extends TimedSession> {
 				);
 			}
 			if (!forceRefresh && session.expiresAt > Date.now()) {
-				// Transient refresh failure with a still-valid token: use it.
 				return session;
 			}
 			throw error instanceof LlmError
@@ -129,8 +109,6 @@ export class TokenManager<S extends TimedSession> {
 	}
 
 	private async doRefresh(session: S): Promise<S> {
-		// A concurrent caller may have refreshed while this one waited: re-read
-		// the store and skip the round trip when the stored session is fresh.
 		const current = await this.options.load();
 		if (
 			current !== undefined &&

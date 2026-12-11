@@ -151,7 +151,6 @@ function assistantRoleMessage(
 				});
 				break;
 			default:
-				// reasoning (not replayed), unknown blocks.
 				break;
 		}
 	}

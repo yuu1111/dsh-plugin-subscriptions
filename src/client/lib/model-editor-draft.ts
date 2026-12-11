@@ -16,7 +16,6 @@ export interface ModelRow {
 	name: string;
 	contextWindow?: number;
 	defaultContextWindow?: number;
-	// Selectable tiers the provider's catalog advertises (ascending), when it discloses a choice.
 	contextWindowOptions?: number[];
 	efforts?: { id: string; name: string }[];
 	configured?: string;
@@ -31,7 +30,6 @@ export interface ModelEditorCatalog {
 	provider: SubscriptionProvider;
 	settings: ProviderPreferences;
 	models: ModelRow[];
-	// One row per connected account; `unavailable` means its discovery failed.
 	accounts: AccountCatalogRow[];
 	tools: SubscriptionTool[];
 }
@@ -42,9 +40,7 @@ export interface ModelEditorCatalog {
  * 親ダイアログの保存操作 1 回でまとめて回収する
  */
 export interface ModelDraft {
-	// Provider settings minus `accounts`; absent when the draft has no edits.
 	settings?: ProviderPreferences;
-	// Reasoning-effort overrides that differ from the catalog; '' clears one.
 	efforts: { model: string; effort: string }[];
 }
 
@@ -111,9 +107,6 @@ export function buildModelDraft(input: {
 	provider: SubscriptionProvider;
 }): ModelDraft {
 	const { catalog, draft, windows, efforts, provider } = input;
-	// A saved grok value equal to the advertised default is rendered as
-	// "follow provider"; persist that choice by dropping the key, never by
-	// pinning it. Keep Codex's explicit numeric overrides intact.
 	const keptWindows =
 		provider === "grok"
 			? pruneDefaultContextOverrides(windows, catalog.models)

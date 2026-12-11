@@ -95,13 +95,9 @@ export function withTimeout<T>(
  * SSE の無通信を監視し、制限時間内に通信がなければ自身のシグナルを中止する
  */
 export interface IdleWatchdog {
-	// Signal to pass to fetch and body reads; aborts on caller cancel or idle expiry.
 	readonly signal: AbortSignal;
-	// Reset the idle timer (call on every received SSE event).
 	pulse(): void;
-	// Stop the timer and detach from the caller signal.
 	stop(): void;
-	// Whether the last abort came from idle expiry rather than caller cancellation.
 	timedOut(): boolean;
 }
 

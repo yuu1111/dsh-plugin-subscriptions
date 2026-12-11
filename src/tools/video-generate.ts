@@ -62,15 +62,10 @@ const DURATION_RANGE = { min: 1, max: 15 } as const;
  * `video_generate` ツールの依存関係
  */
 export interface VideoGenerateToolOptions {
-	// Grok session source; a missing session throws the log-in hint.
 	tokens: AccountTokenManager<GrokSession>;
-	// Fetch implementation (injectable for tests).
 	fetchFn?: FetchFn;
-	// Directory override for saved videos (defaults under the harness home).
 	videosDir?: string;
-	// Delay between status polls (injectable for tests).
 	pollIntervalMs?: number;
-	// Overall deadline from submit to completion.
 	maxWaitMs?: number;
 }
 
@@ -334,7 +329,6 @@ async function downloadVideo(
 	signal: AbortSignal,
 	directory: string,
 ): Promise<string> {
-	// The MP4 lives on a separate signed host: no auth header on purpose.
 	const download = await fetchFn(url, { method: "GET", signal });
 	if (!download.ok) {
 		throw await httpLlmError(download, "video_generate download");
@@ -415,8 +409,6 @@ export function createVideoGenerateTool(
 						`\nTemporary provider URL (expires soon): ${value.url}`,
 				},
 			],
-			// The client toolview fetches the bytes by bare file name through the
-			// `/subscriptions-auth` `video` endpoint; meta hands it that name.
 			presentationMeta: (_args, value) => ({
 				fileName: basename(value.path),
 				...(value.duration === undefined ? {} : { duration: value.duration }),

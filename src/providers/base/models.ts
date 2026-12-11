@@ -8,20 +8,12 @@ import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
  * 設定によるモデルカタログの項目 1 件
  */
 export interface ModelEntry {
-	// Wire model id; must be non-empty.
 	id: string;
-	// Selector label; defaults to the id.
 	name?: string;
-	// Known combined request/response context capacity.
 	contextWindow?: number;
-	// Per-request output cap for this model.
 	maxTokens?: number;
-	// Accepted request modalities; when set, wins over the provider default.
 	inputModalities?: ("text" | "image")[];
 
-	// Force this model's upstream protocol. Only the copilot adapter consumes
-	// the semantics; the union is inlined here to avoid a circular import of
-	// the copilot module's `CopilotWire`.
 	wire?: "chat-completions" | "responses";
 }
 
@@ -140,47 +132,29 @@ function copyModelEntry(model: ModelEntry): ModelEntry {
  * プロバイダーのモデル一覧エンドポイントから検出したモデル 1 件
  */
 export interface DiscoveredModel {
-	// Account-specific server-advertised ceiling for local context overrides.
 	maxContextWindow?: number;
-	// Wire model id.
 	id: string;
-	// Human-readable display name.
 	name: string;
 	description?: string;
-	// Advertised combined context capacity in tokens.
 	contextWindow?: number;
 
-	// Selectable context-window tiers the provider advertises, ascending and
-	// deduplicated. Present only when the catalog offers more than one tier, so
-	// an absent list means the advertised `contextWindow` is the only choice.
 	contextWindowOptions?: number[];
-	// Server-advertised per-request output token ceiling, when disclosed.
 	maxOutputTokens?: number;
-	// Provider sort hint; lower sorts earlier.
 	priority?: number;
-	// Advertised reasoning efforts, when the provider discloses them.
 	reasoning?: {
 		efforts: { id: ReasoningEffortId; name: string; description?: string }[];
 		defaultEffort?: ReasoningEffortId;
 	};
-	// Accepted request modalities the endpoint advertised (e.g. Copilot's vision support flag).
 	inputModalities?: ("text" | "image")[];
-	// Claude-specific: which extended-thinking wire shape this model accepts.
 	thinkingType?: "enabled" | "adaptive";
-	// Antigravity's selectable roster and fixed SKU thinking settings.
 	antigravity?: {
 		visible: boolean;
 		thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
 		thinkingBudget?: number;
 	};
-	// Codex-specific: the catalog advertises a fast (priority) service tier.
 	fastTier?: boolean;
-	// Copilot-specific: which upstream protocol the model's endpoints speak.
 	copilotWire?: "chat-completions" | "responses";
 
-	// Copilot-specific: the catalog also lists `/responses` for this model
-	// (dual-protocol entries, e.g. gpt-5.4), so a chat-wire request may reroute
-	// there when it combines function tools with a reasoning effort.
 	copilotResponses?: boolean;
 }
 
@@ -255,9 +229,6 @@ export function mergeReasoning(
 	}
 	const effort = ReasoningEffortId(configuredDefault);
 	if (base === undefined) {
-		// No capability information at all (catalog unavailable, or a model the
-		// catalog does not cover). Inventing a reasoning block here would claim a
-		// capability nobody advertised; only a fallback-based provider may.
 		return options?.extendable === true
 			? {
 					efforts: [{ id: effort, name: effortDisplayName(effort) }],
@@ -297,7 +268,7 @@ export async function discoverAcrossAccounts(
 				return found;
 			}
 		} catch {
-			// sit out
+			/* 一つの候補の失敗だけでは、ほかの候補の探索を打ち切らない */
 		}
 	}
 	return undefined;

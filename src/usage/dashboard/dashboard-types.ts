@@ -22,11 +22,8 @@ export type DashboardRange = (typeof DASHBOARD_RANGES)[number];
  * ダッシュボード取得リクエストの本文
  */
 export interface UsageDashboardPayload {
-	// Provider filter; omitted or 'all' aggregates all tracked providers.
 	provider?: TrackedProvider | "all";
-	// Account filter; omitted or 'all' aggregates all accounts.
 	account?: string;
-	// Time range for KPI summary, daily trend, models, and providerBreakdown; defaults to '30d'.
 	range?: DashboardRange;
 }
 
@@ -34,7 +31,6 @@ export interface UsageDashboardPayload {
  * トークン種別ごとの合計
  */
 export interface TokenTotals {
-	// inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens (reasoningTokens is a subset of outputTokens).
 	totalTokens: number;
 	inputTokens: number;
 	outputTokens: number;
@@ -48,11 +44,9 @@ export interface TokenTotals {
  */
 export interface DashboardProviderAccount {
 	key: string;
-	// Display identity (email / login) when logged in; omitted for logged-out historical accounts.
 	label?: string;
 	loggedIn: boolean;
 	isDefault: boolean;
-	// Deduplicated total tokens for this account across all stored dated history.
 	totalTokens: number;
 }
 
@@ -61,7 +55,6 @@ export interface DashboardProviderAccount {
  */
 export interface DashboardProviderInfo {
 	provider: TrackedProvider;
-	// Deduplicated total tokens for this provider in the selected range.
 	totalTokens: number;
 	accounts: DashboardProviderAccount[];
 	clearedAt?: number;
@@ -88,7 +81,6 @@ export interface DashboardDailyModelEntry extends TokenTotals {
  * UTC 日単位の集計バケット
  */
 export interface DashboardDailyBucket extends TokenTotals {
-	// UTC date 'YYYY-MM-DD'.
 	date: string;
 	byProvider: Partial<Record<TrackedProvider, number>>;
 	byModel: DashboardDailyModelEntry[];
@@ -118,7 +110,6 @@ export interface DashboardProviderBreakdown extends TokenTotals {
  */
 export interface DashboardActiveWindowModel extends TokenTotals {
 	model: string;
-	// Share of this cycle's totalTokens in [0, 1].
 	share: number;
 }
 
@@ -126,7 +117,6 @@ export interface DashboardActiveWindowModel extends TokenTotals {
  * アクティブな使用量窓の集計
  */
 export interface DashboardActiveWindow extends TokenTotals {
-	// Stable unique key for React lists (`${provider}:${account}:${kind}:${scope ?? ''}:${countedFrom}`).
 	id: string;
 	provider: TrackedProvider;
 	account: string;
@@ -135,16 +125,13 @@ export interface DashboardActiveWindow extends TokenTotals {
 	kind: ViewKind;
 	scope?: string;
 	window0: boolean;
-	// True for currently open/active cycles (`status === 'open'`); false for recent closed/ended-early historical cycles.
 	isCurrent: boolean;
 	startsAt?: number;
 	countedFrom: number;
 	endsAt?: number;
 	resetAt?: number;
 	status: "open" | "closed" | "ended-early";
-	// Latest observed provider quota utilization for this cycle (0–100), omitted when never observed.
 	quotaUsedPercent?: number;
-	// Peak observed provider quota utilization during this cycle (0–100), omitted when never observed.
 	quotaPeakPercent?: number;
 	markers: ViewMarker[];
 	models: DashboardActiveWindowModel[];
@@ -175,7 +162,6 @@ export interface UsageDashboardResponse {
 	models: DashboardModelSummary[];
 	providerBreakdown: DashboardProviderBreakdown[];
 	activeWindows: DashboardActiveWindow[];
-	// Current open cycles first, followed by recent closed/ended-early cycles newest-first (capped at 40).
 	quotaCycles: DashboardActiveWindow[];
 	clearInfo: Record<TrackedProvider, DashboardClearInfo>;
 	cleared: boolean;

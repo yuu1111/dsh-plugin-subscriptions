@@ -1,22 +1,9 @@
-// Subscription OAuth login page, browser half. Registers the Subscriptions
-// settings section; every login state fact arrives through the node half's
-// `/subscriptions-auth` RPC channel — this plugin holds no credential state of its
-// own. Section copy rides the client locale service: one 'settings.subscriptions'
-// namespace with zh/en dictionaries, rebound per read so the nav label and
-// page text follow the active locale.
-// Type-only: pulls the `ctx.slots` Context merge (dsh-client-runtime owned it
-// on rc.2; ui-renderer's augmentation carries it on the 0.1.2-alpha line).
-
 import type { Context as ClientContext } from "@deepseek-ai/cordis";
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
-// Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from "@deepseek-ai/dsh-client-locale/client";
-// Type-only: the slash-command registry contract (the /fast contribution).
 import type { CommandUiContract } from "@deepseek-ai/dsh-client-ui-commands/client";
-// Type-only: pulls ui-conversation's SlotMap merge (the 'conversation.input.right' entry).
 import type {} from "@deepseek-ai/dsh-client-ui-conversation/client";
 import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
-// Type-only: pulls the shell's SlotMap merge (the 'settings.section' entry).
 import type {} from "@deepseek-ai/dsh-client-ui-settings/client";
 import type {
 	ModelDirectoriesLike,
@@ -105,17 +92,11 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 	}
 }
 
-/** このプラグインが管理する辞書の名前空間 */
 const NS = "settings.subscriptions";
-
-/** `sidebar.panellist` と `main` スロットで共通のサイドバーパネル ID */
 const SUBSCRIPTIONS_PANEL_ID = "subscriptions";
 
 /**
  * シェルが提供する任意の `layout` サービスのうち、ここで使う部分の型
- * 古いホストやパネル枠のないシェルでは、このサービスがない場合がある
- * `layout` を必須の依存関係にすると、該当するホストではクライアントプラグイン全体が
- * 動かなくなるため、必要になった時点で取得する
  */
 interface PanelNavigation {
 	readonly panelInfo: {
@@ -124,14 +105,15 @@ interface PanelNavigation {
 	selectPanel(panelId: string | null): void;
 }
 
-/** 任意のパネル遷移サービスを呼び出し時に取得する */
+/**
+ * 任意のパネル遷移サービスを呼び出し時に取得する
+ */
 function panelNavigation(ctx: ClientContext): PanelNavigation | undefined {
 	return ctx.get("layout") as PanelNavigation | undefined;
 }
 
 /**
  * 必須サービス（cordis fiber の inject）: `slots` は登録先となるスロット、
- * `connection` は `/subscriptions-auth` の RPC 呼び出し口、`locale` は文言辞書を提供する
  */
 export const inject = ["slots", "connection", "locale"];
 
@@ -161,10 +143,6 @@ export function apply(ctx: ClientContext): void {
 		() => ctx.locale.register(NS, subscriptionsLocales),
 		"dsh-plugin-subscriptions: copy dictionaries",
 	);
-	// Settings-shell nudge: the panel (nav title + header row + section body)
-	// sits flush against the panel's top edge; push it down a little to leave
-	// breathing room. Scoped by the settings panel's own dialog role + nav child
-	// so other aria-modal dialogs (e.g. the attachment lightbox) are untouched.
 	ctx.effect(() => {
 		const style = document.createElement("style");
 		style.setAttribute("data-plugin", "dsh-plugin-subscriptions");
@@ -173,8 +151,6 @@ export function apply(ctx: ClientContext): void {
 		document.head.appendChild(style);
 		return () => style.remove();
 	}, "dsh-plugin-subscriptions: settings panel breathing room");
-	// The shell's Context merge types `connection` as the host handle; in the
-	// browser shell the same key holds the full client ConnectionHandle.
 	const connection: unknown = ctx.get("connection");
 	if (!isClientConnection(connection)) {
 		throw new Error(
@@ -182,8 +158,6 @@ export function apply(ctx: ClientContext): void {
 		);
 	}
 	const t = ctx.locale.bind(NS) as SubscriptionsSectionInjected["t"];
-	// The dashboard button is offered only where the optional navigation exists;
-	// elsewhere the page has no route to open, so the section omits the button.
 	const injected = (): SubscriptionsSectionInjected => ({
 		rpc: connection.rpc,
 		t,
@@ -200,14 +174,12 @@ export function apply(ctx: ClientContext): void {
 				name: "settings.section",
 				id: "subscriptions",
 				order: 90,
-				// A thunk re-evaluated per read, so the nav label follows the active locale.
 				label: () => t("nav"),
 				inject: injected,
 			},
 			SubscriptionsSection,
 		),
 	);
-	// Wait for the optional host slot; older hosts keep their default icon.
 	ctx.slots.inject("settings.section.icon", () =>
 		ctx.slots.register(
 			{
@@ -218,10 +190,6 @@ export function apply(ctx: ClientContext): void {
 		),
 	);
 
-	// The unified Subscriptions page (Top Tabs: Usage & Settings) keeps its
-	// `main` registration unconditional so Settings → Subscriptions can open it
-	// even while the sidebar launcher is hidden. The page stays dormant on
-	// older hosts that do not declare the slot.
 	const pageInjected = (): SubscriptionsPageInjected => ({
 		rpc: connection.rpc,
 		t,
@@ -237,11 +205,6 @@ export function apply(ctx: ClientContext): void {
 		),
 	);
 
-	// The launcher row follows a browser-local display preference: registering
-	// and unregistering through the returned disposer keeps the slot ledger in
-	// sync, including writes that arrive through another tab's storage event.
-	// Hiding while the page is open returns to the conversation instead of
-	// leaving the user on a panel with no launcher row to leave it.
 	ctx.effect(() => {
 		let disposeLauncher: (() => void) | undefined;
 		const sync = (): void => {
@@ -281,9 +244,6 @@ export function apply(ctx: ClientContext): void {
 		};
 	}, "dsh-plugin-subscriptions: sidebar launcher preference");
 
-	// The image_generate keyed toolview owns how image calls render inline; its
-	// gallery bytes ride the same channel through the injected loader. The
-	// framework synthesizes the toolview's own `t` seat from `locale: NS`.
 	const toolviewInjected = (): ImageGenerateToolviewInjected => ({
 		load: createImageLoader(connection.rpc),
 	});
@@ -299,8 +259,6 @@ export function apply(ctx: ClientContext): void {
 		),
 	);
 
-	// The video_generate keyed toolview plays the saved MP4 inline; its bytes
-	// ride the same channel's `video` endpoint through the injected loader.
 	const videoToolviewInjected = (): VideoGenerateToolviewInjected => ({
 		loadVideo: createVideoLoader(connection.rpc),
 	});
@@ -316,11 +274,6 @@ export function apply(ctx: ClientContext): void {
 		),
 	);
 
-	// The composer Speed toggle (codex fast tier) sits in the right tool row,
-	// just left of the model selector; the framework synthesizes its `t` seat
-	// from `locale: NS`, and the inject face binds each session's RPC calls.
-	// The current-model read rides ui-model-selection's `modelDirectories`
-	// service, resolved lazily so registration order never matters.
 	const models = (): ModelDirectoriesLike | undefined =>
 		ctx.get("modelDirectories") as ModelDirectoriesLike | undefined;
 	ctx.slots.inject("conversation.input.right", () =>
@@ -339,11 +292,6 @@ export function apply(ctx: ClientContext): void {
 		),
 	);
 
-	// The subscription usage badge renders a stats pill in the composer's dock
-	// (conversation.composer.dock) — collapsed, the current model's provider
-	// (e.g. "Codex 6d1h 25%"); clicking opens every provider's windows. A fresh
-	// id means it appears beside the shipped StatsPills, never replacing them;
-	// the current-model read shares the Speed toggle's `modelDirectories` path.
 	ctx.slots.inject("conversation.composer.dock", () =>
 		ctx.slots.register(
 			{
@@ -360,24 +308,12 @@ export function apply(ctx: ClientContext): void {
 		),
 	);
 
-	// The /fast slash command offers the same Standard/Fast choice as a popup.
-	// `available` is synchronous and sees only the session id, so the command
-	// stays listed everywhere; `options` throws the friendly gate when the
-	// session's current model is not a fast-capable codex model (the same
-	// in-popup error posture the /model contribution uses for its guards).
 	ctx.inject(["commandUi"], (scope: ClientContext) => {
 		const command = scope.get("commandUi") as CommandUiContract;
 		scope.effect(
 			() =>
 				command.register({
 					name: "fast",
-					// dsh 0.1.5-alpha made `description` a locale resolver evaluated per
-					// candidate pass (commit 5d9603b76, "feat(web): localize slash command
-					// descriptions"); earlier lines read the value as a plain string. The
-					// bare string threw `contribution.description is not a function` inside
-					// the registry's candidate pass on 0.1.5, aborting the whole `/` source
-					// and hiding every host command — /plan, /model, /goal, ... — not just
-					// /fast. Older lines render a function child as empty copy, no crash.
 					description: fastCommandDescription(() => t("commandFast")),
 					available: () => true,
 					ui: {

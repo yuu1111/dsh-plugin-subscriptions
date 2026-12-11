@@ -105,7 +105,7 @@ export async function* relayMember(
 		try {
 			await iterator.return?.();
 		} catch {
-			// Closing a half-consumed member stream must not mask the outcome.
+			/* 後片付けの例外で、先に起きたストリームのエラーを隠さない */
 		}
 	}
 }

@@ -214,8 +214,6 @@ function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
 	if (typeof entry.slug !== "string" || entry.slug.length === 0) {
 		return undefined;
 	}
-	// codex-rs ModelVisibility: only "list" is picker-visible; hide/none are
-	// dropped, and an absent or unknown value is included (in doubt, include).
 	if (entry.visibility === "hide" || entry.visibility === "none") {
 		return undefined;
 	}
@@ -298,9 +296,6 @@ export async function fetchCodexModels(
 			(a.priority ?? Number.MAX_SAFE_INTEGER) -
 			(b.priority ?? Number.MAX_SAFE_INTEGER),
 	);
-	// An empty catalog from a 200 response means the backend gated us out (e.g.
-	// client_version too old): surface it as a discovery failure so the adapter
-	// falls back to the static catalog instead of vanishing from the picker.
 	if (discovered.length === 0) {
 		throw new Error(
 			`codex models endpoint returned an empty catalog (client_version ${version})`,

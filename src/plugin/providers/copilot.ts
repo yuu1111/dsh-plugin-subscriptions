@@ -54,8 +54,6 @@ export function createCopilotProvider(runtime: Runtime): void {
 		discovery: !resolved.overridden.has("copilot"),
 		onWarn,
 		resolveAttachments,
-		// Durable catalog: capability metadata (per-model vision support,
-		// context windows) survives restarts and network failures.
 		catalogStore: catalogStore("copilot"),
 		onCatalogChanged: catalogChanged,
 		accountCatalogStore: (account) => accountCatalogStore("copilot", account),

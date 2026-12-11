@@ -48,18 +48,13 @@ import {
 	refreshCopilot,
 } from "../../src/providers/copilot/adapter.ts";
 
-const BUDGET = Number(process.env.PROBE_BUDGET ?? 4); // hard cap on api.githubcopilot.com requests
+const BUDGET = Number(process.env.PROBE_BUDGET ?? 4);
 const MAX_TOKENS = 800;
-const sessionId = process.env.PROBE_SESSION ?? "probe-session"; // branded ids are plain strings at runtime
+const sessionId = process.env.PROBE_SESSION ?? "probe-session";
 
-// ---------------------------------------------------------------- fetch tap
-// Records url/method/body of gateway calls (never headers) and tees the
-// /responses SSE stream so the RAW `response.output_item.done` item shapes
-// the gateway delivered are kept as direct evidence, beside the adapter's
-// own capture path.
 const realFetch = globalThis.fetch;
-const copilotCalls = []; // { path, method, body, status } — bodies held, never printed wholesale
-const rawDoneItems = []; // shapes of done items from the CURRENT SSE stream
+const copilotCalls = [];
+const rawDoneItems = [];
 let sawTerminalEvent = false;
 
 /**
@@ -172,7 +167,6 @@ globalThis.fetch = async (input, init) => {
 };
 const callsTo = (path) => copilotCalls.filter((call) => call.path === path);
 
-// ---------------------------------------------------- TokenManager (as src/)
 const tokens = new TokenManager({
 	displayName: "GitHub Copilot",
 	preemptMs: COPILOT_PREEMPT_MS,
@@ -184,9 +178,6 @@ const tokens = new TokenManager({
 	onRemoved: noop,
 });
 
-// ---------------------------------------------------------------- discovery
-// The production durable catalog answers first (same live-gateway data, zero
-// budget); a live /models fetch happens only when it is absent or forced.
 const disk =
 	process.env.PROBE_LIVE_MODELS === "1"
 		? undefined
@@ -250,8 +241,6 @@ if (process.env.PROBE_EFFORT !== undefined && effort === undefined) {
 	);
 }
 
-// Seed the adapter's catalog cache as FRESH so its discovered() never spends
-// a second /models request (budget); entries are the same live-gateway data.
 const seededAt = Date.now();
 const seedStore = {
 	load: async () => ({ at: seededAt, models }),
@@ -270,7 +259,6 @@ const adapter = new CopilotAdapter({
 	catalogStore: seedStore,
 });
 
-// ------------------------------------------------------------------ helpers
 const text = (value) => `"${String(value).slice(0, 80).replace(/\s+/g, " ")}"`;
 
 async function generate(options) {
@@ -330,7 +318,6 @@ const baseOptions = (prompt) => ({
 	messages: [userMessage(prompt)],
 });
 
-// ------------------------------------------------------------------ phase 1
 let phase1 = await generate(
 	baseOptions(
 		"What's the weather in Paris? You MUST call the get_weather tool.",
@@ -358,9 +345,8 @@ const toolCalls = toolCallsOf(phase1);
 const rawReasoningDone = phase1.doneItems.filter(
 	(item) => item.type === "reasoning",
 );
-const capturedScopes = adapter.replayByScope.size; // >0 ⇔ some done reasoning item carried id + encrypted_content
+const capturedScopes = adapter.replayByScope.size;
 
-// ------------------------------------------------------------------ phase 2
 let phase2;
 let replay = { present: false };
 let phase2Wire = "skipped";
@@ -394,8 +380,6 @@ if (
 		source: { kind: "tool", callId },
 	};
 	const before = copilotCalls.length;
-	// Tools stay in: the agent loop re-sends them every round, and they are
-	// what keeps a dual-protocol model on /responses for the continuation.
 	phase2 = await generate({
 		provider: "copilot",
 		model: chosen.id,
@@ -443,7 +427,6 @@ if (
 	}
 }
 
-// ------------------------------------------------------------------ summary
 const lines = [];
 lines.push(
 	`model: ${chosen.id} | catalog copilotWire=${chosen.copilotWire ?? "n/a"} copilotResponses=${String(chosen.copilotResponses === true)} | efforts=[${efforts.join(",") || "none"}] effort=${effort ?? "none"} | models: ${modelsSource}`,

@@ -104,7 +104,6 @@ export function ClearUsageHistoryDialog({
 		}
 		const previous = document.activeElement;
 		element.showModal();
-		// Ensure initial focus lands on Cancel even though the scope <select> precedes it in DOM order.
 		cancelButton.current?.focus();
 		return () => {
 			element.close();

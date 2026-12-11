@@ -263,15 +263,11 @@ void test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as
 	const stored = structuredClone(history);
 	const messages = wire(claude(history).body);
 
-	// The block the API refused: messages.1.content.1.tool_use.id.
 	const use = messages[1]?.content[1];
 	assert.ok(use, "the assistant turn must carry the tool_use block");
 	assert.equal(use.type, "tool_use");
 	assert.match(String(use.id), ACCEPTED_ID);
 	assert.ok(String(use.id).length <= 64);
-	// Pinned: sessions that already switched were sent exactly this id. Any other
-	// form (a new rule, a per-process salt) rewrites their cached prefix and
-	// drops their recorded thinking, so it must be a deliberate change.
 	assert.equal(
 		use.id,
 		"call_Ab1xxxxxxxxxxxxxxxxxxxxxxxxxxxxx_fc_68ac10_cWHdAeHUGHonL-O0",
@@ -284,9 +280,7 @@ void test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as
 	assertAccepted(messages);
 	assertPaired(messages);
 
-	// Only the request changes: the stored history keeps its original ids.
 	assert.deepEqual(history, stored);
-	// The same history always produces the same request.
 	assert.deepEqual(claude(history).body, claude(history).body);
 });
 
@@ -300,25 +294,20 @@ void test("every tool-result history format answers its normalized tool_use", ()
 	] as const;
 	const history: TranslatableMessage[] = [
 		user("go"),
-		// Parallel calls whose results arrive as separate messages.
 		codexTurn([call(ids[0]), call(ids[1])]),
-		// Current DSH: a tool-role message with toolCallId and the same source.callId.
 		toolMessage(ids[0], "first"),
-		// Imported Chat Completions history: only tool_call_id.
 		{
 			role: "tool",
 			tool_call_id: ids[1],
 			content: [{ type: "text", text: "second" }],
 		},
 		codexTurn([call(ids[2])]),
-		// Only the message source names the call.
 		{
 			role: "tool",
 			content: [{ type: "text", text: "third" }],
 			source: { kind: "tool", callId: ToolCallId(ids[2]) },
 		},
 		codexTurn([call(ids[3])]),
-		// Older hosts: a tool-result block nested in a user message.
 		{
 			role: "user",
 			content: [
@@ -345,7 +334,6 @@ void test("every tool-result history format answers its normalized tool_use", ()
 		"every call keeps an id of its own",
 	);
 	assert.deepEqual(results, uses, "each call is answered once, in call order");
-	// Each result still answers the call it answered in the history.
 	const answers = new Map(
 		messages
 			.flatMap((message) => message.content)
@@ -393,7 +381,6 @@ void test("tool-call ids the API accepts are sent verbatim next to normalized on
 
 void test("a normalized id never takes an id another call of the request already has", () => {
 	const foreign = "call_x|fc_y";
-	// What the foreign id becomes on its own …
 	const [alone] = toolIds(
 		toAnthropicMessages([
 			codexTurn([call(foreign)]),
@@ -401,7 +388,6 @@ void test("a normalized id never takes an id another call of the request already
 		]),
 	).uses;
 	assert.equal(alone, "call_x_fc_y_GBNlpy9_LWOX42zM");
-	// … is a genuine call's id here: the genuine call keeps it and the foreign id moves elsewhere.
 	const messages = toAnthropicMessages([
 		codexTurn([call(alone), call(foreign)]),
 		toolMessage(alone, "genuine"),
@@ -470,9 +456,7 @@ void test("normalized ids repeat on every request, so the cached prefix and Clau
 
 	const before = withoutCacheMarks(wire(first.body));
 	const after = withoutCacheMarks(wire(second.body));
-	// The turns already sent go out byte-for-byte again, cache markers aside …
 	assert.deepEqual(after.slice(0, before.length), before);
-	// … so the thinking Claude produced against that prefix is replayed.
 	assert.equal(second.replayedThinking, 1);
 	assertAccepted(after);
 	assertPaired(after);

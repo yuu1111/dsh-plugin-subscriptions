@@ -76,11 +76,8 @@ export interface Runtime {
 	accountTokens: Map<ProviderId, AccountTokenManager<StoredSession>>;
 	usageFetchers: UsageFetchers;
 	imagePool: ImageAccountPool;
-	// Re-announces every route after the catalog or settings changed.
 	catalogChanged: () => void;
-	// Drops what an account change invalidates, then re-announces the routes.
 	authChanged: (provider: ProviderId, account?: string) => void;
-	// Wraps an adapter in its account-preference route and registers it with the host.
 	register: (
 		provider: ProviderId,
 		adapter: AccountAwareAdapter,

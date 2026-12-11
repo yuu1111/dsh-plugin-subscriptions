@@ -1,4 +1,3 @@
-// Optional offline UI regression: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/provider-tabs-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -385,7 +384,6 @@ try {
 	await settingsVisible(page);
 	await page.close();
 
-	// An explicit pre-status selection must beat the default chosen from the response.
 	const early = await setup();
 	await tab(early, "Grok (X Premium)").click();
 	await early.evaluate(() => window.releaseStatus());
@@ -394,8 +392,6 @@ try {
 	await selected(early, "Grok (X Premium)");
 	await early.close();
 
-	// Overflow controls must describe real actions rather than decorative chevrons.
-	// An unavailable direction may be hidden or disabled, but must not be actionable.
 	const narrow = await setup(280);
 	await narrow.evaluate(() => window.releaseStatus());
 	await tab(narrow, "Alpha").waitFor();
@@ -550,7 +546,7 @@ try {
 			(document.querySelector('[role="tablist"]') as HTMLElement).scrollLeft >
 			0,
 	);
-	await selected(narrow, "Alpha"); // Scrolling must not change selection.
+	await selected(narrow, "Alpha");
 	await scrollToFraction(0.5);
 	await waitState(true, true);
 	assert.equal(
@@ -568,7 +564,6 @@ try {
 	});
 	await selected(narrow, "Alpha");
 
-	// Native horizontal scroll events also update the controls, not only clicks.
 	await scrollToFraction(0);
 	await waitState(false, true);
 	await list.hover();
@@ -581,7 +576,6 @@ try {
 	await waitState(true, true);
 	await selected(narrow, "Alpha");
 
-	// Automatic activation, roving focus, wraparound and Home/End reveal each tab.
 	await left.focus();
 	await narrow.keyboard.press("Tab");
 	assert.equal(
@@ -619,7 +613,6 @@ try {
 	await fullyVisible("Zulu", true);
 	await settingsVisible(narrow);
 
-	// Resize without remounting: controls and selected tab must remain correct.
 	await narrow.setViewportSize({ width: 900, height: 900 });
 	await waitState(false, false);
 	assert.equal(
@@ -628,7 +621,6 @@ try {
 		"wide provider strip fits",
 	);
 	await fullyVisible("Zulu", true);
-	// Select the last tab while wide, then shrink so it must scroll back into view.
 	await tab(narrow, "Grok (X Premium)").click();
 	await narrow.setViewportSize({ width: 280, height: 900 });
 	await narrow.waitForFunction(() => {
@@ -636,8 +628,6 @@ try {
 		return el.scrollWidth > el.clientWidth;
 	});
 	await fullyVisible("Grok (X Premium)");
-	// Clicking the right chevron repeatedly from the start must reach the end even when
-	// a single tab (e.g. Google Antigravity) is wider than viewport - 2 * EDGE.
 	await scrollToFraction(0);
 	await waitState(false, true);
 	for (let steps = 0; steps < 10; steps++) {
@@ -671,8 +661,6 @@ try {
 		);
 	}
 	await waitState(false, true);
-	// Logging in on a disconnected tab at the far right reorders it into the connected group;
-	// the tab strip must keep the active tab visible without manual scrolling.
 	await tab(narrow, "Grok (X Premium)").click();
 	await fullyVisible("Grok (X Premium)");
 	await narrow

@@ -1,5 +1,3 @@
-// Optional offline UI check: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/subscription-usage-browser.ts
-// No running DSH server, real accounts, credentials, screenshots or model writes.
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -207,7 +205,6 @@ try {
 		assert.equal(await badge.count(), 1);
 		assert.match(await badge.textContent(), new RegExp(`^${expected} .*%`));
 		assert.equal((await badge.textContent()).includes("|"), false);
-		// A non-subscription model hides the pill instead of keeping the last subscription.
 		await choose("api", "deepseek");
 		await badge.waitFor({ state: "detached" });
 		assert.equal(
@@ -263,7 +260,6 @@ try {
 	await badge.click();
 	await panel.waitFor();
 	const anti = panel.locator("section").filter({ hasText: "Antigravity" });
-	// The dialog follows the subscription the badge shows: first, with its model previewed.
 	assert.match(
 		await panel.locator("section").first().textContent(),
 		/^Antigravity/,
@@ -285,8 +281,6 @@ try {
 		await anti.locator("dt:visible").textContent(),
 		/gemini-model-29/,
 	);
-	// Opening the dialog rereads visibility; both accounts and disclosure counts
-	// must use filtered windows, even when quota requests fall back to cached data.
 	const reopenAfter = async (name: string) => {
 		await page.keyboard.press("Escape");
 		await panel.waitFor({ state: "detached" });
@@ -366,7 +360,6 @@ try {
 	console.log(
 		"Google visibility: previews, expanded counts, multiple accounts, empty selection and raw-cache recovery verified",
 	);
-	// Change the preference from a second tab while the quota dialog is open.
 	const other = await context.newPage();
 	await other.goto("http://subscription-usage.test/");
 	const otherControl = other.getByRole("combobox", {
@@ -382,7 +375,6 @@ try {
 	assert.equal(await control.inputValue(), "hidden");
 	await choose("codex", "codex");
 	assert.equal(await badge.count(), 0);
-	// A page that loads hidden never asks for usage; showing it refreshes at once.
 	assert.equal(
 		await page.evaluate(() => document.documentElement.dataset.statusCalls),
 		undefined,

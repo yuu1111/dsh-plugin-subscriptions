@@ -1,5 +1,3 @@
-// Optional offline UI check: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/quota-display-browser.ts
-// No running DSH server, real accounts, credentials or model writes. Screenshots use the fixture theme.
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";

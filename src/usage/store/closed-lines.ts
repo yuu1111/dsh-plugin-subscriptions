@@ -15,7 +15,6 @@ import { sanitizeEntry } from "./schema-sanitize.js";
 export interface ClosedLine {
 	text: string;
 	entry?: WindowUsageEntry;
-	// 1-based line number in the file as read; absent on a line this process built.
 	line?: number;
 }
 

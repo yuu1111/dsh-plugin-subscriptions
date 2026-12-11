@@ -55,13 +55,9 @@ export function copilotChatRequestBody(
 		...(options.maxTokens !== undefined
 			? { max_completion_tokens: options.maxTokens }
 			: {}),
-		// The harness only passes an effort the resolved model advertised (the
-		// catalog's reasoning_effort array), and copilotRequestWire keeps the
-		// tools+effort combination off this wire for models that reject it.
 		...(options.reasoningEffort !== undefined
 			? { reasoning_effort: String(options.reasoningEffort) }
 			: {}),
-		// The upstream is stream-only; usage arrives on the terminal chunk.
 		stream: true,
 		stream_options: { include_usage: true },
 	};
@@ -94,14 +90,9 @@ export function copilotResponsesRequestBody(
 		...(options.maxTokens !== undefined
 			? { max_output_tokens: options.maxTokens }
 			: {}),
-		// The Responses wire spells the effort nested; only advertised efforts
-		// ever reach this branch (see copilotChatRequestBody).
 		...(options.reasoningEffort !== undefined
 			? { reasoning: { effort: String(options.reasoningEffort) } }
 			: {}),
-		// [2026-08-23]-[a reasoning model continuing a tool chain must replay its
-		// encrypted reasoning on the next request, and the blobs only arrive when
-		// asked for; for non-reasoning models the include is a no-op]
 		include: ["reasoning.encrypted_content"],
 		stream: true,
 	};

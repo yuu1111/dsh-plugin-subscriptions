@@ -289,7 +289,7 @@ async function failWithoutProvider(
 	if (manager === undefined) {
 		throw new Error("image_generate: no image provider is configured");
 	}
-	await manager.session(); // logged out: throws the provider's log-in hint
+	await manager.session();
 	throw new Error("image_generate: no image provider is logged in");
 }
 
@@ -330,9 +330,6 @@ async function attachGeneratedImages(
 	options: ImageGenerateToolOptions,
 	exec: ToolExecution,
 ): Promise<ImageGenerateImageValue[]> {
-	// Inline display requires durable attachment references, and those may
-	// only enter session history on a route that declares image input.
-	// Either condition failing degrades to the text-only result.
 	const attachments = options.resolveAttachments?.();
 	const imageCapable =
 		attachments !== undefined &&
@@ -473,15 +470,11 @@ export function createImageGenerateTool(
 			card: "generic",
 			title: `image_generate${args.referenceImages === undefined ? "" : ` (edit, ${args.referenceImages.length} images)`}: ${truncate(args.prompt)}`,
 		}),
-		// The web UI has no image surface on tool cards and flattens result blocks
-		// to text/JSON, so the completed card shows the text summary only; the
-		// image block stays model-facing in the render output.
 		presentResult: (_args, result) => ({
 			card: "generic" as const,
 			content: result.content.filter((block) => block.type === "text"),
 		}),
 		async execute(args, exec) {
-			// Validate the prompt even when references cannot be resolved.
 			buildImageGenerateBody(args);
 			const references = await resolveReferenceImages(
 				args.referenceImages,
@@ -515,9 +508,6 @@ export function createImageGenerateTool(
 				...(refs.length > 0 ? { images: refs } : {}),
 				...(revisedPrompt === undefined ? {} : { revisedPrompt }),
 			};
-			// Nested (Code Mode) dispatches need no defer here: the harness's code
-			// mode already defers any image-bearing sub-result as a user message, so
-			// deferring again would inject the same attachment twice.
 			return value;
 		},
 	});

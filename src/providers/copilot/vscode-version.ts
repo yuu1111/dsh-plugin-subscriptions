@@ -53,8 +53,6 @@ export async function latestVsCodeVersion(
 			vscodeVersionCache = { version: version as string, at: Date.now() };
 			return version as string;
 		} catch {
-			// A feed failure must never break provider traffic: serve the stale
-			// cache, else the pinned fallback.
 			return vscodeVersionCache?.version ?? FALLBACK_VSCODE_VERSION;
 		}
 	})().finally(() => {

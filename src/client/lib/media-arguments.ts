@@ -82,7 +82,6 @@ export function mediaArguments(block: ToolCallBlock): {
 	prompt: string;
 	references: number;
 } {
-	// Older hosts have only argsRaw, not the incremental argument view.
 	const args = block.args as ToolCallBlock["args"] | undefined;
 	const raw = rawArguments(block);
 	let prompt: string | undefined;

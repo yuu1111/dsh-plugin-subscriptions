@@ -154,7 +154,6 @@ export function previewWindows(
 	provider?: SubscriptionProvider,
 ) {
 	const ordered = prioritizeWindows(windows, model, provider);
-	// Antigravity has many model-specific quotas: preview only the current model.
 	const limit =
 		provider === "antigravity"
 			? Math.min(

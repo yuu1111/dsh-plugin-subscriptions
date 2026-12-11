@@ -20,7 +20,6 @@ interface CopilotWireModel {
 	capabilities?: {
 		supports?: {
 			vision?: boolean | undefined;
-			// Supported reasoning efforts, present only on models that reason.
 			reasoning_effort?: unknown[] | null | undefined;
 		};
 		limits?: {
@@ -252,9 +251,6 @@ export async function fetchCopilotModels(
 		seen.add(entry.id);
 		discovered.push(model);
 	}
-	// An empty catalog from a 200 response is treated as a discovery failure so
-	// the adapter falls back to the static catalog instead of vanishing from
-	// the picker.
 	if (discovered.length === 0) {
 		throw new Error("copilot models endpoint returned an empty catalog");
 	}

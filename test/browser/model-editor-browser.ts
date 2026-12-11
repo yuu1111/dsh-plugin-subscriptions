@@ -1,4 +1,3 @@
-// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/model-editor-browser.ts
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";

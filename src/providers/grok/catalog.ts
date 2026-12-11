@@ -141,9 +141,6 @@ export async function fetchGrokModels(
 		throw new Error("grok models endpoint returned no data array");
 	}
 	const discovered = discoverChatModels(payload.data, cliCatalog, previousById);
-	// An empty catalog from a 200 response is treated as a discovery failure so
-	// the adapter falls back to the static catalog instead of vanishing from
-	// the picker.
 	if (discovered.length === 0) {
 		throw new Error("grok models endpoint returned an empty catalog");
 	}

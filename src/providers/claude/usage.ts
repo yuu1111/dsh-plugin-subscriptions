@@ -145,8 +145,6 @@ export async function fetchClaudeUsage(
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"anthropic-beta": "oauth-2025-04-20",
-			// Unrecognized clients are aggressively rate-limited on this endpoint,
-			// so it presents as the CLI like every other subscription request.
 			"user-agent": userAgent,
 			accept: "application/json",
 		},

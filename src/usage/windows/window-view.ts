@@ -1,12 +1,3 @@
-// The Usage view model: one account's stored window
-// entries presented as navigable windows, one at a time. Pure: the caller
-// passes the entries, what the latest snapshot reported, the live quota
-// and the tracked token totals.
-//
-// Presentation only: merging and de-duplication never rewrite a
-// stored entry. Every user-facing text is a marker id or an `empty` id; the
-// client owns the words.
-
 import { defined } from "../../core/defined.js";
 import { combineDays, combineModels } from "../schema-sums.js";
 import {
@@ -299,8 +290,6 @@ export function buildUsageView(
 	const byOption = new Map(
 		kinds.map((option) => [optionKey(option), windowsOf(entries, option)]),
 	);
-	// The first snapshot may reclassify the formerly pending window between
-	// reads. Only that transient selection can follow the new reported kind.
 	const pendingTransition =
 		query.kind === "pending" &&
 		query.scope === undefined &&

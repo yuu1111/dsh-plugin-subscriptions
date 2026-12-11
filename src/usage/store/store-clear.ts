@@ -14,7 +14,6 @@ import { errorCode, writeAtomic } from "./usage-files.js";
  * プロバイダー単位のクリアと削除を担う層
  */
 export abstract class StoreClear extends StoreWrite {
-	// Clear in this process: cut-off first, then forget, then purge (this provider's failure is thrown).
 	protected async clear(provider: TrackedProvider): Promise<void> {
 		const at = this.now();
 		const release = await this.acquireMetaLock();
@@ -51,7 +50,6 @@ export abstract class StoreClear extends StoreWrite {
 		await this.purge(provider, clearedAt);
 	}
 
-	// Drop this process's memory of `provider` (entries, deltas, pending closes).
 	protected forget(provider: TrackedProvider, clearedAt: number): void {
 		const tracker = this.live;
 		this.baselines.delete(provider);
@@ -64,11 +62,6 @@ export abstract class StoreClear extends StoreWrite {
 		tracker?.clear(provider, clearedAt);
 	}
 
-	// Remove everything of `provider` counted before `clearedAt`, under its
-	// lock: `pre-tracking.json` (never recomputed after a clear, C4), entries
-	// of `open.json` and the closed files counted before it (a file left empty
-	// is deleted), the window state in `open.json`, and the directory once
-	// empty. Idempotent, so it is safe to re-run at every startup.
 	protected async purge(
 		provider: TrackedProvider,
 		clearedAt: number,
@@ -86,8 +79,6 @@ export abstract class StoreClear extends StoreWrite {
 				(entry) => entry.countedFrom >= clearedAt,
 			);
 			const accounts = stateUnderClear(file, clearedAt);
-			// Invalid records (no `countedFrom` to judge) go with the clear, like
-			// the damaged files moved aside before it (below).
 			if (kept.length === 0 && accounts.length === 0) {
 				await this.fs.rm(this.openPath(provider));
 			} else if (
@@ -112,7 +103,6 @@ export abstract class StoreClear extends StoreWrite {
 		}
 	}
 
-	// Drop the closed lines counted before `clearedAt`; a file left empty is deleted.
 	protected async purgeClosedFiles(
 		provider: TrackedProvider,
 		clearedAt: number,
@@ -138,7 +128,6 @@ export abstract class StoreClear extends StoreWrite {
 		}
 	}
 
-	// A damaged `open.json` moved aside before the clear holds pre-clear data too.
 	protected async purgeCorruptCopies(
 		provider: TrackedProvider,
 		clearedAt: number,

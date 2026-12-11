@@ -42,7 +42,6 @@ function realWindowMarkers(
 	input: ViewInput,
 ): ViewMarker[] {
 	const markers: ViewMarker[] = [];
-	// The first real window after a Window 0 counts from the anchoring observation, not its start (W0-NO-SPLIT).
 	if (
 		groups.findIndex((candidate) => !candidate.window0) === index &&
 		groups.some((candidate) => candidate.window0)
@@ -80,8 +79,6 @@ export function markersOf(
 	input: ViewInput,
 	observed: ObservedWindow | undefined,
 ): ViewMarker[] {
-	// After a clear the first Window 0 reads "since history was cleared" even before the kind is known;
-	// otherwise a pending Window 0 has the not-observed label.
 	const markers = new Set<ViewMarker>(
 		group.window0
 			? [window0MarkerOf(group.entries[0])]

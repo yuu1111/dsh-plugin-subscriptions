@@ -1,4 +1,3 @@
-// Model-specific tool schemas for Antigravity's Gemini and custom-tool bridges.
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 type Schema = Record<string, unknown>;
@@ -306,7 +305,6 @@ function custom(value: unknown): unknown {
 		return value;
 	}
 	const schema = { ...value };
-	// An intersection holds every member's constraints at once.
 	absorbAllOf(schema);
 	absorbAlternatives(schema);
 	const out: Schema = {};

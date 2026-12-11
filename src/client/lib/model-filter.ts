@@ -91,7 +91,6 @@ export function modelEditorNotice(
  */
 export interface ModelEditorState {
 	listState: ModelListState;
-	// Locale key for the empty state; only rendered when `listState` is provider-empty.
 	noticeKey: (typeof NOTICE_KEYS)[ModelEditorNotice];
 }
 
@@ -155,8 +154,6 @@ export function contextWindowTiers(model: {
 	defaultContextWindow?: number;
 	contextWindowOptions?: readonly number[];
 }): number[] {
-	// The advertised default is the "follow provider" choice, so listing it again
-	// as an explicit tier would give the same budget two labels.
 	return (model.contextWindowOptions ?? []).filter(
 		(tier) => tier !== model.defaultContextWindow,
 	);
@@ -195,8 +192,6 @@ export function contextWindowChoice(
 	) {
 		return { value: "", tiers };
 	}
-	// A saved value equal to the advertised default is the same choice as
-	// following the provider, so render it that way.
 	if (savedValue === model.defaultContextWindow) {
 		return { value: "", tiers };
 	}
@@ -232,7 +227,6 @@ export function pruneDefaultContextOverrides(
 		number
 	>;
 	for (const [model, value] of Object.entries(windows)) {
-		// An unknown model has no advertised default to compare against.
 		if (defaults.get(model) === value) {
 			continue;
 		}

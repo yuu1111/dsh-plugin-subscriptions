@@ -104,16 +104,9 @@ export abstract class SeriesLayer extends TargetsLayer {
 			reset - series.lastReset > RESET_MATCH_TOLERANCE_MS &&
 			adjacentResets(series.lastReset, reset, at)
 		) {
-			// an `other` window with no disclosed length is classified by its
-			// observed length R2 − R1, only when R1 and R2 end adjacent windows
-			// only. Otherwise it stays unclassified until an adjacent pair. A
-			// reset within the tolerance of R1 is R1 reported again (jitter),
-			// not the next reset, so it measures no length.
 			this.reclassify(state, series, classifyLength(reset - series.lastReset));
 		}
 		series.resetReported = reset !== undefined;
-		// A length once disclosed is kept when a later snapshot omits it (Grok's
-		// legacy shape); otherwise the nominal length of the kind, if any.
 		if (disclosed === undefined) {
 			const nominal = NOMINAL_LENGTH_MS[series.kind];
 			if (nominal !== undefined) {
@@ -126,12 +119,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		return series;
 	}
 
-	// Classify an unclassified series once (`unclassified` itself is a
-	// no-op); its in-memory entries take the kind, ids unchanged, and
-	// `onReclassify` names every entry so the store can update the ones already
-	// saved. A classified series never changes kind again: a later different
-	// disclosed length is read as jitter of the provider's report, not as a
-	// different window.
 	protected reclassify(
 		state: AccountState,
 		series: SeriesState,
@@ -162,7 +149,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		}
 	}
 
-	// copy the pending Window 0 into a Window 0 per reported series, per model by `windowApplies`, then discard it.
 	protected splitPending(state: AccountState): void {
 		const pending = this.lookup(state.pending);
 		delete state.pending;
@@ -204,7 +190,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		}
 	}
 
-	// One reported window's reset applied to its series; a window with no future reset changes nothing here.
 	protected applyReset(
 		state: AccountState,
 		series: SeriesState,
@@ -223,16 +208,13 @@ export abstract class SeriesLayer extends TargetsLayer {
 			learnReset(open, reset, start);
 		} else if (series.anchored) {
 			this.reopen(state, series, start ?? observedStart(at), reset, at);
-		}
-		// no derivable start, so the first observed reset R1 is the anchor.
-		else if (start === undefined) {
+		} else if (start === undefined) {
 			series.pendingR1 = reset;
 		} else {
 			this.anchor(state, series, start, reset, at);
 		}
 	}
 
-	// Record the snapshot's observed quota utilization % (0–100) onto the series' active entry.
 	protected recordQuotaPercent(
 		series: SeriesState,
 		window: UsageWindow,
@@ -258,7 +240,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 				: Math.max(target.quotaPeakPercent, pct);
 	}
 
-	// An open entry with a known reset sees `reset`: jitter of the same window, or an early reset.
 	protected compareReset(
 		state: AccountState,
 		series: SeriesState,
@@ -273,23 +254,14 @@ export abstract class SeriesLayer extends TargetsLayer {
 			reset >= high - RESET_MATCH_TOLERANCE_MS &&
 			reset <= low + RESET_MATCH_TOLERANCE_MS
 		) {
-			// matching both ends keeps the whole range within the tolerance,
-			// so a reset drifting a little per fetch cannot creep unnoticed.
 			open.resetsAt = reset;
 			open.resetRange = [Math.min(low, reset), Math.max(high, reset)];
 			return;
 		}
-		// C1, beyond the tolerance, later or earlier, while the open
-		// reset has not passed (advance would have closed it otherwise).
 		this.endEarly(open, at, "detected");
 		this.openReal(state, series, start ?? observedStart(at), at, reset);
 	}
 
-	// the first reset reported after the series' last entry ended
-	// opens the next window, which takes the held counts. It counts from the
-	// first held request; else from the opening observation if a request was
-	// turned away meanwhile (it must not claim that request); else from the
-	// window's start, but not before the previous entry's end.
 	protected reopen(
 		state: AccountState,
 		series: SeriesState,
@@ -326,10 +298,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		}
 	}
 
-	// The first real entry of a series with a derivable start. It counts from the anchoring observation when a Window 0
-	// closes there, or when a request was turned away before it (it must not
-	// claim that request); otherwise from max(start, tracking start or clear,
-	// the series' first observation).
 	protected anchor(
 		state: AccountState,
 		series: SeriesState,
@@ -349,18 +317,16 @@ export abstract class SeriesLayer extends TargetsLayer {
 		this.openReal(state, series, start, countedFrom, reset);
 	}
 
-	// Apply the transitions due by `this.now` to one series, oldest first, until none is due.
 	protected advanceSeries(state: AccountState, series: SeriesState): void {
 		while (
 			this.chainAtReset(state, series) ||
 			this.closeStale(series) ||
 			this.reachR1(state, series)
 		) {
-			// Each call applies one transition; the window it opens may be due too.
+			/* 条件式が次の遷移を適用するため、本体では状態を更新しない */
 		}
 	}
 
-	// an open entry whose reset is reached closes there, and the next window opens from it.
 	protected chainAtReset(state: AccountState, series: SeriesState): boolean {
 		const open = this.openEntry(series);
 		if (open?.resetsAt === undefined || open.resetsAt > this.now) {
@@ -368,7 +334,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		}
 		const reset = open.resetsAt;
 		this.close(open, "closed");
-		// An absent series opens nothing; a later report reopens it.
 		if (series.absent === true) {
 			this.endSeries(series, reset);
 		} else {
@@ -382,11 +347,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		return true;
 	}
 
-	// a chained entry whose reset was never reported closes at its
-	// start + length, kept even when empty, with no chaining across missed
-	// windows. A series with no disclosed or nominal length (monthly or
-	// unclassified without `durationMs`) never does: it stays open, still
-	// counting, until the next observed reset closes it.
 	protected closeStale(series: SeriesState): boolean {
 		const open = this.openEntry(series);
 		if (
@@ -407,15 +367,6 @@ export abstract class SeriesLayer extends TargetsLayer {
 		return true;
 	}
 
-	// a start-less series anchors exactly at its first observed reset R1
-	// once R1 is reached. An absent series opens nothing, so if R1
-	// passes while it is absent, it waits until the window is reported again.
-	// - If its Window 0 kept counting past R1 meanwhile, the split at
-	//   R1 is no longer exact, and Window 0 closes only at an exact R1 (plan
-	//   §3.3): R1 is dropped and the next reported reset anchors instead.
-	// - If a request was turned away (no Window 0), the entry still starts at
-	//   R1 but counts from its own opening, like {@link anchor}, so it never
-	//   claims that request.
 	protected reachR1(state: AccountState, series: SeriesState): boolean {
 		const r1 = series.pendingR1;
 		if (
@@ -443,32 +394,18 @@ export abstract class SeriesLayer extends TargetsLayer {
 		return true;
 	}
 
-	// The series has no open entry from `end` until a reported reset reopens it .
 	protected endSeries(series: SeriesState, end: number): void {
 		delete series.open;
 		series.lastEnd = end;
 	}
 }
 
-/** 報告されたウィンドウを識別するプロバイダー側の種別とスコープ（`WindowTracker.matchSeries` を参照） */
 function seriesKey(window: UsageWindow): string {
 	return [window.kind, window.scope ?? ""].join(KEY_SEPARATOR);
 }
 
 /**
  * ウィンドウが同じキーを持つ系列の続きかを判定するスコア
- *
- * 小さい値を優先し、
- * まず開示された期間の長さが異なるかを比べる
- *
- * 両方に開示値があり、値が異なるなら、
- * 別ウィンドウである可能性が最も高い
- *
- * 次にリセット時刻の差を比べる
- * リセット時刻が変わるのは早期リセットが起きたときだけで、ウィンドウか系列の
- * どちらかに時刻がなければ差を最大とみなす
- *
- * スナップショット内の順序には依存しない
  */
 function pairScore(
 	series: SeriesState,
@@ -492,20 +429,6 @@ function pairScore(
 /**
  * `at` に初めて報告されたリセット時刻 R2 が、前のリセット時刻 R1 に始まった
  * ウィンドウを終えるものか、つまり R2 − R1 が 1 ウィンドウ分の長さかを判定する
- *
- * 採用した条件は「R1 より後、R2 より前に取得したスナップショットで R2 が報告された」
- * この条件だけでは、観測の抜けを除外できない
- *
- * たとえば日次クォータを 0 日目
- * （R1 = 1 日目）と 7 日目（R2 = 8 日目）に取得した場合もこの条件を満たす
- * そこで、R2 を [R1, R2) の前半で観測した場合に絞る
- *
- * R1 と R2 の間に未観測の
- * リセットがあったなら、ウィンドウ長は R2 − R1 の半分以下になる
- *
- * 分類済みの種別は
- * どれもウィンドウ長が一定なので、R2 に終わるウィンドウに `at` は含まれない
- * R2 を初めて観測した時刻が前半より遅ければ、次のリセット時刻の組を待つ
  */
 function adjacentResets(r1: number, r2: number, at: number): boolean {
 	return at >= r1 && at < r2 && (at - r1) * 2 < r2 - r1;
@@ -513,8 +436,6 @@ function adjacentResets(r1: number, r2: number, at: number): boolean {
 
 /**
  * 代わりに使う開始時刻
- *
- * ウィンドウの開始を観測した時刻
  */
 function observedStart(at: number): Start {
 	return { startsAt: at, startSource: "observed" };
@@ -522,8 +443,6 @@ function observedStart(at: number): Start {
 
 /**
  * リセット時刻が報告され、かつ観測時刻より後なら、そのリセット時刻を返す
- *
- * 過ぎたリセット時刻は基準にしない
  */
 function futureReset(window: UsageWindow, at: number): number | undefined {
 	const reset = window.resetsAt;
@@ -534,15 +453,6 @@ function futureReset(window: UsageWindow, at: number): number | undefined {
 
 /**
  * 開いているエントリにリセット時刻がなければ記録する
- *
- * 対象は、連鎖で開始したもの、
- * R1 を基準とするもの、クレジット引き換えで開始したもの
- *
- * 規則 4 の開始時刻
- * （`previous-reset`）を置き換えるのは、プロバイダーが開始時刻を明らかにしたとき
- * （規則 1〜2）だけ
- *
- * 公称値は推定であり、正確な引き換え時刻はどちらよりも優先する
  */
 function learnReset(
 	open: WindowUsageEntry,
@@ -562,8 +472,6 @@ function learnReset(
 
 /**
  * プロバイダーの有限な使用率を [0, 100] の範囲に収める
- *
- * NaN や Infinity は無視する
  */
 function clampPercent(value: number | undefined): number | undefined {
 	if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -574,8 +482,6 @@ function clampPercent(value: number | undefined): number | undefined {
 
 /**
  * 開示値または公称値から開始時刻を求める
- *
- * どちらもなければ、系列のリセットを観測するまで待つ
  */
 function startFor(
 	provider: TrackedProvider,

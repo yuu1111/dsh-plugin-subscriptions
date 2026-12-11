@@ -43,7 +43,6 @@ export function UsageBadgeDisplaySetting({
 	onOpenUsageDashboard,
 }: {
 	t: Translate;
-	// Opens the sidebar dashboard page; absent while already rendered inside it.
 	onOpenUsageDashboard?: (() => void) | undefined;
 }) {
 	const mode = useUsageBadgeMode();

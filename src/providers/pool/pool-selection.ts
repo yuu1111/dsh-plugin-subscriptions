@@ -21,11 +21,6 @@ import type { MemberQuota } from "./usage.js";
  * 失敗の記録とメンバー選択を持つアダプターの層
  */
 export abstract class PoolSelection extends PoolState {
-	// Rethrow what must reach the caller; otherwise cool the failed member
-	// down and warn that the next one is tried.
-	// @param options - the request being served.
-	// @param member - the member whose attempt failed.
-	// @param error - the failure before any output.
 	protected recordFailure(
 		options: GenerateOptions,
 		member: ConcretePoolMember,
@@ -44,9 +39,6 @@ export abstract class PoolSelection extends PoolState {
 				classification.cooldownMs,
 				classification.reason,
 			);
-			// Re-poll after quota failure, preserving known exhaustion on other
-			// model lanes if that lookup fails. Usage-endpoint cooldowns remain.
-			// Transient/auth failures say nothing about quota — keep the cache.
 			if (
 				classification.reason === QUOTA_EXCEEDED_CODE ||
 				classification.reason === "RATE_LIMIT"
@@ -60,14 +52,6 @@ export abstract class PoolSelection extends PoolState {
 		);
 	}
 
-	// Health and known quota exhaustion filter BOTH strategies. An applicable
-	// window at >=100% is skipped unless Codex reports remaining credits; those
-	// accounts stay eligible but rank after every account that still has
-	// included quota. `quota_aware` ranks healthy members by urgency, then
-	// tries near-full (95–<100%) members by urgency too. Members without
-	// telemetry score zero. Stickiness cannot retain an exhausted member, or
-	// a credit-funded member while included quota remains; within the preferred
-	// class it uses `switchMargin`.
 	protected async select(
 		poolId: string,
 		members: ConcretePoolMember[],
@@ -139,9 +123,6 @@ export abstract class PoolSelection extends PoolState {
 		);
 	}
 
-	// The error for a pool whose every usable account is out of quota.
-	// @param poolId - the pool model id.
-	// @returns the quota error, already reported through onWarn.
 	protected quotaExhausted(poolId: string): LlmError {
 		const message =
 			`pool "${poolId}": all currently usable accounts have exhausted subscription quota (>=100% in an applicable window) and have no remaining Codex credits.` +
@@ -151,14 +132,6 @@ export abstract class PoolSelection extends PoolState {
 		return new LlmError(message, QUOTA_EXCEEDED_CODE);
 	}
 
-	// Order the members of the quota-aware strategies: urgency within the
-	// included class, then near-full and credit-funded ones.
-	// @param included - members still on included quota.
-	// @param creditFunded - members spending credits.
-	// @param quotas - the quota of each member.
-	// @param stickyHeld - the sticky member when it may keep leading, else undefined.
-	// @param stickyMember - the sticky member whatever its funding.
-	// @returns the members in attempt order.
 	protected orderByUrgency(
 		included: ConcretePoolMember[],
 		creditFunded: ConcretePoolMember[],
@@ -188,7 +161,6 @@ export abstract class PoolSelection extends PoolState {
 				best === stickyMember ||
 				bestUrgency <= stickyUrgency * this.options.switchMargin
 			) {
-				// Sticky holds (no challenger beats it by the margin): lead with it.
 				scored.splice(scored.indexOf(stickyMember), 1);
 				scored.unshift(stickyMember);
 			}
@@ -197,22 +169,12 @@ export abstract class PoolSelection extends PoolState {
 			stickyHeld !== undefined &&
 			quotaFull.includes(stickyHeld)
 		) {
-			// Sticky holds when it stays on included quota, or when all included quota is gone.
 			quotaFull.splice(quotaFull.indexOf(stickyHeld), 1);
 			quotaFull.unshift(stickyHeld);
 		}
 		return [...scored, ...quotaFull];
 	}
 
-	// The error for an exhausted pool. It says WHY (issue #139): the last
-	// member failure of this request when members were tried, or the cooling
-	// record that kept every member out of the candidate set — and its `code`
-	// is that failure's own code, never a synthetic `RATE_LIMIT` (a transport
-	// blip on a single-member pool used to be reported as a rate limit). The
-	// earliest recovery hint is scoped to THIS pool's members (the health
-	// registry is shared across pools). `retryNow` drops the hint: a member
-	// that returned an empty completion keeps no cooldown and can be retried
-	// at once, so another member's cooldown must not set the wait.
 	protected exhausted(
 		model: string,
 		pool: ConcretePoolMember[],

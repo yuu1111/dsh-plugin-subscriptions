@@ -19,9 +19,7 @@ export interface UsageDashboardInjected {
  * UsageDashboard のプロパティ
  */
 export type UsageDashboardProps = Partial<UsageDashboardInjected> & {
-	// Omit outer full-viewport scroll container and padding when hosted inside SubscriptionsPage.
 	embedded?: boolean;
-	// Incremented by a parent tab container to trigger a silent background refresh.
 	refreshKey?: number;
 };
 

@@ -18,8 +18,6 @@ export const MEASURE_STYLE: CSSProperties = {
 export const usageBadgeStyles: Record<string, CSSProperties> = {
 	seat: { display: "none" },
 	anchor: { minWidth: 0, maxWidth: "100%", display: "inline-flex" },
-	// Mirrors the host StatsPills pill so the badge reads as a sibling of the
-	// shipped time/token pills.
 	pill: {
 		boxSizing: "border-box",
 		maxWidth: "100%",
@@ -43,7 +41,6 @@ export const usageBadgeStyles: Record<string, CSSProperties> = {
 		color: "var(--dsw-alias-label-secondary)",
 	},
 	label: { textOverflow: "ellipsis", minWidth: 0, overflow: "hidden" },
-	// Mirrors the host stat-dialog panel.
 	panel: {
 		position: "fixed",
 		zIndex: 1100,
@@ -117,7 +114,6 @@ export const usageBadgeStyles: Record<string, CSSProperties> = {
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	// Same star and color as the default-account marker in Settings → 订阅.
 	defaultStar: { color: "var(--dsw-alias-state-warn-label)" },
 	accountBlock: { marginTop: 8 },
 	accountRow: { display: "flex", marginBottom: 4 },

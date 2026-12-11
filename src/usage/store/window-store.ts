@@ -36,7 +36,6 @@ import { finishesWithin } from "./store-util.js";
  * プロバイダーごとの使用量ウィンドウを日次ファイルに記録するストア
  */
 export class WindowStore extends StoreClear {
-	// The snapshot hook: one completed usage fetch.
 	observe(
 		provider: string,
 		account: string,
@@ -57,7 +56,6 @@ export class WindowStore extends StoreClear {
 		});
 	}
 
-	// The request-end hook: synchronous, no I/O, never throws.
 	recordRequest(end: RequestEnd): void {
 		try {
 			const provider = end.provider;
@@ -68,8 +66,6 @@ export class WindowStore extends StoreClear {
 			const model = servedModel(end.model);
 			this.event((tracker) => {
 				tracker.add(provider, end.account, model, end.finishedAt, counts);
-				// An empty or rejected chunk changes nothing; a held count
-				// returns no id but still changes what must be saved.
 				if (!emptyCounts(counts) && validCounts(counts)) {
 					this.markDirty(provider);
 				}
@@ -79,7 +75,6 @@ export class WindowStore extends StoreClear {
 		}
 	}
 
-	// The redemption hook: a credit redeemed through the plugin at `at`.
 	redeem(provider: string, account: string, at: number): void {
 		if (!isTrackedProvider(provider)) {
 			return;
@@ -95,12 +90,10 @@ export class WindowStore extends StoreClear {
 		});
 	}
 
-	// Save every provider with unsaved changes now, ignoring the delay; never rejects.
 	flush(): Promise<void> {
 		return this.enqueue(() => this.saveDirty(0));
 	}
 
-	// Resolves when no save is running or queued.
 	async settled(): Promise<void> {
 		await this.ready;
 		for (let queue = this.queue; ; queue = this.queue) {
@@ -111,12 +104,6 @@ export class WindowStore extends StoreClear {
 		}
 	}
 
-	// Clear one provider's stored usage: the `clearedAt` cut-off
-	// is written first, then this process forgets the provider, then its
-	// files are purged under its lock. Earlier failed purges of any provider
-	// are retried too.
-	// @throws when the cut-off cannot be written or the provider's purge fails;
-	//   a written cut-off still holds for readers, and the purge is retried.
 	clearProvider(provider: string): Promise<void> {
 		if (!isTrackedProvider(provider)) {
 			return Promise.resolve();
@@ -136,10 +123,6 @@ export class WindowStore extends StoreClear {
 		});
 	}
 
-	// Stop the timers and save what is pending without waiting for the delay
-	// (within a bounded wait). A held lock is waited for up to the staleness limit; if
-	// the sums still cannot be written, or a running save hangs that long,
-	// they are dropped with a warning. Later events are ignored.
 	dispose(): Promise<void> {
 		this.disposing ??= this.shutdown();
 		return this.disposing;
@@ -153,9 +136,6 @@ export class WindowStore extends StoreClear {
 			return;
 		}
 		let failed: TrackedProvider[] = [];
-		// Through the queue, so no other save of this process runs beside it.
-		// A held lock is waited for inside; the bound also covers a
-		// running save that hangs: a lock wait, plus a save's own time.
 		const saved = this.enqueue(async () => {
 			failed = await this.saveDirty(this.lockWaitMs());
 		});
@@ -175,11 +155,6 @@ export class WindowStore extends StoreClear {
 		}
 	}
 
-	// Run `apply` against the tracker now, or once loaded. An event is judged
-	// when it arrives: one that arrived before dispose is applied even when
-	// the load finishes after dispose was called (shutdown awaits `ready`,
-	// which runs the queue before its final save); one that
-	// arrives after dispose is ignored.
 	protected event(apply: (tracker: WindowTracker) => void): void {
 		if (this.disposing !== undefined) {
 			return;
@@ -202,7 +177,6 @@ export class WindowStore extends StoreClear {
 		}
 	}
 
-	// Timer-driven advance: windows whose reset passed with no traffic close.
 	protected advance(): void {
 		this.event((tracker) => {
 			for (const provider of this.changedProviders(() => {
@@ -213,7 +187,6 @@ export class WindowStore extends StoreClear {
 		});
 	}
 
-	// Whether `work` changed what would be saved for `provider` (any provider when undefined).
 	protected changes(
 		provider: TrackedProvider | undefined,
 		work: () => void,
@@ -224,7 +197,6 @@ export class WindowStore extends StoreClear {
 			: changed.includes(provider);
 	}
 
-	// the delay counts from the first unsaved change, so later changes do not re-arm it.
 	protected markDirty(provider: TrackedProvider): void {
 		this.dirty.add(provider);
 		this.armSave();
@@ -246,7 +218,6 @@ export class WindowStore extends StoreClear {
 		this.saveTimer = undefined;
 	}
 
-	// Run `work` after every queued save or clear; its errors become warnings.
 	protected enqueue(work: () => Promise<unknown>): Promise<void> {
 		this.queue = this.queue
 			.then(() => this.ready)

@@ -294,7 +294,7 @@ async function* servePartial(error: LlmError): AsyncIterable<StreamChunk> {
 }
 
 async function* serveEmpty(): AsyncIterable<StreamChunk> {
-	// A stream that ends without a single chunk.
+	/* 最初のチャンクを返さずに終了するメンバーを再現する */
 }
 
 async function collect(

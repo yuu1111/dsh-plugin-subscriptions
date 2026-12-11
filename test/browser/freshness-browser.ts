@@ -1,6 +1,3 @@
-// Real controller + tracker + registered JSON RPC routes; synthetic usage fetchers only.
-// pnpm exec tsc -p tsconfig.test.json
-// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/freshness-browser.ts
 import assert from "node:assert/strict";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -253,7 +250,6 @@ try {
 			): Promise<ProviderUsage> {
 				const usage = await super.usage(...args);
 				if (scenario.endsWith("legacy") || scenario.startsWith("legacy")) {
-					// Reproduce the pre-#203 wire contract, not a frontend mock.
 					const {
 						fetchedAt: _fetchedAt,
 						staleAt: _staleAt,

@@ -290,8 +290,6 @@ function toolLoop(steps: number, shape: Shape = {}) {
 	return { history, signatures, request };
 }
 
-// --- capture -----------------------------------------------------------------
-
 void test("translator: a signed thinking block keeps its signature and the request binding in the envelope", () => {
 	const binding: ThinkingBinding = { prefix: "p", prev: null };
 	const { events, signatures } = responseEvents({
@@ -305,7 +303,6 @@ void test("translator: a signed thinking block keeps its signature and the reque
 	const translator = new AnthropicStreamTranslator(binding);
 	const all = events.flatMap((event) => translator.push(event));
 	assert.ok(chunks.length > 0);
-	// The signature is not harness content: no delta carries it.
 	assert.equal(
 		all.some(
 			(chunk) =>
@@ -380,8 +377,6 @@ void test("translator: a thinking block closed by message_stop still records its
 	);
 });
 
-// --- append-only replay ------------------------------------------------------
-
 void test("append-only tool loop: every step replays the whole unbroken run of signed thinking, in place", () => {
 	const { signatures, request, history } = toolLoop(4);
 	assert.deepEqual(sentThinking(request.body), signatures.flat());
@@ -399,7 +394,6 @@ void test("append-only tool loop: every step replays the whole unbroken run of s
 		thinking: "step 0: I will run check 0",
 		signature: signatures[0]?.[0],
 	});
-	// A second user turn keeps everything.
 	history.push(user("now also update the docs"));
 	assert.deepEqual(sentThinking(build(history).body), signatures.flat());
 });
@@ -433,8 +427,6 @@ void test("reordering tools does not invalidate thinking (the API compares tools
 		signatures.flat(),
 	);
 });
-
-// --- prefix changes ----------------------------------------------------------
 
 void test("a changed system prompt drops all replayed thinking but keeps the history", () => {
 	const { history } = toolLoop(3);
@@ -522,7 +514,6 @@ void test("the reviewer reproduction: an edited first message no longer carries 
 void test("a shortened earlier tool result (pruning) keeps the thinking before it and drops the thinking after it", () => {
 	const { history, signatures } = toolLoop(4);
 	const pruned = structuredClone(history);
-	// History: user, a0, t0, a1, t1, a2, t2, a3, t3. Prune t1 (index 4).
 	pruned[4] = toolResult("toolu_1", "ok [... tool result middle pruned ...]");
 	assert.deepEqual(sentThinking(build(pruned).body), [
 		signatures[0]?.[0],
@@ -537,7 +528,6 @@ void test("compaction: a rewritten head drops the thinking of the retained tail"
 		...history.slice(7),
 	];
 	assert.deepEqual(sentThinking(build(compacted).body), []);
-	// New thinking produced after the compaction binds to the new prefix and replays.
 	const request = build(compacted);
 	const { events, signatures } = responseEvents({
 		thinking: ["after compaction"],
@@ -551,29 +541,23 @@ void test("compaction: a rewritten head drops the thinking of the retained tail"
 void test("a stored response whose own content changed is not replayed", () => {
 	const { history, signatures } = toolLoop(3);
 	const edited = structuredClone(history);
-	// Rewrite the text of the newest assistant response (index 5).
 	const content = edited[5]?.content as { type: string; text?: string }[];
 	const text = defined(
 		content.find((block) => block.type === "text"),
 		"text block is missing",
 	);
 	text.text = "Running something else.";
-	// That response's thinking is dropped; the run before it is unaffected.
 	assert.deepEqual(sentThinking(build(edited).body), [
 		signatures[0]?.[0],
 		signatures[1]?.[0],
 	]);
 });
 
-// --- the unbroken run --------------------------------------------------------
-
 void test("an unsigned block ends the run: only the blocks after it are replayed", () => {
 	const { history, signatures } = toolLoop(4);
-	// Strip the signature of step 1 (an interrupted or older entry).
 	const gapped = structuredClone(history);
 	const source = gapped[3]?.source as { replayState?: unknown };
 	delete source.replayState;
-	// The newest valid run that ends at the newest block: steps 2 and 3 only.
 	assert.deepEqual(sentThinking(build(gapped).body), [
 		signatures[2]?.[0],
 		signatures[3]?.[0],
@@ -582,7 +566,6 @@ void test("an unsigned block ends the run: only the blocks after it are replayed
 
 void test("new thinking produced while an old block was left out is never followed by that old block again", () => {
 	const { history, signatures } = toolLoop(2);
-	// Leave out step 1's thinking for one request: drop its replay state.
 	const withoutNewest = structuredClone(history);
 	const kept = withoutNewest[3]?.source as { replayState?: unknown };
 	const savedState = kept.replayState;
@@ -598,7 +581,6 @@ void test("new thinking produced while an old block was left out is never follow
 		respond(request.binding, events),
 		toolResult("toolu_2", "ok"),
 	);
-	// Put the left-out block back: the new block follows step 0, not step 1.
 	kept.replayState = savedState;
 	const restored = sentThinking(build(withoutNewest).body);
 	assert.deepEqual(
@@ -640,14 +622,11 @@ void test("redacted thinking goes back verbatim and takes part in the run", () =
 		type: "redacted_thinking",
 		data: "ENCRYPTED",
 	});
-	// A changed prefix drops it like any other thinking block.
 	assert.deepEqual(
 		sentThinking(build(history, { system: "changed" }).body),
 		[],
 	);
 });
-
-// --- isolation and legacy ----------------------------------------------------
 
 void test("thinking from another model or route is never sent", () => {
 	const { history } = toolLoop(2);
@@ -715,7 +694,6 @@ void test("history from earlier builds (no binding) and foreign envelopes replay
 			[],
 		);
 	}
-	// Without a replay context (direct translator use) nothing is replayed either.
 	const { history } = toolLoop(1);
 	assert.equal(
 		toAnthropicMessages(history as TranslatableMessage[])
@@ -725,11 +703,8 @@ void test("history from earlier builds (no binding) and foreign envelopes replay
 	);
 });
 
-// --- refusal fallback --------------------------------------------------------
-
 void test("after a refused replay, the response records the reset and older thinking is never resent", () => {
 	const { history, signatures } = toolLoop(3);
-	// The fallback request sends no thinking and binds its response as a reset.
 	const fallback = build(history, {}, false);
 	assert.deepEqual(sentThinking(fallback.body), []);
 	assert.equal(fallback.binding.reset, true);
@@ -739,10 +714,8 @@ void test("after a refused replay, the response records the reset and older thin
 		tool: { id: "toolu_7", input: "{}" },
 	});
 	history.push(respond(fallback.binding, events), toolResult("toolu_7", "ok"));
-	// From now on only thinking produced after the refusal goes back.
 	assert.deepEqual(sentThinking(build(history).body), fresh);
 	assert.equal(signatures.length, 3);
-	// A reset response without thinking of its own still records the reset.
 	const quiet = toolLoop(2);
 	const quietFallback = build(quiet.history, {}, false);
 	quiet.history.push(
@@ -798,8 +771,6 @@ void test("isRefusedThinkingError recognises signature and prefix refusals only"
 	);
 });
 
-// --- block_binding -----------------------------------------------------------
-
 void test("block_binding drop_block rides only on adaptive thinking for models that run the prefix check", () => {
 	assert.deepEqual(withThinkingBinding("claude-opus-5-5", ADAPTIVE), {
 		...ADAPTIVE,
@@ -827,8 +798,6 @@ void test("block_binding drop_block rides only on adaptive thinking for models t
 	assert.deepEqual(withThinkingBinding("claude-opus-5-5", enabled), enabled);
 	assert.equal(withThinkingBinding("claude-opus-5-5", undefined), undefined);
 });
-
-// --- cache marks -------------------------------------------------------------
 
 void test("cache marks never land on a thinking block", () => {
 	const messages: AnthropicMessage[] = [
@@ -879,11 +848,6 @@ void test("cache marks never land on a thinking block", () => {
 	);
 });
 
-// --- through the real adapter and the host runtime ---------------------------
-
-// End to end through LlmRuntime + AccountPreferencesAdapter (independent route
-// and pool): a step's signature reaches the next request for the same account
-// only, and a changed system prompt drops it.
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} route: signed thinking round-trips to the same account, model and prefix only`, async () => {
 		const dir = await mkdtemp(join(tmpdir(), "claude-thinking-"));
@@ -1078,7 +1042,6 @@ void test("dropping a thinking-only assistant message omits empty content and ke
 		thinkingOnly,
 		user("try again"),
 	];
-	// Prefix change drops the thinking-only assistant turn; no empty assistant message may remain.
 	const changed = build(history, { system: "changed system prompt" });
 	assert.deepEqual(sentThinking(changed.body), []);
 	const wire = wireOf(changed.body);
@@ -1089,7 +1052,6 @@ void test("dropping a thinking-only assistant message omits empty content and ke
 	assert.equal(wire.length, 1);
 	assert.equal(wire[0]?.role, "user");
 	assert.equal(wire[0]?.content.length, 2);
-	// A fresh reply after that turn still binds to the compacted wire prefix and replays on the next step.
 	const { events, signatures } = responseEvents({
 		thinking: ["fresh reasoning"],
 		text: "Answer.",
@@ -1147,7 +1109,6 @@ void test("deferred tools and thinking replay compose cleanly", () => {
 		["mcp__*"],
 	);
 	assert.deepEqual(sentThinking(same.body), signatures);
-	// Changing the deferred set alters `tools` and invalidates the previous thinking binding.
 	const changed = claudeRequest(
 		options(history, { tools: deferredTools }),
 		history as TranslatableMessage[],

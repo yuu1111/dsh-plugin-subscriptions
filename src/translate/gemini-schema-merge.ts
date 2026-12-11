@@ -151,9 +151,6 @@ function mergeStringGroup(
 	branches: readonly Schema[],
 	meta: GroupMeta,
 ): Schema {
-	// Only keep enum if EVERY branch constrains via string enum; an unconstrained
-	// string branch subsumes any enum branch (Copilot Gemini 400s on overlapping
-	// scalar anyOf like [{type:"string",enum:[...]}, {type:"string"}]).
 	const allHaveEnums = branches.every(
 		(b) => Array.isArray(b.enum) && b.enum.length > 0,
 	);
@@ -333,8 +330,6 @@ function groupBranchesByType(
 	for (const branch of flat) {
 		const rawType = typeof branch.type === "string" ? branch.type : undefined;
 		if (rawType === undefined || !SCALAR_TYPES.has(rawType)) {
-			// Untyped branch: degrade gracefully to string rather than sending an
-			// untyped union branch that Copilot Gemini rejects with 400.
 			return undefined;
 		}
 		const groupKey = NUMERIC_TYPES.has(rawType) ? "numeric" : rawType;
@@ -418,8 +413,6 @@ export function mergeUnionBranches(
 			annotations,
 		);
 	}
-	// Distinct multi-type union: emit pure `anyOf` (no sibling `type`,
-	// `nullable`, `properties`, or `items`, which Copilot Gemini rejects).
 	return {
 		...annotationFields(annotations),
 		anyOf: mergedGroups,

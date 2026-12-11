@@ -37,35 +37,26 @@ export abstract class StoreBase {
 	protected readonly lockStaleMs: number;
 	protected live: WindowTracker | undefined;
 	protected meta: UsageMeta | undefined;
-	// Events that arrived before the files were loaded, applied in order once they are.
 	protected readonly early: (() => void)[] = [];
-	// Providers with changes not yet saved.
 	protected readonly dirty = new Set<TrackedProvider>();
-	// Per provider and entry id: the model sums this process has committed for the entry (its last saved view).
 	protected readonly baselines = new Map<
 		TrackedProvider,
 		Map<string, Aggregate>
 	>();
-	// Last committed local view of held sums, by account and series.
 	protected readonly heldBaselines = new Map<
 		TrackedProvider,
 		Map<string, Held>
 	>();
-	// Unsaved held-sum promotions: heldKey(account, seriesKey) -> entryId that received the held counts.
 	protected readonly heldPromotions = new Map<
 		TrackedProvider,
 		Map<string, string>
 	>();
-	// Ids found both open and closed on disk at load (a crash between the two writes); removed from `open.json` at the next save.
 	protected readonly staleOpen = new Map<TrackedProvider, Set<string>>();
-	// Set once loading finished, whether or not tracking is enabled.
 	protected loaded = false;
-	// Entries drained from the tracker after closing, until their closed line is committed.
 	protected readonly closing = new Map<
 		TrackedProvider,
 		Map<string, WindowUsageEntry>
 	>();
-	// Entry ids whose series was classified after they were saved, with the new kind.
 	protected readonly reclassified = new Map<
 		TrackedProvider,
 		Map<string, EntryKind>
@@ -82,8 +73,6 @@ export abstract class StoreBase {
 		this.warn = options.onWarn ?? (() => undefined);
 		this.saveDelayMs = options.saveDelayMs ?? USAGE_SAVE_DELAY_MS;
 		this.lockStaleMs = options.lockStaleMs ?? USAGE_LOCK_STALE_MS;
-		// the first start's instant is taken now, before any request can
-		// be counted; loading only decides whether an earlier start already set it.
 		const startedAt = this.now();
 		this.ready = this.load(startedAt)
 			.catch((error) => {
@@ -103,19 +92,14 @@ export abstract class StoreBase {
 		this.advanceTimer.unref?.();
 	}
 
-	// When per-account tracking started; undefined before {@link ready} or when tracking is disabled.
 	get trackingStartedAt(): number | undefined {
 		return this.live === undefined ? undefined : this.meta?.trackingStartedAt;
 	}
 
-	// The live in-memory tracker; undefined before {@link ready} or when tracking is disabled.
 	get tracker(): WindowTracker | undefined {
 		return this.live;
 	}
 
-	// This process's in-memory view of a provider's entries, for the reader
-	// includes the tracker's open entries, with their unsaved counts, and the
-	// closed ones not yet written to their year file. Copies; never I/O.
 	entries(provider: TrackedProvider): WindowUsageEntry[] {
 		const closing = [...(this.closing.get(provider)?.values() ?? [])].map(
 			(entry) => structuredClone(entry),
@@ -123,10 +107,6 @@ export abstract class StoreBase {
 		return [...(this.live?.entries(provider) ?? []), ...closing];
 	}
 
-	// This process's counts not yet saved, per entry id: its in-memory sums
-	// minus what it last committed. A reader adds them to the stored
-	// copy of an id another process may also write, because the in-memory
-	// entry is never refreshed with that process's commits.
 	unsavedDeltas(provider: TrackedProvider): Map<string, ModelSums> {
 		const baseline = this.baselineOf(provider);
 		return new Map(
@@ -137,7 +117,6 @@ export abstract class StoreBase {
 		);
 	}
 
-	// Daily portion of unsavedDeltas; old window totals may have no date allocation.
 	unsavedDayDeltas(provider: TrackedProvider): Map<string, DaySums> {
 		const baseline = this.baselineOf(provider);
 		return new Map(
@@ -148,7 +127,6 @@ export abstract class StoreBase {
 		);
 	}
 
-	// The provider's clear cut-off as this process knows it; undefined when never cleared or tracking is off.
 	clearedAt(provider: TrackedProvider): number | undefined {
 		return this.live === undefined ? undefined : this.meta?.clearedAt[provider];
 	}
@@ -162,7 +140,6 @@ export abstract class StoreBase {
 	): Promise<void>;
 	abstract flush(): Promise<void>;
 
-	// The providers whose saved state `work` changed (the tracker's clock is not saved, so it does not count).
 	protected changedProviders(work: () => void): TrackedProvider[] {
 		const before = this.fingerprints();
 		work();
@@ -195,7 +172,6 @@ export abstract class StoreBase {
 		return getOrCreate(this.closing, provider, () => new Map());
 	}
 
-	// How long a waiting caller waits for a held lock: long enough for a lock held from the start to turn stale.
 	protected lockWaitMs(): number {
 		return usageLockWaitMs(this.lockStaleMs);
 	}

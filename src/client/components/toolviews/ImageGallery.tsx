@@ -50,17 +50,11 @@ export interface ImageLightboxLabels {
  * 所有側が自分のロケール名前空間から取得する
  */
 export interface MessageImageLabels {
-	// Fallback display name for an unnamed image.
 	image: string;
-	// Thumbnail tooltip inviting the original-image preview.
 	open: string;
-	// Accessible thumbnail label; receives the image's display name.
 	openNamed: (label: string) => string;
-	// Loading placeholder shown until bytes resolve.
 	loading: string;
-	// Retry-control label shown when the load fails.
 	loadFailed: string;
-	// Lightbox strings forwarded to the opened preview.
 	lightbox: ImageLightboxLabels;
 }
 
@@ -266,8 +260,6 @@ export function MessageImage({
 	const [src, setSrc] = useState<string | null>(null);
 	const [error, setError] = useState(false);
 	const [open, setOpen] = useState(false);
-	// Retry re-arms the one load effect below, so every attempt — first load or
-	// retry — runs under the same liveness guard and the same reset.
 	const [_attempt, setAttempt] = useState(0);
 	const retry = useCallback(() => {
 		setAttempt((a) => a + 1);

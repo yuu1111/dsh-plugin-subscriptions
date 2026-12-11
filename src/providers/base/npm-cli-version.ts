@@ -45,14 +45,9 @@ export interface CliVersion {
  * npm 配布 CLI のバージョン取得設定
  */
 export interface NpmCliVersionOptions {
-	// Registry metadata of the package's `latest` dist-tag; public, so never send credentials.
 	url: string;
-	// Names the CLI in lookup errors.
 	label: string;
 
-	// The version served until a lookup succeeds, and the floor a looked-up
-	// version may never go below. Read once, on first use, so a costly probe
-	// (a local CLI's `--version`) never runs for an unused provider.
 	floor: () => CliVersion;
 	fetchFn?: FetchFn;
 	now?: () => number;
@@ -66,7 +61,6 @@ export interface NpmCliVersionOptions {
  */
 export class NpmCliVersionCache {
 	private presented: CliVersion | undefined;
-	// Whether a lookup has finished yet, successfully or not.
 	private settled = false;
 	private expiresAt = 0;
 	private pending: Promise<string> | undefined;
@@ -80,7 +74,6 @@ export class NpmCliVersionCache {
 		this.timeoutMs = options.timeoutMs ?? 5000;
 	}
 
-	// A manual catalog refresh also checks for a newly released CLI.
 	invalidate(): void {
 		this.expiresAt = 0;
 	}
@@ -98,9 +91,6 @@ export class NpmCliVersionCache {
 		return this.pending;
 	}
 
-	// The version presented right now, without waiting on the registry;
-	// undefined until the first lookup finishes, so a lookup still in flight
-	// is never reported as a failed one.
 	current(): CliVersion | undefined {
 		return this.settled ? this.presented : undefined;
 	}
@@ -123,7 +113,6 @@ export class NpmCliVersionCache {
 				}
 				const payload: unknown = await response.json();
 				const version = (payload as { version?: unknown } | null)?.version;
-				// Ignore prerelease/platform tags and malformed or regressed metadata.
 				if (typeof version !== "string" || !STABLE_VERSION.test(version)) {
 					throw new Error(`Invalid stable ${label} version`);
 				}
@@ -138,14 +127,12 @@ export class NpmCliVersionCache {
 					reject(new Error(`${label} version lookup timed out`));
 				}, this.timeoutMs);
 			});
-			// Also bounded when an injected transport ignores cancellation.
 			this.presented = {
 				version: await Promise.race([lookup(), timeout]),
 				source: "npm",
 			};
 			this.expiresAt = this.now() + 6 * 60 * 60_000;
 		} catch {
-			// Retain last-known good; on first use this is the floor.
 			this.expiresAt = this.now() + 5 * 60_000;
 		} finally {
 			clearTimeout(timer);

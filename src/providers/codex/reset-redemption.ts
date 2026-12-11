@@ -36,12 +36,6 @@ export class ResetRedemption {
 			signal: AbortSignal,
 		) => Promise<void>,
 		private readonly invalidate: (account: string) => void,
-		// Told the exact instant a redemption is confirmed, so the usage window
-		// tracker can split the account's windows there. Never
-		// called for a rejected or uncertain outcome: those are left to the
-		// tracker's early-reset detection. The caller reports its own
-		// errors; any that escape are swallowed, since the credit is already
-		// spent and the redemption must still succeed.
 		private readonly onRedeemed?: (account: string, at: number) => void,
 	) {}
 
@@ -133,7 +127,6 @@ export class ResetRedemption {
 			) {
 				throw new Error("The selected reset is no longer available.");
 			}
-			// Mark before submission: no blind retry after transport or response ambiguity.
 			this.uncertain.add(account);
 			try {
 				await this.consume(account, pending.creditId, randomUUID(), signal);
@@ -147,7 +140,7 @@ export class ResetRedemption {
 			try {
 				this.onRedeemed?.(account, Date.now());
 			} catch {
-				// Tracking is best effort; see the constructor.
+				/* 通知の失敗を、確定済みのリセットの失敗とはみなさない */
 			}
 		} finally {
 			this.invalidate(account);

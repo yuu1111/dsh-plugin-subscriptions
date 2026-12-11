@@ -29,9 +29,7 @@ import { llmErrorFromFailure } from "../core/errors.js";
  */
 export interface ResolvedImagePart {
 	type: "image";
-	// MIME type verified by the attachment service (e.g. `image/png`).
 	mediaType: string;
-	// Base64-encoded image bytes.
 	dataBase64: string;
 }
 
@@ -130,12 +128,9 @@ export function withToolResultImages(
 export interface TranslatableMessage {
 	role: "system" | "developer" | "user" | "assistant" | "tool";
 	content: readonly TranslatableBlock[];
-	// First-class tool result correlation in current harness messages.
 	toolCallId?: string;
-	// Chat Completions correlation in imported histories.
 	tool_call_id?: string;
 	isError?: boolean;
-	// Preserved for adapters whose provider-private replay metadata is required.
 	source?: NonNullable<Message["source"]>;
 }
 
@@ -145,16 +140,9 @@ export interface TranslatableMessage {
  * 保存済みの添付ファイルは変更しない
  */
 export interface ImageRequestLimit {
-	// Longest edge in pixels an image may be sent at.
 	maxEdge: number;
-	// Encoded-byte target before base64 expansion.
 	maxBytes: number;
 
-	// Stored size above which an image within `maxEdge` is still re-encoded at
-	// its own dimensions, and the byte target for every re-encoded image. Lossless
-	// screenshots run 2–4MB each, so without it a few of them exhaust a route's
-	// request image budget and older images are omitted. Absent means only
-	// oversized edges trigger a re-encode.
 	softBytes?: number;
 }
 
@@ -246,13 +234,9 @@ export function requiredImageOffloadCount(
 export interface ImageRequestProjection {
 	width: number;
 	height: number;
-	// DSH 0.1.x pixel budget.
 	maxPixels: number;
-	// DSH 0.1.7–0.2.2 byte target.
 	maxBytes: number;
-	// DSH 0.2.3+ hard encoded-byte cap: the route's own limit.
 	maxImageBytes: number;
-	// DSH 0.2.3+ preferred encoded-byte target, never above `maxImageBytes`.
 	imageTargetBytes: number;
 }
 
@@ -427,7 +411,6 @@ export async function resolveImages(
 					ref: version.attachment,
 				};
 			} catch (error) {
-				// A host that cannot derive request images keeps sending the stored bytes, as before.
 				if (signal?.aborted) {
 					throw error;
 				}
@@ -458,8 +441,6 @@ export async function resolveImages(
 			return [block];
 		}
 		if ("offloaded" in block && block.offloaded === true) {
-			// New hosts own the omission decision. Never restore omitted bytes,
-			// including when the original attachment is no longer readable.
 			const format = (
 				llm as {
 					offloadedImageText?: (
@@ -491,9 +472,6 @@ export async function resolveImages(
 			mediaType: sentType,
 			dataBase64: Buffer.from(data).toString("base64"),
 		};
-		// Assistant replay metadata is indexed by content block. Adding a helper
-		// text block here would shift every later thought signature onto the wrong
-		// block. User/tool image references still carry the editing-tool hint.
 		if (assistant) {
 			return [image];
 		}

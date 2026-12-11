@@ -39,7 +39,6 @@ export const CLAUDE_SCOPE =
  * OAuth コールバックのパス
  */
 export const CLAUDE_CALLBACK_PATH = "/callback";
-// Fallbacks only when discovery is unavailable or the model omits its limits.
 
 /**
  * モデルが上限を公開しないときのコンテキストウィンドウ

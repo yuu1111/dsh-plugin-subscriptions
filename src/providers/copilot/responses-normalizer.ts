@@ -53,14 +53,9 @@ function completedReasoningItem(
 export class CopilotResponsesItemNormalizer {
 	private adds = 0;
 	private lastKey = "copilot-item-0";
-	// Call ids and completed reasoning items collected for the open response.
 	private capturedCallIds: string[] = [];
 	private capturedReasoning: ReasoningReplayItem[] = [];
 
-	// @param onCaptured - fired at each `response.completed` that produced BOTH
-	//   function calls and completed reasoning items, receiving the response's
-	//   call ids and replayable reasoning items so the adapter can replay them
-	//   on the next request.
 	constructor(
 		private readonly onCaptured?: (
 			callIds: string[],
@@ -68,20 +63,12 @@ export class CopilotResponsesItemNormalizer {
 		) => void,
 	) {}
 
-	// [2026-08-23]-[a single arrival-order ordinal mis-buckets every event after
-	// a second item's `added`, mangling interleaved parallel tool calls;
-	// output_index is the only correlator the gateway keeps stable]-[changes
-	// keys only for streams that carry output_index; no-index streams keep the
-	// old last-added-key behavior byte for byte]
 	private keyFor(event: ResponsesStreamEvent): string {
 		return event.output_index !== undefined
 			? `copilot-item-${String(event.output_index)}`
 			: this.lastKey;
 	}
 
-	// Rewrite one parsed Responses event.
-	// @param event - the event as parsed off the wire.
-	// @returns the event with a stable item key.
 	push(event: ResponsesStreamEvent): ResponsesStreamEvent {
 		if (event.type === "response.output_item.added") {
 			return this.onItemAdded(event);
@@ -99,9 +86,6 @@ export class CopilotResponsesItemNormalizer {
 		return { ...event, item_id: this.keyFor(event) };
 	}
 
-	// Assign a stable key to a newly added item and capture function call ids.
-	// @param event - the `response.output_item.added` event.
-	// @returns the event with the item re-keyed.
 	private onItemAdded(event: ResponsesStreamEvent): ResponsesStreamEvent {
 		this.adds += 1;
 		const key =
@@ -122,14 +106,9 @@ export class CopilotResponsesItemNormalizer {
 			: { ...event, item: { ...item, id: key } };
 	}
 
-	// Capture a finished reasoning item, then re-key the item.
-	// @param event - the `response.output_item.done` event.
-	// @returns the event with the item re-keyed.
 	private onItemDone(event: ResponsesStreamEvent): ResponsesStreamEvent {
 		const item = event.item;
 		if (item?.type === "reasoning") {
-			// Capture runs BEFORE the stable-key rewrite: the replay item must
-			// carry the item's original gateway id, not the translator key.
 			const captured = completedReasoningItem(item);
 			if (captured !== undefined) {
 				this.capturedReasoning.push(captured);
@@ -140,10 +119,7 @@ export class CopilotResponsesItemNormalizer {
 			: { ...event, item: { ...item, id: this.keyFor(event) } };
 	}
 
-	// Hand over the captured bundle at the end of a response.
 	private onCompleted(): void {
-		// Both sides present is the only replayable response; clear either way —
-		// one SSE stream may carry multiple responses.
 		if (this.capturedCallIds.length > 0 && this.capturedReasoning.length > 0) {
 			this.onCaptured?.(this.capturedCallIds, this.capturedReasoning);
 		}

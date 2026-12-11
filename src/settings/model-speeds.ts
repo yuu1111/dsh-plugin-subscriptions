@@ -1,4 +1,3 @@
-// Durable composer speed choices, separate from Settings-page subagent defaults.
 import { readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";

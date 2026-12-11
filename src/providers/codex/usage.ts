@@ -125,11 +125,8 @@ export async function consumeCodexResetCredit(
 /** wham/usage のペイロードに含まれる `rate_limit.*_window` オブジェクト 1 件（使用する部分のみ） */
 interface CodexUsageWindow {
 	used_percent?: number;
-	// Window duration in seconds (18000 = 5 hours, 604800 = 7 days).
 	limit_window_seconds?: number;
-	// Unix seconds at which the window resets.
 	reset_at?: number;
-	// Seconds until the window resets (fallback when `reset_at` is absent).
 	reset_after_seconds?: number;
 }
 
@@ -137,9 +134,6 @@ interface CodexUsageWindow {
 const SESSION_WINDOW_SECONDS = 5 * 60 * 60;
 const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 
-// Relative tolerance of a window-length match (±5%, both ends included).
-// The usage window tracker's 5-hour and weekly classification ranges
-// use it too, through {@link matchesWindow}.
 /**
  * wham/usage のウィンドウを、応答に記載された期間で分類する
  *

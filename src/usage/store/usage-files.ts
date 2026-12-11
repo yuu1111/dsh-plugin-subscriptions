@@ -1,6 +1,3 @@
-// File access of the usage store: an injectable file
-// system, atomic whole-file writes and exclusive-create lock files. Nothing
-// here knows about entries; `window-store.ts` owns what is written.
 import { randomUUID } from "node:crypto";
 import {
 	appendFile,
@@ -27,9 +24,7 @@ import { parseMeta } from "./schema-parse.js";
  * パスは絶対パス
  */
 export interface UsageFileSystem {
-	// Rejects with `ENOENT` when the file is missing.
 	readFile(path: string): Promise<string>;
-	// `exclusive` creates the file only if it does not exist (rejects with `EEXIST`).
 	writeFile(
 		path: string,
 		data: string,
@@ -37,13 +32,9 @@ export interface UsageFileSystem {
 	): Promise<void>;
 	appendFile(path: string, data: string): Promise<void>;
 	rename(from: string, to: string): Promise<void>;
-	// A missing path is not an error.
 	rm(path: string, options?: { recursive?: boolean }): Promise<void>;
-	// Recursive: creates missing parents, and an existing directory is not an error.
 	mkdir(path: string): Promise<void>;
-	// A missing directory gives `[]`.
 	readdir(path: string): Promise<string[]>;
-	// `size` and `ctimeMs` are optional so a fake may omit them; the reader's cache then keys on what is given.
 	stat(
 		path: string,
 	): Promise<{ mtimeMs: number; ctimeMs?: number; size?: number }>;
@@ -157,9 +148,7 @@ interface LockRecord {
  * ロックに関する時間設定（ミリ秒）
  */
 export interface LockTiming {
-	// A lock older than this (strictly) is stale and taken over.
 	staleMs: number;
-	// How often a waiting caller re-tries a held lock.
 	pollMs: number;
 }
 
@@ -178,22 +167,13 @@ export class UsageLock {
 		private readonly timing: LockTiming,
 	) {}
 
-	// Take the lock, waiting up to `waitMs` for a held one (polling), and
-	// taking over one that is stale. A taken-over live lock is the accepted
-	// worst case (see `USAGE_LOCK_STALE_MS`).
-	// @returns the release function, or `undefined` when the lock stayed held.
 	async acquire(waitMs = 0): Promise<(() => Promise<void>) | undefined> {
-		// The wait is counted in polls, not on `now`: the injected clock is the
-		// lock-age clock and need not move while this waits (a test's fixed clock).
 		for (let waited = 0; ; waited += this.timing.pollMs) {
 			const token = randomUUID();
 			if (await this.tryCreate(token)) {
 				return () => this.release(token);
 			}
 			const held = await this.read();
-			// Either way past the limit: a lock dated ahead of this clock (the
-			// clock was set back after a crash left it) would otherwise block
-			// every save until that instant.
 			if (
 				Math.abs(await this.age(held)) > this.timing.staleMs &&
 				(await this.unchanged(held))
@@ -226,17 +206,10 @@ export class UsageLock {
 		}
 	}
 
-	// Whether the lock file still holds `judged`, the record found stale.
-	// Two waiters can judge one dead lock stale together; this check stops
-	// the second from removing the fresh lock the first has just created. It
-	// narrows that race to the instant between this read and the `rm`, and
-	// does not close it: a file system with no compare-and-delete can't.
-	// The rest is the takeover worst case of `USAGE_LOCK_STALE_MS`.
 	private async unchanged(judged: LockRecord | undefined): Promise<boolean> {
 		return (await this.read())?.token === judged?.token;
 	}
 
-	// The held lock's age; a lock written only partly (a crash) is dated by its file time. A vanished lock is age 0: re-try.
 	private async age(record: LockRecord | undefined): Promise<number> {
 		if (record !== undefined) {
 			return this.now() - record.at;
@@ -261,7 +234,6 @@ export class UsageLock {
 		}
 	}
 
-	// Remove the lock only if it is still ours: a process that took it over as stale keeps its own.
 	private async release(token: string): Promise<void> {
 		if ((await this.read())?.token === token) {
 			await this.fs.rm(this.path);

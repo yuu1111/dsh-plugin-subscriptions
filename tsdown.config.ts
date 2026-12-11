@@ -65,20 +65,13 @@ const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/;
 const client = defineConfig({
 	name: "dsh-plugin-subscriptions/client",
 	entry: { client: "src/client/index.ts" },
-	// Single dist/ artifact dir shared with the node half and tsc declarations;
-	// entryFileNames pins the bundle at exactly dist/client.js.
 	outDir: "dist",
 	format: "cjs",
 	platform: "browser",
-	// Types ship from tsc (dist/client/index.d.ts); dts here would wrap the
-	// banner/footer into .d.cts and break parsing.
 	dts: false,
 	sourcemap: true,
 	clean: false,
 	external: [...CLIENT_EXTERNALS],
-	// tsdown auto-externalizes package dependencies; anything NOT in the
-	// loader module table must inline instead. A require() the table cannot
-	// answer is a guaranteed runtime throw.
 	noExternal: (id: string) =>
 		CLIENT_EXTERNALS.includes(id) ? undefined : true,
 	define: {
@@ -88,11 +81,6 @@ const client = defineConfig({
 	},
 	plugins: [
 		{
-			// Bundle purity gate: platform module-table entries stay external,
-			// inline-safe wire layers and vendored libraries inline, and every other
-			// @deepseek-ai value import is a build error — it would either inline a
-			// duplicate runtime instance or require a specifier the frozen module
-			// table cannot answer. Type-only imports are erased and never reach here.
 			name: "dsh-client-bundle-purity",
 			resolveId(source: string) {
 				if (!source.startsWith("@deepseek-ai/")) {
@@ -103,13 +91,13 @@ const client = defineConfig({
 					return { id: alias, external: true };
 				}
 				if (CLIENT_EXTERNALS.includes(source)) {
-					return null; // platform module: external wins
+					return null;
 				}
 				if (VENDORED_LIBRARY.test(source)) {
-					return null; // vendored library: inline, no shared identity
+					return null;
 				}
 				if (INLINE_SAFE.test(source) || GENERATED_REMOTE.test(source)) {
-					return null; // wire contribution: inline is the point
+					return null;
 				}
 				throw new Error(
 					`client bundle purity: "${source}" is not a platform module (CLIENT_EXTERNALS), an inline-safe wire layer, or a generated /remote contribution — ` +

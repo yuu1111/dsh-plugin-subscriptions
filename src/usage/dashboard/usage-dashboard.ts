@@ -1,24 +1,3 @@
-// Pure cross-provider & cross-account usage dashboard aggregator.
-//
-// Aggregates deduplicated UTC daily token counts across tracked providers and
-// accounts without double-counting overlapping quota windows (e.g. a request
-// counted in both `5h` and `weekly`, or `weekly` + `weekly (scope: opus)`).
-//
-// Usage from before tracking started has no account: its daily sums are added
-// only when every account is shown (`account === 'all'`), while the
-// per-account series and quota cycles stay ledger-only.
-//
-// Deduplication rule per `(provider, account, day, model)`:
-// - Within one `(kind, scope)` series, entries are sequential windows; summing
-//   all `id`-deduplicated visible entries in that series gives that series'
-//   total for `(day, model)`.
-// - Across overlapping series of the same `(provider, account)`, every
-//   applicable series observed the same underlying request stream. We pick one
-//   canonical series per `(provider, account, day, model)` (highest total
-//   tokens, preferring unscoped `weekly > 5h > monthly > pending` on ties), so
-//   overlapping 5h + weekly windows never double-count, while disjoint
-//   model-family scopes (e.g. Antigravity's Gemini vs Claude pools) each
-//   contribute their own models without loss.
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "../constants.js";
 import {
 	accountsInScope,
@@ -77,7 +56,6 @@ export function buildUsageDashboard(
 	const range: DashboardRange = query.range ?? "30d";
 	const filterProvider: TrackedProvider | "all" = query.provider ?? "all";
 
-	// Index inputs by canonical provider order.
 	const inputByProvider = new Map<TrackedProvider, ProviderDashboardInput>(
 		input.providers.map((item) => [item.provider, item]),
 	);
@@ -92,7 +70,6 @@ export function buildUsageDashboard(
 		processedProviders.push(processProvider(provider, item, clearInfo));
 	}
 
-	// Validate requested account filter against matched providers so stale/cleared accounts fall back to 'all'.
 	const matchedProviders =
 		filterProvider === "all"
 			? processedProviders
@@ -102,7 +79,6 @@ export function buildUsageDashboard(
 		matchedProviders,
 	);
 
-	// Determine UTC date bounds for the selected range and for the 182-day heatmap.
 	const fixedDays = range === "all" ? undefined : RANGE_DAYS[range];
 	const bounds: DateBounds = {
 		heatmapStartDate: addUtcDays(todayUtc, -(HEATMAP_DAYS - 1)),
@@ -113,13 +89,11 @@ export function buildUsageDashboard(
 				: addUtcDays(todayUtc, -(fixedDays - 1)),
 	};
 
-	// Compute per-provider totals for the selected range (for provider tabs/pills).
 	const providerRangeTotals = computeProviderRangeTotals(
 		processedProviders,
 		bounds,
 	);
 
-	// Aggregate filtered scope across daily range, heatmap, models, providers, and KPIs.
 	const agg = aggregateScope(matchedProviders, filterAccount, bounds);
 	const daily = materializeDailySeries(
 		resolveDailyDates(bounds, agg),
@@ -140,7 +114,6 @@ export function buildUsageDashboard(
 	const models = summarizeModels(agg.modelTotalsMap, denom);
 	const providerBreakdown = summarizeProviders(agg.providerBreakdownMap, denom);
 
-	// Build current + recent historical quota cycle cards for matched accounts.
 	const activeWindows: DashboardActiveWindow[] = [];
 	const allCycles: DashboardActiveWindow[] = [];
 	for (const p of matchedProviders) {
@@ -161,7 +134,6 @@ export function buildUsageDashboard(
 		}
 		return compareOpenOrder(a, b);
 	});
-	// Current open cycles first (canonical provider/account/kind order), then recent historical cycles newest-first.
 	allCycles.sort(compareQuotaCycles);
 	const quotaCycles = allCycles.slice(0, MAX_QUOTA_CYCLES);
 

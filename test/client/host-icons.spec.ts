@@ -13,7 +13,6 @@ void test("host icons resolve the DSH 0.1.7 name, the older 16px name, or render
 	);
 	assert.equal(hostIcon({ IconSparkleRegular: modern }, "Sparkle"), modern);
 	assert.equal(hostIcon({ IconSparkle16: legacy }, "Sparkle"), legacy);
-	// A host lacking the glyph must not crash the slot rendering it (React #130).
 	assert.equal(
 		renderToStaticMarkup(
 			createElement(hostIcon({ IconDataOutlineRegular: modern }, "Sparkle")),

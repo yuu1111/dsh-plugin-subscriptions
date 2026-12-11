@@ -74,10 +74,8 @@ export interface AntigravityOAuthConfig {
  * 実行時に使うエンドポイントの設定
  */
 export interface AntigravityRuntimeConfig {
-	// Pin one origin; omitted uses daily with production fallback on endpoint failures.
 	baseURL?: string;
 	userAgent?: string;
-	// Activate an eligible account when loadCodeAssist has no project yet.
 	onboard?: boolean;
 }
 
@@ -95,7 +93,6 @@ export function resolveAntigravityOAuthConfig(
 	const environmentId = process.env.ANTIGRAVITY_CLIENT_ID?.trim();
 	const environmentSecret = process.env.ANTIGRAVITY_CLIENT_SECRET?.trim();
 	if (configuredId) {
-		// A custom PKCE-only client must never inherit a different client's secret.
 		return {
 			clientId: configuredId,
 			...(configuredSecret ? { clientSecret: configuredSecret } : {}),

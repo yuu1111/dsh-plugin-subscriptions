@@ -44,14 +44,8 @@ export type { PreTrackingTotal } from "../usage-schema.js";
 
 /** スキャンに失敗した理由や、セッションをスキップした理由を警告に示す形式 */
 const FAILURE_REASON = {
-	// An error code shown as is: an identifier such as DSH's
-	// `SESSION_QUERY_CORRUPT_SESSION` or Node's `ENOENT`. Anything else, and
-	// every error message, could carry text from the session log or its path,
-	// so it is replaced by {@link unknownReason}.
 	codePattern: /^[A-Z][A-Z0-9_]*$/,
-	// Also the reason of a scan failure, so it names no cause it cannot know.
 	unknownReason: "no error code",
-	// The code of the scan's own failure to take a provider's lock, so its warning still says why.
 	lockHeld: "USAGE_LOCK_HELD",
 } as const;
 
@@ -95,25 +89,18 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
  * 1 プロバイダーの追跡開始前の使用量欄に表示する内容
  */
 export type PreTrackingStatus =
-	// The stored total.
 	| { state: "stored"; total: PreTrackingTotal }
-	// The provider was cleared: the total is gone for good and never recomputed.
 	| { state: "cleared" }
-	// "Earlier history not computed yet": the scan has not stored a total yet (PRE-ONCE).
 	| { state: "not-computed" }
-	// "Earlier history unavailable in this profile": no `sessionQuery` (PRE-HEADLESS).
 	| { state: "unavailable" };
 
 /**
  * 事前履歴スキャンの依存と設定
  */
 export interface PreTrackingOptions {
-	// Resolves the tracking start once the window store has loaded; `undefined` when tracking is disabled (no scan).
 	trackingStartedAt: () => Promise<number | undefined>;
-	// The usage directory; defaults to `dshHomePath('plugins', 'subscriptions', 'usage')`, resolved at construction.
 	dir?: string;
 	fs?: UsageFileSystem;
-	// The lock clock.
 	now?: () => number;
 	onWarn?: (message: string) => void;
 	lockStaleMs?: number;
@@ -143,7 +130,6 @@ export class PreTracking {
 	private readonly warn: (message: string) => void;
 	private readonly lockStaleMs: number;
 	private readonly startedAt: () => Promise<number | undefined>;
-	// The scan of the attachment that is current, if one is; a newer attachment aborts the older one's.
 	private attached: AbortController | undefined;
 	private queue: Promise<void> = Promise.resolve();
 
@@ -156,13 +142,6 @@ export class PreTracking {
 		this.startedAt = options.trackingStartedAt;
 	}
 
-	// The session history became available: run the one-time scan in the
-	// background if a total is missing. Never throws; failures are warnings.
-	// @returns detach: aborts a running scan (one still reading writes
-	//   nothing) and makes the history unavailable again. Its promise resolves
-	//   once the scan has stopped, or after the shutdown bound with a warning
-	//  : a session read cannot be cancelled on the host and the final
-	//   writes wait for locks, so an unbounded wait could hang shutdown.
 	attach(query: HostSessionQuery): () => Promise<void> {
 		this.attached?.abort();
 		const controller = new AbortController();
@@ -200,7 +179,6 @@ export class PreTracking {
 		};
 	}
 
-	// Resolves when no scan is running or queued.
 	async settled(): Promise<void> {
 		for (let queue = this.queue; ; queue = this.queue) {
 			await queue;
@@ -210,8 +188,6 @@ export class PreTracking {
 		}
 	}
 
-	// The before-tracking block of `provider`. Reads only `meta.json` and the
-	// provider's `pre-tracking.json`; never the session history (PRE-ONCE).
 	async status(provider: TrackedProvider): Promise<PreTrackingStatus> {
 		const meta = await readUsageMeta(this.fs, this.dir).catch(() => undefined);
 		if (meta?.clearedAt[provider] !== undefined) {
@@ -233,7 +209,6 @@ export class PreTracking {
 		return join(this.dir, provider, USAGE_FILES.preTracking);
 	}
 
-	// The stored total, or `undefined` when there is none or it is invalid.
 	private async readTotal(
 		provider: TrackedProvider,
 	): Promise<PreTrackingTotal | undefined> {
@@ -248,9 +223,6 @@ export class PreTracking {
 		}
 	}
 
-	// The providers still needing a total: tracked, never cleared, and with
-	// no valid total folded up to this tracking start. A total for another
-	// start (meta.json was recreated) does not count, so it is replaced.
 	private async missing(meta: UsageMeta): Promise<TrackedProvider[]> {
 		const missing: TrackedProvider[] = [];
 		for (const provider of USAGE_TRACKED_PROVIDERS) {
@@ -258,8 +230,6 @@ export class PreTracking {
 				continue;
 			}
 			const total = await this.readTotal(provider);
-			// A version 1 total has no days: it is shown meanwhile, and scanned again
-			// so the dashboard gets the daily sums.
 			if (
 				total?.v !== 2 ||
 				total.trackingStartedAt !== meta.trackingStartedAt
@@ -296,11 +266,6 @@ export class PreTracking {
 				fold.add(log);
 			}
 		}
-		// A read that fails because the history is going away (sessionQuery's
-		// persistence binding unloading) is skipped like any other before the
-		// abort for that reaches this scan, so a total stored then can miss
-		// those sessions for good. Not guarded: no host signal tells such a
-		// failure apart, and the window is the few microtasks of an unload.
 		signal.throwIfAborted();
 		const result = fold.result();
 		if (result.unattributed > 0) {
@@ -313,8 +278,6 @@ export class PreTracking {
 				`earlier usage history: ${result.invalid} invalid usage record(s) were skipped`,
 			);
 		}
-		// Past this point the fold is complete, so the writes go on even if the
-		// plugin is disposed meanwhile (detach waits for them, within its bound).
 		for (const provider of USAGE_TRACKED_PROVIDERS) {
 			await this.store(provider, {
 				v: 2,
@@ -325,14 +288,6 @@ export class PreTracking {
 		}
 	}
 
-	// One session's log, or `undefined` when it cannot be read: an
-	// unreadable or corrupt session is skipped with one warning, and the scan
-	// goes on. Failing the scan instead would fail every startup again on the
-	// same file, so no total would ever be stored. The warning names the
-	// session and the error's code only: DSH's message can quote the log or
-	// its path. The id is JSON-quoted, as it comes from the stored header and
-	// could hold a line break. An abort is not a read failure and still
-	// stops the scan.
 	private async readOrSkip(
 		query: HostSessionQuery,
 		sessionId: string,
@@ -349,7 +304,6 @@ export class PreTracking {
 		}
 	}
 
-	// Write one provider's total under its lock, unless it was cleared or stored meanwhile (another process).
 	private async store(
 		provider: TrackedProvider,
 		total: PreTrackingTotal,
@@ -382,7 +336,6 @@ export class PreTracking {
 			) {
 				return;
 			}
-			// Only the days are stored: the model totals are their sum, derived on read.
 			const file = {
 				v: total.v,
 				trackingStartedAt: total.trackingStartedAt,

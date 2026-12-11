@@ -95,10 +95,6 @@ export function resetInstantFromNumber(
 	if (value >= EPOCH_SECONDS_FLOOR) {
 		return value * 1_000;
 	}
-	// Provider body fields in this helper's allowlists are contracted as
-	// seconds. A provider that sends milliseconds here (for example,
-	// `retry_after: 30000`) would be interpreted as 30,000 seconds (~8.3 h),
-	// so such a field must be normalized by its provider reader first.
 	return now + value * 1_000;
 }
 
@@ -114,8 +110,6 @@ export function durationMs(text: string): number | undefined {
 	if (trimmed.length === 0) {
 		return undefined;
 	}
-	// Sticky: every component must abut the previous one, so trailing or
-	// interleaved junk ("6m0s later") fails the length check below.
 	const pattern = /(\d+(?:\.\d+)?)(ms|h|m|s)/y;
 	const units: Record<string, number> = {
 		h: 3_600_000,
@@ -125,12 +119,7 @@ export function durationMs(text: string): number | undefined {
 	};
 	let total = 0;
 	let matched = false;
-	// A failed sticky exec resets `lastIndex` to zero, so the reached offset is
-	// tracked separately rather than read back off the regex after the loop.
 	let index = 0;
-	// Components run strictly coarse to fine, the only order Go writes them in;
-	// a repeated or out-of-order unit ("1s2h", "1s1s") is not a duration and
-	// must not be silently summed into one.
 	let previousUnit = Number.POSITIVE_INFINITY;
 	for (;;) {
 		pattern.lastIndex = index;
@@ -151,10 +140,6 @@ export function durationMs(text: string): number | undefined {
 	if (!matched || index !== trimmed.length) {
 		return undefined;
 	}
-	// A zero duration ("0s") is not a disclosed reset — it is a bucket that has
-	// already rolled over — and reporting it as one would short-circuit the real
-	// signal behind it with a wait of `now`. The numeric path agrees:
-	// {@link resetInstantFromNumber} rejects zero too.
 	return total > 0 ? total : undefined;
 }
 
@@ -258,7 +243,6 @@ export function jsonBody(body: string): unknown {
 	try {
 		return JSON.parse(body) as unknown;
 	} catch {
-		// Only swallow body parsing: header-derived signals still apply.
 		return undefined;
 	}
 }
@@ -393,13 +377,9 @@ export function rateLimitDiagnostics(response: Response, body: string): string {
  * サブスクリプションアダプターがルートごとに使うリトライの基本設定
  */
 export interface RetryDefaults {
-	// Retries after the first attempt.
 	readonly maxRetries: number;
-	// First local backoff delay.
 	readonly initialDelayMs: number;
-	// Local backoff ceiling, and the accepted-provider-delay ceiling when waiting is off.
 	readonly maxDelayMs: number;
-	// Symmetric jitter around each local delay.
 	readonly jitterRatio: number;
 }
 
@@ -428,9 +408,7 @@ export const DEFAULT_RETRY: RetryDefaults = Object.freeze({
  * レート制限の解除を待つ間、ルートがターンを維持できる最長時間
  */
 export interface RateLimitWait {
-	// Whether a disclosed reset may be waited out at all.
 	readonly wait: boolean;
-	// Ceiling on one wait; a reset further out fails the turn instead.
 	readonly maxWaitMs: number;
 }
 
@@ -438,9 +416,7 @@ export interface RateLimitWait {
  * プラグイン設定で受け付ける、レート制限時の待機設定
  */
 export interface RateLimitConfig {
-	// Wait for a disclosed reset instead of failing the turn (default true).
 	wait?: boolean;
-	// Ceiling on one wait in milliseconds (default six hours).
 	maxWaitMs?: number;
 }
 

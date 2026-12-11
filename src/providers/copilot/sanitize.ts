@@ -80,7 +80,7 @@ function normalizeChatToolArguments(raw: unknown): string {
 			return raw;
 		}
 	} catch {
-		// Malformed JSON falls back to an empty JSON object string.
+		/* 解析できない引数はそのまま送らず、空の JSON オブジェクトにする */
 	}
 	return "{}";
 }
@@ -287,7 +287,6 @@ function regroupToolMessages(
 		const current = defined(cleaned[index], "cleaned[index] is missing");
 		index += 1;
 		if (current.role === "tool") {
-			// Orphan tool result with no preceding assistant tool_calls batch.
 			continue;
 		}
 		out.push(current);

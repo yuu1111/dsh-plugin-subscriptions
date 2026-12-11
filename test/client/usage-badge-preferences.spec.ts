@@ -71,9 +71,7 @@ void test("display preference defaults safely without a browser and renders bili
 		assert.ok(html.includes(dictionary.sidebarEntry));
 		assert.ok(html.includes(dictionary.sidebarEntryShown));
 		assert.ok(html.includes(dictionary.sidebarEntryHidden));
-		// Two options per control: badge, quota, and the sidebar launcher.
 		assert.equal((html.match(/<option /g) ?? []).length, 6);
-		// The dashboard button belongs to the Settings host, which injects it.
 		assert.ok(!html.includes(dictionary.openUsageDashboard));
 		assert.ok(html.includes("<label"));
 	}

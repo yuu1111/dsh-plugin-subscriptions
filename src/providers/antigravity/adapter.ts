@@ -44,7 +44,6 @@ import { groupAntigravityModels, selectAntigravityVariant } from "./models.js";
 import type { AntigravityAdapterOptions } from "./options.js";
 import { requestAntigravityContent } from "./request.js";
 
-// Fallback only when discovery is unavailable or the model omits its output cap.
 const ANTIGRAVITY_DEFAULT_MAX_TOKENS = 32_768;
 
 interface ModelSelection {
@@ -66,7 +65,6 @@ function concreteModelSelection(
 	options: GenerateOptions,
 	models: readonly DiscoveredModel[],
 ): ModelSelection {
-	// A synthetic group must not be sent to an account where only other models exist.
 	if (!models.some((entry) => entry.id === options.model)) {
 		throw new LlmError(
 			`Antigravity model ${options.model} is not available for this account`,
@@ -118,12 +116,10 @@ export class AntigravityAdapter extends LlmAdapter {
 		return { id: provider, name: "Google Antigravity" };
 	}
 
-	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		this.catalogs.clear(account);
 	}
 
-	// Default and secondary accounts each seed their own persisted catalog.
 	private catalogFor(account?: string): Promise<ModelCatalogCache> {
 		return this.catalogs.catalogFor(account);
 	}
@@ -171,11 +167,9 @@ export class AntigravityAdapter extends LlmAdapter {
 		}
 		const extra = await pool.modelsForProvider(provider as ProviderId);
 		const seen = new Set(own.map((model) => model.id));
-		// Account pools reuse the catalog row; only configured tiers are extra.
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -286,7 +280,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -313,7 +306,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		const outputLimit = discovered?.maxOutputTokens;
 		const preferredMaxTokens =
 			configured?.maxTokens ?? outputLimit ?? ANTIGRAVITY_DEFAULT_MAX_TOKENS;
-		// Configuration may lower the default, but must not exceed a known server cap.
 		const defaultMaxTokens =
 			outputLimit === undefined
 				? preferredMaxTokens
@@ -350,7 +342,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -358,7 +349,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		return this.streamCore(options, account);
 	}
 
-	// Resolve a presentation id against the serving account, keeping legacy concrete ids usable.
 	private async selectedOptions(
 		options: GenerateOptions,
 		account?: string,
@@ -397,7 +387,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		const variant = selectAntigravityVariant(group, effort);
 		const { reasoningEffort: _effort, ...generation } = options;
 		return {
-			// The variant encodes effort; do not also impose the unrelated legacy thinking budget.
 			options: generation,
 			wireModel: variant.id,
 			...(variant.antigravity === undefined
@@ -491,7 +480,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		}
 	}
 
-	// Non-stream forwarding seam used by tests and future DSH complete calls.
 	async generate(options: GenerateOptions): Promise<StreamChunk[]> {
 		const session = await this.options.tokens.session();
 		const messages = await resolveImages(

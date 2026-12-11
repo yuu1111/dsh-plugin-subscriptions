@@ -216,9 +216,6 @@ export function claudeRequest(
 	const ttl = options.purpose === undefined ? cacheTtl : undefined;
 	const system = toAnthropicSystem(options.system, messages, ttl);
 	const tools = buildAnthropicTools(options.tools, deferToolPatterns);
-	// Signed thinking goes back only to the route and model that produced it,
-	// and only while its prefix is unchanged; the account pool has already
-	// narrowed replay to the same account.
 	const assembled = assembleAnthropicMessages(messages, {
 		provider: options.provider,
 		model: options.model,

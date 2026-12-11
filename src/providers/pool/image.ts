@@ -1,4 +1,3 @@
-// Account scheduling shared by image generation and editing, independent of chat catalogs/quota.
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { ACCOUNT_SUSPENDED_CODE, httpLlmError } from "../../core/errors.js";
 import type { RateLimitResetReader } from "../../core/rate-limit.js";
@@ -28,7 +27,6 @@ export interface ImageAccountRequest<S extends ImageSession> {
 	provider: ImageProvider;
 	tokens: AccountTokenManager<S>;
 	signal: AbortSignal;
-	// Session object identity provides bounded-lifetime affinity, also across generate/edit.
 	owner?: object | undefined;
 	rateLimitReset: RateLimitResetReader;
 	send: (session: S) => Promise<Response>;
@@ -83,7 +81,6 @@ async function sendWithRefresh<S extends ImageSession>(
 	let session = await tokens.session(account);
 	signal.throwIfAborted();
 	let response = await send(session);
-	// Only a definitive unauthorized rejection permits retrying this account.
 	if (response.status === 401) {
 		await response.body?.cancel();
 		session = await tokens.session(account, true);
@@ -98,7 +95,6 @@ async function sendWithRefresh<S extends ImageSession>(
  * 画像生成用のアカウントプール
  */
 export class ImageAccountPool {
-	// Deliberately separate from chat health: image quotas/entitlements need not match chat.
 	private readonly health = new PoolHealthRegistry();
 	private sticky = new WeakMap<object, Map<ImageProvider, string>>();
 
@@ -109,7 +105,6 @@ export class ImageAccountPool {
 		} = {},
 	) {}
 
-	// Login/logout clears cooling image members and stale session affinity.
 	clear(provider: ImageProvider, account?: string): void {
 		this.health.clear(provider, account);
 		this.sticky = new WeakMap();
@@ -122,7 +117,7 @@ export class ImageAccountPool {
 		signal.throwIfAborted();
 		const accounts = await tokens.list();
 		if (accounts.length === 0) {
-			await tokens.session(); // standard provider-specific login hint
+			await tokens.session();
 			throw new LlmError(
 				"image_generate: no image account is logged in",
 				"MISSING_CREDENTIAL",
@@ -196,7 +191,6 @@ export class ImageAccountPool {
 		affinity.set(provider, account);
 	}
 
-	// 1 つのアカウントで試み、成功した応答か、別アカウントへ切り替える失敗を返す
 	private async attempt<S extends ImageSession>(
 		request: ImageAccountRequest<S>,
 		account: string,
@@ -211,8 +205,6 @@ export class ImageAccountPool {
 				}
 				return response;
 			}
-			// Images can be produced despite timeouts/server failures. Switch only on
-			// explicit auth/quota/entitlement rejection, never ambiguous transport/5xx.
 			const failure = await httpLlmError(response, "image_generate", {
 				rateLimitReset,
 			});

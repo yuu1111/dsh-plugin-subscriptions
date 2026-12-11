@@ -235,7 +235,7 @@ async function fetchAntigravityEmail(
 			return profile.email;
 		}
 	} catch {
-		// Identity is display-only; project discovery is the login boundary.
+		/* 表示用メールアドレスは任意なので、取得失敗でログインを取り消さない */
 	}
 	return undefined;
 }

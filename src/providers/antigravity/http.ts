@@ -23,7 +23,6 @@ export async function fetchAntigravity(
 	runtime: AntigravityRuntimeConfig,
 	fetchFn: FetchFn,
 ): Promise<Response> {
-	// Explicit origins stay pinned, and onboarding is not repeated across endpoints.
 	const endpoints =
 		runtime.baseURL?.trim() || method === "onboardUser"
 			? [antigravityBaseURL(runtime.baseURL)]

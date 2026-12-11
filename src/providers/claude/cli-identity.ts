@@ -52,7 +52,7 @@ export function detectClaudeVersion(): string {
 				return version;
 			}
 		} catch {
-			// Expected when Claude Code is absent; silently fall back to the floor.
+			/* 単一の取得先の失敗だけでは、固定バージョンにフォールバックしない */
 		}
 	}
 	return CLAUDE_CLI_FALLBACK_VERSION;
@@ -87,10 +87,6 @@ export function claudeCliUserAgent(version: string): string {
 	return `claude-cli/${version} (external, cli)`;
 }
 
-// Lazy + memoized: the floor shells out to `claude --version`, so this must
-// not run at module-evaluation time (it would fire for every consumer of this
-// module regardless of whether Claude is a configured provider). Used when no
-// npm-backed resolver is wired in.
 let localCliVersion: string | undefined;
 
 /**

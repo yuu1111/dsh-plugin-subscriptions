@@ -23,7 +23,6 @@ export interface ChatCompletionsStreamEvent {
 			content?: string | null;
 			role?: string;
 			reasoning_content?: string | null;
-			// Copilot's Gemini models stream thinking as `reasoning_text`.
 			reasoning_text?: string | null;
 			tool_calls?: {
 				index?: number;
@@ -146,14 +145,12 @@ function reasoningOf(delta: {
  * ストリームで `[DONE]`（または EOF）を受け取った時点で残っているものを出力する
  */
 export class ChatCompletionsStreamTranslator {
-	// Text/reasoning blocks keyed by kind; tool calls keyed by their wire index.
 	private blocks = new Map<string, OpenBlock>();
 	private order: OpenBlock[] = [];
 	private nextIndex = 0;
 	private sawToolCall = false;
 	private pendingUsage: ChatCompletionsUsage | undefined;
 	private armedFinish: StreamChunk | undefined;
-	// Set once the terminal finish chunk was emitted.
 	terminated = false;
 
 	private open(
@@ -195,7 +192,6 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	// Build the terminal finish chunk for one wire finish reason.
 	private finishChunk(finishReason: string | null | undefined): StreamChunk {
 		if (this.order.length === 0) {
 			return {
@@ -234,7 +230,6 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	// Usage, then the armed finish: the only order the harness accepts.
 	private drainTerminal(chunks: StreamChunk[]): void {
 		if (this.pendingUsage !== undefined) {
 			chunks.push({
@@ -250,9 +245,6 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	// Emit text, reasoning and tool-call deltas of one chunk's delta.
-	// @param delta - the choice delta.
-	// @param chunks - output list the produced chunks are appended to.
 	private pushDelta(
 		delta: NonNullable<
 			NonNullable<ChatCompletionsStreamEvent["choices"]>[number]["delta"]
@@ -286,9 +278,6 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	// Emit the deltas of one streamed tool call, opening its block on first sight.
-	// @param call - the streamed tool-call fragment.
-	// @param chunks - output list the produced chunks are appended to.
 	private pushToolCall(
 		call: NonNullable<
 			NonNullable<
@@ -330,9 +319,6 @@ export class ChatCompletionsStreamTranslator {
 		}
 	}
 
-	// Process one parsed chat-completion chunk.
-	// @param event - the parsed chunk object.
-	// @returns the StreamChunks this event produced (possibly none).
 	push(event: ChatCompletionsStreamEvent): StreamChunk[] {
 		if (this.terminated) {
 			return [];
@@ -350,29 +336,16 @@ export class ChatCompletionsStreamTranslator {
 		}
 		if (choice?.finish_reason !== undefined && choice.finish_reason !== null) {
 			this.closeAll(chunks);
-			// Only arm: usage must be emitted before the terminal finish, and it
-			// may still arrive (OpenAI's trailing usage-only chunk) or may have
-			// arrived in this very chunk (Gemini folds it in). The drain below or
-			// flush() releases the pair.
 			if (this.armedFinish === undefined) {
 				this.armedFinish = this.finishChunk(choice.finish_reason);
 			}
 		}
-		// Drain at the terminal point: this chunk carried usage AND either the
-		// finish is armed (usage + finish pair complete — same chunk for Gemini,
-		// trailing chunk for OpenAI) or the chunk is usage-only (no choices to
-		// process). Mid-stream usage carriers (Gemini's zero-usage deltas) keep
-		// their pendingUsage for a later drain; only the final real usage is
-		// emitted.
 		if (hasUsage && (this.armedFinish !== undefined || choice === undefined)) {
 			this.drainTerminal(chunks);
 		}
 		return chunks;
 	}
 
-	// Emit whatever the stream left pending (`[DONE]` or EOF without a final
-	// usage chunk). Safe to call repeatedly.
-	// @returns the remaining terminal chunks.
 	flush(): StreamChunk[] {
 		const chunks: StreamChunk[] = [];
 		this.drainTerminal(chunks);

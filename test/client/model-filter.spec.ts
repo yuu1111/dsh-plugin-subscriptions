@@ -27,20 +27,13 @@ void test("matches render rows, including the single-match and all-match cases",
 });
 
 void test("the empty-provider check is the FIRST branch, so a query cannot outrank it", () => {
-	// Same input as the first case on purpose: what this pins is the ORDER of the two
-	// checks. Swapping them (asking 'did the query match?' first) turns the reported
-	// symptom back on — an empty provider would print the filter message again.
 	assert.equal(modelListState(0, 0), "provider-empty");
-	// The signature cannot express 'a query outranks an empty provider' any other way:
-	// `matched` can never exceed `total`, so the only overlapping input is (0, 0).
 });
 
 void test("saved visibility and display names are rows too, so they are never swallowed", () => {
 	assert.deepEqual(savedModelIds(["a"], { b: "Bee" }), ["a", "b"]);
 	assert.deepEqual(savedModelIds(["a", "a"], undefined), ["a"]);
 	assert.deepEqual(savedModelIds(undefined, undefined), []);
-	// The editor feeds discovered + saved into the total: with a saved row (and a matching
-	// query) the editor must show rows, not the empty-provider notice.
 	const discovered: string[] = [];
 	const saved = savedModelIds(["saved-model"], undefined);
 	assert.equal(
@@ -61,9 +54,7 @@ void test("saved visibility and display names are rows too, so they are never sw
 });
 
 void test("the notice names the reason the payload proves, not a guess", () => {
-	// No account connected at all.
 	assert.equal(modelEditorNotice([]), "noAccount");
-	// Accounts exist but every discovery failed or timed out: retry, do not tell them to log in.
 	assert.equal(
 		modelEditorNotice([
 			{ key: "a", label: "A", models: [], unavailable: true },
@@ -77,7 +68,6 @@ void test("the notice names the reason the payload proves, not a guess", () => {
 		]),
 		"discoveryFailed",
 	);
-	// A connected account answered (even with nothing in it): neutral copy, not "log in".
 	assert.equal(
 		modelEditorNotice([{ key: "a", label: "A", models: [] }]),
 		"noModels",
@@ -114,7 +104,6 @@ void test("saved subagent speeds keep undiscovered models editable without dupli
 });
 
 void test("the combined decision counts saved rows and picks the honest notice", () => {
-	// Nothing discovered, nothing saved: no rows, and the reason is "no account yet".
 	assert.deepEqual(
 		modelEditorState({ discovered: 0, saved: 0, matched: 0, accounts: [] }),
 		{
@@ -122,7 +111,6 @@ void test("the combined decision counts saved rows and picks the honest notice",
 			noticeKey: "modelDefaultsNoAccount",
 		},
 	);
-	// Saved rows keep the editor useful even with an empty catalog.
 	assert.deepEqual(
 		modelEditorState({ discovered: 0, saved: 2, matched: 2, accounts: [] }),
 		{
@@ -130,7 +118,6 @@ void test("the combined decision counts saved rows and picks the honest notice",
 			noticeKey: "modelDefaultsNoAccount",
 		},
 	);
-	// Discovered rows plus a query that excludes them keeps the filter message.
 	assert.deepEqual(
 		modelEditorState({
 			discovered: 3,
@@ -143,7 +130,6 @@ void test("the combined decision counts saved rows and picks the honest notice",
 			noticeKey: "modelDefaultsNoModels",
 		},
 	);
-	// Every connected account failed discovery: say so instead of asking them to log in.
 	assert.deepEqual(
 		modelEditorState({
 			discovered: 0,
@@ -197,22 +183,18 @@ void test("the window picker keeps an unoffered saved tier visible instead of re
 		defaultContextWindow: 256_000,
 		contextWindowOptions: [256_000, 500_000],
 	};
-	// Follow provider: empty value, both real choices offered.
 	assert.deepEqual(contextWindowChoice("", model), {
 		value: "",
 		tiers: [500_000],
 	});
-	// A saved tier the picker offers selects it.
 	assert.deepEqual(contextWindowChoice("500000", model), {
 		value: "500000",
 		tiers: [500_000],
 	});
-	// Saving the default explicitly is the same choice as following the provider.
 	assert.deepEqual(contextWindowChoice("256000", model), {
 		value: "",
 		tiers: [500_000],
 	});
-	// A tier the catalog stopped offering stays visible but disabled (issue #149).
 	assert.deepEqual(
 		contextWindowChoice("500000", { defaultContextWindow: 256_000 }),
 		{
@@ -221,7 +203,6 @@ void test("the window picker keeps an unoffered saved tier visible instead of re
 			unavailable: 500_000,
 		},
 	);
-	// Garbage never reaches the wire.
 	for (const bad of ["-1", "1.5", "abc", "  "]) {
 		assert.deepEqual(
 			contextWindowChoice(bad, model),
@@ -256,9 +237,7 @@ void test("an explicit override equal to the advertised default is not persisted
 	);
 	assert.equal(Object.getPrototypeOf(kept), null);
 	assert.deepEqual({ ...kept }, { "codex-model": 872_000, missing: 123 });
-	// Nothing to drop when every saved window differs from its default.
 	assert.deepEqual({ ...pruneDefaultContextOverrides({}, models) }, {});
-	// Prototype keys stay own properties rather than mutating Object.prototype.
 	const protoInput: Record<string, number> = JSON.parse(
 		'{"__proto__":500000,"toString":256000}',
 	);

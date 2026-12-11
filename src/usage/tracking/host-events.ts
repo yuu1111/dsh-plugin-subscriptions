@@ -29,7 +29,6 @@ export interface HostSessionHeader {
 export interface HostSessionEvent {
 	type: string;
 	seq: number;
-	// Unix epoch milliseconds at append.
 	time: number;
 	data: unknown;
 }
@@ -48,7 +47,6 @@ export interface HostSessionRecord {
  */
 export interface HostSessionLog {
 	session: HostSessionHeader;
-	// The fork-inherited prefix length: the first this many events belong to the parent.
 	inheritedEventCount: number;
 	events: readonly HostSessionEvent[];
 }
@@ -71,7 +69,6 @@ export const HOST_EVENT = {
 	assistantAttempt: "assistant/attempt",
 	compactionSummary: "compaction/summary",
 	requestContext: "request/context",
-	// dsh-llm-retry: closes the (turn, step) usage slot, so the retried attempt adds (dsh-token-meter).
 	retryStarted: "llm/retry-started",
 } as const;
 

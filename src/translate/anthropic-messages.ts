@@ -38,7 +38,6 @@ import type {
 export interface AnthropicMessagesAssembly {
 	messages: AnthropicMessage[];
 	binding: ThinkingBinding;
-	// How many thinking / redacted_thinking blocks are replayed.
 	replayedThinking: number;
 }
 
@@ -179,8 +178,6 @@ function toWireBlock(
 				...(block.isError === true ? { is_error: true } : {}),
 			};
 		case "image":
-			// An unresolved ImageBlock carries only an attachment reference; the
-			// adapter resolves images before translation, so this is skipped.
 			return "dataBase64" in block
 				? {
 						type: "image",
@@ -192,7 +189,6 @@ function toWireBlock(
 					}
 				: undefined;
 		default:
-			// Unknown blocks carry nothing the Messages API accepts.
 			return undefined;
 	}
 }
@@ -255,8 +251,6 @@ function appendWireBlocks(
 	blocks: Record<string, unknown>[],
 ): boolean {
 	const last = out[out.length - 1];
-	// A merged block is not where its response started when it was produced,
-	// so the response's prefix cannot match.
 	if (last !== undefined && last.role === role) {
 		last.content.push(...blocks);
 		return false;
@@ -284,9 +278,6 @@ function buildWireMessages(
 	const out: AnthropicMessage[] = [];
 	const start = conversationStart(messages);
 	for (const [index, message] of messages.entries()) {
-		// A leading system message is an opening instruction; toAnthropicSystem
-		// owns those. A later one rides here so the cached prefix ahead of it
-		// stays byte-identical.
 		if (message.role === "system" && index < start) {
 			continue;
 		}
@@ -485,11 +476,6 @@ export function assembleAnthropicMessages(
 	/** 採用する候補を選ぶ前に最終位置が分かるよう、各候補に用意するプレースホルダーオブジェクト */
 	const placeholders = new Map<Record<string, unknown>, number>();
 	const out = buildWireMessages(messages, history, toolId, placeholders);
-	// The prefix of every position: the request base, then each message's role
-	// and its non-thinking blocks, cache markers aside. If dropping unchosen
-	// thinking leaves a thinking-only assistant message empty, omit it, merge any
-	// newly adjacent same-role messages, and recompute prefixes so later turns
-	// bind to the actual compacted wire sequence rather than an empty message.
 	let working: WorkingMessage[] = out.map((message) => ({
 		role: message.role,
 		content: message.content,

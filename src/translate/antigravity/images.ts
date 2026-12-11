@@ -69,8 +69,6 @@ export class AntigravityOutputImages {
 				code: "IMAGE_OUTPUT_LIMIT",
 			});
 		}
-		// Buffer's decoder is permissive; require canonical, padded base64 and reject
-		// data URLs, whitespace, invalid padding and truncated encodings explicitly.
 		if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) {
 			throw llmErrorFromFailure({
 				message: "Antigravity returned invalid image base64",
@@ -96,8 +94,6 @@ export class AntigravityOutputImages {
 				code: "INVALID_IMAGE_RESPONSE",
 			});
 		}
-		// The store verifies MIME against decoded pixels, dimensions and integrity.
-		// Local admission/storage failures must not penalize a subscription account.
 		let attachment: ImageAttachmentRef;
 		try {
 			attachment = await store.saveImage({

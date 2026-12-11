@@ -97,12 +97,10 @@ export class ClaudeAdapter extends LlmAdapter {
 		);
 	}
 
-	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		this.catalogs.clear(account);
 	}
 
-	// Default and secondary accounts each seed their own persisted catalog.
 	private catalogFor(account?: string): Promise<ModelCatalogCache> {
 		return this.catalogs.catalogFor(account);
 	}
@@ -154,11 +152,9 @@ export class ClaudeAdapter extends LlmAdapter {
 		}
 		const extra = await pool.modelsForProvider(provider as ProviderId);
 		const seen = new Set(own.map((model) => model.id));
-		// Account pools reuse the catalog row; only configured tiers are extra.
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -233,7 +229,6 @@ export class ClaudeAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -272,7 +267,6 @@ export class ClaudeAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -303,10 +297,6 @@ export class ClaudeAdapter extends LlmAdapter {
 				sent.replayedThinking > 0 &&
 				isRefusedThinkingError(failure)
 			) {
-				// The API refused a replayed thinking block (an invalid signature, or a
-				// prefix it no longer matches). Resending the same body fails the same
-				// way, so send the turn once without replayed thinking; the response
-				// records the refusal, so no thinking from before it is sent again.
 				this.options.onWarn?.(
 					`claude: replayed thinking was refused; retrying without it (${failure.message.slice(0, 200)})`,
 				);
@@ -338,11 +328,6 @@ export class ClaudeAdapter extends LlmAdapter {
 		}
 	}
 
-	// `display: 'summarized'` is set explicitly on both shapes: `adaptive`-type
-	// models default to `display: 'omitted'`, which returns thinking blocks with
-	// an empty `thinking` field — without this override the "Think" panel would
-	// always render empty even though real reasoning (and billed thinking_tokens)
-	// ran.
 	private thinkingParam(
 		thinkingType: "enabled" | "adaptive" | undefined,
 		maxTokens: number,
@@ -395,7 +380,6 @@ export class ClaudeAdapter extends LlmAdapter {
 				CLAUDE_REQUEST_IMAGE_BUDGET,
 			);
 			if (offloadImages > 0) {
-				// Older dsh-llm option types lack `offloadImages`; 0.2+ hosts read it.
 				throw new LlmError(
 					`claude request images exceed the ${CLAUDE_REQUEST_IMAGE_BUDGET}-byte base64 budget; ` +
 						`${offloadImages} more oldest image(s) must be offloaded`,
@@ -439,7 +423,6 @@ export class ClaudeAdapter extends LlmAdapter {
 			headers: {
 				authorization: `Bearer ${session.accessToken}`,
 				"anthropic-version": "2023-06-01",
-				// `block_binding` is only accepted alongside its beta.
 				"anthropic-beta": bound
 					? `${CLAUDE_BETA_FLAGS},${CLAUDE_THINKING_BINDING_BETA}`
 					: CLAUDE_BETA_FLAGS,

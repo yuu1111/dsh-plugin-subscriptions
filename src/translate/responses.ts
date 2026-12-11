@@ -30,13 +30,9 @@ export interface ResponsesRequestInput {
  */
 export interface ReasoningReplayItem {
 	type: "reasoning";
-	// The item's gateway id as it arrived on the done event.
 	id?: string;
-	// Summary parts, passed through when the gateway disclosed them.
 	summary?: unknown[];
-	// Item lifecycle status, passed through when present (typically `completed`).
 	status?: string;
-	// Encrypted reasoning payload; the reason the item is worth replaying.
 	encrypted_content: string;
 }
 
@@ -169,12 +165,8 @@ function appendMessageItems(
 						image_url: `data:${block.mediaType};base64,${block.dataBase64}`,
 					});
 				}
-				// An unresolved ImageBlock carries only an attachment reference; the
-				// adapter resolves images before translation, so this is skipped.
 				break;
 			default:
-				// reasoning's text form is not replayed (encrypted replay rides
-				// reasoningFor), unknown blocks.
 				break;
 		}
 	}
@@ -219,10 +211,6 @@ export function toResponsesInput(
 ): ResponsesRequestInput {
 	const input: Record<string, unknown>[] = [];
 	const systemTexts: string[] = [];
-	// [2026-08-23]-[reasoning models lose their chain of thought across a tool
-	// round trip unless the completed reasoning items ride back in; dedupe by
-	// ARRAY REFERENCE so parallel calls of one response (which share one array
-	// instance) replay the items once, before the first of them]
 	const replay: ReplayState = { last: undefined };
 	for (const message of withToolResultImages(messages)) {
 		if (message.role === "system") {
@@ -233,8 +221,6 @@ export function toResponsesInput(
 			}
 			continue;
 		}
-		// Current harness tool results are first-class role=tool messages.
-		// Responses represents their text as function_call_output items.
 		if (message.role === "tool") {
 			input.push(toolMessageOutput(message));
 			continue;

@@ -140,7 +140,6 @@ export function antigravityThinking(
 	if (effort === "off") {
 		return { includeThoughts: false, thinkingBudget: 0 };
 	}
-	// Reference: pi-antigravity src/models/models.ts at 697858c (v1internal wire).
 	const budget = thinkingBudget(model, effort);
 	if (maxTokens !== undefined && budget > 0 && maxTokens <= budget) {
 		throw new LlmError(

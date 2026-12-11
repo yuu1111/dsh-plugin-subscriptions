@@ -1,4 +1,3 @@
-// Offline UI regression: PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/usage-window-filter-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";

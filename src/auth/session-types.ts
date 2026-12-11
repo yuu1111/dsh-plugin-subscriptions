@@ -11,14 +11,10 @@ import type { ProviderId } from "../core/provider-id.js";
 export interface CodexSession {
 	accessToken: string;
 	refreshToken: string;
-	// Epoch milliseconds at which the access token expires.
 	expiresAt: number;
-	// `chatgpt_account_id` claim from the id token; sent as the `chatgpt-account-id` header.
 	accountId: string;
 	idToken?: string;
-	// User email from the id token, when the token carried it.
 	emailAddress?: string;
-	// `chatgpt_plan_type` claim from the id token (e.g. `plus`, `pro`), when present.
 	planType?: string;
 }
 
@@ -28,15 +24,11 @@ export interface CodexSession {
 export interface ClaudeSession {
 	accessToken: string;
 	refreshToken: string;
-	// Epoch milliseconds at which the access token expires.
 	expiresAt: number;
-	// Scope string the tokens were issued with; echoed on refresh.
 	scopes: string;
 	emailAddress?: string;
 	subscriptionType?: string;
 
-	// True when this account was imported from Claude Code's own credential
-	// store (Keychain/file): only bound accounts sync refreshes back to it.
 	keychainBound?: boolean;
 }
 
@@ -46,12 +38,9 @@ export interface ClaudeSession {
 export interface GrokSession {
 	accessToken: string;
 	refreshToken: string;
-	// Epoch milliseconds at which the access token expires.
 	expiresAt: number;
-	// Token endpoint from OIDC discovery; retained for refreshes.
 	tokenEndpoint: string;
 	scopes?: string;
-	// Display account: email, username, or subject claim from the id token.
 	account?: string;
 }
 
@@ -63,13 +52,9 @@ export interface GrokSession {
  * したがって「更新」は OAuth グラントではなく、`copilot_internal/v2/token` での再交換を指す
  */
 export interface CopilotSession {
-	// Copilot API token; sent as the bearer on api.githubcopilot.com.
 	accessToken: string;
-	// Long-lived GitHub OAuth token from the device flow.
 	refreshToken: string;
-	// Epoch milliseconds at which the Copilot API token expires.
 	expiresAt: number;
-	// GitHub login name, for the status display.
 	account?: string;
 }
 
@@ -79,15 +64,10 @@ export interface CopilotSession {
 export interface AntigravitySession {
 	accessToken: string;
 	refreshToken: string;
-	// Epoch milliseconds at which the Google access token expires.
 	expiresAt: number;
-	// Cloud AI Companion project required by Antigravity request envelopes.
 	projectId: string;
-	// Google account email, for the status display.
 	account?: string;
-	// Subscription tier observed during project discovery.
 	plan?: string;
-	// Granted Google OAuth scopes, when the token endpoint returned them.
 	scopes?: string;
 }
 
@@ -99,10 +79,8 @@ export interface AntigravitySession {
  * @typeParam S - アカウントごとに保存するセッションの型
  */
 export interface ProviderAccounts<S> {
-	// Key of the account direct (non-pool) routes serve; the first login wins.
 	default?: string;
 	accounts: Record<string, S>;
-	// Old keys remain bound to their migrated account, never a workspace sibling.
 	aliases?: Record<string, string>;
 }
 

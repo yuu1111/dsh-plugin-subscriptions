@@ -179,7 +179,6 @@ void test("the Settings-page override is read per turn and beats the config valu
 		oneHour,
 		"no override follows config",
 	);
-	// The same adapter sees a later save without being rebuilt.
 	let current: PromptCacheTtl | undefined;
 	const override = () => current;
 	assert.deepEqual(markers(await sentBody("5m", override)), fiveMinutes);

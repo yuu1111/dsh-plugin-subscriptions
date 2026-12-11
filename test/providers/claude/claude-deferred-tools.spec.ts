@@ -51,7 +51,6 @@ void test("matchesDeferPattern: literal names and one trailing star, nothing els
 	assert.equal(matchesDeferPattern("bash", "mcp__*"), false);
 	assert.equal(matchesDeferPattern("bash", "*"), true);
 	assert.equal(matchesDeferPattern("bash", ""), false);
-	// A pattern is not a regular expression.
 	assert.equal(matchesDeferPattern("bash", "ba.h"), false);
 	assert.equal(matchesDeferPattern("bash", "ba*h"), false);
 	assert.equal(
@@ -382,7 +381,6 @@ void test("usage of an ordinary reply is unchanged: message_delta repeats the me
 			cacheWriteTokens: 5,
 		},
 	});
-	// A delta with only output_tokens (the shape used before) leaves the start figures alone.
 	const legacy = [
 		...events.slice(0, 4),
 		{

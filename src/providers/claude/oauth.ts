@@ -20,7 +20,6 @@ import {
  */
 export const claudeFlow: FlowSpec = {
 	callbackPath: CLAUDE_CALLBACK_PATH,
-	// The redirect URI embeds the port, so it must be an ephemeral one.
 	listen: { host: "localhost", ports: [0] },
 	buildAuthorizeUrl({ redirectUri, state, pkce }) {
 		const params = new URLSearchParams({
@@ -102,7 +101,6 @@ async function fetchClaudeProfile(
 				: {}),
 		};
 	} catch {
-		// Profile lookup is decorative; only the token exchange owns login success.
 		return {};
 	}
 }

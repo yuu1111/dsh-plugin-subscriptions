@@ -24,7 +24,6 @@ export function startCatalogRefreshEffect(runtime: Runtime): void {
 							) {
 								return;
 							}
-							// Account unions bound each discovery and omit logged-out accounts.
 							await adapter.listOwnModels(provider, undefined, signal);
 						}),
 					);
@@ -59,9 +58,7 @@ export function startClaudeKeychainSync(runtime: Runtime): void {
 					if (session.keychainBound !== true) {
 						continue;
 					}
-					tokens.session(key).catch(() => {
-						// Best-effort: TokenManager already surfaces failures via onRemoved.
-					});
+					tokens.session(key).catch(() => undefined);
 				}
 			},
 			() => undefined,

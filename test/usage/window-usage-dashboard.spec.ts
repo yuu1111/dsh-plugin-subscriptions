@@ -21,8 +21,8 @@ import { createFakeConnection } from "../support/fake-connection.js";
 const DAY_MS = 24 * 60 * 60_000;
 const HOUR_MS = 60 * 60_000;
 
-const NOW = Date.UTC(2026, 10, 23, 12, 0, 0); // 2026-11-23T12:00:00Z
-const START = Date.UTC(2026, 4, 1, 0, 0, 0); // 2026-05-01T00:00:00Z
+const NOW = Date.UTC(2026, 10, 23, 12, 0, 0);
+const START = Date.UTC(2026, 4, 1, 0, 0, 0);
 
 function counts(
 	inputTokens: number,
@@ -55,8 +55,6 @@ function makeEntry(
 }
 
 void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped windows without double-counting", () => {
-	// Codex acct-1 made 2 requests on 2026-11-22 across two consecutive 5h windows
-	// AND inside one overlapping weekly window.
 	const day = "2026-11-22";
 	const codexEntries: WindowUsageEntry[] = [
 		makeEntry({
@@ -81,7 +79,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 			models: { "gpt-5.4": counts(400, 100, 50, 0, 25) },
 			days: { [day]: { "gpt-5.4": counts(400, 100, 50, 0, 25) } },
 		}),
-		// Overlapping weekly window saw the exact same 1000 input + 300 output + 150 cacheRead (75 reasoning).
 		makeEntry({
 			id: "codex-weekly-1",
 			provider: "codex",
@@ -93,7 +90,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 			models: { "gpt-5.4": counts(1000, 300, 150, 0, 75) },
 			days: { [day]: { "gpt-5.4": counts(1000, 300, 150, 0, 75) } },
 		}),
-		// Second Codex account on the same day must be ADDED (never merged with acct-1).
 		makeEntry({
 			id: "codex-acct2-5h",
 			provider: "codex",
@@ -107,8 +103,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 		}),
 	];
 
-	// Claude acct-c1 has 5h + weekly + weekly (scope: opus) overlapping for Opus,
-	// plus 5h + weekly overlapping for Sonnet.
 	const claudeEntries: WindowUsageEntry[] = [
 		makeEntry({
 			id: "claude-5h",
@@ -159,7 +153,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 		}),
 	];
 
-	// Antigravity uses disjoint model-family scopes — both must contribute without loss.
 	const agEntries: WindowUsageEntry[] = [
 		makeEntry({
 			id: "ag-gemini",
@@ -227,11 +220,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 		{ range: "7d" },
 	);
 
-	// Expected deduplicated totals:
-	// Codex: acct-1 (1000+300+150=1450, reasoning 75) + acct-2 (500+100=600) = 2050
-	// Claude: opus (200+100+50+25=375, reasoning 40) + sonnet (300+100=400) = 775
-	// Antigravity: gemini (700+300=1000, reasoning 100) + sonnet (250+50=300) = 1300
-	// Grand total = 2050 + 775 + 1300 = 4125 (reasoning = 215, NOT added to totalTokens!)
 	assert.equal(res.summary.totalTokens, 4125);
 	assert.equal(res.summary.inputTokens, 1000 + 500 + 200 + 300 + 700 + 250);
 	assert.equal(res.summary.outputTokens, 300 + 100 + 100 + 100 + 300 + 50);
@@ -242,7 +230,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 	assert.equal(res.summary.activeDays, 1);
 	assert.equal(res.summary.activeAccounts, 4);
 
-	// Daily bucket for 2026-11-22 matches summary exactly.
 	assert.equal(res.daily.length, 7);
 	const bucket = res.daily.find((d) => d.date === day);
 	assert.ok(bucket);
@@ -253,12 +240,10 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 		antigravity: 1300,
 	});
 
-	// Models sorted descending by totalTokens; shares sum to 1.
 	assert.equal(res.models[0]?.model, "gpt-5.4");
 	assert.equal(res.models[0]?.totalTokens, 2050);
 	assert.ok(Math.abs(res.models.reduce((s, m) => s + m.share, 0) - 1) < 1e-9);
 
-	// Provider breakdown sorted descending.
 	assert.deepEqual(
 		res.providerBreakdown.map((p) => [p.provider, p.totalTokens]),
 		[
@@ -268,7 +253,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 		],
 	);
 
-	// Logged-out historical account (acct-2) appears in providers list with loggedIn: false.
 	const codexInfo = res.providers.find((p) => p.provider === "codex");
 	assert.deepEqual(
 		codexInfo?.accounts.map((a) => ({
@@ -282,7 +266,6 @@ void test("buildUsageDashboard deduplicates overlapping 5h, weekly, and scoped w
 		],
 	);
 
-	// Active windows include live open 5h + weekly + scoped windows across matched accounts.
 	assert.ok(
 		res.activeWindows.some(
 			(w) =>
@@ -358,7 +341,6 @@ void test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/accou
 	const r7 = buildUsageDashboard(input, { range: "7d" });
 	assert.equal(r7.daily.length, 7);
 	assert.equal(r7.summary.totalTokens, 200);
-	// Heatmap always spans 182 days regardless of 7d range!
 	assert.equal(r7.heatmap.length, 182);
 	assert.equal(
 		r7.heatmap.find((d) => d.date === "2026-07-26")?.totalTokens,
@@ -386,7 +368,6 @@ void test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/accou
 	assert.equal(rAll.daily[0]?.date, "2026-07-26");
 	assert.equal(rAll.daily[rAll.daily.length - 1]?.date, "2026-11-23");
 
-	// Account filtering narrows summary, daily, heatmap, and activeWindows.
 	const acct1Only = buildUsageDashboard(input, {
 		provider: "codex",
 		account: "acct-1",
@@ -399,7 +380,6 @@ void test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/accou
 		0,
 	);
 
-	// Stale/missing account falls back cleanly to 'all'.
 	const staleAcct = buildUsageDashboard(input, {
 		provider: "codex",
 		account: "deleted-acct",
@@ -426,7 +406,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	});
 	await store.ready;
 
-	// Record overlapping 5h + weekly windows on Codex and Claude through real WindowStore.
 	store.observe(
 		"codex",
 		"acct-a",
@@ -503,7 +482,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		() => clock,
 	);
 
-	// Wire through real registerAuthRpc + fake connection.
 	const ctx = new Context();
 	const fake = createFakeConnection();
 	ctx.provide("connection", fake.connection);
@@ -536,7 +514,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	const signal = new AbortController().signal;
 
-	// Validation errors on usageDashboard.
 	const badRange = await fake.handler(
 		"usageDashboard",
 		{ range: "365d" },
@@ -557,7 +534,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		assert.equal(badCopilot.error.code, "unsupported");
 	}
 
-	// Valid dashboard call: Codex 1100 (NOT 2200!) + Claude 500 (NOT 1000!) = 1600.
 	const okDash = await fake.handler("usageDashboard", {}, signal);
 	assert.equal(okDash.ok, true);
 	if (!okDash.ok) {
@@ -571,7 +547,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	assert.equal(dash.clearInfo.codex.accounts, 1);
 	assert.equal(dash.clearInfo.claude.accounts, 1);
 	assert.equal(dash.cleared, false);
-	// Quota utilization % from store.observe(...) flows into quotaCycles & activeWindows.
 	const codexWeeklyCycle = dash.quotaCycles.find(
 		(c) => c.provider === "codex" && c.kind === "weekly",
 	);
@@ -588,7 +563,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	assert.equal(codex5hCycle.quotaUsedPercent, 20);
 	assert.equal(codex5hCycle.quotaPeakPercent, 20);
 
-	// Clear single provider (codex).
 	const clearCodex = await fake.handler(
 		"clearUsageHistory",
 		{ provider: "codex", confirm: true },
@@ -610,7 +584,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		assert.equal(codexDash.cleared, true);
 	}
 
-	// Clear all providers via provider: 'all'.
 	const clearAll = await fake.handler(
 		"clearUsageHistory",
 		{ provider: "all", confirm: true },
@@ -629,7 +602,6 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		assert.equal(allDash.activeWindows.length, 0);
 	}
 
-	// Same-millisecond clear retry succeeds without false failure (Minor #3).
 	const clearAgain = await fake.handler(
 		"clearUsageHistory",
 		{ provider: "codex", confirm: true },
@@ -660,7 +632,6 @@ void test("summarizeStored handles very large entry arrays without call stack ov
 
 void test("quotaCycles exposes current open cycles first, recent historical cycles newest-first (capped at 40), with quota % and model shares", () => {
 	const entries: WindowUsageEntry[] = [];
-	// Create 45 historical closed 5h cycles + 1 open current 5h cycle with 2 models.
 	for (let i = 0; i < 45; i++) {
 		const start = NOW - (46 - i) * 5 * HOUR_MS;
 		entries.push(
@@ -739,7 +710,6 @@ void test("quotaCycles exposes current open cycles first, recent historical cycl
 	assert.equal(first.models[1]?.model, "gpt-5.4-mini");
 	assert.equal(first.models[1]?.share, 0.2);
 
-	// Historical cycles follow newest-first with isCurrent === false.
 	const hist = res.quotaCycles.slice(1);
 	assert.equal(hist.length, 39);
 	assert.ok(hist.every((c) => !c.isCurrent && c.status === "closed"));
@@ -754,7 +724,6 @@ void test("quotaCycles exposes current open cycles first, recent historical cycl
 });
 
 void test("pre-tracking daily history joins the all-accounts dashboard, not a single account", () => {
-	// Tracking started on 2026-11-20, after these sessions.
 	const laterStart = Date.UTC(2026, 10, 20, 0, 0, 0);
 	const preTracking = {
 		state: "stored" as const,
@@ -837,7 +806,6 @@ void test("pre-tracking daily history joins the all-accounts dashboard, not a si
 		1500,
 	);
 	assert.equal(all.providers[0]?.totalTokens, 1550);
-	// The account row keeps only what is attributed to it.
 	assert.equal(all.providers[0]?.accounts[0]?.totalTokens, 400);
 
 	const one = build("acct-1");

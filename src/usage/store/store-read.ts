@@ -43,10 +43,6 @@ export abstract class StoreRead extends StoreBase {
 		return readUsageMeta(this.fs, this.dir);
 	}
 
-	// Read `open.json` with its exact text (so an unchanged save writes
-	// nothing). A file that is not JSON or not an open file is moved aside
-	// with a warning and read as empty, so one damaged file stops neither
-	// counting nor saving.
 	protected async readOpen(
 		provider: TrackedProvider,
 	): Promise<OpenFile & { text?: string; dropped?: number }> {
@@ -66,7 +62,6 @@ export abstract class StoreRead extends StoreBase {
 			try {
 				await this.fs.rename(path, aside);
 			} catch (error) {
-				// Another process moved it aside first: it is gone either way.
 				if (errorCode(error) !== "ENOENT") {
 					throw error;
 				}
@@ -82,11 +77,6 @@ export abstract class StoreRead extends StoreBase {
 		return { ...parsed.file, text, dropped: parsed.dropped };
 	}
 
-	// Before a save rewrites an `open.json` that had invalid records, keep its
-	// original text aside: usage is kept until the user clears it, and
-	// the rewrite would remove them for good. A clear removes the copy with
-	// the rest; after the rewrite there is nothing left to copy, so
-	// this happens once per damage.
 	protected async keepDroppedAside(
 		provider: TrackedProvider,
 		file: { text?: string; dropped?: number },
@@ -101,7 +91,6 @@ export abstract class StoreRead extends StoreBase {
 		);
 	}
 
-	// The lines of one closed file; a line that is not a valid entry is kept verbatim and skipped by readers.
 	protected async readClosed(
 		provider: TrackedProvider,
 		path: string,
@@ -109,7 +98,6 @@ export abstract class StoreRead extends StoreBase {
 		return parseClosed(provider, (await readOptional(this.fs, path)) ?? "");
 	}
 
-	// Ids of the valid lines in the provider's closed files: all of them, or the year files of `entries`.
 	protected async closedIds(
 		provider: TrackedProvider,
 		entries?: readonly WindowUsageEntry[],
@@ -135,7 +123,6 @@ export abstract class StoreRead extends StoreBase {
 		return ids;
 	}
 
-	// Load meta, purge what earlier clears left, and restore each provider's open entries and window state.
 	protected async load(startedAt: number): Promise<void> {
 		const meta = await this.loadMeta(startedAt);
 		const state: TrackerState = { v: 1, accounts: [], entries: [] };
@@ -198,10 +185,6 @@ export abstract class StoreRead extends StoreBase {
 		}
 	}
 
-	// `meta.json`: read it, or create it on the first start. It is
-	// written under the meta lock, so two processes starting at once agree on
-	// one `trackingStartedAt`. An invalid file disables tracking (thrown) and
-	// is never overwritten.
 	protected async loadMeta(startedAt: number): Promise<UsageMeta> {
 		const release = await this.acquireMetaLock();
 		try {
@@ -225,10 +208,6 @@ export abstract class StoreRead extends StoreBase {
 		}
 	}
 
-	// The meta lock, or a throw when it stays held past the wait: `meta.json`
-	// written by two processes at once could disagree on `trackingStartedAt`
-	// or lose a `clearedAt`, so neither the first start nor a clear goes on
-	// without it.
 	protected async acquireMetaLock(): Promise<() => Promise<void>> {
 		const release = await this.lock(USAGE_FILES.metaLock).acquire(
 			this.lockWaitMs(),
@@ -239,19 +218,6 @@ export abstract class StoreRead extends StoreBase {
 		return release;
 	}
 
-	// One provider's open entries and window state from `open.json`.
-	// - An entry already in a closed file (a crash between the append and the
-	//   open rewrite) is taken from there: the stale open copy is not
-	//   restored, and the series that referred to it continues without it.
-	// - An open entry no restored series refers to was another process's
-	//   (both write one file, and the last writer's window state wins). No
-	//   process may follow it after a restart, so it is closed at `at`, like
-	//   an entry this process stops following after a clear, and
-	//   moved to its closed file at the next save. A process still running
-	//   that holds it adds its later counts to that closed line.
-	// - What a failed purge left of a clear at `cutoff` (entries counted
-	//   before it, window state written before it) is not restored;
-	//   the purge is retried at the next clear or startup.
 	protected async restore(
 		provider: TrackedProvider,
 		at: number,
@@ -288,8 +254,6 @@ export abstract class StoreRead extends StoreBase {
 		for (const entry of orphans) {
 			this.closingOf(provider).set(entry.id, closeAtDiscovery(entry, at));
 		}
-		// Loaded entries are already on disk: this process's committed share of
-		// them is what it loaded, so only later counts are its delta.
 		this.baselines.set(
 			provider,
 			new Map(

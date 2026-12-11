@@ -1,24 +1,3 @@
-// The usage window tracker turns observed quota snapshots
-// into window boundaries and places finished requests' token counts into
-// one aggregate entry per account, window kind and scope.
-//
-// The tracker is pure and synchronous. It owns no clock, timer, file or
-// network access: every method takes the instant it applies at, and the
-// caller supplies it. The store handles persistence. Entries leave memory through
-// {@link WindowTracker.drainClosed}.
-//
-// Model of one account:
-// - Before the account's first snapshot its kinds are unknown, so counts go
-//   to one account-level Window 0 of kind `pending`.
-// - Each reported window is a *series*, keyed by the provider's own kind and
-//   scope, because an `other` window's tracker kind can change once its
-//   observed length classifies it while it stays the same window.
-// - A series is first *unanchored*: counts go to its Window 0. It anchors at
-//   the first snapshot that reports a reset and a start from rules 1–3, or
-//   at the first reported reset R1 when no start is derivable. From then on
-//   it always has an open real entry, except after a chained entry with no
-//   reported reset has outlived its length: then counts are held
-//   until the next snapshot opens a window.
 import type { ProviderUsage } from "../../core/usage-types.js";
 import { REDEMPTION_RESET_KINDS } from "../constants.js";
 import { emptyCounts, validCounts } from "./token-counts.js";
@@ -37,9 +16,6 @@ import type {
  * アカウントごとの使用量ウィンドウを追跡する
  */
 export class WindowTracker extends SeriesLayer {
-	// Record one completed usage fetch, observed at `observedAt` (the fetch
-	// completion time). Opens, updates, chains or ends entries; never
-	// throws for an untracked provider or an unsupported snapshot.
 	observe(
 		provider: string,
 		account: string,
@@ -70,8 +46,6 @@ export class WindowTracker extends SeriesLayer {
 					series.absent = true;
 				}
 			}
-			// A series reported again applies what came due while it was absent
-			// (its R1, see `reachR1`) before this snapshot's reset replaces it.
 			for (const series of reported) {
 				this.advanceSeries(state, series);
 			}
@@ -86,10 +60,6 @@ export class WindowTracker extends SeriesLayer {
 		});
 	}
 
-	// Add one finished request's counts for `model`, finished at `finishedAt`,
-	// to every window of the account it applies to.
-	// @returns the ids of the entries that received the counts; held counts
-	//   and ignored requests return none.
 	add(
 		provider: string,
 		account: string,
@@ -107,8 +77,6 @@ export class WindowTracker extends SeriesLayer {
 			return [];
 		}
 		return this.operation(() => {
-			// Time advances to `finishedAt` even when the chunk is then rejected
-			// That is an observation of the clock, not of the chunk.
 			const at = this.advanceTo(finishedAt);
 			const state = this.accountState(provider, account);
 			const date = new Date(finishedAt);
@@ -124,12 +92,6 @@ export class WindowTracker extends SeriesLayer {
 		});
 	}
 
-	// A credit redeemed through the plugin at `at` (confirmed success only):
-	// the account's open 5-hour and weekly entries end early, exactly, and new
-	// entries open from `at`. An absent series
-	// is skipped because it creates no new entry; its open entry keeps
-	// counting, and the moved reset is applied by the snapshot rules
-	// once the window is reported again.
 	redeem(provider: string, account: string, at: number): void {
 		if (!this.admits(provider, at)) {
 			return;
@@ -160,18 +122,10 @@ export class WindowTracker extends SeriesLayer {
 		});
 	}
 
-	// Apply every transition due by `now`: resets reached (even with
-	// no request), first resets R1 reached, and stale chained entries closed
-	// at start + length. Called by every mutating method first; the store also calls
-	// it from a timer so windows close on time without traffic.
-	// @returns the instant applied (never earlier than one already applied).
 	advance(now: number): number {
 		return this.operation(() => this.advanceTo(now));
 	}
 
-	// Forget one provider's memory after a clear at `clearedAt`; later Window
-	// 0 are `cleared`. Notifications already queued for it are
-	// still delivered; the store's `clearedAt` cut-off drops them.
 	clear(provider: string, clearedAt: number): void {
 		if (!isTrackedProvider(provider)) {
 			return;
@@ -192,7 +146,6 @@ export class WindowTracker extends SeriesLayer {
 		}
 	}
 
-	// Copies of the entries in memory (open and not yet drained), oldest `countedFrom` first.
 	entries(provider?: string, account?: string): WindowUsageEntry[] {
 		return [...this.entryById.values()]
 			.filter(
@@ -204,7 +157,6 @@ export class WindowTracker extends SeriesLayer {
 			.map((entry) => structuredClone(entry));
 	}
 
-	// The windows the account's latest snapshot reported, with what it said; stored entries of others stay in `entries`.
 	observedWindows(provider: string, account: string): ObservedWindow[] {
 		return (this.accounts.get(accountKey(provider, account))?.series ?? [])
 			.filter((series) => series.absent !== true)
@@ -216,7 +168,6 @@ export class WindowTracker extends SeriesLayer {
 			}));
 	}
 
-	// Counts held between a stale chained entry and the next snapshot.
 	heldSums(provider: string, account: string): HeldSum[] {
 		return (
 			this.accounts.get(accountKey(provider, account))?.series ?? []
@@ -233,7 +184,6 @@ export class WindowTracker extends SeriesLayer {
 		);
 	}
 
-	// Remove the closed and ended-early entries from memory and return them, for the store to append.
 	drainClosed(): WindowUsageEntry[] {
 		const closed = [...this.entryById.values()].filter(
 			(entry) => entry.status !== "open",
@@ -252,10 +202,6 @@ export class WindowTracker extends SeriesLayer {
 		return closed;
 	}
 
-	// A JSON-serialisable deep copy of the whole tracker memory. The store persists
-	// the open entries from this (not by merging ids), because a pending
-	// Window 0 copied into per-kind Window 0 entries is discarded without an
-	// event.
 	state(): TrackerState {
 		return structuredClone({
 			v: 1 as const,

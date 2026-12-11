@@ -83,9 +83,7 @@ void test("the header counts the configured overrides, not the effective default
 	const models = [
 		model("a", "A", ["low", "high"], "high"),
 		model("b", "B", ["low", "high"]),
-		// An advertised default with no override must not count as overridden.
 		{ ...model("c", "C", ["low", "high"]), effective: "low" },
-		// A dead model can never be overridden, so it stays out of both counts.
 		model("d", "D", [], "high"),
 	];
 	const view = deriveModelDefaultsView(models, "");
@@ -101,7 +99,6 @@ void test("the filter box appears only past the threshold, counting reasoning mo
 		"8 models still scan fine",
 	);
 	assert.equal(deriveModelDefaultsView(catalog(9), "").showFilter, true);
-	// Dead models pad the catalog but never earn a filter: they are one line.
 	assert.equal(deriveModelDefaultsView(catalog(3, 40), "").showFilter, false);
 });
 
@@ -188,9 +185,6 @@ void test("shouldFetchModelDefaults: an open disclosure fetches once, then stays
 });
 
 void test("shouldFetchModelDefaults: an empty answer still counts as loaded", () => {
-	// Regression: deriving "loaded" from a non-empty payload re-ran the fetch on
-	// every render whenever the node half legitimately answered nothing (a
-	// narrowed config.providers, or a catalog that was briefly unavailable).
 	assert.equal(
 		shouldFetchModelDefaults(fetchInput({ loadedFor: "sig-1" })),
 		false,
@@ -200,7 +194,6 @@ void test("shouldFetchModelDefaults: an empty answer still counts as loaded", ()
 
 void test("shouldFetchModelDefaults: a collapsed page never pays for the catalog", () => {
 	assert.equal(shouldFetchModelDefaults(fetchInput({ open: [] })), false);
-	// Open, but for a provider that has no account: nothing to ask about.
 	assert.equal(
 		shouldFetchModelDefaults(fetchInput({ open: ["claude"] })),
 		false,
@@ -208,8 +201,6 @@ void test("shouldFetchModelDefaults: a collapsed page never pays for the catalog
 });
 
 void test("shouldFetchModelDefaults: a new account refetches so an open card is never stale", () => {
-	// Regression: connecting a second provider after the first load left that
-	// card showing the previous answer (no models, and no way to recover).
 	assert.equal(
 		shouldFetchModelDefaults(
 			fetchInput({

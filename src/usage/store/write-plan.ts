@@ -54,7 +54,6 @@ function planInMemoryEntry(
 		return;
 	}
 	const gone = !input.stored.has(entry.id) && input.baseline.has(entry.id);
-	// Gone with no closed line (a corrupt file moved aside): write this process's whole view.
 	if (gone) {
 		plan.open.set(
 			entry.id,
@@ -110,9 +109,6 @@ function keptFileEntry(
 	if (share === undefined) {
 		return withSums(entry, entry, transfers.get(entry.id) ?? { models: {} });
 	}
-	// Saved earlier and no longer held: the pending Window 0, whose
-	// counts moved into per-kind Window 0 copies. Without taking
-	// this process's share out, those counts would be stored twice.
 	const left = aggregateDelta(entry, share);
 	if (zeroModels(left.models)) {
 		return undefined;

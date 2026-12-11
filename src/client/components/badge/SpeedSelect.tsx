@@ -62,9 +62,7 @@ export interface SpeedSelectState {
  * 0.1.2-alpha で `.api` ごと廃止されたため、このサービスに切り替える
  */
 export interface ModelDirectoriesLike {
-	// Resolve one session's shared model directory (throws for unknown sessions).
 	directoryFor(sessionId: string): {
-		// Load the directory; `current` is the session's effective model selection.
 		load(): Promise<{ current: { provider: string; model: string } | null }>;
 	};
 }
@@ -73,9 +71,7 @@ export interface ModelDirectoriesLike {
  * {@link SpeedSelect} に注入する依存関係（スロット `inject`、セッションに紐づく）
  */
 export interface SpeedSelectInjected {
-	// Load the session's speed state; `visible` false keeps the control hidden.
 	loadSpeed: () => Promise<SpeedSelectState>;
-	// Set the session's speed tier; resolves false when the write failed.
 	setSpeed: (tier: SpeedTier, displayedModel?: string) => Promise<boolean>;
 }
 
@@ -143,7 +139,6 @@ export function createSpeedLoader(
 			current !== null &&
 			current.provider === "codex" &&
 			state.fastModels.includes(current.model);
-		// Selection may change while the speed RPC is pending.
 		const latest = (await directory?.load())?.current ?? null;
 		if (
 			latest?.provider !== current?.provider ||
@@ -194,7 +189,7 @@ export function createSpeedSetter(
 			});
 			return true;
 		} catch {
-			return false; // The control keeps its last confirmed value on load or save failure.
+			return false;
 		}
 	};
 }
@@ -206,10 +201,6 @@ function fallbackTranslate(key: SubscriptionsKey): string {
 
 const TIERS: readonly SpeedTier[] = ["standard", "fast"];
 
-// The composer Speed control: a trigger reading `速度 · 快速`/`速度 · 标准`
-// that opens a two-row menu (standard/fast with descriptions, check mark on
-// the current tier). Mount and every open reload the host state so a model
-// switch made since the last open self-corrects.
 /**
  * ホストの状態を読み直す間隔
  *
@@ -237,9 +228,6 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const rootRef = useRef<HTMLDivElement | null>(null);
-	// The inject face may be re-evaluated (new callback identities) on re-render;
-	// the poll effect mounts once and reads through this ref, so identity churn
-	// neither resets the interval nor multiplies in-flight loads.
 	const loadRef = useRef(loadSpeed);
 	loadRef.current = loadSpeed;
 
@@ -337,7 +325,7 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 				if (ok) {
 					setOpen(false);
 				}
-				void refresh(); // Read the currently selected model, even when the save concerned another.
+				void refresh();
 			},
 			() => {
 				if (mounted.current) {

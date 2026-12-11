@@ -41,7 +41,6 @@ export interface ProcessedProvider {
 	accounts: ProcessedAccount[];
 	clearedAt?: number;
 	preTracking: PreTrackingStatus;
-	// Daily sums from before tracking started; no account can be named for them.
 	preTrackingDays: DaySums;
 	observed: (account: string) => readonly ObservedWindow[];
 }

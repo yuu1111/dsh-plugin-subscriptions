@@ -126,9 +126,7 @@ function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
  * 1 応答分の完了済み推論アイテムを含む
  */
 interface ReasoningReplayEntry {
-	// Completed reasoning items in output order, replayed ahead of the response's first function call.
 	items: ReasoningReplayItem[];
-	// Capture time (epoch ms); entries older than the TTL answer as misses.
 	at: number;
 }
 
@@ -140,22 +138,12 @@ interface ReasoningReplayEntry {
 export class CopilotAdapter extends LlmAdapter {
 	private readonly catalogs: AccountCatalogSet;
 
-	// [2026-08-23]-[a reasoning model continuing a tool chain must get its
-	// reasoning back or it restarts from scratch every tool round trip; the
-	// items live in ADAPTER memory because dsh-llm's reasoning ContentBlock is
-	// a closed shape that cannot carry them through the harness]-[entries are
-	// namespaced per ACCOUNT × CONVERSATION × MODEL, idle out via a sliding
-	// TTL, and the whole store is dropped on auth transitions, so replay
-	// degrades to the old behavior instead of leaking across contexts]
 	private readonly replayByScope = new Map<
 		string,
 		Map<string, ReasoningReplayEntry>
 	>();
-	// Call-id entries kept per scope; see {@link captureReasoning}.
 	private static readonly REPLAY_CALL_LIMIT = 64;
-	// Conversation scopes kept at once; bounds memory when many sessions interleave.
 	private static readonly REPLAY_SCOPE_LIMIT = 32;
-	// How long a captured entry stays replayable; tool round trips take minutes, not hours.
 	private static readonly REPLAY_TTL_MS = 30 * 60_000;
 
 	constructor(private readonly options: CopilotAdapterOptions) {
@@ -168,7 +156,6 @@ export class CopilotAdapter extends LlmAdapter {
 		});
 	}
 
-	// Discovery fetcher: resolves the session through the refresh-aware path.
 	private async fetchCatalog(
 		account?: string,
 		signal?: AbortSignal,
@@ -180,12 +167,10 @@ export class CopilotAdapter extends LlmAdapter {
 		);
 	}
 
-	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		this.catalogs.clear(account);
 	}
 
-	// Default and secondary accounts each seed their own persisted catalog.
 	private catalogFor(account?: string): Promise<ModelCatalogCache> {
 		return this.catalogs.catalogFor(account);
 	}
@@ -221,11 +206,9 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 		const extra = await pool.modelsForProvider(provider as ProviderId);
 		const seen = new Set(own.map((model) => model.id));
-		// Account pools reuse the catalog row; only configured tiers are extra.
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -257,9 +240,6 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 		const catalog = await this.catalogFor(account);
 		try {
-			// The fetcher runs only on a cache miss, and resolves the session
-			// through the refresh-aware path so an expired access token renews here
-			// instead of failing discovery into the static fallback.
 			const discovered = await catalog.get(
 				() =>
 					discoverOrRetryAuth(
@@ -284,8 +264,6 @@ export class CopilotAdapter extends LlmAdapter {
 			if (isDiscoveryAborted(error, signal)) {
 				throw error;
 			}
-			// A permanent refresh failure deletes the stored session: the provider
-			// is logged out, so hide it instead of showing a stale static catalog.
 			if (isMissingOrInvalidCredential(error)) {
 				return [];
 			}
@@ -296,10 +274,6 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 	}
 
-	// The discovered entry for one model. Resolved through the cache's
-	// stale-while-revalidate path: capability metadata must stay stable across
-	// a long conversation — a mid-turn refetch must neither block nor fail the
-	// call before provider I/O.
 	private async discovered(
 		model: string,
 	): Promise<DiscoveredModel | undefined> {
@@ -316,11 +290,6 @@ export class CopilotAdapter extends LlmAdapter {
 		});
 	}
 
-	// [2026-08-23]-[a manually configured responses-only model combined with
-	// `discovery:false` left discovered() undefined, so copilotRequestWire
-	// silently defaulted to /chat/completions and the request 404/400'd at the
-	// gateway; an explicit config wire must win over catalog inference]-[config
-	// `models[].wire` now routes the request even without discovery]
 	private configuredWireEntry(model: string): DiscoveredModel | undefined {
 		const configured = this.options.models.find((entry) => entry.id === model);
 		return configured?.wire === undefined
@@ -332,15 +301,6 @@ export class CopilotAdapter extends LlmAdapter {
 				};
 	}
 
-	// The replay scope isolating one ACCOUNT × CONVERSATION × MODEL. The
-	// account identity is the session's long-lived GitHub token (stable across
-	// Copilot-token refreshes, different per GitHub login); the conversation is
-	// the loop-stamped `sessionId`, falling back to the first message's id
-	// when a hand-built request carries no session stamp. Identity-free
-	// requests have no replay scope; the model separates
-	// wire families. A call id captured in one scope is invisible to every
-	// other scope, so reused ids cannot leak reasoning across accounts,
-	// conversations, or models.
 	private replayScope(
 		tokenKey: string,
 		options: GenerateOptions,
@@ -357,14 +317,6 @@ export class CopilotAdapter extends LlmAdapter {
 		return `${tokenKey}\u0000${conversation}\u0000${options.model}`;
 	}
 
-	// Store one response's completed reasoning items behind every call id it
-	// produced, inside one replay scope. Retention: a CONSUMED entry is kept —
-	// every later round of the same conversation replays ALL its earlier
-	// function_calls — until it idles out of the TTL (see {@link replayFor})
-	// or the per-scope entry cap evicts it oldest-first. All calls of one
-	// response share ONE entry object: toResponsesInput dedupes replays by
-	// array reference, so parallel calls replay the items once instead of once
-	// per call.
 	private captureReasoning(
 		scope: string | undefined,
 		callIds: readonly string[],
@@ -378,8 +330,6 @@ export class CopilotAdapter extends LlmAdapter {
 			entries = new Map<string, ReasoningReplayEntry>();
 			this.replayByScope.set(scope, entries);
 		} else {
-			// Refresh the scope's recency so an active conversation is never the
-			// scope-cap eviction victim.
 			this.replayByScope.delete(scope);
 			this.replayByScope.set(scope, entries);
 		}
@@ -393,9 +343,6 @@ export class CopilotAdapter extends LlmAdapter {
 		for (const callId of callIds) {
 			entries.set(callId, entry);
 		}
-		// Blobs reach tens of kilobytes; cap the ENTRY count and evict the oldest
-		// by insertion order rather than tracking bytes — eviction merely degrades
-		// ancient calls to the pre-capture behavior.
 		while (entries.size > CopilotAdapter.REPLAY_CALL_LIMIT) {
 			const oldest = entries.keys().next().value;
 			if (oldest === undefined) {
@@ -412,12 +359,6 @@ export class CopilotAdapter extends LlmAdapter {
 		}
 	}
 
-	// The replay items for one call id in one scope, when still fresh. The TTL
-	// bounds IDLE time, not total age: a hit refreshes the entry (and its
-	// eviction recency), so an ongoing conversation keeps its chain alive
-	// while a conversation that stopped asking forgets within the TTL. An
-	// absent or aged-out entry answers `undefined` — the no-replay
-	// degradation, never an error.
 	private replayFor(
 		scope: string | undefined,
 		callId: string,
@@ -442,12 +383,6 @@ export class CopilotAdapter extends LlmAdapter {
 		return entry.items;
 	}
 
-	// Drop every captured replay entry. Lookup correctness never depends on
-	// the call — the scope already carries the account identity — but the host
-	// wiring invokes this on every copilot auth transition (login, logout,
-	// credential death) so a switched account's memory never holds the
-	// previous account's encrypted reasoning at all; conversation teardown is
-	// bounded by the TTL and the caps.
 	clearReplayState(): void {
 		this.replayByScope.clear();
 	}
@@ -466,19 +401,12 @@ export class CopilotAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
 		const discovered = await this.discovered(model);
 		const configured = this.options.models.find((entry) => entry.id === model);
-		// Efforts come from the discovered catalog's reasoning_effort array; a
-		// model that did not advertise one exposes none, so the harness rejects
-		// an explicit effort before provider I/O instead of the API 400ing
-		// (Copilot returns invalid_request_body for models that cannot reason).
-		// A configured default effort still merges in: the picker then
-		// preselects it even for models the catalog does not cover.
 		const reasoning = mergeReasoning(
 			this.options.defaultEffortOf?.(model),
 			discovered?.reasoning,
@@ -515,7 +443,6 @@ export class CopilotAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -532,11 +459,6 @@ export class CopilotAdapter extends LlmAdapter {
 			this.options.streamIdleTimeoutMs,
 		);
 		try {
-			// The discovered catalog decides the protocol: `/responses`-only model
-			// families (gpt-5.5/5.6, …) reject /chat/completions outright, and
-			// dual-protocol models reroute there once the request combines function
-			// tools with a reasoning effort (gpt-5.4 400s on the chat wire then).
-			// A configured `wire` outranks the catalog (see configuredWireEntry).
 			const configuredWire = this.configuredWireEntry(options.model);
 			const discovered =
 				configuredWire === undefined
@@ -545,9 +467,6 @@ export class CopilotAdapter extends LlmAdapter {
 			const wire = copilotRequestWire(configuredWire ?? discovered, options);
 			const maxOutputTokens = discovered?.maxOutputTokens;
 			let session = await this.options.tokens.session(account);
-			// Replay scope: account identity × conversation × model (see
-			// replayScope); a Copilot-token refresh preserves the GitHub token, so
-			// the 401 retry below reuses it too.
 			const scope = this.replayScope(session.refreshToken, options);
 			let response = await this.request(
 				options,
@@ -558,10 +477,6 @@ export class CopilotAdapter extends LlmAdapter {
 				maxOutputTokens,
 			);
 			if (response.status === 401) {
-				// One forced refresh + retry on an unexpired-but-rejected token. The
-				// editor version is force-refreshed too: a 401 `IDE token expired`
-				// means GitHub raised its minimum VS Code version, and only a fresh
-				// Editor-Version header fixes that (a new token does not).
 				await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch, true);
 				session = await this.options.tokens.session(account, true);
 				response = await this.request(
@@ -575,9 +490,6 @@ export class CopilotAdapter extends LlmAdapter {
 			}
 			if (!response.ok) {
 				throw await httpLlmError(response, "copilot API", {
-					// Copilot has no provider-specific reset reader yet. The shared
-					// mapper still honors its generic retry-after header and warns with
-					// rate-limit-shaped headers/body when GitHub sends another signal.
 					...(this.options.onWarn === undefined
 						? {}
 						: { onWarn: this.options.onWarn }),
@@ -594,7 +506,6 @@ export class CopilotAdapter extends LlmAdapter {
 				watchdog.pulse();
 			};
 			if (wire === "responses") {
-				// The normalizer doubles as the capture point for completed reasoning.
 				const normalizer = new CopilotResponsesItemNormalizer(
 					(callIds, items) => {
 						this.captureReasoning(scope, callIds, items);
@@ -637,11 +548,8 @@ export class CopilotAdapter extends LlmAdapter {
 			wire === "responses"
 				? copilotResponsesRequestBody(
 						effectiveOptions,
-						toResponsesInput(
-							messages,
-							effectiveOptions.system,
-							// Captured completed reasoning replays ahead of its tool call.
-							(callId) => this.replayFor(replayScopeKey, callId),
+						toResponsesInput(messages, effectiveOptions.system, (callId) =>
+							this.replayFor(replayScopeKey, callId),
 						),
 					)
 				: copilotChatRequestBody(

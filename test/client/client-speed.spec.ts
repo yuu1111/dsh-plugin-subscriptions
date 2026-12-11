@@ -73,7 +73,7 @@ void test("Speed setter captures the selected Codex model for durable per-model 
 	}));
 	assert.equal(await set("fast"), true);
 	current = { provider: "codex", model: "second" };
-	assert.equal(await set("fast", "first"), false); // stale menu must never write the new model
+	assert.equal(await set("fast", "first"), false);
 	assert.equal(await set("standard"), true);
 	current = { provider: "claude", model: "first" };
 	assert.equal(await set("fast"), false);

@@ -58,14 +58,10 @@ export function createGrokProvider(runtime: Runtime): void {
 		discovery: !resolved.overridden.has("grok"),
 		onWarn,
 		resolveAttachments,
-		// Durable catalog: capability metadata (reasoning efforts) survives
-		// restarts, so a resumed session's selected effort keeps resolving.
 		catalogStore: catalogStore("grok"),
 		onCatalogChanged: catalogChanged,
 		accountCatalogStore: (account) => accountCatalogStore("grok", account),
 		defaultEffortOf: (model: string) => defaultEffortOf("grok", model),
-		// Catalog-driven context tiers (issue #149): the Settings page
-		// offers the window list and the adapter caps the request here.
 		contextWindowOf: (model) => preferences.contextWindow("grok", model),
 		pool: () => runtime.poolAdapter,
 	});

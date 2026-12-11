@@ -493,7 +493,6 @@ function pushMonthLabel(
 		monthLabels.push({ col, label });
 		return;
 	}
-	// Replace a 1-2 week leading partial month at col 0 with the full incoming month.
 	if (prev.col === 0) {
 		monthLabels[monthLabels.length - 1] = { col, label };
 	}

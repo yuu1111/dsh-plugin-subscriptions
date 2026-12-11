@@ -26,7 +26,6 @@ export const DEFAULT_FLOW_TIMEOUT_MS = 180_000;
  */
 export interface ListenSpec {
 	host: string;
-	// Tried in order; the first free port wins (covers the codex 1455→1457 fallback).
 	ports: readonly number[];
 }
 
@@ -34,11 +33,9 @@ export interface ListenSpec {
  * 認可 URL の組み立て処理が 1 回の試行に使う入力
  */
 export interface AuthorizeInput {
-	// Loopback redirect URI pointing at the temporary server.
 	redirectUri: string;
 	state: string;
 	pkce: PkcePair;
-	// Random hex nonce; only providers that require one use it.
 	nonce: string;
 }
 
@@ -46,14 +43,10 @@ export interface AuthorizeInput {
  * プロバイダーごとに固定のフロー情報
  */
 export interface FlowSpec {
-	// Path the provider redirects to on the loopback server.
 	callbackPath: string;
 	listen: ListenSpec;
 	timeoutMs?: number;
 
-	// Build the provider authorize URL for one attempt.
-	// @param input - redirect URI, state, PKCE pair, and nonce minted for this attempt.
-	// @returns the URL the user's browser should open.
 	buildAuthorizeUrl(input: AuthorizeInput): string;
 }
 
@@ -61,25 +54,14 @@ export interface FlowSpec {
  * 進行中のログイン試行 1 件
  */
 export interface OAuthAttempt {
-	// URL to open in the user's browser.
 	readonly authorizeUrl: string;
-	// Redirect URI registered for this attempt (echoed at the token exchange).
 	readonly redirectUri: string;
-	// PKCE pair minted for this attempt.
 	readonly pkce: PkcePair;
-	// State parameter minted for this attempt (some providers echo it at exchange).
 	readonly state: string;
 
-	// Wait for the authorization code from the browser callback or `manual`.
-	// @returns the authorization code; rejects on timeout, provider error, or cancel.
 	waitCode(): Promise<string>;
 
-	// Feed a pasted full callback URL (code + state extracted and validated) or
-	// a bare authorization code (state cannot be checked) into this attempt.
-	// @param input - the pasted text.
-	// @throws when the input carries no code or a mismatched state.
 	manual(input: string): void;
-	// Abort the attempt and close its callback server.
 	cancel(): void;
 }
 
@@ -284,26 +266,14 @@ function paramsCodeAndState(params: URLSearchParams): {
 export class OAuthFlowManager {
 	private attempts = new Map<string, OAuthAttempt>();
 
-	// Whether a login attempt is running for one provider.
-	// @param provider - the provider route.
-	// @returns true while an attempt is waiting for its code.
 	isBusy(provider: string): boolean {
 		return this.attempts.has(provider);
 	}
 
-	// The pending attempt for one provider, when any.
-	// @param provider - the provider route.
-	// @returns the in-flight attempt, or `undefined`.
 	pending(provider: string): OAuthAttempt | undefined {
 		return this.attempts.get(provider);
 	}
 
-	// Start a login attempt: mint PKCE/state, open the loopback callback
-	// server, and build the authorize URL.
-	// @param provider - the provider route (one attempt at a time).
-	// @param spec - static flow facts for this provider.
-	// @returns the live attempt; its `waitCode()` settles the login.
-	// @throws when an attempt is already running or no callback port is free.
 	async start(provider: string, spec: FlowSpec): Promise<OAuthAttempt> {
 		if (this.attempts.has(provider)) {
 			throw new Error(`a ${provider} login attempt is already in progress`);

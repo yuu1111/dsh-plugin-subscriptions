@@ -72,18 +72,9 @@ export const ACCOUNT_SUSPENDED_CODE =
  * {@link httpLlmError} がレート制限の期間や診断用ヘッダーを読み取るために使う、呼び出しごとの任意のフック
  */
 export interface HttpLlmErrorOptions {
-	// The calling provider's reader for the instant its rate-limit window
-	// reopens. Consulted on a 429 only, and there ahead of the generic
-	// `retry-after` header, because a provider's own field names the window while
-	// `retry-after` often names a short backoff.
 	rateLimitReset?: RateLimitResetReader;
-	// Diagnostic sink for a 429 that disclosed no reset instant this code recognizes.
 	onWarn?: (message: string) => void;
 
-	// Non-secret response header carrying a provider-issued request id (e.g.
-	// `x-github-request-id` for Copilot). When present and non-empty, attached
-	// to `LlmError.failure.requestId` and included in the error message for
-	// diagnostics.
 	requestIdHeader?: string;
 }
 
@@ -133,11 +124,6 @@ function codeOfFailure(
 	body: string,
 	shown: string,
 ): ConstructorParameters<typeof LlmError>[1] {
-	// A 403 covers two unrelated failures: a credential this route will not
-	// accept, and an account Google has permanently disabled. Only the former is
-	// an authentication problem; classifying the ban as `AUTH` showed it to the
-	// user as an invalid API key, so the real reason never reached the surface.
-	// A 401 is always about the credential itself and is never a ToS ban.
 	if (status === 401) {
 		return "AUTH";
 	}
@@ -186,9 +172,8 @@ export async function httpLlmError(
 	try {
 		body = await response.text();
 	} catch {
-		// Only swallow error-body reading: the HTTP status still identifies the failure.
+		/* 本文の読み取りが失敗しても、HTTP の状態とリクエスト ID は報告する */
 	}
-	// Truncated for display only; the readers below need the whole body to parse it.
 	const shown = body.slice(0, 500);
 	const requestId = requestIdOf(response, options.requestIdHeader);
 	const requestTag =
@@ -201,18 +186,6 @@ export async function httpLlmError(
 			: `${label} error (HTTP ${String(response.status)})${requestTag}`;
 	const code = codeOfFailure(response.status, body, shown);
 	const now = Date.now();
-	// The provider's reader runs on a 429 and nowhere else. Providers attach
-	// their rate-limit headers to every response, so reading them on a transient
-	// 500 would report the current window's rollover — hours out — as the delay
-	// before retrying a failure that has nothing to do with the window, and the
-	// retry plugin honours `providerRetryAfterMs` for every retryable code.
-	// `retry-after` stays readable on any status: there it is a real backoff the
-	// provider asked for (a 503 shedding load), not a window snapshot.
-	//
-	// On a 429 the provider's own field wins outright rather than being raced
-	// against `retry-after`: a rejected window often carries both, and the
-	// generic header then names a short backoff that would burn the retry budget
-	// re-hitting the same closed window.
 	const rateLimited = response.status === 429;
 	const reset = rateLimited
 		? (options.rateLimitReset?.(response, body, now) ??

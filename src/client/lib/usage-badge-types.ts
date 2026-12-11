@@ -11,9 +11,7 @@ import type {
  * セッションごとにスロットの `inject` で渡す依存関係
  */
 export interface SubscriptionUsageBadgeInjected {
-	// Connection RPC caller to reach the `subscriptions-auth` endpoints.
 	rpc: ConnectionHandle["rpc"];
-	// Resolve the session's effective provider and model together.
 	currentModel: () => Promise<{ provider: string; model: string } | undefined>;
 }
 
@@ -21,12 +19,9 @@ export interface SubscriptionUsageBadgeInjected {
  * 展開したダイアログに表示する、ログイン済みアカウント 1 件分の使用量ウィンドウ
  */
 export interface AccountUsageDisplay {
-	// Account key (the `usage` endpoint's `account` argument).
 	key: string;
-	// Display handle (email / login), when the provider reports one.
 	account?: string;
 	plan?: string;
-	// Configured default, not evidence of which account served a request.
 	isDefault: boolean;
 	windows: UsageWindow[];
 	usage?: ProviderUsage;
@@ -39,7 +34,6 @@ export interface AccountUsageDisplay {
 export interface ProviderUsageDisplay {
 	provider: SubscriptionProvider;
 	name: string;
-	// Default account first, then the rest in the `status` endpoint's order.
 	accounts: AccountUsageDisplay[];
 }
 

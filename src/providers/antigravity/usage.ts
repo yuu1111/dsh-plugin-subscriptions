@@ -1,4 +1,3 @@
-// Parse the provider's shared quota windows; never infer them from equal model percentages.
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../auth/session-types.js";
 import {
@@ -199,9 +198,6 @@ async function readSharedWindows(
 		if (isDiscoveryAborted(error, signal)) {
 			throw error;
 		}
-		// Auth, suspension and throttling failures must surface rather than
-		// trigger extra requests: a disabled account answers every supplemental
-		// call the same way, so falling through would only repeat the rejection.
 		if (
 			error instanceof LlmError &&
 			[ACCOUNT_SUSPENDED_CODE, "AUTH", "RATE_LIMIT"].includes(error.code)
@@ -237,7 +233,6 @@ function perModelWindows(
 		) {
 			continue;
 		}
-		// Missing groups (notably Argon) retain their explicitly reported model quota.
 		if (shared.some((window) => antigravityQuotaApplies(window.scope, id))) {
 			continue;
 		}
@@ -293,7 +288,6 @@ async function readAntigravityWindows(
 		if (isDiscoveryAborted(error, signal) || shared.length === 0) {
 			throw error;
 		}
-		// A missing supplemental lane must not discard valid shared quotas.
 		return shared;
 	}
 	return [...shared, ...perModelWindows(models, shared)];

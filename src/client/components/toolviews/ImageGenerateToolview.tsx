@@ -51,7 +51,6 @@ interface ToolCallOwnerProps {
 
 declare module "@deepseek-ai/dsh-client-ui-slots" {
 	interface SlotMap {
-		// Mirror of ui-tool's keyed atomic Tool view declaration (see the module header).
 		"tool.call.toolview": {
 			kind: "keyed";
 			scope: "session";
@@ -64,7 +63,6 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
  * {@link ImageGenerateToolview} に注入する依存関係（スロット `inject`）
  */
 export interface ImageGenerateToolviewInjected {
-	// Session-authorized image URL loader riding the `/subscriptions-auth` channel.
 	load: ImageLoader;
 }
 
@@ -98,8 +96,6 @@ interface ImageEndpointResult {
  * @returns 添付ファイルの参照からデータ URL を取得するローダー
  */
 export function createImageLoader(rpc: ConnectionHandle["rpc"]): ImageLoader {
-	// The host validates a full ImageAttachmentRef payload (readImage takes the
-	// whole ref), so forward the attachment verbatim.
 	return (attachment) =>
 		callSubscriptionsAuth<ImageEndpointResult>(rpc, "image", {
 			...attachment,

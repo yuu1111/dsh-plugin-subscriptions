@@ -65,7 +65,6 @@ export function createCodexProvider(runtime: Runtime): void {
 			);
 			return { ...usage, resetCredits };
 		} catch (error) {
-			// Reset credits are an optional private endpoint; preserve ordinary usage.
 			const message = error instanceof Error ? error.message : String(error);
 			return { ...usage, resetCreditsError: message };
 		}

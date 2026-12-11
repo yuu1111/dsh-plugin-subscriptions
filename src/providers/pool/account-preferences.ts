@@ -82,11 +82,8 @@ interface Options {
 	settings: ProviderSettingsStore;
 	accounts: () => Promise<readonly { key: string; label: string }[]>;
 	pool: () => PoolAdapter | undefined;
-	// Per-account discovery bound (defaults to {@link DISCOVERY_TIMEOUT_MS}; tests shorten it).
 	discoveryTimeoutMs?: number;
-	// Usage tracking: told about every request this route serves on one account (pool requests report through the pool).
 	onRequestEnd?: RequestEndObserver;
-	// Opt-in gate (Antigravity): false hides models and refuses dispatch without touching upstream.
 	enabled?: () => boolean;
 }
 
@@ -111,7 +108,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 
 	override providerInfo(provider: string): LlmProviderInfo {
 		const info = this.options.adapter.providerInfo(provider);
-		// Native model groups read provider metadata, separately from model names.
 		return {
 			...info,
 			name:
@@ -152,8 +148,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 		if (models !== undefined) {
 			return models;
 		}
-		// Discovery timed out: the catalog this account listed last time beats
-		// "no models", which would fail the turn with "No eligible account".
 		return (
 			(await withAbortSignal(
 				async () =>
@@ -221,7 +215,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			"NO_ADAPTER",
 		);
 	}
-	// Pool-only facade: explicit families/tiers must obey the same policy as auto pools.
 
 	poolMember(): AccountAwareAdapter {
 		const raw = this.options.adapter;
@@ -257,8 +250,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 							key = await keyFor(account, options.model, options.signal);
 						} catch (cause) {
 							options.signal?.throwIfAborted();
-							// Skip policy-excluded members without poisoning account health. The
-							// pool treats TRANSPORT as switch-without-cooldown; raw is never called.
 							throw new LlmError(
 								"Pool member unavailable under account preferences",
 								"TRANSPORT",
@@ -291,7 +282,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 				models: await this.models(account.key),
 			})),
 		);
-		// Promise.all would drop every account's models when a single account's discovery fails.
 		const catalogs = settled.flatMap((outcome) =>
 			outcome.status === "fulfilled" ? [outcome.value] : [],
 		);
@@ -314,7 +304,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			.sort((left, right) => priority(left) - priority(right));
 	}
 
-	// 1 アカウント分のモデルを結果へ加える
 	private addAccountModels(
 		result: Map<string, LlmModelInfo>,
 		{
@@ -355,7 +344,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 		}
 	}
 
-	// プールが提供するモデルのうち解決できるものを結果へ加える
 	private async addPoolModels(
 		result: Map<string, LlmModelInfo>,
 		provider: string,
@@ -445,7 +433,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 				if (!isEnabled()) {
 					throw disabledError();
 				}
-				// Keep the capability-bearing account; revoked permission must fail instead of rerouting.
 				await requireAccount(
 					account,
 					model,
@@ -463,7 +450,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			},
 		};
 	}
-	// Presentation only: routing still uses the original model id.
 
 	private present(
 		id: string,

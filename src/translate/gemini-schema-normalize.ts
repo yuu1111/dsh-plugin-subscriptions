@@ -383,8 +383,6 @@ function applyEnum(state: NormalizeState): void {
 		state.stringEnum = uniqueStrings(nonNull);
 		return;
 	}
-	// Non-string enum (e.g. integer/number/boolean enum): infer scalar type
-	// if omitted, drop enum from wire schema, and preserve choices in description.
 	if (working.type === undefined) {
 		working.type = inferEnumType(nonNull);
 	}
@@ -502,9 +500,6 @@ export function normalizeNode(input: Schema, isRoot: boolean): Schema {
 	normalizeTuple(working);
 	applyConst(state);
 
-	// Unions are handled before scalar `type` arrays so nullable unions like
-	// `str_replace_editor`'s `oneOf: [T, {type: "null"}]` collapse cleanly to
-	// `{ ...T, nullable: true }`.
 	const rawUnion = rawUnionBranches(working);
 	if (rawUnion.length > 0) {
 		return normalizeUnion(state, rawUnion, title, isRoot);

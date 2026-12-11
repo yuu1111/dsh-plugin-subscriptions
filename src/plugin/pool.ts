@@ -80,8 +80,6 @@ function rawUsageFetcher(
 ): (() => Promise<ProviderUsage>) | undefined {
 	switch (provider) {
 		case "codex":
-			// Settings reads the pool cache too: use the complete usage fetcher
-			// so reset credits (and optional lookup errors) survive this path.
 			return whenDefined(
 				runtime.usageFetchers.codex,
 				(fetcher) => () =>
@@ -196,7 +194,7 @@ async function discoverProviderSource(
 			sources[provider] = { catalogs };
 		}
 	} catch {
-		// Discovery failures are already reported by the owning adapter.
+		/* このプロバイダーの検出失敗を理由に、ほかのプール候補は除外しない */
 	}
 }
 
@@ -273,22 +271,11 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 	};
 	observeUsageFetchers(usageFetchers, trackUsage);
 
-	// Same-subscription account pools: a catalog model with ≥2 accounts of
-	// that provider is served through the pool (same id, same picker group).
-	// Configured tiers are extra picker rows. Built whenever enabled; a
-	// provider with fewer than two accounts simply has nothing to pool.
 	const poolConfig = config.pool;
 	const autoAccounts = poolConfig?.autoAccounts ?? true;
 	if (poolConfig?.enabled !== false && adapters.size >= 1) {
-		// Every poll gets a hard timeout: a cold usage cache AWAITS the first
-		// fetch during member selection, and a hanging usage endpoint must
-		// degrade the strategy (zero urgency), not stall the user's request.
-		// Copilot has no usage endpoint, so its accounts resolve no fetcher and
-		// score zero urgency — the natural last resort.
 		const rawFetcherFor = (provider: ProviderId, account: string) =>
 			rawUsageFetcher(runtime, provider, account);
-		// Codex already goes through the observed fetcher table. The other pool
-		// fetchers keep their existing timeout/lookup behavior and report here.
 		const fetcherFor = (
 			provider: ProviderId,
 			account: string,
@@ -336,7 +323,6 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 		});
 	}
 
-	// Keep the full catalog for the editor and routing; filter only picker enumeration.
 	const fullCatalogs = new Map<
 		ProviderId,
 		(provider: string) => Promise<readonly LlmModelInfo[]>
@@ -360,8 +346,7 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 				tierIds = new Set(tiers.map((tier) => tier.id));
 			}
 		} catch {
-			// A pool that cannot enumerate leaves every row listed; the worst
-			// case is the pre-existing behaviour, not a missing card.
+			/* 一時的な取得失敗で、保持しているティア一覧は破棄しない */
 		}
 		return tierIds;
 	}

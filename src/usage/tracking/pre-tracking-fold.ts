@@ -29,13 +29,9 @@ import { servedModel, usageCounts } from "./request-counts.js";
  * セッション履歴全体を集計した結果
  */
 export interface PreTrackingFold {
-	// Totals per provider and model, the sum of `days`.
 	totals: Record<TrackedProvider, ModelSums>;
-	// Totals per provider, UTC day and model.
 	days: Record<TrackedProvider, DaySums>;
-	// Usage samples with no provider at all: in no total, reported as a diagnostic.
 	unattributed: number;
-	// Usage samples rejected whole: a bucket not a non-negative safe integer, or a sum past `MAX_SAFE_INTEGER`.
 	invalid: number;
 }
 
@@ -52,7 +48,6 @@ interface Route {
 interface Slot {
 	turn: number;
 	step: number;
-	// The provider, model and UTC day the sample was added to; absent when it was not counted.
 	counted?: {
 		provider: TrackedProvider;
 		model: string;
@@ -177,7 +172,6 @@ function utcDay(time: unknown): string | undefined {
 	return date.toISOString().slice(0, 10);
 }
 
-// 1 つのセッションを畳み込む間に持ち回る経路と slot
 interface FoldState {
 	context: Route | undefined;
 	slot: Slot | undefined;
@@ -246,7 +240,6 @@ export class PreTrackingFolder {
 
 	constructor(private readonly trackingStartedAt: number) {}
 
-	// Fold one session's complete log.
 	add(log: HostSessionLog): void {
 		const inherited = Math.max(0, log.inheritedEventCount);
 		const state: FoldState = { context: undefined, slot: undefined };
@@ -259,7 +252,6 @@ export class PreTrackingFolder {
 		}
 	}
 
-	// Fold one event into the running route context and slot of its session.
 	private foldEvent(
 		event: HostSessionEvent,
 		own: boolean,
@@ -281,9 +273,7 @@ export class PreTrackingFolder {
 		}
 	}
 
-	// The totals so far: the daily sums, and their sum per model.
 	result(): PreTrackingFold {
-		// A replaced sample can leave a model at zero: no empty rows.
 		const days = Object.fromEntries(
 			USAGE_TRACKED_PROVIDERS.map((provider) => [
 				provider,
@@ -304,7 +294,6 @@ export class PreTrackingFolder {
 		};
 	}
 
-	// The usage sample of an assistant settlement, with its slot, route and event time; `undefined` for any other event or none.
 	private sampleOf(
 		event: HostSessionEvent,
 		context: Route | undefined,
@@ -320,7 +309,6 @@ export class PreTrackingFolder {
 			return undefined;
 		}
 		const isMessage = event.type === HOST_EVENT.assistantMessage;
-		// dsh-token-meter: a message's `usage` wins whenever present; only the route needs `message`.
 		const usage =
 			(isMessage ? usageOf(data.usage) : undefined) ??
 			lastStreamUsage(data.stream);
@@ -340,17 +328,6 @@ export class PreTrackingFolder {
 		};
 	}
 
-	// dsh-token-meter's `tokenUsage` rule: a sample in the same (turn,
-	// step) slot as the previous one replaces it, so its counts are taken
-	// out again before the new ones are added. A replaced sample that was not
-	// counted here (inherited, at or after the start, unattributed or
-	// rejected) has nothing to take out. A sample that is not counted itself
-	// replaces nothing: at or after the tracking start it belongs to the
-	// window entries, which count every request on its own, so the earlier
-	// sample stays in this total. A rejected sample is skipped whole,
-	// as if it were not logged: the slot and the sample it would replace stay
-	// .
-	// @returns the slot held after the sample.
 	private place(
 		previous: Slot | undefined,
 		sample: Slot & { route?: Route; usage: HostTokenUsage; at: number },
@@ -363,7 +340,6 @@ export class PreTrackingFolder {
 			previous?.turn === sample.turn && previous.step === sample.step
 				? previous.counted
 				: undefined;
-		// Taken out first, so the overflow check sees the sums the sample would join.
 		if (replaced !== undefined) {
 			this.removeCounted(replaced);
 		}
@@ -381,7 +357,6 @@ export class PreTrackingFolder {
 		};
 	}
 
-	// Add one sample to its provider's daily and model totals; `undefined` when it was not added, {@link REJECTED} when it was rejected whole.
 	private count(
 		route: Route | undefined,
 		usage: HostTokenUsage | undefined,
@@ -402,14 +377,11 @@ export class PreTrackingFolder {
 			this.unattributed++;
 			return undefined;
 		}
-		// Copilot and non-subscription routes are out of scope.
 		if (!isTrackedProvider(route.provider)) {
 			return undefined;
 		}
 		const day = utcDay(at);
 		if (day === undefined) {
-			// The sample cannot be put in any daily bucket, so it is left out of
-			// the totals too rather than making them disagree with the days.
 			this.invalid++;
 			return REJECTED;
 		}
@@ -430,7 +402,6 @@ export class PreTrackingFolder {
 		return { provider: route.provider, model, day, counts };
 	}
 
-	// Put one counted sample back, into its day and into its provider's total.
 	private addCounted(counted: NonNullable<Slot["counted"]>): void {
 		addModel(this.totals[counted.provider], counted.model, counted.counts);
 		const providerDays = this.days[counted.provider];
@@ -439,7 +410,6 @@ export class PreTrackingFolder {
 		addModel(dayModels, counted.model, counted.counts);
 	}
 
-	// Take one counted sample out again, dropping the day when its last model leaves.
 	private removeCounted(counted: NonNullable<Slot["counted"]>): void {
 		addModel(
 			this.totals[counted.provider],

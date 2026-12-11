@@ -30,8 +30,6 @@ export function resolveConfig(config: Config): ResolvedConfig {
 			`${name}: streamIdleTimeoutMs must be a positive finite number`,
 		);
 	}
-	// The schema rejects anything else in the settings UI, but `apply` is also
-	// called with a plain object (tests, `--patch` overlays), so check here too.
 	const claudePromptCacheTtl =
 		config.claudePromptCacheTtl ?? DEFAULT_PROMPT_CACHE_TTL;
 	if (claudePromptCacheTtl !== "5m" && claudePromptCacheTtl !== "1h") {
@@ -47,7 +45,6 @@ export function resolveConfig(config: Config): ResolvedConfig {
 				pattern !== pattern.trim(),
 		)
 	) {
-		// A pattern with surrounding whitespace would silently match nothing, so it is rejected rather than trimmed.
 		throw new Error(
 			`${name}: claudeDeferTools must be an array of non-empty strings without surrounding whitespace`,
 		);
@@ -57,9 +54,6 @@ export function resolveConfig(config: Config): ResolvedConfig {
 		`${name}: rateLimit`,
 	);
 	const catalog = resolveCatalog(config.models);
-	// A non-empty configured catalog is an explicit override: it wins over live
-	// discovery entirely (schemastery injects [] for omitted arrays, so only a
-	// non-empty list counts as configured).
 	const overridden = new Set<ProviderId>(
 		PROVIDER_IDS.filter(
 			(provider) => (config.models?.[provider]?.length ?? 0) > 0,

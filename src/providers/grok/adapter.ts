@@ -96,7 +96,6 @@ export class GrokAdapter extends LlmAdapter {
 		});
 	}
 
-	// Discovery fetcher: resolves the session through the refresh-aware path.
 	private async fetchCatalog(
 		account?: string,
 		signal?: AbortSignal,
@@ -111,12 +110,10 @@ export class GrokAdapter extends LlmAdapter {
 		);
 	}
 
-	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		this.catalogs.clear(account);
 	}
 
-	// Default and secondary accounts each seed their own persisted catalog.
 	private catalogFor(account?: string): Promise<ModelCatalogCache> {
 		return this.catalogs.catalogFor(account);
 	}
@@ -167,11 +164,9 @@ export class GrokAdapter extends LlmAdapter {
 		}
 		const extra = await pool.modelsForProvider(provider as ProviderId);
 		const seen = new Set(own.map((model) => model.id));
-		// Account pools reuse the catalog row; only configured tiers are extra.
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -203,9 +198,6 @@ export class GrokAdapter extends LlmAdapter {
 		}
 		const catalog = await this.catalogFor(account);
 		try {
-			// The fetcher runs only on a cache miss, and resolves the session
-			// through the refresh-aware path so an expired access token renews here
-			// instead of failing discovery into the static fallback.
 			return this.listed(
 				provider,
 				await catalog.get(
@@ -222,8 +214,6 @@ export class GrokAdapter extends LlmAdapter {
 			if (isDiscoveryAborted(error, signal)) {
 				throw error;
 			}
-			// A permanent refresh failure deletes the stored session: the provider
-			// is logged out, so hide it instead of showing a stale static catalog.
 			if (isMissingOrInvalidCredential(error)) {
 				return [];
 			}
@@ -234,12 +224,6 @@ export class GrokAdapter extends LlmAdapter {
 		}
 	}
 
-	// The discovered entry for one model. Resolved through the cache's
-	// stale-while-revalidate path: capability metadata must stay stable across
-	// a long conversation — a session that selected a reasoning effort calls
-	// this on EVERY step, and forgetting the efforts just because the TTL
-	// lapsed mid-turn would fail the call with UNSUPPORTED_REASONING_EFFORT
-	// before provider I/O.
 	private async discovered(
 		model: string,
 		account?: string,
@@ -258,11 +242,6 @@ export class GrokAdapter extends LlmAdapter {
 		});
 	}
 
-	// The advertised default window, the largest selectable tier, and the tiers
-	// themselves for one model (optionally scoped to one account). The tiers
-	// come from the live CLI catalog; an absent list means the advertised
-	// default is the only choice, so a user override can only shrink the budget
-	// in that case.
 	async contextLimits(
 		model: string,
 		account?: string,
@@ -287,7 +266,6 @@ export class GrokAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
@@ -296,11 +274,6 @@ export class GrokAdapter extends LlmAdapter {
 		const discovered = await this.discovered(model, account);
 		const configured = this.options.models.find((entry) => entry.id === model);
 		const bounds = grokContextBounds(discovered, configured);
-		// Efforts come from the discovered CLI catalog; models it does not
-		// cover expose none, so the harness rejects explicit efforts before
-		// provider I/O instead of the API 400ing. A configured default effort
-		// still merges in: the picker then preselects it even for models the
-		// CLI catalog does not cover.
 		const reasoning = mergeReasoning(
 			this.options.defaultEffortOf?.(model),
 			discovered?.reasoning,
@@ -336,7 +309,6 @@ export class GrokAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -356,7 +328,6 @@ export class GrokAdapter extends LlmAdapter {
 			let session = await this.options.tokens.session(account);
 			let response = await this.request(options, session, watchdog.signal);
 			if (response.status === 401) {
-				// One forced refresh + retry on an unexpired-but-rejected token.
 				session = await this.options.tokens.session(account, true);
 				response = await this.request(options, session, watchdog.signal);
 			}

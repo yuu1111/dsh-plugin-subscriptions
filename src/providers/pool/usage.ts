@@ -47,17 +47,11 @@ const FALLBACK_HORIZON_MS: Record<UsageWindow["kind"], number> = {
  * メンバー 1 件のクォータを、スケジューリング用に表した情報
  */
 export interface MemberQuota {
-	// False when a window is near-full or the login is gone.
 	available: boolean;
-	// A known exhausted window with no remaining Codex credits.
 	exhausted?: true;
 
-	// Included windows are exhausted, but Codex still reports spendable credits.
-	// Ranked after every account that still has included quota.
 	creditFunded?: true;
-	// Burn rate in strategy-specific units; 0 when unmeasured.
 	urgency: number;
-	// Epoch ms of the snapshot this was computed from; 0 when none.
 	fetchedAt: number;
 }
 
@@ -93,9 +87,7 @@ interface FailureEntry {
 	snapshot?: undefined;
 	error: unknown;
 	at: number;
-	// Overrides `ttlMs` — the endpoint's own `retry-after` when it sent one.
 	cooldownMs: number;
-	// The last successful snapshot before this failure, when one exists.
 	lastSnapshot?: ProviderUsage;
 	lastSnapshotAt?: number;
 }
@@ -125,20 +117,6 @@ export class PoolUsageTracker {
 		private readonly ttlMs = USAGE_TTL_MS,
 	) {}
 
-	// The quota view of one member. A cold cache awaits the first fetch; a
-	// stale non-exhausted snapshot answers immediately while refreshing in the
-	// background. Exhausted snapshots, and Codex accounts already known to be
-	// spending credits, await their expired-cache refresh so a reset or a
-	// depleted balance can change routing on this call. A live failure cooldown
-	// never triggers another fetch.
-	//
-	// Failures discard stale urgency but preserve known exhaustion and a known
-	// credit-funded fallback. An outage must not turn a blocked subscription
-	// into permission to spend credits, and must not hide a balance that was
-	// already confirmed. Only a successful usage lookup (or explicit
-	// invalidation) clears either state.
-	// @param member - the pool member to score (account resolved).
-	// @returns availability plus the urgency score.
 	async quotaFor(
 		member: ConcretePoolMember,
 		normalized = false,
@@ -154,7 +132,6 @@ export class PoolUsageTracker {
 			if (cached !== undefined) {
 				return cached;
 			}
-			// The cooldown expired: fall through to a fresh, blocking attempt.
 		}
 		try {
 			const snapshot = await this.refresh(key, fetcher);
@@ -168,15 +145,6 @@ export class PoolUsageTracker {
 		}
 	}
 
-	// The quota answered straight from the cache, or undefined when a blocking
-	// refresh is due. A reset may have restored the subscription since the last
-	// lookup, so an exhausted or credit-funded stale snapshot is not reused.
-	// @param member - the pool member to score.
-	// @param entry - the cached entry of the member.
-	// @param key - the cache key of the member.
-	// @param fetcher - the member's usage fetcher.
-	// @param normalized - whether to score on the normalized scale.
-	// @returns the cached quota, or undefined when the entry cannot answer.
 	private cachedQuota(
 		member: ConcretePoolMember,
 		entry: CacheEntry,
@@ -205,7 +173,6 @@ export class PoolUsageTracker {
 		return undefined;
 	}
 
-	// Keep a known blocked or credit-funded state through usage-endpoint failures.
 	private failedQuota(
 		member: ConcretePoolMember,
 		error: unknown,
@@ -225,16 +192,6 @@ export class PoolUsageTracker {
 		return degraded;
 	}
 
-	// Same cache as {@link quotaFor}, for direct display (the Settings page):
-	// the raw snapshot, or the original fetch error, instead of a routing
-	// score.
-	// @param provider - the account's provider.
-	// @param account - the account key.
-	// @param force - bypass a fresh cached SNAPSHOT for an honest re-check (the
-	//   manual Refresh button). A live failure cooldown is never bypassed —
-	//   retrying through it is exactly what turns a 429 into a permanent
-	//   lockout, so even a forced call still answers from the negative cache.
-	// @returns `{ supported: false }` when the provider has no usage fetcher.
 	async snapshotFor(
 		provider: ProviderId,
 		account: string,
@@ -258,9 +215,6 @@ export class PoolUsageTracker {
 		try {
 			return await this.refresh(key, fetcher);
 		} catch (error: unknown) {
-			// Same fallback as the already-cooling-down branch above, for the
-			// fetch that just failed on THIS call: `refresh` recorded whatever
-			// snapshot was on record before it ran onto the new failure entry.
 			const failed = this.entries.get(key);
 			if (
 				failed?.snapshot === undefined &&
@@ -272,11 +226,6 @@ export class PoolUsageTracker {
 		}
 	}
 
-	// The snapshot answered while the entry's window is live, or undefined when
-	// a forced refresh must fetch again. A failed entry rethrows its error.
-	// @param entry - the live cache entry.
-	// @param force - whether a fresh snapshot is bypassed.
-	// @returns the snapshot to display, or undefined to refetch.
 	private coolingSnapshot(
 		entry: CacheEntry,
 		force: boolean,
@@ -285,16 +234,11 @@ export class PoolUsageTracker {
 			return force ? undefined : entry.snapshot;
 		}
 		if (entry.lastSnapshot !== undefined) {
-			// A stale-but-real snapshot beats surfacing the cooldown error to
-			// every display surface — this is what was previously showing, so
-			// keep showing it (even through a forced refresh: retrying past the
-			// cooldown is exactly the retry storm `cooldownMs` exists to avoid).
 			return entry.lastSnapshot;
 		}
 		throw entry.error;
 	}
 
-	// Decorate a copy for UI consumers; raw snapshots and routing stay unchanged.
 	async displaySnapshotFor(
 		provider: ProviderId,
 		account: string,
@@ -323,17 +267,14 @@ export class PoolUsageTracker {
 		};
 	}
 
-	// Recheck after an inference quota failure without erasing another model lane's exhaustion.
 	expire(provider: ProviderId, account: string): void {
 		const key = `${provider}/${account}`;
 		const entry = this.entries.get(key);
-		// Respect a usage-endpoint cooldown; inference errors do not lift it.
 		if (entry?.snapshot !== undefined) {
 			this.entries.set(key, { ...entry, at: Number.NEGATIVE_INFINITY });
 		}
 	}
 
-	// Drop cached snapshots: one account, or a whole provider when `account` is omitted.
 	invalidate(provider: ProviderId, account?: string): void {
 		if (account !== undefined) {
 			this.entries.delete(`${provider}/${account}`);
@@ -346,23 +287,12 @@ export class PoolUsageTracker {
 		}
 	}
 
-	// Run (or join) the single in-flight fetch for one account key, caching
-	// either outcome. A missing/invalid credential is deliberately NOT
-	// negative-cached: it costs no network round trip (the session lookup
-	// fails before the request goes out) and re-checking live means the
-	// member rejoins routing the instant its login is fixed, rather than
-	// waiting out a stale cooldown.
 	private refresh(
 		key: string,
 		fetcher: () => Promise<ProviderUsage>,
 	): Promise<ProviderUsage> {
 		let pending = this.inflight.get(key);
 		if (pending === undefined) {
-			// Captured before the fetch starts: whichever real snapshot is on
-			// record right now is what a failure below should fall back to. A
-			// failure entry's own `lastSnapshot` counts too — otherwise the stale
-			// snapshot would survive exactly one cooldown and vanish on the next
-			// consecutive failure, even though nothing newer ever replaced it.
 			const prior = this.entries.get(key);
 			const lastSnapshot = prior?.snapshot ?? prior?.lastSnapshot;
 			const lastSnapshotAt =
@@ -397,7 +327,6 @@ export class PoolUsageTracker {
 		return pending;
 	}
 
-	// Score one member against a snapshot's windows.
 	private score(
 		member: ConcretePoolMember,
 		entry: SnapshotEntry,

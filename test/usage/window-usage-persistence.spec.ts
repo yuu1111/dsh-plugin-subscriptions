@@ -201,8 +201,6 @@ for (const bSavesBeforePromotion of [true, false]) {
 
 		observe(a, gap + hour, gap + 5 * hour);
 		await a.flush();
-		// B has not observed the new window yet. Flushing again must not put the
-		// held allocation back in accounts, nor lose counts written after A moved it.
 		record(b, gap + 5, 10);
 		await b.flush();
 		assert.equal((await f.openFile()).accounts[0]?.series[0]?.held, undefined);
@@ -241,8 +239,6 @@ for (const bSavesBeforePromotion of [true, false]) {
 void test("pending counts are allocated by actual UTC request day when sorted into a reported window", async (t) => {
 	const f = await fixture(t);
 	const store = await f.open();
-	// Deliberately arrive out of order; the monotonic tracker clock advances
-	// windows, but daily attribution comes from each request timestamp.
 	record(store, t0 + 3 * hour, 20);
 	record(store, t0 + 1, 10);
 	observe(store, t0 + 3 * hour + 1, t0 + 5 * hour);
@@ -262,9 +258,6 @@ void test("pending counts are allocated by actual UTC request day when sorted in
 void test("unflushed peer merges late delta into closed file for independently derived deterministic window id (Major #1)", async (t) => {
 	const f = await fixture(t);
 	const reset = t0 + 5 * hour;
-	// Both processes start cold before any open.json exists, so neither has a
-	// baseline for the entry, and both derive the exact same deterministic id
-	// (startSource: 'length', startsAt === t0, countedFrom === t0).
 	const a = await f.open();
 	const b = await f.open();
 	observe(a, t0, reset);
@@ -272,8 +265,6 @@ void test("unflushed peer merges late delta into closed file for independently d
 	observe(b, t0, reset);
 	record(b, t0 + 20, 40);
 
-	// Process A closes the window into closed-2026.jsonl and removes it from open.json
-	// BEFORE process B has ever flushed that entry.
 	f.setNow(reset);
 	observe(a, reset, reset + 5 * hour);
 	await a.flush();
@@ -284,9 +275,6 @@ void test("unflushed peer merges late delta into closed file for independently d
 	assert.equal(closedBefore[0]?.models[model]?.inputTokens, 100);
 	assert.ok(!(await f.openFile()).entries.some((entry) => entry.id === id));
 
-	// Process B's clock has not advanced yet, so B still considers `id` open and
-	// has never saved it (baseline.has(id) === false). Flushing B must merge its
-	// 40 tokens into the closed line rather than writing a stale open copy back.
 	f.setNow(t0 + 30);
 	await b.flush();
 
@@ -313,19 +301,15 @@ void test("held promotion closing before flush does not corrupt successor window
 		50,
 	);
 
-	// Both A and B load the same held sum (50).
 	f.setNow(gap + 1);
 	const a = await f.open();
 	const b = await f.open();
 
-	// Process A promotes held into e1 and flushes (clearing disk.held).
 	const e1Reset = gap + 5 * hour;
 	observe(a, gap + hour, e1Reset);
 	await a.flush();
 	assert.equal((await f.openFile()).accounts[0]?.series[0]?.held, undefined);
 
-	// Process B also promotes held into e1, records +15 on e1, and BEFORE B flushes
-	// the clock advances past e1Reset so e1 closes into `closing` and e2 opens empty.
 	observe(b, gap + hour, e1Reset);
 	record(b, gap + 2 * hour, 15);
 	f.setNow(e1Reset + 10);
@@ -333,8 +317,6 @@ void test("held promotion closing before flush does not corrupt successor window
 	record(b, e1Reset + 20, 7);
 	await b.flush();
 
-	// e2 in open.json must remain valid with its +7 tokens (never negative or dropped),
-	// and e1 in closed-2026.jsonl must contain 50 + 15 = 65 (not 115, not lost).
 	const openAfter = await f.openFile();
 	assert.equal(openAfter.accounts[0]?.series[0]?.held, undefined);
 	const e2 = openAfter.entries.find(
@@ -361,7 +343,6 @@ void test("consecutive clearProvider calls within the same millisecond remain mo
 	const firstClear = store.clearedAt(provider);
 	assert.equal(firstClear, t0);
 
-	// Clock has not advanced (same millisecond). Second clear must still advance clearedAt.
 	await store.clearProvider(provider);
 	const secondClear = store.clearedAt(provider);
 	assert.ok(
@@ -376,7 +357,6 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 	const a = await f.open();
 	const b = await f.open();
 
-	// Process A observes 42% at t0, then 68% at t0 + 1h, then 55% at t0 + 2h (peak stays 68%, latest 55%).
 	a.observe(
 		provider,
 		account,
@@ -428,7 +408,6 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 	record(a, t0 + 10, 100);
 	await a.flush();
 
-	// Process B observes an even fresher 74% at t0 + 3h (higher peak AND fresher latest).
 	b.observe(
 		provider,
 		account,
@@ -452,8 +431,6 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 	assert.equal(openAfter.entries[0]?.quotaUsedPercent, 74);
 	assert.equal(openAfter.entries[0]?.quotaPeakPercent, 74);
 
-	// Process A later observes 60% at t0 + 4h (fresher than B's 3h, lower than B's 74% peak).
-	// Reconciling must keep latest = 60% (from t0 + 4h) and peak = 74% (Math.max).
 	a.observe(
 		provider,
 		account,
@@ -475,7 +452,6 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 	assert.equal(openReconciled.entries[0]?.quotaUsedPercent, 60);
 	assert.equal(openReconciled.entries[0]?.quotaPeakPercent, 74);
 
-	// Advance past reset so the window closes into closed-2026.jsonl preserving both percentages.
 	f.setNow(reset);
 	a.observe(
 		provider,
@@ -500,7 +476,6 @@ void test("quotaUsedPercent and quotaPeakPercent persist across open/closed file
 	assert.equal(closedAfter[0]?.quotaUsedPercent, 60);
 	assert.equal(closedAfter[0]?.quotaPeakPercent, 74);
 
-	// New open cycle starts fresh with 5%, not inheriting the previous cycle's 74% peak.
 	const nextOpen = await f.openFile();
 	assert.equal(nextOpen.entries[0]?.quotaUsedPercent, 5);
 	assert.equal(nextOpen.entries[0]?.quotaPeakPercent, 5);

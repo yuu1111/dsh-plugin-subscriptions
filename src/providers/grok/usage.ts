@@ -24,15 +24,10 @@ function grokResetsAt(value: unknown): number | undefined {
 
 /** このプラグインが参照する課金ペイロードの項目（新旧両方のクレジット設定形式に対応） */
 interface GrokBillingConfig {
-	// Included credit usage as a percentage of the allowance (0–100; newer shape).
 	creditUsagePercent?: number;
-	// Current usage period; `type` is e.g. `USAGE_PERIOD_TYPE_WEEKLY`, `end` the reset time.
 	currentPeriod?: { type?: string; start?: string; end?: string };
-	// Deprecated shape: included credit budget in USD cents.
 	monthlyLimit?: { val?: number };
-	// Deprecated shape: credits used this period in USD cents.
 	used?: { val?: number };
-	// Deprecated shape: RFC3339 end of the billing period.
 	billingPeriodEnd?: string;
 }
 
@@ -156,7 +151,6 @@ export async function fetchGrokUsage(
 	const response = await fetchFn(GROK_BILLING_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
-			// The proxy only honors bearer tokens presented as the Grok CLI.
 			"x-xai-token-auth": "xai-grok-cli",
 			accept: "application/json",
 			...attributionHeaders(),
@@ -171,9 +165,6 @@ export async function fetchGrokUsage(
 		throw new Error("grok billing: unexpected response (not a JSON object)");
 	}
 	const windows = grokUsageWindows(parseBillingConfig(payload.config));
-	// The upstream billing response rarely carries `subscriptionTier` (the CLI
-	// enriches it locally from its settings cache), so the access token's
-	// `tier` claim is the working fallback.
 	const plan =
 		typeof payload.subscriptionTier === "string" &&
 		payload.subscriptionTier.length > 0

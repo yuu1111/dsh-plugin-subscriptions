@@ -26,7 +26,6 @@ export interface SubscriptionsPageInjected {
  * SubscriptionsPage のプロパティ
  */
 export type SubscriptionsPageProps = Partial<SubscriptionsPageInjected> & {
-	// Initial active top tab (defaults to `'usage'`).
 	initialTab?: SubscriptionsPageTab;
 };
 
@@ -103,7 +102,6 @@ export function SubscriptionsPage(props: SubscriptionsPageProps) {
 		if (next === "settings") {
 			setVisitedSettings(true);
 		} else if (activeTab === "settings") {
-			// Silently refresh usage when returning from Settings in case accounts changed.
 			setUsageRefreshKey((k) => k + 1);
 		}
 		setActiveTab(next);

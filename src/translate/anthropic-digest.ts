@@ -183,7 +183,6 @@ export function responseContentDigest(
 ): string {
 	const hash = createHash("sha256");
 	for (const block of blocks) {
-		// Stored ids: the digest is recorded while streaming, before any request maps them.
 		const wire = assistantWireBlock(block, (id) => id);
 		if (wire !== undefined) {
 			hash.update(`${canonicalJson(wire)}\u0000`);

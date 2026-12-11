@@ -78,7 +78,6 @@ export function matchesDeferPattern(name: string, pattern: string): boolean {
  * {@link toAnthropicToolsDeferred} のオプション
  */
 export interface DeferredToolsOptions {
-	// Name patterns whose tools are sent with `defer_loading: true`.
 	deferPatterns: readonly string[];
 }
 

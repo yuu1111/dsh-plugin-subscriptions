@@ -16,15 +16,10 @@ export const MODEL_FILTER_THRESHOLD = 8;
  * プロバイダーごとの折りたたみ可能な既定の努力度セクションに表示する内容
  */
 export interface ModelDefaultsView {
-	// Models with reasoning levels, after the name filter — one row each.
 	shown: ModelDefaultView[];
-	// Models with reasoning levels before filtering (the header total).
 	total: number;
-	// How many of those carry a user override (the header count).
 	overridden: number;
-	// Models without reasoning levels: one count line, never a row each.
 	withoutEfforts: number;
-	// Whether the list is long enough to deserve a filter box.
 	showFilter: boolean;
 }
 
@@ -68,15 +63,10 @@ export function deriveModelDefaultsView(
  * 既定の努力度を取得するかどうかの判定に使う入力（{@link shouldFetchModelDefaults} を参照）
  */
 export interface ModelDefaultsFetchInput {
-	// Providers that currently have at least one account.
 	loggedIn: readonly SubscriptionProvider[];
-	// Providers whose disclosure is open.
 	open: readonly SubscriptionProvider[];
-	// The account signature the last completed fetch was answered for.
 	loadedFor: string | undefined;
-	// The account signature of the current status snapshot.
 	signature: string;
-	// Whether the last attempt failed (a failure latches until Retry).
 	failed: boolean;
 }
 
@@ -103,7 +93,6 @@ export function shouldFetchModelDefaults(
 	if (input.loggedIn.length === 0) {
 		return false;
 	}
-	// Only an open disclosure pays for the per-model live resolve.
 	if (!input.open.some((provider) => input.loggedIn.includes(provider))) {
 		return false;
 	}

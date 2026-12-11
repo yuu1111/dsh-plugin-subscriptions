@@ -1,5 +1,3 @@
-// Offline regression; no server, account or real browser settings are used.
-// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/settings-help-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -211,7 +209,6 @@ try {
 		await page.mouse.move(0, 0);
 		await tooltip.waitFor({ state: "hidden" });
 	}
-	// Tab, rather than programmatic focus, establishes that the trigger participates in keyboard navigation.
 	await page.getByRole("button", { name: "Before settings" }).focus();
 	for (const { name, hint } of hints) {
 		const button = trigger(page, name);
@@ -232,7 +229,6 @@ try {
 		await page.keyboard.press("Escape");
 		await tip(page, hint).waitFor({ state: "hidden" });
 	}
-	// A click opens the popover without changing either preference; outside dismisses it.
 	await page.getByRole("button", { name: "Outside settings" }).focus();
 	for (const { name, hint } of hints) {
 		const before = await page
@@ -279,7 +275,6 @@ try {
 	);
 	await context.close();
 
-	// Touch input uses a separate mobile context, rather than a mouse click standing in for a tap.
 	const mobile = await createPage({
 		viewport: { width: 390, height: 844 },
 		hasTouch: true,

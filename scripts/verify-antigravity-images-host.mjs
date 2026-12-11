@@ -103,7 +103,6 @@ try {
 				for (const [i, chunk] of chunks.entries()) {
 					accumulator.push({ time: i, chunk });
 				}
-				// Serialize exactly the host's compact stream, then rebuild from its decoder.
 				const log = join(home, "stream.json");
 				await writeFile(log, JSON.stringify(accumulator.snapshot()));
 				const assembled = new BlockAssembler();
@@ -182,7 +181,6 @@ try {
 			{ code: "IMAGE_OUTPUT_STORAGE" },
 		);
 	}
-	// Distinct valid images: only the final image can enter history, disk or the next request.
 	const raster = async (color) =>
 		sharp({ create: { width: 2, height: 2, channels: 3, background: color } })
 			.png()
@@ -316,8 +314,6 @@ try {
 		accepted: true,
 		pixelAndDimensionLimits: "rejected by real host decoder",
 	};
-	// Run the published image gallery in React SSR with a preloaded image. This
-	// verifies its real <img> output, not browser effects, session RPC or layout.
 	const projectRequire = createRequire(import.meta.url);
 	const React = projectRequire("react");
 	const { renderToStaticMarkup } = projectRequire("react-dom/server");

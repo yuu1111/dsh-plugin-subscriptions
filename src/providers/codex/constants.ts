@@ -33,8 +33,6 @@ export const CODEX_PREEMPT_MS = 5 * 60_000;
  */
 export const CODEX_FAST_SERVICE_TIER = "priority";
 
-// One session's speed choice: standard routing or the fast (priority) tier.
-
 /**
  * Codex 使用量エンドポイント
  */

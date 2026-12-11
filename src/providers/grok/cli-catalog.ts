@@ -132,14 +132,10 @@ function grokCliReasoning(
 				? { description: level.description }
 				: {}),
 		}))
-		// Weakest first; Array#sort is stable, so unknown ids keep catalog order.
 		.sort((left, right) => effortStrength(left.id) - effortStrength(right.id));
 	if (efforts.length === 0) {
 		return undefined;
 	}
-	// The per-entry `default` flags are unreliable (the live catalog marks
-	// several levels default at once), so the top-level `reasoning_effort`
-	// field is the trusted default.
 	const defaultEffort =
 		typeof entry.reasoning_effort === "string" &&
 		efforts.some(
@@ -174,7 +170,6 @@ function grokCliContextWindows(entry: GrokCliWireModel): number[] {
 		valid.push(entry.context_window);
 	}
 	const options = [...new Set(valid)].sort((left, right) => left - right);
-	// One tier is not a choice: the scalar context_window already covers it.
 	return options.length > 1 ? options : [];
 }
 
@@ -220,7 +215,6 @@ export async function fetchGrokCliCatalog(
 	const response = await fetchFn(GROK_CLI_MODELS_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
-			// The proxy only honors bearer tokens presented as the Grok CLI.
 			"x-xai-token-auth": "xai-grok-cli",
 			accept: "application/json",
 			...attributionHeaders(),

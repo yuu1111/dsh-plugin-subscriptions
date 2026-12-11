@@ -9,7 +9,6 @@ import { defined } from "../../../core/defined.js";
  */
 export interface SubscriptionTab<T extends string> {
 	key: T;
-	// Stable, DOM-safe suffix shared with the corresponding panel.
 	id: string;
 	label: string;
 	ariaLabel?: string;
@@ -17,7 +16,7 @@ export interface SubscriptionTab<T extends string> {
 	provider?: string;
 }
 
-const EDGE = 44; // Width of the scroll button and its fade, in CSS pixels.
+const EDGE = 44;
 const EPSILON = 1;
 
 function revealDelta(el: HTMLDivElement, tab: HTMLButtonElement): number {
@@ -31,7 +30,6 @@ function revealDelta(el: HTMLDivElement, tab: HTMLButtonElement): number {
 	if (overflow && !tab.nextElementSibling) {
 		return maxScroll - el.scrollLeft;
 	}
-	// Leave space for the controls without changing the scrollable layout.
 	const inset = overflow
 		? Math.min(EDGE + 4, Math.max(4, (viewport.width - item.width) / 2))
 		: 4;
@@ -174,8 +172,6 @@ export function SubscriptionTabs<T extends string>({
 		const viewport = el.getBoundingClientRect();
 		const buttons = Array.from(track.current.children) as HTMLButtonElement[];
 		const ordered = direction === 1 ? buttons : buttons.reverse();
-		// Pick the first tab overflowing in `direction` that actually advances scrollLeft,
-		// avoiding a deadlock when a wide tab sits closer than EDGE after reveal().
 		const next = ordered.find((tab) => {
 			const rect = tab.getBoundingClientRect();
 			const overflows =

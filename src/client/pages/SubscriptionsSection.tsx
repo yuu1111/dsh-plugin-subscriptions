@@ -67,9 +67,6 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 		openUsageDashboard,
 	} = props;
 	const t = props.t ?? fallbackTranslate;
-	// Settings → Subscriptions must stay a way into the dashboard once the
-	// sidebar launcher is hidden; the shell owns the Settings dialog, so the
-	// section closes it after asking the layout service for the page.
 	const openDashboard = dashboardOpener(openUsageDashboard, embedded, close);
 	const tabIdPrefix = useId();
 	const reset = useResetDialog();

@@ -1,4 +1,3 @@
-// Codex-backed provider for DSH's native web_search capability.
 import { randomUUID } from "node:crypto";
 import { attributionHeaders } from "@deepseek-ai/dsh-llm";
 import type {
@@ -36,10 +35,6 @@ const RETRY_BASE_MS = 100;
 export interface CodexWebSearchOptions {
 	tokens: Pick<AccountTokenManager<CodexSession>, "session">;
 
-	// Current state of the Codex `web_search` tool switch. Absent counts as
-	// enabled. Read on every {@link CodexWebSearchProvider.available} call so
-	// turning the switch off releases the seam to another search provider
-	// instead of denying the host's tool.
 	enabled?: () => boolean;
 	fetchFn?: typeof fetch;
 	requestId?: () => string;

@@ -34,9 +34,7 @@ const MAX_HANDLES = 10;
  * `x_search` ツールの依存関係
  */
 export interface XSearchToolOptions {
-	// Grok session source; a missing session throws the log-in hint.
 	tokens: AccountTokenManager<GrokSession>;
-	// Fetch implementation (injectable for tests).
 	fetchFn?: FetchFn;
 }
 

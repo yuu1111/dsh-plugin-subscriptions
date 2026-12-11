@@ -160,8 +160,6 @@ function accountDisplayRow(
 		isDefault: account.isDefault,
 		...(account.account === undefined ? {} : { account: account.account }),
 		...(plan === undefined ? {} : { plan }),
-		// Filter only the display row, not lastKnown: restoring visibility
-		// must also work when the next usage request fails and uses the cache.
 		windows: visibleUsageWindows(provider, windows, status?.visibleModels),
 	};
 }
@@ -282,9 +280,6 @@ export async function pollUsage(context: PollContext): Promise<void> {
 		return;
 	}
 
-	// Every logged-in account of every enabled provider, in a stable order (the
-	// `status` provider order, default account first) so rows don't jump
-	// around as polls settle at different times.
 	const roster = enabledBadgeRoster(statusResp.providers);
 	pruneLoggedOutAccounts(roster, lastKnown, failedAccounts);
 
@@ -309,7 +304,6 @@ export async function pollUsage(context: PollContext): Promise<void> {
 		lastKnown,
 		failedAccounts,
 	);
-	// A save during a slow quota poll wins over that poll's old status snapshot.
 	context.setDisplays(
 		applyRecentNames(rows, context.recentNames, context.revision),
 	);
@@ -332,7 +326,6 @@ export function handlePollFailure(
 	for (const key of keys) {
 		failUsage(rpc, key);
 	}
-	// A failed status read retains values but must not present them as fresh.
 	if (mounted) {
 		setDisplays(markDisplaysStale);
 	}

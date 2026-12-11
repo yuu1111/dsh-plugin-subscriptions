@@ -254,7 +254,6 @@ export function selectChartCycles(
 	windows: readonly DashboardActiveWindow[],
 	kindFilter: CycleKindFilter,
 ): DashboardActiveWindow[] {
-	// Keep up to MAX_CHART_CYCLES most recent cycles, ordered chronologically oldest -> newest (left -> right).
 	const matching = windows.filter((win) => {
 		if (kindFilter === "5h") {
 			return win.kind === "5h";

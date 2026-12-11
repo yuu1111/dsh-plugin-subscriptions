@@ -477,7 +477,6 @@ function resolveProbe(
 			closeProbe: false,
 		};
 	}
-	// Test the typed values: a throw here is a config problem, not a route one.
 	try {
 		const probeAgent = buildAgent(
 			normalizeConfig({
@@ -535,7 +534,6 @@ export async function proxyTestConnection(
 			probeAgent === undefined
 				? await fetch(parsed.url.toString(), init)
 				: await dispatchFetch(parsed.url.toString(), init as RequestInit);
-		// Drain so the connection can be released; the body is irrelevant.
 		void response.arrayBuffer().catch(() => undefined);
 		return {
 			ok: true,

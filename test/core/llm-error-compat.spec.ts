@@ -30,7 +30,6 @@ void test("external failures preserve their code, provider facts and cause on cu
 		assert.equal(error.cause, cause);
 	};
 	check();
-	// Simulate a supported older runtime that has no static fromFailure.
 	const descriptor = Object.getOwnPropertyDescriptor(LlmError, "fromFailure");
 	try {
 		Object.defineProperty(LlmError, "fromFailure", {

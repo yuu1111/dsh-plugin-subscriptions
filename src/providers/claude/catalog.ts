@@ -134,8 +134,6 @@ function claudeDiscoveredModel(m: unknown): DiscoveredModel | undefined {
 	}
 	const thinkingType = claudeThinkingType(m.capabilities);
 	const reasoning = claudeReasoning(m.capabilities);
-	// The endpoint advertises each model's limits; carrying them through keeps
-	// the route current for models newer than the bundled catalog (#101).
 	const contextWindow = positiveTokenCount(m.max_input_tokens);
 	const maxOutputTokens = positiveTokenCount(m.max_tokens);
 	return {

@@ -18,10 +18,8 @@ export interface AnthropicStreamEvent {
 		type?: string;
 		id?: string;
 		name?: string;
-		// `thinking` blocks: text and signature may already be present at start.
 		thinking?: string;
 		signature?: string;
-		// `redacted_thinking` blocks: the encrypted reasoning payload.
 		data?: string;
 	};
 	delta?: {
@@ -34,7 +32,6 @@ export interface AnthropicStreamEvent {
 	};
 	usage?: {
 		output_tokens?: number;
-		// Cumulative across server-side iterations (tool search); absent on ordinary replies.
 		input_tokens?: number;
 		cache_read_input_tokens?: number;
 		cache_creation_input_tokens?: number;

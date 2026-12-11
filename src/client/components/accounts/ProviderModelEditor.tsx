@@ -38,10 +38,8 @@ interface Props {
 	provider: SubscriptionProvider;
 	rpc: ConnectionHandle["rpc"];
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
-	// Freeze the editor while the owning dialog submits.
 	disabled?: boolean;
 	globalContextWindow?: number | undefined;
-	// Reports whether the draft differs from the loaded catalog.
 	onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -49,9 +47,6 @@ interface Props {
  * モデルエディターが親に公開するハンドル
  */
 export interface ProviderModelEditorHandle {
-	// Validate and collect the draft without mutating it, so a failed submit
-	// keeps every edit. Returns undefined when a value is invalid; the editor
-	// shows the reason itself.
 	collect(): ModelDraft | undefined;
 }
 

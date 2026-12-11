@@ -204,7 +204,6 @@ void test("main speed and per-model subagent defaults stay independent through R
 			).value.tier,
 			"standard",
 		);
-		// Model-bound choices survive switching and restart, without changing child defaults.
 		assert.equal(
 			(
 				await host.call("setSpeed", {

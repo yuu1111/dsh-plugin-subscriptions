@@ -95,8 +95,5 @@ function intersectModalities(
 	const modalities = first.inputModalities.filter((modality) =>
 		rest.every((info) => info.inputModalities?.includes(modality) === true),
 	);
-	// An empty intersection would declare negative capability ("accepts
-	// nothing"); report unknown instead — the serving member enforces its own
-	// limits at request time.
 	return modalities.length === 0 ? undefined : modalities;
 }

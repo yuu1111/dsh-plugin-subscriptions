@@ -30,9 +30,6 @@ import { PoolSelection } from "./pool-selection.js";
  * 複数アカウントのメンバーを束ねて失敗時に切り替えるアダプター
  */
 export class PoolAdapter extends PoolSelection {
-	// Extra picker rows one provider lists (configured tiers). Account pools
-	// reuse the catalog entry of the same wire id, so they are not listed
-	// again — the picker stays one row per model in ChatGPT / Claude / ….
 	async modelsForProvider(provider: ProviderId): Promise<LlmModelInfo[]> {
 		const pools = await this.pools();
 		const models: LlmModelInfo[] = [];
@@ -56,17 +53,10 @@ export class PoolAdapter extends PoolSelection {
 		return models;
 	}
 
-	// Whether `model` on `provider`'s route is served here (several accounts
-	// fail over, one account is pinned, or a configured tier).
 	async owns(provider: ProviderId, model: string): Promise<boolean> {
 		return (await this.pools()).has(poolKey(provider, model));
 	}
 
-	// Resolve a pool model to the conservative INTERSECTION of its members'
-	// capabilities: the smallest context window and output cap, the reasoning
-	// efforts every member supports, and the modalities all of them accept —
-	// so a request valid for the pool stays valid after a failover. Capability
-	// metadata is account-specific, so every distinct member is resolved.
 	override async resolveModel(
 		provider: string,
 		model: string,
@@ -108,13 +98,6 @@ export class PoolAdapter extends PoolSelection {
 		};
 	}
 
-	// Resolve every member's own model, tolerating per-member failures (a
-	// misconfigured tier member, a logged-out provider throwing AUTH): the pool
-	// serves as long as ONE member resolves, mirroring stream()'s failover.
-	// @param model - the pool model id (for diagnostics).
-	// @param members - the concrete members to resolve.
-	// @param signal - aborts the resolution.
-	// @returns the resolved infos, their members, and the last failure seen.
 	private async resolveMembers(
 		model: string,
 		members: ConcretePoolMember[],

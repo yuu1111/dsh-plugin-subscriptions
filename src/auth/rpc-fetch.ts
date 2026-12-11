@@ -18,7 +18,6 @@ import {
 export interface FetchRouteCompat {
 	readonly path: string;
 	readonly methods: readonly ("GET" | "HEAD" | "POST")[];
-	// Buffered: the bridge aggregates the JSON body before `fetch` runs (0.1.5+; ignored earlier).
 	readonly requestBody: "buffered";
 	readonly fetch: (request: Request) => Promise<Response>;
 }

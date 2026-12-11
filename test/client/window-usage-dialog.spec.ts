@@ -398,13 +398,11 @@ void test("usageDashboardReducer transitions filters, date selection, and clear 
 	const s1 = reduce(s0, { type: "loaded", response: sampleResponse() });
 	assert.equal(s1.phase, "shown");
 
-	// Selecting a heatmap day and toggling it off
 	const s2 = reduce(s1, { type: "selectDate", date: "2026-11-23" });
 	assert.equal(s2.selectedDate, "2026-11-23");
 	const s3 = reduce(s2, { type: "selectDate", date: "2026-11-23" });
 	assert.equal(s3.selectedDate, undefined);
 
-	// Switching provider resets account and auto-switches distribution mode from provider -> model
 	const sProvMode = reduce(s1, { type: "distribution", mode: "provider" });
 	const sClaude = reduce(sProvMode, { type: "provider", provider: "claude" });
 	assert.equal(sClaude.request.provider, "claude");
@@ -412,7 +410,6 @@ void test("usageDashboardReducer transitions filters, date selection, and clear 
 	assert.equal(sClaude.distributionMode, "model");
 	assert.equal(sClaude.load, sProvMode.load + 1);
 
-	// Selecting a provider+account pair from grouped dropdown
 	const sAcct = reduce(s1, {
 		type: "providerAccount",
 		provider: "claude",
@@ -424,7 +421,6 @@ void test("usageDashboardReducer transitions filters, date selection, and clear 
 		range: "30d",
 	});
 
-	// Clear confirmation reducer guards double-confirm
 	const c1 = clearConfirmReducer(CLEAR_CONFIRM_OPEN, { type: "confirm" });
 	assert.equal(c1.phase, "clearing");
 	assert.strictEqual(clearConfirmReducer(c1, { type: "confirm" }), c1);
@@ -549,7 +545,6 @@ void test("SubscriptionsPage renders unified top tabs (default usage, switchable
 		call: async () => ({ ok: false as const, error: { message: "stub" } }),
 	} as never;
 
-	// Default tab is Usage
 	const usageHtml = renderToStaticMarkup(
 		createElement(SubscriptionsPage, { rpc: fakeRpc, t: tEn }),
 	);
@@ -562,7 +557,6 @@ void test("SubscriptionsPage renders unified top tabs (default usage, switchable
 	assert.match(usageHtml, /dsh-usage-dashboard-embedded/);
 	assert.doesNotMatch(usageHtml, /class="dsh-subscriptions-settings/);
 
-	// Settings tab renders embedded full-width 2-column layout with hideUsageHint=true and custom-chevron selects
 	const settingsHtml = renderToStaticMarkup(
 		createElement(SubscriptionsPage, {
 			rpc: fakeRpc,
@@ -582,13 +576,11 @@ void test("SubscriptionsPage renders unified top tabs (default usage, switchable
 	assert.doesNotMatch(settingsHtml, /dsh-subscriptions-page-settings-wrap/);
 	assert.doesNotMatch(settingsHtml, /在用量看板中查看/);
 
-	// Standalone Settings page (for backwards compatibility) keeps classic 1-column layout and the dashboard pointer
 	const standaloneHtml = renderToStaticMarkup(
 		createElement(SubscriptionsSection, { rpc: fakeRpc, t: tZh }),
 	);
 	assert.match(standaloneHtml, /在用量看板中查看/);
 	assert.doesNotMatch(standaloneHtml, /dsh-subscriptions-embedded-grid/);
-	// Without the optional layout service the section renders no dashboard button.
 	assert.doesNotMatch(standaloneHtml, /打开用量看板/);
 	const openableHtml = renderToStaticMarkup(
 		createElement(SubscriptionsSection, {
@@ -664,7 +656,6 @@ void test("Quota cycle combo chart renders dual axes, handles missing quota % wi
 	assert.equal(quotaProgressTone(92), "danger");
 
 	const res = sampleResponse();
-	// Render with pinned current cycle (68% used, peak 72%, resets in 4h) + historical n/a cycle
 	const currentCycle = res.quotaCycles[0];
 	assert.ok(currentCycle);
 	const currentId = currentCycle.id;
@@ -685,7 +676,6 @@ void test("Quota cycle combo chart renders dual axes, handles missing quota % wi
 	assert.match(pinnedHtml, /5h \(1\)/);
 	assert.match(pinnedHtml, /Weekly \(1\)/);
 
-	// Filter to weekly and pin the cycle without quotaUsedPercent -> shows Quota % n/a, never 0% used
 	const weeklyCycle = res.quotaCycles[1];
 	assert.ok(weeklyCycle);
 	const weeklyId = weeklyCycle.id;

@@ -10,16 +10,10 @@ import { errorCode } from "./usage-files.js";
  * クリアすると削除される内容
  */
 export interface StoredSummary {
-	// Accounts with visible stored history.
 	accounts: number;
-	// Earliest `countedFrom` of the stored windows; absent when nothing is stored.
 	from?: number;
 
-	// Latest end of the stored windows, each ending as §3.5 defines it:
-	// `endedAt`, else its reset (also for an open window, so this can lie in
-	// the future), else its last counted request; absent when nothing is stored.
 	to?: number;
-	// A non-empty before-tracking total is stored; listed as "earlier history" without dates.
 	earlierHistory: boolean;
 }
 
@@ -42,7 +36,6 @@ export const SERVICE_ERRORS = {
 		`${path} line ${line}: not a valid entry; skipped`,
 	preTrackingInvalid: (path: string) =>
 		`${path}: not a valid total; earlier history shows as not computed`,
-	// Only a code, never the error's message: Node file errors quote absolute paths (SVC-ERRORS).
 	unreadable: (path: string, error: unknown) =>
 		`${path}: could not be read (${errorCode(error) ?? NO_ERROR_CODE})`,
 	clearIncomplete: (label: string, error: unknown) =>
@@ -100,7 +93,6 @@ export function summarizeStored(
 	return {
 		accounts: accounts.size,
 		...(count === 0 ? {} : { from, to }),
-		// An empty stored total has nothing to remove.
 		earlierHistory:
 			total.state === "stored" && Object.keys(total.total.models).length > 0,
 	};

@@ -1,5 +1,3 @@
-// Optional standalone UI check. No live server or real account settings used.
-// PLAYWRIGHT_PATH=/path/to/playwright node --import tsx test/browser/account-manager-browser.ts
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -135,7 +133,6 @@ interface FixtureState {
 	changeAccounts: (accounts: Account[]) => void;
 }
 
-// A module-local declaration, not `declare global`: sibling scripts type the same window differently.
 declare const window: Window & FixtureState;
 
 const dependencies = await readdir("node_modules/.pnpm");
@@ -306,7 +303,6 @@ try {
 			.getAttribute("aria-controls"),
 		await personal.locator("..").getAttribute("id"),
 	);
-	// External disconnect picks a surviving tab and restores focus, without losing its draft.
 	await page.evaluate(() =>
 		window.changeAccounts([
 			{ key: "work", label: "work@example.com", models: [] },
@@ -431,7 +427,6 @@ try {
 		await page.evaluate(() => window.saved[2].accounts.personal.poolModels),
 		["alpha"],
 	);
-	// One Save submits the model draft (visibility, effort, context, tools) with the account edits.
 	await open();
 	const editor = page
 		.getByRole("heading", { name: "Edit model list" })
@@ -484,7 +479,6 @@ try {
 		4,
 		"Cancel discards the model draft",
 	);
-	// Display-name drafts share Save/Cancel and preserve account/model settings.
 	await open();
 	await page
 		.getByLabel("Subscription display name", { exact: true })
@@ -580,7 +574,6 @@ try {
 		),
 		"Merged",
 	);
-	// Subagent defaults share the existing Save/Cancel flow and survive unavailable capabilities.
 	await open();
 	await expand("Alpha");
 	const speed = page.getByLabel("Alpha Subagent default speed", {
@@ -636,7 +629,6 @@ try {
 	assert.deepEqual(await page.evaluate(() => window.settings.subagentSpeeds), {
 		alpha: "standard",
 	});
-	// Issue #147: empty catalogs explain their cause and keep pre-login settings usable.
 	const settingsBeforeEmpty = await page.evaluate(() => window.settings);
 	const close = async () => {
 		await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -731,7 +723,6 @@ try {
 		0,
 	);
 	await close();
-	// Codex-wide budget overrides join the same draft and preserve fresh unrelated changes.
 	await page.evaluate(() => {
 		delete window.models;
 		window.accounts = [];
@@ -826,7 +817,6 @@ try {
 	await page.getByRole("button", { name: "Cancel", exact: true }).click();
 	await open();
 	assert.equal(await reserve.inputValue(), "");
-	// Concurrent changes to an untouched budget survive even when the model draft is dirty.
 	await editor.getByRole("checkbox", { name: "Beta", exact: true }).check();
 	await page.evaluate(() => {
 		window.settings.contextWindow = 280000;
@@ -855,7 +845,6 @@ try {
 		),
 		false,
 	);
-	// Conflict resolution must retain a row saved only through subagentSpeeds.
 	await page.evaluate(() => {
 		window.accounts = [];
 		window.settings = { subagentSpeeds: { "saved-codex": "fast" } };
@@ -880,7 +869,6 @@ try {
 		.getByText("No model matches “absent-model”.", { exact: true })
 		.waitFor();
 	await close();
-	// Legacy Antigravity effort selections follow an actually discovered family.
 	await page.evaluate(() => {
 		window.provider = "antigravity";
 		window.models = [{ id: "claude-sonnet-5-5", name: "Sonnet" }];
@@ -940,7 +928,6 @@ try {
 	await open();
 	await personal.locator("summary").click();
 	await page.setViewportSize({ width: 900, height: 1100 });
-	// Capture the final healthy bilingual preview after the interaction checks.
 	for (let i = 0; i < 25; i++) {
 		await page.keyboard.press("Tab");
 		assert.equal(

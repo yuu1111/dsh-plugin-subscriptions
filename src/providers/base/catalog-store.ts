@@ -372,8 +372,6 @@ async function readCatalogFile(path: string): Promise<CatalogFile> {
 		return {};
 	}
 	try {
-		// Tolerate a leading BOM, or a hand-edited cache would silently read as
-		// empty and the model dropdown would fall back to the static list.
 		const parsed: unknown = parseJsonText(text);
 		if (
 			typeof parsed !== "object" ||
@@ -388,10 +386,6 @@ async function readCatalogFile(path: string): Promise<CatalogFile> {
 	}
 }
 
-// Windows refuses to replace a file another handle holds open without
-// `FILE_SHARE_DELETE` (an indexer, antivirus scan, or a second dsh profile
-// reading the cache), surfacing as a transient `EPERM`/`EBUSY`/`EACCES` on
-// `rename` (issue #129). Retry briefly before giving the write up.
 /** 一時ファイルをリネームして、ファイル全体をアトミックに保存する */
 async function writeCatalogFile(
 	store: CatalogFile,

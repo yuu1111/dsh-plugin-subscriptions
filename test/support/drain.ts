@@ -7,6 +7,6 @@
 export async function drain<T>(stream: AsyncIterable<T>): Promise<void> {
 	const iterator = stream[Symbol.asyncIterator]();
 	while (!(await iterator.next()).done) {
-		// 値は使わないので読み捨てる
+		/* 完了だけを待つので、各要素は保持しない */
 	}
 }

@@ -141,15 +141,6 @@ export function classifyPoolFailure(
 					: "account",
 			};
 		case ACCOUNT_SUSPENDED_CODE:
-			// A ToS ban is a permanent state of the account, not a credential fault
-			// that a re-login clears, and retrying the same account can never succeed:
-			// only a Google appeal lifts it. The pool therefore has to park it exactly
-			// as it parks a rejected credential — switch away from every member of the
-			// account — while the surfaced code keeps the real reason visible. The
-			// cooldown deliberately stays AUTH_COOLDOWN_MS rather than something
-			// longer: nothing here can tell a banned account from one whose appeal
-			// succeeded, and a day-long park is already long enough that the member is
-			// not retried within a session.
 			return {
 				action: "switch",
 				cooldownMs: AUTH_COOLDOWN_MS,
@@ -166,7 +157,6 @@ export function classifyPoolFailure(
 				scope: "account",
 			};
 		case "SERVER":
-			// Codex Responses may disclose a member-local overload wait inside an SSE error.
 			return {
 				action: "switch",
 				cooldownMs:
@@ -187,9 +177,6 @@ export function classifyPoolFailure(
 			return { action: "switch" };
 		case "HTTP_402":
 		case "HTTP_404":
-			// Plan/model availability is account-shaped: another account of the
-			// same subscription may still serve. A 400 that is not a context-window
-			// error stays HTTP_400 and throws (the request itself is at fault).
 			return {
 				action: "switch",
 				cooldownMs: TRANSIENT_COOLDOWN_MS,
@@ -214,7 +201,6 @@ interface HealthRecord {
 export interface CoolingRecord {
 	key: string;
 	unavailableUntil: number;
-	// The failure code that parked the member (`RATE_LIMIT`, `AUTH`, `SERVER`, …).
 	reason: string;
 }
 
@@ -227,7 +213,6 @@ export interface CoolingRecord {
 export class PoolHealthRegistry {
 	private readonly records = new Map<string, HealthRecord>();
 
-	// Whether a member may serve: neither it nor its whole account is cooling.
 	isMemberAvailable(
 		provider: ProviderId,
 		account: string,
@@ -240,7 +225,6 @@ export class PoolHealthRegistry {
 		);
 	}
 
-	// Whether one registry key is clear right now.
 	isAvailable(key: string, now = Date.now()): boolean {
 		const record = this.records.get(key);
 		if (record === undefined) {
@@ -253,7 +237,6 @@ export class PoolHealthRegistry {
 		return false;
 	}
 
-	// Park a member for `cooldownMs`; a longer existing cooldown wins.
 	markUnavailable(
 		key: string,
 		cooldownMs: number,
@@ -268,12 +251,6 @@ export class PoolHealthRegistry {
 		this.records.set(key, { unavailableUntil: until, reason });
 	}
 
-	// Epoch ms at which the earliest cooling record among `keys` recovers;
-	// `undefined` when none of them is cooling. The registry is shared by
-	// every pool, so the caller passes the keys of ITS members (member and
-	// account keys alike) — an unrelated pool's cooldown must not shape this
-	// pool's retry hint. Feeds the pool-exhausted error's
-	// `providerRetryAfterMs`.
 	earliestRecovery(
 		keys: ReadonlySet<string>,
 		now = Date.now(),
@@ -281,10 +258,6 @@ export class PoolHealthRegistry {
 		return this.earliestRecoveryRecord(keys, now)?.unavailableUntil;
 	}
 
-	// The earliest-recovering cooling record among `keys` (with the failure
-	// code that parked it), or `undefined` when none of them is cooling. Lets
-	// an exhausted pool say WHY its members are parked, instead of assuming a
-	// rate limit.
 	earliestRecoveryRecord(
 		keys: ReadonlySet<string>,
 		now = Date.now(),
@@ -312,7 +285,6 @@ export class PoolHealthRegistry {
 		return earliest;
 	}
 
-	// Drop records of one provider, or of a single account when given (auth changes).
 	clear(provider: ProviderId, account?: string): void {
 		const prefix =
 			account === undefined ? `${provider}/` : `${provider}/${account}/`;

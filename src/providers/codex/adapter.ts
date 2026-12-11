@@ -86,7 +86,6 @@ export class CodexAdapter extends LlmAdapter {
 		});
 	}
 
-	// Discovery fetcher: resolves the session through the refresh-aware path.
 	private async fetchCatalog(
 		account?: string,
 		signal?: AbortSignal,
@@ -103,17 +102,14 @@ export class CodexAdapter extends LlmAdapter {
 		);
 	}
 
-	// Drop cached catalogs after login/logout so the next list does not reuse a stale plan.
 	clearAccountCatalog(account?: string): void {
 		this.catalogs.clear(account);
 	}
 
-	// Default and secondary accounts each seed their own persisted catalog.
 	private catalogFor(account?: string): Promise<ModelCatalogCache> {
 		return this.catalogs.catalogFor(account);
 	}
 
-	// Picker rows for discovered entries (the wire id doubles as the route id).
 	private listed(
 		provider: string,
 		models: readonly DiscoveredModel[],
@@ -133,9 +129,6 @@ export class CodexAdapter extends LlmAdapter {
 		);
 	}
 
-	// The last catalog one account successfully listed, without any network.
-	// Routing asks for this when live discovery times out: an account that
-	// listed a model minutes ago is still a better answer than "no models".
 	async lastKnownOwnModels(
 		provider: string,
 		account: string,
@@ -181,15 +174,9 @@ export class CodexAdapter extends LlmAdapter {
 		}
 		const extra = await pool.modelsForProvider(provider as ProviderId);
 		const seen = new Set(own.map((model) => model.id));
-		// Account pools reuse the catalog row; only configured tiers are extra.
 		return [...own, ...extra.filter((model) => !seen.has(model.id))];
 	}
 
-	// The union of every stored account's catalog.
-	// @param provider - the provider route.
-	// @param signal - caller cancellation.
-	// @param preferCached - answer from a cached catalog when one exists.
-	// @returns the merged catalog, empty when no account is stored.
 	private async listAllAccountModels(
 		provider: string,
 		signal: AbortSignal | undefined,
@@ -212,7 +199,6 @@ export class CodexAdapter extends LlmAdapter {
 		);
 	}
 
-	// The provider's own catalog: union of every account, or one account when named.
 	async listOwnModels(
 		provider: string,
 		account?: string,
@@ -230,9 +216,6 @@ export class CodexAdapter extends LlmAdapter {
 		}
 		const catalog = await this.catalogFor(account);
 		try {
-			// The fetcher runs only on a cache miss, and resolves the session
-			// through the refresh-aware path so an expired access token renews here
-			// instead of failing discovery into the static fallback.
 			const discovered = await catalog.get(
 				() =>
 					discoverOrRetryAuth(
@@ -244,19 +227,12 @@ export class CodexAdapter extends LlmAdapter {
 			);
 			return this.listed(provider, discovered);
 		} catch (error: unknown) {
-			// A cancelled discovery must not fall back to the static catalog — the
-			// caller (pool assembly) treats abort as "this account sits out".
 			if (isDiscoveryAborted(error, signal)) {
 				throw error;
 			}
-			// A permanent refresh failure deletes the stored session: the provider
-			// is logged out, so hide it instead of showing a stale static catalog.
 			if (isMissingOrInvalidCredential(error)) {
 				return [];
 			}
-			// The backend rejected the token again right after a forced refresh:
-			// the login is revoked server-side. Listing the built-in catalog here
-			// would route requests to a dead account and show phantom models.
 			if (isDiscoveryAuthFailure(error)) {
 				const who =
 					(await this.options.tokens.peek(account))?.emailAddress ??
@@ -267,9 +243,6 @@ export class CodexAdapter extends LlmAdapter {
 				);
 				return [];
 			}
-			// A transient failure (network, 5xx, timeout) must not demote a
-			// working account to the built-in catalog, which lags the backend by
-			// generations: the last successful discovery is the truthful answer.
 			const known = catalog.lastKnown();
 			if (known !== undefined) {
 				this.options.onWarn?.(
@@ -284,11 +257,6 @@ export class CodexAdapter extends LlmAdapter {
 		}
 	}
 
-	// The discovered entry for one model. Resolved through the cache's
-	// stale-while-revalidate path so capability metadata stays stable across a
-	// long conversation: a discovered-only effort (one missing from the static
-	// CODEX_EFFORTS list) selected by the user must not vanish — and fail the
-	// call — just because the TTL lapsed mid-turn.
 	private async discovered(
 		model: string,
 		account?: string,
@@ -307,19 +275,14 @@ export class CodexAdapter extends LlmAdapter {
 		});
 	}
 
-	// Whether the discovered catalog advertises a fast tier for this model.
 	async supportsFastTier(model: string, account?: string): Promise<boolean> {
 		return (await this.discovered(model, account))?.fastTier === true;
 	}
 
-	// Ids of every discovered model with a fast tier (the Speed toggle's visibility list).
 	async fastCapableModels(): Promise<string[]> {
 		if (!this.options.discovery) {
 			return [];
 		}
-		// Not logged in → no fast models, so the Speed toggle hides after logout
-		// (mirrors the listModels guard above). Union every account: a fast-capable
-		// model only the non-default lists (e.g. gpt-5.6-sol) must still show Speed.
 		const accounts = (await this.options.tokens.list()).map(
 			(entry) => entry.key,
 		);
@@ -340,7 +303,7 @@ export class CodexAdapter extends LlmAdapter {
 					ids.push(model.id);
 				}
 			} catch {
-				// sit out
+				/* 一つのアカウントで取得できなくても、ほかのアカウントのモデルは返す */
 			}
 		}
 		return ids;
@@ -360,21 +323,13 @@ export class CodexAdapter extends LlmAdapter {
 		return this.resolveOwnModel(provider, model);
 	}
 
-	// Capability resolution of the provider's own models (the pool resolves members here).
 	async resolveOwnModel(
 		provider: string,
 		model: string,
 		account?: string,
 	): Promise<LlmResolvedModelInfo> {
-		// Discovered metadata (when discovery is on) wins over the static entry;
-		// the static entry wins over the built-in defaults. A configured default
-		// effort merges over both.
 		const discovered = await this.discovered(model, account);
 		const configured = this.options.models.find((entry) => entry.id === model);
-		// `extendable` only while falling back to the built-in list: that one is
-		// known to trail the backend, so a configured level it omits still has to
-		// be selectable. A discovered catalog is the truth about what the model
-		// accepts, and a stale override must not be forced onto every request.
 		const reasoning = mergeReasoning(
 			this.options.defaultEffortOf?.(model),
 			discovered?.reasoning ?? {
@@ -400,7 +355,6 @@ export class CodexAdapter extends LlmAdapter {
 		};
 	}
 
-	// Account-specific bounds; absent maximum conservatively keeps the advertised default.
 	async contextLimits(
 		model: string,
 		account?: string,
@@ -438,7 +392,6 @@ export class CodexAdapter extends LlmAdapter {
 		yield* this.streamCore(options);
 	}
 
-	// Pool seam: stream through one specific account instead of the default.
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
@@ -458,7 +411,6 @@ export class CodexAdapter extends LlmAdapter {
 			let session = await this.options.tokens.session(account);
 			let response = await this.request(options, session, watchdog.signal);
 			if (response.status === 401) {
-				// One forced refresh + retry on an unexpired-but-rejected token.
 				session = await this.options.tokens.session(account, true);
 				response = await this.request(options, session, watchdog.signal);
 			}

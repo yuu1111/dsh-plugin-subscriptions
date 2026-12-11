@@ -142,8 +142,6 @@ export function SubscriptionUsageBadge({
 	const [hover, setHover] = useState(false);
 	const rootRef = useRef<HTMLSpanElement | null>(null);
 	const panelRef = useRef<HTMLDivElement | null>(null);
-	// Always-rendered, invisible marker in the dock: locates the composer bar
-	// (and the host stats row inside it) even while the pill itself is portaled.
 	const seatRef = useRef<HTMLSpanElement | null>(null);
 
 	const pos = useBadgePosition(
@@ -191,9 +189,6 @@ export function SubscriptionUsageBadge({
 		translate,
 		quotaMode,
 	);
-	// The dialog opens from the badge, so it follows the provider and model the
-	// badge shows (the subscription this view retained while the shell reports no
-	// current model at all).
 	const expanded = expandedDisplays(displays, badgeSelection?.provider);
 	const title = translate("usageBadgeTitle");
 

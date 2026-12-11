@@ -20,9 +20,6 @@ export interface ResponsesStreamEvent {
 	type: string;
 	item_id?: string;
 
-	// Position of the event's item in the response's output array. The spec
-	// carries it on output_item/delta events; Copilot's adapter uses it as the
-	// stable item correlator when the gateway mints fresh ids per event.
 	output_index?: number;
 	content_index?: number;
 	summary_index?: number;
@@ -33,11 +30,8 @@ export interface ResponsesStreamEvent {
 		call_id?: string;
 		name?: string;
 		arguments?: string;
-		// Encrypted reasoning payload, present when the request asked to include it.
 		encrypted_content?: string;
-		// Summary parts of a completed reasoning item, when the gateway disclosed them.
 		summary?: unknown[];
-		// Item lifecycle status (e.g. `completed`), when present.
 		status?: string;
 		content?: Array<{ type?: string; text?: string }>;
 	};
@@ -51,10 +45,6 @@ export interface ResponsesStreamEvent {
 	code?: string;
 	message?: string;
 
-	// Present on `error` events: the provider nests the real failure inside it
-	// (`{"type":"error","error":{"code","message","headers"}}`). The top-level
-	// `code`/`message` above stay for the flat shape Copilot and some gateways
-	// emit, so read both.
 	error?: { code?: string; message?: string; headers?: unknown };
 }
 

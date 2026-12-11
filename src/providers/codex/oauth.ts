@@ -174,8 +174,6 @@ function codexSession(
 	if (expiresAt === undefined) {
 		throw new Error("codex token endpoint returned no usable expiry");
 	}
-	// Identity claims come from the freshest id token; a refresh that omits
-	// one keeps the claims the stored session already had.
 	const idToken = tokens.id_token ?? fallback?.idToken;
 	const claims = {
 		...(fallback?.emailAddress === undefined

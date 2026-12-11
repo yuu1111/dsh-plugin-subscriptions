@@ -31,9 +31,7 @@ export interface UsageDashboardState {
 	request: UsageDashboardRequest;
 	distributionMode: DistributionMode;
 	selectedDate?: string;
-	// Incremented whenever a fresh RPC fetch is required.
 	load: number;
-	// Last successful dashboard response (retained during subsequent loads so UI stays stable).
 	response?: UsageDashboardResponse;
 	error?: string;
 	clearErrors: string[];
@@ -129,7 +127,6 @@ function applyProvider(
 		provider: action.provider,
 		account: "all",
 	});
-	// Auto-switch distribution to 'model' when narrowing to a single provider so the chart stays informative.
 	return action.provider !== "all" && state.distributionMode === "provider"
 		? { ...next, distributionMode: "model" }
 		: next;

@@ -32,9 +32,7 @@ interface OpenBlock {
 	text: string;
 	callId: string;
 	name?: string;
-	// A `thinking` block's signature, accumulated from `signature_delta`.
 	signature?: string;
-	// A `redacted_thinking` block's opaque payload.
 	redactedData?: string;
 }
 
@@ -173,17 +171,11 @@ function appendSignature(block: OpenBlock, fragment: string | undefined): void {
  */
 export class AnthropicStreamTranslator {
 	private blocks = new Map<number, OpenBlock>();
-	// Replay entry per emitted block, by harness index.
 	private replay: AnthropicBlockReplay[] = [];
-	// Each emitted block, by harness index, for the response-content digest.
 	private emitted: ContentBlock[] = [];
-	// Set once any block carries a signature or redacted payload worth replaying.
 	private sawSignedThinking = false;
 	private nextIndex = 0;
 
-	// @param binding - what the request this response answers is bound to
-	// ({@link assembleAnthropicMessages}); without it the response's thinking
-	// is recorded unbound and never replayed.
 	constructor(private readonly binding?: ThinkingBinding) {}
 
 	private sawAnyBlock = false;
@@ -191,7 +183,6 @@ export class AnthropicStreamTranslator {
 	private outputTokens: number | undefined;
 	private stopReason: "stop" | "tool-calls" | "max-tokens" = "stop";
 	private usageEmitted = false;
-	// Set once `message_stop` produced the terminal finish chunk.
 	terminated = false;
 
 	private open(
@@ -214,7 +205,6 @@ export class AnthropicStreamTranslator {
 		return block;
 	}
 
-	// Emit one block's `block-end` and record its replay entry.
 	private close(block: OpenBlock, chunks: StreamChunk[]): void {
 		const entry = blockReplay(block);
 		if (Object.keys(entry).length > 0) {
@@ -226,14 +216,7 @@ export class AnthropicStreamTranslator {
 		chunks.push({ type: "block-end", index: block.index, block: content });
 	}
 
-	// The finish envelope: each thinking block's signature aligned with the
-	// emitted blocks, plus the binding of the request it answered and a digest
-	// of the response's own content. Absent when no block needs replay
-	// metadata, so a response without signed thinking stores exactly what it
-	// did before.
 	private replayState(): ReplayEnvelope | undefined {
-		// A response to a request sent after a refusal records the refusal even
-		// without thinking of its own, so older thinking is never resent.
 		if (!this.sawSignedThinking && this.binding?.reset !== true) {
 			return undefined;
 		}
@@ -277,8 +260,6 @@ export class AnthropicStreamTranslator {
 		chunks.push({ type: "usage", usage });
 	}
 
-	// Record the usage a `message_start` event reports.
-	// @param event - the `message_start` event.
 	private onMessageStart(event: AnthropicStreamEvent): void {
 		const usage = event.message?.usage;
 		if (usage === undefined) {
@@ -296,9 +277,6 @@ export class AnthropicStreamTranslator {
 		this.outputTokens = usage.output_tokens ?? this.outputTokens;
 	}
 
-	// Open the harness block a `content_block_start` event begins.
-	// @param event - the `content_block_start` event.
-	// @param chunks - output list the produced chunks are appended to.
 	private onBlockStart(
 		event: AnthropicStreamEvent,
 		chunks: StreamChunk[],
@@ -313,8 +291,6 @@ export class AnthropicStreamTranslator {
 				this.startThinking(wireIndex, block, chunks);
 				break;
 			case "redacted_thinking": {
-				// Encrypted reasoning: nothing readable to show, but the payload
-				// must go back verbatim for the model to keep its reasoning.
 				const opened = this.open(wireIndex, "reasoning", chunks);
 				opened.text = REDACTED_THINKING_TEXT;
 				if (typeof block.data === "string") {
@@ -349,18 +325,12 @@ export class AnthropicStreamTranslator {
 		}
 	}
 
-	// Open a reasoning block, keeping whatever signature and text the start event carries.
-	// @param wireIndex - the wire index of the block.
-	// @param block - the `thinking` content block of the start event.
-	// @param chunks - output list the produced chunks are appended to.
 	private startThinking(
 		wireIndex: number,
 		block: NonNullable<AnthropicStreamEvent["content_block"]>,
 		chunks: StreamChunk[],
 	): void {
 		const opened = this.open(wireIndex, "reasoning", chunks);
-		// Both fields normally arrive empty and fill in through deltas;
-		// keep whatever the start event already carries.
 		if (typeof block.signature === "string" && block.signature.length > 0) {
 			opened.signature = block.signature;
 		}
@@ -374,9 +344,6 @@ export class AnthropicStreamTranslator {
 		}
 	}
 
-	// Append the delta of a `content_block_delta` event to its open block.
-	// @param event - the `content_block_delta` event.
-	// @param chunks - output list the produced chunks are appended to.
 	private onBlockDelta(
 		event: AnthropicStreamEvent,
 		chunks: StreamChunk[],
@@ -414,19 +381,13 @@ export class AnthropicStreamTranslator {
 				});
 				break;
 			case "signature_delta":
-				// Not harness content: the signature rides in the finish
-				// envelope so the next request can replay this thinking block.
 				appendSignature(block, delta.signature);
 				break;
 			default:
-				// Future deltas carry no harness content.
 				break;
 		}
 	}
 
-	// Close the block a `content_block_stop` event ends.
-	// @param event - the `content_block_stop` event.
-	// @param chunks - output list the produced chunks are appended to.
 	private onBlockStop(
 		event: AnthropicStreamEvent,
 		chunks: StreamChunk[],
@@ -440,15 +401,10 @@ export class AnthropicStreamTranslator {
 		this.close(block, chunks);
 	}
 
-	// Fold a `message_delta` event's output tokens, cumulative usage and stop reason in.
-	// @param event - the `message_delta` event.
 	private onMessageDelta(event: AnthropicStreamEvent): void {
 		if (event.usage?.output_tokens !== undefined) {
 			this.outputTokens = event.usage.output_tokens;
 		}
-		// When the server runs a tool search inside the turn, `message_start` reports only the first iteration's input;
-		// `message_delta` then carries the cumulative total. Replace the start figures only for the fields it sends,
-		// so an ordinary reply (no input fields in the delta) keeps reporting exactly what it did before.
 		const total = event.usage;
 		if (
 			total !== undefined &&
@@ -461,8 +417,6 @@ export class AnthropicStreamTranslator {
 		this.stopReason = mapStopReason(event.delta?.stop_reason, this.stopReason);
 	}
 
-	// Close every open block and emit usage and the terminal finish chunk.
-	// @param chunks - output list the produced chunks are appended to.
 	private onMessageStop(chunks: StreamChunk[]): void {
 		this.terminated = true;
 		for (const [wireIndex, block] of this.blocks) {
@@ -491,9 +445,6 @@ export class AnthropicStreamTranslator {
 		});
 	}
 
-	// Process one parsed Anthropic SSE event.
-	// @param event - the parsed event object.
-	// @returns the StreamChunks this event produced (possibly none).
 	push(event: AnthropicStreamEvent): StreamChunk[] {
 		if (this.terminated) {
 			return [];
@@ -521,7 +472,6 @@ export class AnthropicStreamTranslator {
 			case "error":
 				throw anthropicFailure(event.error);
 			default:
-				// ping and future event types carry no harness content.
 				break;
 		}
 		return chunks;

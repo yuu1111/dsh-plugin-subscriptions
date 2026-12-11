@@ -34,7 +34,6 @@ import { ProviderModelEditor } from "./ProviderModelEditor.js";
 interface Props {
 	provider: SubscriptionProvider;
 	name: string;
-	// Changes when the connected account set changes while the dialog is open.
 	accountsVersion?: string;
 	rpc: ConnectionHandle["rpc"];
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
@@ -148,8 +147,6 @@ export function ProviderAccountManager({
 			setBudgetSubmitted(true);
 			return;
 		}
-		// An invalid model draft (e.g. a malformed context window) blocks the
-		// whole submit; the editor shows the reason next to the field.
 		const models = collectModels(editor.current);
 		if (models === undefined) {
 			return;

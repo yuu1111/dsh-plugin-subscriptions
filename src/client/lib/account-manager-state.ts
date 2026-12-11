@@ -12,7 +12,6 @@ import type { AccountCatalogRow } from "./account-preferences.js";
 export interface AccountManagerCatalog {
 	settings: ProviderPreferences;
 	accounts: AccountCatalogRow[];
-	// Claude only: what "follow config" currently resolves to.
 	promptCacheTtlDefault?: PromptCacheTtlSetting;
 }
 
@@ -87,7 +86,6 @@ export function resolveActiveAccount(
  * @returns UTF-16 単位を十六進にした文字列(空なら "empty")
  */
 export function accountId(key: string): string {
-	// Encode UTF-16 units rather than using raw account identifiers in DOM ids.
 	return (
 		Array.from({ length: key.length }, (_, index) =>
 			key.charCodeAt(index).toString(16).padStart(4, "0"),

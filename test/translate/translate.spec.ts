@@ -294,8 +294,6 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 			toolCall("call-2", "grep", "{}"),
 		]),
 	];
-	// The replay shape is the COMPLETE reasoning item: the Responses input
-	// schema does not treat a reasoning item's id or summary as optional.
 	const item = (id: string, enc: string): ReasoningReplayItem => ({
 		type: "reasoning",
 		id,
@@ -303,8 +301,6 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 		status: "completed",
 		encrypted_content: enc,
 	});
-	// Parallel calls of one response share ONE array instance → replay once,
-	// before the first call.
 	const shared = [item("rs_1", "ENC1"), item("rs_2", "ENC2")];
 	assert.deepEqual(
 		toResponsesInput(messages(), undefined, () => shared).input,
@@ -342,7 +338,6 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 			},
 		],
 	);
-	// Distinct arrays per call → each replays ahead of its own call.
 	const byCall: Record<string, ReasoningReplayItem[]> = {
 		"call-1": [item("rs_1", "E1")],
 		"call-2": [item("rs_2", "E2")],
@@ -383,7 +378,6 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 			},
 		],
 	);
-	// Items captured without optional fields replay with just the required ones.
 	const minimal: ReasoningReplayItem[] = [
 		{ type: "reasoning", id: "rs_3", encrypted_content: "E3" },
 	];
@@ -403,7 +397,6 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 			},
 		],
 	);
-	// An unknown call id injects nothing.
 	const toolOnly = [
 		{ type: "function_call", call_id: "call-x", name: "bash", arguments: "{}" },
 	];
@@ -415,7 +408,6 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 		).input,
 		toolOnly,
 	);
-	// Omitting the callback keeps the pre-replay behavior.
 	assert.deepEqual(
 		toResponsesInput([message("assistant", [toolCall("call-x", "bash", "{}")])])
 			.input,
@@ -461,7 +453,6 @@ void test("toResponsesInput: resolved image parts become input_image data URLs",
 			],
 		},
 	]);
-	// An unresolved ImageBlock (attachment reference only) is skipped.
 	const unresolved = toResponsesInput([
 		{
 			role: "user",
@@ -915,8 +906,6 @@ void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () 
 	]);
 	assert.deepEqual(messages, [
 		{
-			// The merged user message leads with its tool result; the texts keep
-			// their relative order behind it.
 			role: "user",
 			content: [
 				{
@@ -938,7 +927,6 @@ void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () 
 		},
 	]);
 
-	// Malformed tool-call JSON degrades to an empty object, never a crash.
 	const malformed = toAnthropicMessages([
 		message("assistant", [toolCall("c", "n", "{bad")]),
 	]);
@@ -951,10 +939,6 @@ void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () 
 });
 
 void test("toAnthropicMessages: a replayed tool call in a user message rides as text", () => {
-	// A settled background subagent's closing message is spliced into the parent
-	// conversation as a user-role notice, carrying the subagent's own blocks —
-	// including tool calls that never got a result. Anthropic rejects `tool_use`
-	// outside assistant messages, so those must not reach the wire as tool_use.
 	const messages = toAnthropicMessages([
 		message(
 			"user",
@@ -984,10 +968,6 @@ void test("toAnthropicMessages: a replayed tool call in a user message rides as 
 });
 
 void test("toAnthropicMessages: merged user message keeps tool_result blocks in one leading run", () => {
-	// A parallel tool batch arrives as one result message per call, so context
-	// spliced mid-batch merges in between them. Anthropic answers each tool_use
-	// against the blocks leading the next message, so the results must regroup
-	// at the front or the request is rejected for an unanswered call.
 	const messages = toAnthropicMessages([
 		message("assistant", [
 			toolCall("call-1", "bash", "{}"),
@@ -1012,7 +992,6 @@ void test("toAnthropicMessages: merged user message keeps tool_result blocks in 
 		],
 	});
 
-	// A user message with no tool results is left exactly as assembled.
 	const plain = toAnthropicMessages([
 		message("user", [
 			{ type: "text", text: "a" },

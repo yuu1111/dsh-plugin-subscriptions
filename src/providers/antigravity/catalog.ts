@@ -228,8 +228,6 @@ export async function fetchAntigravityModels(
 	const ordered = (payload.agentModelSorts ?? []).flatMap((sort) =>
 		(sort.groups ?? []).flatMap((group) => group.modelIds ?? []),
 	);
-	// tieredModelIds also contains category-only routes (e.g. pro, flashLite).
-	// Only agentModelSorts describes the native selector's inventory.
 	const selectable = ordered.length ? new Set(ordered) : undefined;
 	const models = Object.entries(payload.models).map(
 		([id, model]): DiscoveredModel => ({

@@ -56,10 +56,8 @@ export class ResponsesStreamTranslator {
 	private order: OpenBlock[] = [];
 	private nextIndex = 0;
 	private sawToolCall = false;
-	// Declarations are not executable calls until a tool-call block was assembled.
 	private declaredCalls = new Set<string>();
 	private completedCallItems = new Set<string>();
-	// Set once `response.completed` produced the terminal finish chunk.
 	terminated = false;
 
 	private open(
@@ -104,7 +102,6 @@ export class ResponsesStreamTranslator {
 		});
 	}
 
-	// Close every still-open block for one output item (prefix match on the key).
 	private closeItem(itemId: string, chunks: StreamChunk[]): void {
 		for (const key of Array.from(this.blocks.keys())) {
 			if (key.startsWith(`${itemId}:`)) {
@@ -113,7 +110,6 @@ export class ResponsesStreamTranslator {
 		}
 	}
 
-	// Close every still-open block (provider ended the response without done events).
 	private closeAll(chunks: StreamChunk[]): void {
 		for (const block of this.order) {
 			this.closeKeyIfOpen(block, chunks);
@@ -134,9 +130,6 @@ export class ResponsesStreamTranslator {
 		}
 	}
 
-	// Process one parsed Responses SSE event.
-	// @param event - the parsed event object.
-	// @returns the StreamChunks this event produced (possibly none).
 	push(event: ResponsesStreamEvent): StreamChunk[] {
 		if (this.terminated) {
 			return [];
@@ -176,22 +169,16 @@ export class ResponsesStreamTranslator {
 						`the provider reported an incomplete response (${event.response?.incomplete_details?.reason ?? "unknown reason"})`,
 				);
 			case "error":
-				// The wire shape is `{"type":"error","error":{"code","message","headers"}}`.
-				// Reading `event.code` / `event.message` here yielded undefined for both,
-				// so every streamed upstream failure collapsed to the generic "the
-				// provider reported a failed response" and lost its retry hint.
 				throw responsesFailure(
 					event.error?.code ?? event.code,
 					event.error?.message ?? event.message,
 					event.error?.headers,
 				);
 			default:
-				// response.created, response.in_progress, content_part events, etc.: no chunks.
 				return chunks;
 		}
 	}
 
-	// Remember declared and argument-complete calls so completion can detect unassembled ones.
 	private trackCalls(event: ResponsesStreamEvent): void {
 		if (
 			(event.type === "response.output_item.added" ||
@@ -271,7 +258,6 @@ export class ResponsesStreamTranslator {
 		const key = `${event.item_id ?? ""}:call`;
 		let block = this.blocks.get(key);
 		if (block === undefined) {
-			// The item.added event was missed; open the block from the delta alone.
 			this.sawToolCall = true;
 			block = this.open(key, "tool-call", chunks);
 		}
@@ -292,7 +278,6 @@ export class ResponsesStreamTranslator {
 		}
 		if (item.type === "function_call") {
 			const key = `${item.id}:call`;
-			// The provider may deliver the complete arguments only on done.
 			const block = this.blocks.get(key);
 			if (
 				block !== undefined &&
@@ -310,7 +295,6 @@ export class ResponsesStreamTranslator {
 		this.closeItem(item.id, chunks);
 	}
 
-	// No deltas arrived for a done message item: synthesize blocks from its payload.
 	private synthesizeMessageBlocks(
 		itemId: string,
 		content: NonNullable<ResponsesStreamEvent["item"]>["content"],
@@ -322,7 +306,6 @@ export class ResponsesStreamTranslator {
 			return;
 		}
 		for (const [partIndex, part] of (content ?? []).entries()) {
-			// An explicit empty string is valid silent output, just like an empty delta.
 			if (part?.type !== "output_text" || typeof part.text !== "string") {
 				continue;
 			}
@@ -332,8 +315,6 @@ export class ResponsesStreamTranslator {
 		}
 	}
 
-	// Do not let an empty text block hide a call that was declared but never
-	// assembled. Compare call_id, not item.id: gateways may rewrite item IDs.
 	private hasUnassembledCall(event: ResponsesStreamEvent): boolean {
 		for (const item of event.response?.output ?? []) {
 			if (item.type === "function_call") {
