@@ -59,14 +59,18 @@ export function imagesDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "images");
 }
 
-/** 判定したメディアタイプに対応するファイル拡張子 */
+/**
+ *  判定したメディアタイプに対応するファイル拡張子
+ */
 const MEDIA_TYPE_EXTENSIONS: Record<GeneratedImageMediaType, string> = {
 	"image/png": "png",
 	"image/jpeg": "jpg",
 	"image/webp": "webp",
 };
 
-/** 生成画像 1 枚に付ける、名前の衝突を避けるためのタイムスタンプ付きファイル名 */
+/**
+ * 生成画像 1 枚に付ける、名前の衝突を避けるためのタイムスタンプ付きファイル名
+ */
 function imageFileName(
 	index: number,
 	mediaType: GeneratedImageMediaType,
@@ -75,22 +79,15 @@ function imageFileName(
 	return `image-${stamp}-${Math.random().toString(36).slice(2, 8)}-${index}.${MEDIA_TYPE_EXTENSIONS[mediaType]}`;
 }
 
-/** ツール呼び出しカードのタイトルに表示するプロンプトの長さを制限する */
+/**
+ * ツール呼び出しカードのタイトルに表示するプロンプトの長さを制限する
+ */
 function truncate(text: string, max = 60): string {
 	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 /**
  * 呼び出し元ルートの画像入力対応を、例外を投げずに確認する
- *
- * read_image と同じ
- * 判定を使うが、生成画像を履歴に追加できない場合は呼び出しを失敗させず、
- * テキストだけの結果を返す
- *
- * セッションが現在使用するプロバイダーとモデルを解決し、
- * その組み合わせのルートが画像入力に対応すると宣言しているかを返す
- *
- * 解決に失敗した場合は対応なしとする
  */
 async function routeDeclaresImageInput(
 	resolveLlm: (() => LlmRuntime | undefined) | undefined,
