@@ -5,13 +5,6 @@ import type {
 	DashboardProviderBreakdown,
 } from "../../../usage/dashboard/dashboard-types.js";
 import {
-	computeNiceTicks,
-	formatCompactTokens,
-	formatShortUtcDate,
-	formatTokens,
-	type Translate,
-} from "../../lib/usage-format.js";
-import {
 	CHART_H,
 	CHART_W,
 	PAD_LEFT,
@@ -21,7 +14,14 @@ import {
 	PLOT_W,
 	tickAnchor,
 	xTickIndicesFor,
-} from "../../lib/usage-trend-chart-layout.js";
+} from "../../lib/dashboard/usage-trend-chart-layout.js";
+import {
+	computeNiceTicks,
+	formatCompactTokens,
+	formatShortUtcDate,
+	formatTokens,
+	type Translate,
+} from "../../lib/usage/usage-format.js";
 import type { DistributionMode } from "../../state/usage-dashboard-state.js";
 import { DistributionChart } from "./DistributionChart.js";
 

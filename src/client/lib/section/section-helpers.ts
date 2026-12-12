@@ -1,6 +1,6 @@
-import type { SectionTranslate } from "../components/section/translate.js";
-import { en } from "../i18n/en.js";
-import type { SubscriptionsKey } from "../i18n/locales.js";
+import type { SectionTranslate } from "../../components/section/translate.js";
+import { en } from "../../i18n/en.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
 import type {
 	LoginResponse,
 	ProviderStatus,
@@ -8,7 +8,7 @@ import type {
 	ProxyTestResult,
 	SubscriptionProvider,
 	UsageWindow,
-} from "../types.js";
+} from "../../types.js";
 import { isProviderDisabled, PROVIDERS } from "./providers.js";
 
 /**
@@ -46,7 +46,6 @@ export function dropStale<T>(
 
 /**
  * `t` が注入されない単独描画では英語辞書を使う
- * スロットの inject では、ロケールに対応する翻訳関数が必ず渡される
  *
  * @param key - 辞書のキー
  * @param params - `{name}` 形式の置換パラメーター
@@ -84,8 +83,6 @@ export function dotColor(status: ProviderStatus | undefined): string {
 
 /**
  * 接続済みアカウントが 1 件以上あるかを調べる
- *
- * 複数アカウント対応により、ログイン済みかどうかはフラグではなくアカウント一覧から判断するため、その判定にはすべてこの関数を使う
  *
  * @param status - プロバイダーが最後に報告した状態
  *   未取得の場合もある
@@ -202,8 +199,6 @@ export function messageColor(tone: "success" | "error"): string {
 /**
  * 使用量の後ろに表示するリセット時刻の文言
  *
- * リセット時刻を過ぎていれば期限切れの印を付ける
- *
  * @param t - セクションの翻訳関数
  * @param window - 報告された使用量ウィンドウ
  * @param now - 現在のエポックミリ秒
@@ -249,8 +244,6 @@ export function proxyTestText(
 /**
  * `proxySet` リクエストのパスワード欄
  *
- * 削除、置き換え、変更なしを扱う
- *
  * @param clear - 保存済みのパスワードを削除するか
  * @param password - 新たに入力したパスワード
  * @returns リクエストにスプレッド構文で展開するフィールド
@@ -270,8 +263,6 @@ export function proxyPasswordField(
 
 /**
  * プロバイダーの保留中のデバイスフローコードを除く
- *
- * 対象のコードが保存されていなければ同じオブジェクトを返す
  *
  * @typeParam T - 保留中コードの値の型
  * @param codes - プロバイダーごとの保留中のコード
@@ -316,7 +307,6 @@ export function markProviderBusy(
  *
  * @param response - `login` エンドポイントの応答値
  * @returns コードと認証ページ
- *   単純なリダイレクトの場合は undefined
  */
 export function deviceCodeOf(
 	response: LoginResponse,
@@ -334,7 +324,6 @@ export function deviceCodeOf(
  * 状態を更新したあとにフォーカスを戻せるよう、プロバイダーパネル内でフォーカス中の要素を取得する
  *
  * @returns フォーカス中の要素とそのプロバイダー
- *   該当しなければ null
  */
 export function captureProviderFocus(): {
 	element: HTMLElement;
@@ -353,11 +342,9 @@ export function captureProviderFocus(): {
  * 使用量ダッシュボードを開き、該当する場合は設定パネルを閉じるハンドラー
  *
  * @param openUsageDashboard - layout サービスでページを選ぶ関数
- *   サービスがないホストでは未指定
  * @param embedded - セクションがすでにダッシュボードページ内にあるか
  * @param close - 設定パネルを閉じる関数
  * @returns クリックハンドラー
- *   ここからダッシュボードを開けない場合は undefined
  */
 export function dashboardOpener(
 	openUsageDashboard: (() => void) | undefined,
@@ -399,8 +386,6 @@ export function restoreProviderFocus(
 
 /**
  * ログイン試行が終わったプロバイダー
- *
- * アカウントが 1 件以上あるか、処理中でなくなったものが該当する
  *
  * @param providers - `status` エンドポイントが返したプロバイダー情報
  * @returns ログイン試行が終わったプロバイダーの ID

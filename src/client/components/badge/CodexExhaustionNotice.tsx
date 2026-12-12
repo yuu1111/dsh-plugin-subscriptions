@@ -2,7 +2,7 @@ import type { SubscriptionsKey } from "../../i18n/locales.js";
 import type {
 	AccountUsageDisplay,
 	ProviderUsageDisplay,
-} from "../../lib/usage-badge-types.js";
+} from "../../lib/badge/usage-badge-types.js";
 
 /**
  * 表示専用の警告

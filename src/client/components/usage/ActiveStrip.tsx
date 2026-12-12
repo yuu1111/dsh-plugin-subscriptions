@@ -4,13 +4,13 @@ import {
 	finitePercent,
 	quotaTone,
 	shortKindTag,
-} from "../../lib/active-window-cycle.js";
+} from "../../lib/dashboard/active-window-cycle.js";
 import {
 	formatCompactTokens,
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 
 /**
  * 進行中の周期を並べた要約ストリップを描く

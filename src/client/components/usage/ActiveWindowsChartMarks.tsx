@@ -5,15 +5,15 @@ import {
 	PAD_LEFT,
 	PAD_TOP,
 	PLOT_H,
-} from "../../lib/active-window-chart-layout.js";
+} from "../../lib/dashboard/active-window-chart-layout.js";
 import {
 	finitePercent,
 	toneStrokeColor,
-} from "../../lib/active-window-cycle.js";
+} from "../../lib/dashboard/active-window-cycle.js";
 import {
 	providerAccentColor,
 	quotaProgressTone,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 
 interface CycleLayerProps {
 	win: DashboardActiveWindow;

@@ -1,7 +1,7 @@
 import type {
 	AccountPreferences,
 	ProviderPreferences,
-} from "../../settings/preferences-types.js";
+} from "../../../settings/preferences-types.js";
 
 /**
  * アカウントごとのモデルカタログ行
@@ -15,8 +15,6 @@ export interface AccountCatalogRow {
 
 /**
  * 許可リストが未設定なら検出結果に従う
- *
- * 明示的に [] が指定されていれば、空のままにする
  *
  * @param account - アカウントの設定
  * @param models - 発見済みのモデル

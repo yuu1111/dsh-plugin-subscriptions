@@ -1,7 +1,7 @@
 import type {
 	AccountUsageDisplay,
 	Translate,
-} from "../../lib/usage-badge-types.js";
+} from "../../lib/badge/usage-badge-types.js";
 import { usageBadgeStyles as styles } from "../../styles/usage-badge-styles.js";
 
 /**

@@ -1,6 +1,6 @@
 import type { UsageDashboardResponse } from "../../../usage/dashboard/dashboard-types.js";
-import type { DashboardSummary } from "../../lib/usage-dashboard-helpers.js";
-import type { Translate } from "../../lib/usage-format.js";
+import type { DashboardSummary } from "../../lib/dashboard/usage-dashboard-helpers.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import type {
 	UsageDashboardAction,
 	UsageDashboardState,

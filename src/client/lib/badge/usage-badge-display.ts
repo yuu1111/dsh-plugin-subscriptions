@@ -1,18 +1,18 @@
-import { antigravityQuotaApplies } from "../../core/antigravity-model-id.js";
-import { defined } from "../../core/defined.js";
+import { antigravityQuotaApplies } from "../../../core/antigravity-model-id.js";
+import { defined } from "../../../core/defined.js";
 import {
 	quotaText,
 	quotaUnavailableText,
-} from "../components/common/quota-display.js";
-import { en } from "../i18n/en.js";
-import type { SubscriptionsKey } from "../i18n/locales.js";
-import type { QuotaDisplayMode } from "../state/usage-badge-preferences.js";
+} from "../../components/common/quota-display.js";
+import { en } from "../../i18n/en.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import type {
 	AccountStatus,
 	ProviderStatus,
 	SubscriptionProvider,
 	UsageWindow,
-} from "../types.js";
+} from "../../types.js";
 import type {
 	AccountUsageDisplay,
 	ModelSelection,
@@ -22,8 +22,6 @@ import type {
 
 /**
  * 折りたたみ時のピルに表示するアカウント
- *
- * 既定のアカウントがあればそれを、なければ一覧の先頭を使う
  *
  * @param d - プロバイダーの使用状況表示
  * @returns ピルに表示するアカウント
@@ -37,8 +35,6 @@ export function pillAccountOf(d: ProviderUsageDisplay): AccountUsageDisplay {
 
 /**
  * 入力欄のバッジがポーリングする接続済みアカウント
- *
- * 無効なプロバイダーは対象外
  *
  * @param providers - プロバイダーごとの接続状態
  * @returns ポーリング対象のプロバイダーとアカウントの組
@@ -73,8 +69,6 @@ export const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
 
 /**
  * ウィンドウの `resetsAt` から残り時間の短いラベルを作る
- * "6d 18h"（日と時間）、"1h 58m"（時間と分）、"42m"（分のみ）の形式で表示する
- * リセット時刻が不明なら、スコープまたは種別の略称を使う
  *
  * @param w - 使用量ウィンドウ
  * @returns 表示用ラベル
@@ -182,8 +176,6 @@ function windowRank(kind: UsageWindow["kind"]): number {
 
 /**
  * 制限の適用が近いウィンドウから順に、ピルに割合を並べる
- * ローリング方式のセッションウィンドウ、週次ウィンドウ、その他の順に表示する
- * 同じ順位のウィンドウはカタログの順序を保つ
  */
 function compactWindows(windows: readonly UsageWindow[]): UsageWindow[] {
 	return [...windows].sort((a, b) => windowRank(a.kind) - windowRank(b.kind));
@@ -191,8 +183,6 @@ function compactWindows(windows: readonly UsageWindow[]): UsageWindow[] {
 
 /**
  * セッションウィンドウを先頭に、割合を最大 2 件表示する
- *
- * 残りはダイアログに表示する
  */
 function compactPercentages(
 	windows: readonly UsageWindow[],
@@ -278,8 +268,6 @@ export function retainSubscriptionSelection(
 /**
  * 表示するプロバイダーは最大 1 件
  *
- * 選択が不明か、使用量がなければバッジを表示しない
- *
  * @param displays - プロバイダーごとの使用状況表示
  * @param current - 現在のプロバイダー
  * @returns 折りたたみ時に表示する 0 件または 1 件の一覧
@@ -311,9 +299,6 @@ export function expandedDisplays(
 
 /**
  * プロバイダーにログイン済みのアカウント
- *
- * 設定で指定された既定のアカウントを先頭に置く
- * サーバーが既定のアカウントを報告しなければ、クライアント側で既定フラグを補わない
  */
 function accountsOf(status: ProviderStatus | undefined): AccountStatus[] {
 	if (status === undefined || status.accounts.length === 0) {

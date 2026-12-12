@@ -2,9 +2,9 @@ import type {
 	ProviderPreferences,
 	SubagentSpeedTier,
 	SubscriptionTool,
-} from "../../settings/preferences-types.js";
-import type { SubscriptionsKey } from "../i18n/locales.js";
-import type { SubscriptionProvider } from "../types.js";
+} from "../../../settings/preferences-types.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { SubscriptionProvider } from "../../types.js";
 import type { AccountCatalogRow } from "./account-preferences.js";
 import { pruneDefaultContextOverrides } from "./model-filter.js";
 
@@ -36,8 +36,6 @@ export interface ModelEditorCatalog {
 
 /**
  * モデルエディターの未保存の変更
- *
- * 親ダイアログの保存操作 1 回でまとめて回収する
  */
 export interface ModelDraft {
 	settings?: ProviderPreferences;

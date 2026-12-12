@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { retainSubscriptionSelection } from "../lib/usage-badge-display.js";
+import { retainSubscriptionSelection } from "../lib/badge/usage-badge-display.js";
 import type {
 	ModelSelection,
 	SubscriptionUsageBadgeInjected,
-} from "../lib/usage-badge-types.js";
+} from "../lib/badge/usage-badge-types.js";
 
 const MODEL_POLL_INTERVAL_MS = 3000;
 

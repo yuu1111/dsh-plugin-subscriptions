@@ -1,13 +1,11 @@
 import {
 	antigravityQuotaApplies,
 	antigravityQuotaScope,
-} from "../../core/antigravity-model-id.js";
-import type { SubscriptionProvider, UsageWindow } from "../types.js";
+} from "../../../core/antigravity-model-id.js";
+import type { SubscriptionProvider, UsageWindow } from "../../types.js";
 
 /**
  * 絞り込みは表示用に限る
- *
- * クォータ判定やルーティングに使う元のスナップショットは削らない
  *
  * @param provider - 対象のプロバイダー
  * @param windows - 使用量ウィンドウの一覧

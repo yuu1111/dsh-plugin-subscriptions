@@ -1,5 +1,5 @@
 /**
- * 英語の文言（この対のキー集合の基準）
+ * 英語の文言
  */
 export const en = {
 	accountsManage: "Manage",

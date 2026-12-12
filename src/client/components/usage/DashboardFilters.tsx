@@ -3,13 +3,13 @@ import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import {
 	accountLabel,
 	type DashboardProviderEntry,
-} from "../../lib/usage-dashboard-helpers.js";
+} from "../../lib/dashboard/usage-dashboard-helpers.js";
 import {
 	formatCompactTokens,
 	providerDisplayName,
 	TRACKED_PROVIDERS,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 import type {
 	UsageDashboardAction,
 	UsageDashboardState,

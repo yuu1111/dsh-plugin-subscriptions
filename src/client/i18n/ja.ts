@@ -1,7 +1,7 @@
 import type { en } from "./en.js";
 
 /**
- * 日本語の文言（{@link en} のキーごとに1つずつ持つ）
+ * 日本語の文言
  */
 export const ja = {
 	accountsManage: "管理",

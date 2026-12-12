@@ -1,7 +1,10 @@
-import type { DashboardDailyBucket } from "../../usage/dashboard/dashboard-types.js";
-import type { TrackedProvider } from "../../usage/usage-schema.js";
-import type { KindOption, ViewMarker } from "../../usage/windows/view-types.js";
-import type { SubscriptionsKey } from "../i18n/locales.js";
+import type { DashboardDailyBucket } from "../../../usage/dashboard/dashboard-types.js";
+import type { TrackedProvider } from "../../../usage/usage-schema.js";
+import type {
+	KindOption,
+	ViewMarker,
+} from "../../../usage/windows/view-types.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
 
 /**
  * ローカライズ関数の型
@@ -279,8 +282,6 @@ export function quotaProgressTone(percent: number): "ok" | "warn" | "danger" {
 /**
  * クォータ周期の短い UTC 軸ラベル
  *
- * 5 時間ウィンドウは `11-22 14h`、週次・月次は `11-16`
- *
  * @param cycle - 対象サイクル
  * @returns 軸ラベル
  */
@@ -326,7 +327,6 @@ export function computeNiceTicks(maxValue: number, segments = 4): number[] {
 
 /**
  * 1 日のトークン数を 0 から 4 までのヒートマップの強度に分類する
- * 中程度の使用量の日も見分けられるよう、平方根でスケーリングする
  *
  * @param tokens - その日のトークン数
  * @param maxTokens - 期間内の最大トークン数

@@ -19,7 +19,7 @@ import {
 	formatRelativeDuration,
 	heatmapLevel,
 	quotaProgressTone,
-} from "../../src/client/lib/usage-format.js";
+} from "../../src/client/lib/usage/usage-format.js";
 import {
 	CLEAR_CONFIRM_OPEN,
 	clearConfirmReducer,

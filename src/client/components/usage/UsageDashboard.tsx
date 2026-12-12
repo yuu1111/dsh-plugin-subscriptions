@@ -1,7 +1,7 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useUsageDashboard } from "../../hooks/use-usage-dashboard.js";
-import { fallbackTranslate } from "../../lib/usage-dashboard-helpers.js";
-import type { Translate } from "../../lib/usage-format.js";
+import { fallbackTranslate } from "../../lib/dashboard/usage-dashboard-helpers.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import { CLEAR_CONFIRM_OPEN } from "../../state/usage-dashboard-state.js";
 import { usageDashboardCss } from "../../styles/usage-dashboard-styles.js";
 import { ClearUsageHistoryDialog } from "./ClearUsageHistoryDialog.js";

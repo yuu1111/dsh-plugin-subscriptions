@@ -1,10 +1,10 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isProviderDisabled, PROVIDERS } from "../lib/providers.js";
-import { dropStale, messageOf } from "../lib/section-helpers.js";
+import { isProviderDisabled, PROVIDERS } from "../lib/section/providers.js";
+import { dropStale, messageOf } from "../lib/section/section-helpers.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
-import { readUsageCache, subscribeUsage } from "../lib/usage-cache.js";
+import { readUsageCache, subscribeUsage } from "../lib/usage/usage-cache.js";
 import type {
 	ProviderStatus,
 	ProviderUsage,

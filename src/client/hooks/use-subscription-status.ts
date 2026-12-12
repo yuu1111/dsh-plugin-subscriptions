@@ -6,15 +6,18 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { PROVIDERS, sortedSubscriptionProviders } from "../lib/providers.js";
-import { POLL_INTERVAL_MS } from "../lib/section-constants.js";
+import {
+	PROVIDERS,
+	sortedSubscriptionProviders,
+} from "../lib/section/providers.js";
+import { POLL_INTERVAL_MS } from "../lib/section/section-constants.js";
 import {
 	captureProviderFocus,
 	messageOf,
 	restoreProviderFocus,
 	settledProviders,
 	withoutDeviceCode,
-} from "../lib/section-helpers.js";
+} from "../lib/section/section-helpers.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import type {
 	ProviderStatus,

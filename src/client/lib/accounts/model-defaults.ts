@@ -2,13 +2,11 @@ import type {
 	ModelDefaultView,
 	ProviderStatus,
 	SubscriptionProvider,
-} from "../types.js";
-import { PROVIDERS } from "./providers.js";
+} from "../../types.js";
+import { PROVIDERS } from "../section/providers.js";
 
 /**
  * 既定の努力度の一覧を展開したとき、名前の絞り込み欄を表示するモデル数のしきい値
- *
- * この数を超えなければ一覧を見渡せるため、絞り込み欄は出さない
  */
 export const MODEL_FILTER_THRESHOLD = 8;
 
@@ -25,12 +23,8 @@ export interface ModelDefaultsView {
 
 /**
  * プロバイダーのカタログと絞り込みの入力から、既定の努力度セクションの表示内容を組み立てる
- * 折りたたみ時の見出しに出す件数と絞り込みを DOM なしでテストできるよう、純粋関数にする
- * 努力度の段階が公開されているモデルだけを行に表示し、残りは件数だけを 1 行にまとめる
- * 表示名またはモデル ID で絞り込む
  *
  * @param models - プロバイダーのカタログにあるモデル
- *   読み込み中は undefined
  * @param filter - 絞り込み欄の入力値（ここで前後の空白を除いて小文字にする）
  * @returns セクションに表示する行と、見出しに表示する件数
  */
@@ -73,12 +67,6 @@ export interface ModelDefaultsFetchInput {
 /**
  * 既定の努力度のカタログを取得または再取得する必要があるか判定する
  *
- * 取得結果が空かどうかではなく、*取得を試みた時点*のシグネチャで判断する
- * `config.providers` で対象が絞られている場合や、一時的にカタログを利用できない場合は、空の応答も正当な結果だからだ
- *
- * 空を未取得とみなすと、この副作用が実行され続ける
- * シグネチャにはアカウントも含めるため、別のプロバイダーにログインすると再取得し、そのカードに古い結果を残さない
- *
  * @param input - 判定に必要な入力
  * @returns 呼び出し元が取得を始めるべきなら true
  */
@@ -98,9 +86,6 @@ export function shouldFetchModelDefaults(
 }
 
 /**
- * カタログの応答が依存するアカウントのシグネチャ
- *
- * アカウントが増減してシグネチャが変わると前回の応答は古くなるため、次にセクションを開いたときに再取得する
  *
  * @param statuses - プロバイダーごとの状態スナップショット
  * @returns アカウントが同じならレンダー間で変わらないシグネチャ文字列

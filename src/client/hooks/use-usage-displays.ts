@@ -3,14 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	DISPLAY_NAME_CHANGED,
 	type DisplayNameChange,
-} from "../lib/display-name-events.js";
-import { PROVIDER_NAMES } from "../lib/usage-badge-display.js";
-import { handlePollFailure, pollUsage } from "../lib/usage-badge-poll.js";
+} from "../lib/accounts/display-name-events.js";
+import { PROVIDER_NAMES } from "../lib/badge/usage-badge-display.js";
+import { handlePollFailure, pollUsage } from "../lib/badge/usage-badge-poll.js";
 import type {
 	ProviderUsageDisplay,
 	StatusResponse,
-} from "../lib/usage-badge-types.js";
-import { subscribeUsage } from "../lib/usage-cache.js";
+} from "../lib/badge/usage-badge-types.js";
+import { subscribeUsage } from "../lib/usage/usage-cache.js";
 import type { UsageBadgeMode } from "../state/usage-badge-preferences.js";
 import type { ProviderUsage, SubscriptionProvider } from "../types.js";
 

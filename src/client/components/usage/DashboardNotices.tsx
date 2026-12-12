@@ -1,5 +1,5 @@
-import { emptyDescKey } from "../../lib/usage-dashboard-helpers.js";
-import type { Translate } from "../../lib/usage-format.js";
+import { emptyDescKey } from "../../lib/dashboard/usage-dashboard-helpers.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import type {
 	UsageDashboardAction,
 	UsageDashboardState,

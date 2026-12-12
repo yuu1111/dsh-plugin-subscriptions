@@ -1,11 +1,11 @@
 import type {
 	DashboardRange,
 	UsageDashboardResponse,
-} from "../../usage/dashboard/dashboard-types.js";
-import { en } from "../i18n/en.js";
-import type { SubscriptionsKey } from "../i18n/locales.js";
-import type { UsageDashboardState } from "../state/usage-dashboard-state.js";
-import type { Translate } from "./usage-format.js";
+} from "../../../usage/dashboard/dashboard-types.js";
+import { en } from "../../i18n/en.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { UsageDashboardState } from "../../state/usage-dashboard-state.js";
+import type { Translate } from "../usage/usage-format.js";
 
 /**
  * 期間フィルターの選択肢

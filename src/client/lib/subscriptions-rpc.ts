@@ -3,16 +3,14 @@ import type {
 	RpcResult,
 } from "@deepseek-ai/dsh-api-remotes/client";
 import type { ProviderStatus, ProviderUsage } from "../types.js";
-import { failUsage, publishUsage, retainUsageAccounts } from "./usage-cache.js";
+import {
+	failUsage,
+	publishUsage,
+	retainUsageAccounts,
+} from "./usage/usage-cache.js";
 
 /**
  * Node 側では、すべてのエンドポイントを共有の `/api` チャネルに完全一致の POST ルート
- * （`/api/subscriptions-auth.<endpoint>`）として登録する
- *
- * ブラウザーからは `/api` チャネルにプレフィックス付きのエンドポイント名を渡して呼び出す
- *
- * 専用チャネルは使わない
- * dsh 0.1.5 以降、プラグインから `rpc.handle` で専用チャネルを登録できないため（`src/auth/rpc.ts` を参照）
  */
 const SUBSCRIPTIONS_AUTH_CHANNEL = "/api";
 const SUBSCRIPTIONS_AUTH_PREFIX = "subscriptions-auth.";
@@ -24,13 +22,11 @@ export class SubscriptionsAuthError extends Error {}
 
 /**
  * `subscriptions-auth` のエンドポイントを 1 つ呼び出し、処理結果から成功値を取り出す
- * 設定セクション、入力欄の速度切り替え、使用量バッジ、画像・動画のツールビューで共用する
  *
  * @param rpc - 接続の RPC 呼び出し口
  * @param endpoint - エンドポイント名（`status`, `usage`, `image`, ...）
  * @param payload - エンドポイントで定義されたリクエストのペイロード
  * @returns 成功時の値
- *   呼び出し元がエンドポイントの型にキャストする
  * @typeParam T - エンドポイントが返す成功値の型
  */
 export async function callSubscriptionsAuth<T>(

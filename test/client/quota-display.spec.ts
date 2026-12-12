@@ -15,7 +15,7 @@ import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js
 import {
 	readUsageCache,
 	subscribeUsage,
-} from "../../src/client/lib/usage-cache.js";
+} from "../../src/client/lib/usage/usage-cache.js";
 import { defined } from "../../src/core/defined.js";
 import { interpolate } from "../support/interpolate.js";
 

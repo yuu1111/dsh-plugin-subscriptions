@@ -5,7 +5,7 @@ import { UsageNavIcon } from "../components/common/UsageNavIcon.js";
 import { UsageDashboard } from "../components/usage/UsageDashboard.js";
 import { en } from "../i18n/en.js";
 import type { SubscriptionsKey } from "../i18n/locales.js";
-import type { Translate } from "../lib/usage-format.js";
+import type { Translate } from "../lib/usage/usage-format.js";
 import { usageDashboardCss } from "../styles/usage-dashboard-styles.js";
 import { SubscriptionsSection } from "./SubscriptionsSection.js";
 
@@ -75,10 +75,6 @@ function SettingsTabIcon({ size }: { size: number }) {
 
 /**
  * サブスクリプションをまとめたサイドバーページ
- *
- * 上部にアクセシビリティ対応のタブを配置する
- * - **使用量**（初期表示）：全プロバイダーを横断する詳細な分析ダッシュボード
- * - **設定**：OAuth でのアカウントログイン、クォータ上限、アカウントプール、プロキシの設定
  *
  * @param props - 注入された依存と初期タブ
  */

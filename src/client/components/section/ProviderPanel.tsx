@@ -1,5 +1,5 @@
-import { isProviderDisabled } from "../../lib/providers.js";
-import { dotColor, statusText } from "../../lib/section-helpers.js";
+import { isProviderDisabled } from "../../lib/section/providers.js";
+import { dotColor, statusText } from "../../lib/section/section-helpers.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type {

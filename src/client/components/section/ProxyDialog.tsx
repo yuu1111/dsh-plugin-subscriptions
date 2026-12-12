@@ -1,5 +1,8 @@
 import type { useProxySettings } from "../../hooks/use-proxy-settings.js";
-import { messageColor, proxyTestText } from "../../lib/section-helpers.js";
+import {
+	messageColor,
+	proxyTestText,
+} from "../../lib/section/section-helpers.js";
 import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type { SectionTranslate } from "./translate.js";
 

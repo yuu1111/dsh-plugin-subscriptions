@@ -7,13 +7,13 @@ import {
 	PAD_TOP,
 	PLOT_H,
 	xTickAnchor,
-} from "../../lib/active-window-chart-layout.js";
-import { cycleKey } from "../../lib/active-window-cycle.js";
+} from "../../lib/dashboard/active-window-chart-layout.js";
+import { cycleKey } from "../../lib/dashboard/active-window-cycle.js";
 import {
 	formatCompactTokens,
 	formatCycleAxisLabel,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 import { CycleBar, QuotaMarker } from "./ActiveWindowsChartMarks.js";
 
 const QUOTA_TICKS = [0, 25, 50, 75, 100] as const;

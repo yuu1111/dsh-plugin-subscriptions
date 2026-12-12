@@ -4,9 +4,9 @@ import { SubscriptionUsageBadge } from "../../src/client/components/badge/Subscr
 import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
 import { en } from "../../src/client/i18n/en.js";
 import { zh } from "../../src/client/i18n/zh.js";
-import { notifyDisplayNameChange } from "../../src/client/lib/display-name-events.js";
+import { notifyDisplayNameChange } from "../../src/client/lib/accounts/display-name-events.js";
+import type { SubscriptionUsageBadgeInjected } from "../../src/client/lib/badge/usage-badge-types.js";
 import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js";
-import type { SubscriptionUsageBadgeInjected } from "../../src/client/lib/usage-badge-types.js";
 import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
 import { noop } from "../../src/core/noop.js";

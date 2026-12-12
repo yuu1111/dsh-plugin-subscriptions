@@ -38,8 +38,6 @@ function promptFromArgs(args: ToolCallBlock["args"]): string | undefined {
 /**
  * 描画時に読み取る
  *
- * 監視対象の応答が変わると、ホストが準備中のツール呼び出しを再配信する
- *
  * @param block - 対象のツール呼び出しブロック
  * @returns プロンプトと参照数
  */

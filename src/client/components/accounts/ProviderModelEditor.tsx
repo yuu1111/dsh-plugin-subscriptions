@@ -14,14 +14,17 @@ import type {
 	ModelDraft,
 	ModelEditorCatalog,
 	ModelRow,
-} from "../../lib/model-editor-draft.js";
+} from "../../lib/accounts/model-editor-draft.js";
 import {
 	buildModelDraft,
 	modelDescriptionId,
 	parseContextWindows,
 	toolLabelKey,
-} from "../../lib/model-editor-draft.js";
-import { modelEditorState, savedModelIds } from "../../lib/model-filter.js";
+} from "../../lib/accounts/model-editor-draft.js";
+import {
+	modelEditorState,
+	savedModelIds,
+} from "../../lib/accounts/model-filter.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 import {
 	modelEditorActions as actions,

@@ -3,9 +3,9 @@ import {
 	keyedUsageWindows,
 	usageResetText,
 	usageWindowLabel,
-} from "../../lib/section-helpers.js";
-import { usageBarColor } from "../../lib/usage-bar.js";
-import { visibleUsageWindows } from "../../lib/usage-window-filter.js";
+} from "../../lib/section/section-helpers.js";
+import { usageBarColor } from "../../lib/usage/usage-bar.js";
+import { visibleUsageWindows } from "../../lib/usage/usage-window-filter.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { sectionStyles } from "../../styles/section-styles.js";
 import type {

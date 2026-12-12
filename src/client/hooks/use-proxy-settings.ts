@@ -1,7 +1,10 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useCallback, useEffect, useState } from "react";
 import type { SectionTranslate } from "../components/section/translate.js";
-import { messageOf, proxyPasswordField } from "../lib/section-helpers.js";
+import {
+	messageOf,
+	proxyPasswordField,
+} from "../lib/section/section-helpers.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import type { ProxyConfigView, ProxyTestResult } from "../types.js";
 

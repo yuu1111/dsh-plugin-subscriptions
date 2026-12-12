@@ -2,9 +2,6 @@ import type { CSSProperties } from "react";
 
 /**
  * ホストはクライアント用の JS バンドルを 1 つだけ読み込むため、小規模なスコープ付き
- * スタイルシートを別の CSS アセットにせず、ダイアログと同梱する
- *
- * 配置や寸法、テーマトークンはホストの settings-form と ui-primitives のコントロールに合わせる
  */
 const formScope = ":is(.dsh-subscription-manager, .dsh-subscriptions-settings)";
 

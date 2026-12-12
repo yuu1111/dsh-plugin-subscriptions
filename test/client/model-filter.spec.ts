@@ -11,7 +11,7 @@ import {
 	modelListState,
 	pruneDefaultContextOverrides,
 	savedModelIds,
-} from "../../src/client/lib/model-filter.js";
+} from "../../src/client/lib/accounts/model-filter.js";
 
 void test("a provider without rows reports provider-empty, not an empty filter result", () => {
 	assert.equal(modelListState(0, 0), "provider-empty");

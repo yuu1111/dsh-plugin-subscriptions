@@ -8,8 +8,11 @@ import {
 } from "react";
 import type { ProviderPreferences } from "../../settings/preferences-types.js";
 import type { SubscriptionsKey } from "../i18n/locales.js";
-import type { AccountManagerCatalog } from "../lib/account-manager-state.js";
-import { errorText, focusInAccount } from "../lib/account-manager-state.js";
+import type { AccountManagerCatalog } from "../lib/accounts/account-manager-state.js";
+import {
+	errorText,
+	focusInAccount,
+} from "../lib/accounts/account-manager-state.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import type { SubscriptionProvider } from "../types.js";
 

@@ -3,7 +3,6 @@ import { useLayoutEffect, useState } from "react";
 
 /**
  * ポータルをトリガーの上に配置し、ビューポート内に収まるよう位置を制限する
- * 上に収まらない場合はトリガーの下に配置する
  *
  * @param anchor - トリガー要素の矩形
  * @param panel - パネルの寸法

@@ -1,4 +1,4 @@
-import { proxyStatusText } from "../../lib/section-helpers.js";
+import { proxyStatusText } from "../../lib/section/section-helpers.js";
 import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type { ProxyConfigView } from "../../types.js";
 import type { SectionTranslate } from "./translate.js";

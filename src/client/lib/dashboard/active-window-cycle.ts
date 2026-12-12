@@ -1,4 +1,4 @@
-import type { DashboardActiveWindow } from "../../usage/dashboard/dashboard-types.js";
+import type { DashboardActiveWindow } from "../../../usage/dashboard/dashboard-types.js";
 import {
 	formatCycleTimeRange,
 	formatRelativeDuration,
@@ -6,7 +6,7 @@ import {
 	providerDisplayName,
 	quotaProgressTone,
 	type Translate,
-} from "./usage-format.js";
+} from "../usage/usage-format.js";
 
 const MAX_CHART_CYCLES = 24;
 

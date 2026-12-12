@@ -3,7 +3,7 @@ import { ja } from "./ja.js";
 import { zh } from "./zh.js";
 
 /**
- * Subscriptions 名前空間のキーのユニオン型（キー集合の基準は en）
+ * Subscriptions 名前空間のキーのユニオン型
  */
 export type SubscriptionsKey = keyof typeof en;
 

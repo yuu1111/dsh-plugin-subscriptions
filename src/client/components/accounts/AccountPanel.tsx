@@ -1,10 +1,10 @@
 import type { AccountPreferences } from "../../../settings/preferences-types.js";
-import type { AccountCatalogRow } from "../../lib/account-preferences.js";
+import type { AccountCatalogRow } from "../../lib/accounts/account-preferences.js";
 import {
 	accountModelRows,
 	accountPoolSelection,
-} from "../../lib/account-preferences.js";
-import type { Translate } from "../../lib/usage-format.js";
+} from "../../lib/accounts/account-preferences.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import { dialogLayout } from "../../styles/provider-settings-styles.js";
 
 const { border, stack, actions } = dialogLayout;

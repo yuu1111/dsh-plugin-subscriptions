@@ -2,12 +2,12 @@ import type {
 	ProviderPreferences,
 	SubagentSpeedTier,
 } from "../../../settings/preferences-types.js";
-import type { ModelRow } from "../../lib/model-editor-draft.js";
+import type { ModelRow } from "../../lib/accounts/model-editor-draft.js";
 import {
 	hasGrokContextOverride,
 	subagentSpeedOf,
-} from "../../lib/model-editor-draft.js";
-import type { Translate } from "../../lib/usage-format.js";
+} from "../../lib/accounts/model-editor-draft.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import {
 	modelEditorActions as actions,
 	modelEditorBorder as border,

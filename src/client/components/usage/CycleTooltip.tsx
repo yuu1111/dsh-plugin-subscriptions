@@ -6,14 +6,14 @@ import {
 	finitePercent,
 	quotaColor,
 	statusBadge,
-} from "../../lib/active-window-cycle.js";
+} from "../../lib/dashboard/active-window-cycle.js";
 import {
 	formatCompactTokens,
 	formatPercent,
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 
 /**
  * ツールチップに出すクォータ使用率の文言を作る

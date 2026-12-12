@@ -6,7 +6,7 @@ import {
 	providerDisplayName,
 	TRACKED_PROVIDERS,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 import type {
 	ClearConfirmState,
 	ProviderFilter,

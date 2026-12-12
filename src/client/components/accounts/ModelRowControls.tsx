@@ -1,11 +1,11 @@
 import type { SubagentSpeedTier } from "../../../settings/preferences-types.js";
-import type { ModelRow } from "../../lib/model-editor-draft.js";
-import { codexContextPlaceholder } from "../../lib/model-editor-draft.js";
+import type { ModelRow } from "../../lib/accounts/model-editor-draft.js";
+import { codexContextPlaceholder } from "../../lib/accounts/model-editor-draft.js";
 import {
 	contextWindowChoice,
 	formatWindowLabel,
-} from "../../lib/model-filter.js";
-import type { Translate } from "../../lib/usage-format.js";
+} from "../../lib/accounts/model-filter.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import { modelEditorActions as actions } from "../../styles/model-editor-styles.js";
 import { SettingHelp } from "../common/SettingHelp.js";
 

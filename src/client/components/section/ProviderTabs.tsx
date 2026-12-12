@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { dotColor, statusText } from "../../lib/section-helpers.js";
+import { dotColor, statusText } from "../../lib/section/section-helpers.js";
 import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type { ProviderStatus, SubscriptionProvider } from "../../types.js";
 import { SubscriptionTabs } from "../common/SubscriptionTabs.js";

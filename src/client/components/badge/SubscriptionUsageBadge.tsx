@@ -19,11 +19,11 @@ import {
 	expandedDisplays,
 	fallbackTranslate,
 	retainSubscriptionSelection,
-} from "../../lib/usage-badge-display.js";
+} from "../../lib/badge/usage-badge-display.js";
 import type {
 	SubscriptionUsageBadgeInjected,
 	Translate,
-} from "../../lib/usage-badge-types.js";
+} from "../../lib/badge/usage-badge-types.js";
 import {
 	useQuotaDisplayMode,
 	useUsageBadgeMode,

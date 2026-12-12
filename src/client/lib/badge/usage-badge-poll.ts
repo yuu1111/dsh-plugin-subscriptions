@@ -1,20 +1,20 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
-import { defined } from "../../core/defined.js";
+import { defined } from "../../../core/defined.js";
 import type {
 	AccountStatus,
 	ProviderStatus,
 	ProviderUsage,
 	SubscriptionProvider,
-} from "../types.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
+} from "../../types.js";
+import { callSubscriptionsAuth } from "../subscriptions-rpc.js";
+import { failUsage, readUsageCache } from "../usage/usage-cache.js";
+import { visibleUsageWindows } from "../usage/usage-window-filter.js";
 import { enabledBadgeRoster, PROVIDER_NAMES } from "./usage-badge-display.js";
 import type {
 	AccountUsageDisplay,
 	ProviderUsageDisplay,
 	StatusResponse,
 } from "./usage-badge-types.js";
-import { failUsage, readUsageCache } from "./usage-cache.js";
-import { visibleUsageWindows } from "./usage-window-filter.js";
 
 type BadgeRoster = ReturnType<typeof enabledBadgeRoster>;
 
@@ -40,8 +40,6 @@ function rosterKey(
 
 /**
  * ログアウトしたアカウントの最終取得値と失敗記録を捨てる
- *
- * 取得失敗と違い、ログアウトは確かな信号なので捨てる
  *
  * @param roster - 現在ログイン中のアカウント
  * @param lastKnown - アカウントごとの最終取得値

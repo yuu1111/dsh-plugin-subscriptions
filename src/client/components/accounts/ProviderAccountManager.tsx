@@ -13,8 +13,8 @@ import {
 	hasPendingChanges,
 	parseBudget,
 	resolveActiveAccount,
-} from "../../lib/account-manager-state.js";
-import { submitSettings } from "../../lib/account-settings-save.js";
+} from "../../lib/accounts/account-manager-state.js";
+import { submitSettings } from "../../lib/accounts/account-settings-save.js";
 import {
 	dialogLayout,
 	providerSettingsCss,

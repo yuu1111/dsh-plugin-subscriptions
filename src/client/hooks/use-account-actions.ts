@@ -5,7 +5,7 @@ import {
 	deviceCodeOf,
 	markProviderBusy,
 	messageOf,
-} from "../lib/section-helpers.js";
+} from "../lib/section/section-helpers.js";
 import {
 	callSubscriptionsAuth,
 	SubscriptionsAuthError,

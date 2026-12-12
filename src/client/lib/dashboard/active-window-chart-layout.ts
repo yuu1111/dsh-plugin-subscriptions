@@ -1,6 +1,6 @@
-import type { DashboardActiveWindow } from "../../usage/dashboard/dashboard-types.js";
+import type { DashboardActiveWindow } from "../../../usage/dashboard/dashboard-types.js";
+import { computeNiceTicks } from "../usage/usage-format.js";
 import { clampPercent } from "./active-window-cycle.js";
-import { computeNiceTicks } from "./usage-format.js";
 
 /**
  * グラフ全体の幅

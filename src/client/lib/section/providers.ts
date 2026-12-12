@@ -1,10 +1,8 @@
-import type { ProviderStatus, SubscriptionProvider } from "../types.js";
+import type { ProviderStatus, SubscriptionProvider } from "../../types.js";
 import { hasAccount } from "./section-helpers.js";
 
 /**
  * ページの表示順に並べたカードの表示情報
- *
- * 名前はブランド名なので翻訳しない
  */
 export const PROVIDERS: readonly [
 	{ id: SubscriptionProvider; name: string },

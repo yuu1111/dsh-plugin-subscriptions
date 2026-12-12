@@ -8,7 +8,7 @@ import {
 	PAD_TOP,
 	PLOT_H,
 	PLOT_W,
-} from "../../lib/active-window-chart-layout.js";
+} from "../../lib/dashboard/active-window-chart-layout.js";
 import {
 	type CycleKindFilter,
 	countWindowKinds,
@@ -16,8 +16,8 @@ import {
 	cycleKey,
 	selectActivePills,
 	selectChartCycles,
-} from "../../lib/active-window-cycle.js";
-import type { Translate } from "../../lib/usage-format.js";
+} from "../../lib/dashboard/active-window-cycle.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import { ActiveStrip } from "./ActiveStrip.js";
 import { ActiveWindowsChart } from "./ActiveWindowsChart.js";
 import { CycleInspector } from "./CycleInspector.js";

@@ -210,4 +210,3 @@ export function codexRequestBody(
 		...(fast ? { service_tier: CODEX_FAST_SERVICE_TIER } : {}),
 	};
 }
-

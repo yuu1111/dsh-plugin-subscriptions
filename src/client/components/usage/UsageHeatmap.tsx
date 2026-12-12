@@ -9,7 +9,7 @@ import {
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 
 interface Props {
 	days: readonly DashboardDailyBucket[];

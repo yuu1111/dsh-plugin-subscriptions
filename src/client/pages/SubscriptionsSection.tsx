@@ -17,8 +17,11 @@ import {
 	useResetDialog,
 } from "../hooks/use-reset-dialog.js";
 import { useSubscriptionStatus } from "../hooks/use-subscription-status.js";
-import { sortedSubscriptionProviders } from "../lib/providers.js";
-import { dashboardOpener, fallbackTranslate } from "../lib/section-helpers.js";
+import { sortedSubscriptionProviders } from "../lib/section/providers.js";
+import {
+	dashboardOpener,
+	fallbackTranslate,
+} from "../lib/section/section-helpers.js";
 import { useQuotaDisplayMode } from "../state/usage-badge-preferences.js";
 import { providerSettingsCss } from "../styles/provider-settings-styles.js";
 import { sectionStyles as styles } from "../styles/section-styles.js";
@@ -30,7 +33,6 @@ import type { SubscriptionsSectionProps } from "./section-props.js";
  *
  * @param props - スロットの注入用インターフェース（{@link SubscriptionsSectionInjected}）
  * @returns セクションの本体
- *   RPC インターフェースがなければ案内を表示する
  */
 export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const quotaMode = useQuotaDisplayMode();

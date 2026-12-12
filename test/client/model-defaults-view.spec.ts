@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ModelDefaultsFetchInput } from "../../src/client/lib/model-defaults.js";
+import type { ModelDefaultsFetchInput } from "../../src/client/lib/accounts/model-defaults.js";
 import {
 	deriveModelDefaultsView,
 	modelDefaultsSignature,
 	shouldFetchModelDefaults,
-} from "../../src/client/lib/model-defaults.js";
+} from "../../src/client/lib/accounts/model-defaults.js";
 import type {
 	ModelDefaultView,
 	ProviderStatus,

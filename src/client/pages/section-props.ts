@@ -2,7 +2,7 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { SubscriptionsKey } from "../i18n/locales.js";
 
 /**
- * {@link SubscriptionsSection} に注入する依存関係（スロット `inject`）
+ * {@link SubscriptionsSection} に注入する依存関係
  */
 export interface SubscriptionsSectionInjected {
 	rpc: ConnectionHandle["rpc"];
@@ -12,8 +12,6 @@ export interface SubscriptionsSectionInjected {
 
 /**
  * スロットの描画側が渡すプロパティ
- *
- * 描画時に共有プロパティの区切りがなくなるため、注入用インターフェースの各プロパティが同じ階層に並ぶ
  */
 export type SubscriptionsSectionProps =
 	Partial<SubscriptionsSectionInjected> & {

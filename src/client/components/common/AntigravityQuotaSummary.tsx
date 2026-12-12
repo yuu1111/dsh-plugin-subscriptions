@@ -4,7 +4,7 @@ import {
 } from "../../../core/antigravity-model-id.js";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
 import { withOccurrenceKeys } from "../../lib/stable-keys.js";
-import { usageBarColor } from "../../lib/usage-bar.js";
+import { usageBarColor } from "../../lib/usage/usage-bar.js";
 import {
 	type QuotaDisplayMode,
 	useQuotaDisplayMode,

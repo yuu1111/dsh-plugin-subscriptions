@@ -1,11 +1,11 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
-import type { SubscriptionsKey } from "../i18n/locales.js";
+import type { SubscriptionsKey } from "../../i18n/locales.js";
 import type {
 	ProviderStatus,
 	ProviderUsage,
 	SubscriptionProvider,
 	UsageWindow,
-} from "../types.js";
+} from "../../types.js";
 
 /**
  * セッションごとにスロットの `inject` で渡す依存関係

@@ -11,7 +11,7 @@ import { VideoGenerateToolview } from "../../src/client/components/toolviews/Vid
 import { en } from "../../src/client/i18n/en.js";
 import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
-import { createCurrentModelReader } from "../../src/client/lib/current-model-reader.js";
+import { createCurrentModelReader } from "../../src/client/lib/badge/current-model-reader.js";
 import {
 	collapsedDisplays,
 	compactSegment,
@@ -19,9 +19,9 @@ import {
 	expandedDisplays,
 	previewWindows,
 	retainSubscriptionSelection,
-} from "../../src/client/lib/usage-badge-display.js";
-import type { ProviderUsageDisplay } from "../../src/client/lib/usage-badge-types.js";
-import { visibleUsageWindows } from "../../src/client/lib/usage-window-filter.js";
+} from "../../src/client/lib/badge/usage-badge-display.js";
+import type { ProviderUsageDisplay } from "../../src/client/lib/badge/usage-badge-types.js";
+import { visibleUsageWindows } from "../../src/client/lib/usage/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
 import { defined } from "../../src/core/defined.js";
 import { interpolate } from "../support/interpolate.js";

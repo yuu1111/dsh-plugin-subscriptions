@@ -2,7 +2,7 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useRef, useState } from "react";
 import type { ResetConfirmation } from "../components/section/ResetConfirmDialog.js";
 import type { SectionTranslate } from "../components/section/translate.js";
-import { messageOf } from "../lib/section-helpers.js";
+import { messageOf } from "../lib/section/section-helpers.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import { useModalDialog } from "./use-modal-dialog.js";
 import type { useProviderUsage } from "./use-provider-usage.js";

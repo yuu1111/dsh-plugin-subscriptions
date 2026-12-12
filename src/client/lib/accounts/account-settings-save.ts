@@ -2,8 +2,10 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type {
 	AccountPreferences,
 	ProviderPreferences,
-} from "../../settings/preferences-types.js";
-import type { SubscriptionProvider } from "../types.js";
+} from "../../../settings/preferences-types.js";
+import type { SubscriptionProvider } from "../../types.js";
+import { callSubscriptionsAuth } from "../subscriptions-rpc.js";
+import type { Translate } from "../usage/usage-format.js";
 import type {
 	AccountManagerCatalog,
 	SettingsDrafts,
@@ -15,8 +17,6 @@ import {
 } from "./account-preferences.js";
 import { notifyDisplayNameChange } from "./display-name-events.js";
 import type { ModelDraft } from "./model-editor-draft.js";
-import { callSubscriptionsAuth } from "./subscriptions-rpc.js";
-import type { Translate } from "./usage-format.js";
 
 /**
  * 最新の設定へ入力欄とアカウントの変更を重ねて保存用の設定を作る

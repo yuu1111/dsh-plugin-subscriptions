@@ -3,8 +3,8 @@ import {
 	accountSelectValueOf,
 	hasVisibleUsageIn,
 	RANGES,
-} from "../../lib/usage-dashboard-helpers.js";
-import type { Translate } from "../../lib/usage-format.js";
+} from "../../lib/dashboard/usage-dashboard-helpers.js";
+import type { Translate } from "../../lib/usage/usage-format.js";
 import type {
 	UsageDashboardAction,
 	UsageDashboardState,
@@ -28,8 +28,6 @@ export interface UsageDashboardViewProps {
 
 /**
  * 表示に専念する副作用のないダッシュボード
- *
- * RPC やブラウザーの DOM がなくても SSR でテストできる
  */
 export function UsageDashboardView({
 	state,

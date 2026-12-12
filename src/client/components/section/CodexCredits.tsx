@@ -1,4 +1,4 @@
-import { resetActionBlock } from "../../lib/reset-action.js";
+import { resetActionBlock } from "../../lib/section/reset-action.js";
 import { sectionStyles } from "../../styles/section-styles.js";
 import type { ProviderUsage } from "../../types.js";
 import { creditBalanceText } from "../common/quota-display.js";

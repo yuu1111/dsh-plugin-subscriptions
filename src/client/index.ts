@@ -28,9 +28,9 @@ import {
 } from "./components/toolviews/VideoGenerateToolview.js";
 import type { SubscriptionsKey } from "./i18n/locales.js";
 import { subscriptionsLocales } from "./i18n/locales.js";
-import { createCurrentModelReader } from "./lib/current-model-reader.js";
+import { createCurrentModelReader } from "./lib/badge/current-model-reader.js";
+import type { SubscriptionUsageBadgeInjected } from "./lib/badge/usage-badge-types.js";
 import { fastCommandDescription } from "./lib/fast-command.js";
-import type { SubscriptionUsageBadgeInjected } from "./lib/usage-badge-types.js";
 import type { SubscriptionsPageInjected } from "./pages/SubscriptionsPage.js";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
 import { SubscriptionsSection } from "./pages/SubscriptionsSection.js";
@@ -60,7 +60,7 @@ export type {
 	UsageDashboardProps,
 } from "./components/usage/UsageDashboard.js";
 export type { SubscriptionsKey } from "./i18n/locales.js";
-export type { SubscriptionUsageBadgeInjected } from "./lib/usage-badge-types.js";
+export type { SubscriptionUsageBadgeInjected } from "./lib/badge/usage-badge-types.js";
 export type {
 	SubscriptionsPageInjected,
 	SubscriptionsPageProps,

@@ -2,9 +2,12 @@ import {
 	antigravityQuotaApplies,
 	antigravityQuotaScope,
 } from "../../../core/antigravity-model-id.js";
-import { previewWindows, windowLabel } from "../../lib/usage-badge-display.js";
-import type { Translate } from "../../lib/usage-badge-types.js";
-import { usageBarColor } from "../../lib/usage-bar.js";
+import {
+	previewWindows,
+	windowLabel,
+} from "../../lib/badge/usage-badge-display.js";
+import type { Translate } from "../../lib/badge/usage-badge-types.js";
+import { usageBarColor } from "../../lib/usage/usage-bar.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { useQuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { usageBadgeStyles as styles } from "../../styles/usage-badge-styles.js";

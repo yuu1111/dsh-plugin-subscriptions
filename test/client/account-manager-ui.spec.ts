@@ -7,7 +7,7 @@ import {
 	accountPoolSelection,
 	mergeAccountChanges,
 	mergeLatestAccounts,
-} from "../../src/client/lib/account-preferences.js";
+} from "../../src/client/lib/accounts/account-preferences.js";
 
 const models = [
 	{ id: "a", name: "Alpha" },

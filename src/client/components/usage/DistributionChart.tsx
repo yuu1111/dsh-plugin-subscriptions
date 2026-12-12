@@ -10,7 +10,7 @@ import {
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 import type { DistributionMode } from "../../state/usage-dashboard-state.js";
 import { TokenProgressBar } from "./TokenProgressBar.js";
 

@@ -6,7 +6,7 @@ import {
 	finitePercent,
 	quotaTone,
 	statusBadge,
-} from "../../lib/active-window-cycle.js";
+} from "../../lib/dashboard/active-window-cycle.js";
 import {
 	formatCompactTokens,
 	formatPercent,
@@ -15,7 +15,7 @@ import {
 	providerAccentColor,
 	providerDisplayName,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 
 /**
  * インスペクターのプロバイダー、アカウント、状態、期間、選択解除ボタンを描く

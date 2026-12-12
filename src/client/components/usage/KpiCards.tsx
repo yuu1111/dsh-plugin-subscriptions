@@ -1,9 +1,9 @@
-import type { DashboardSummary } from "../../lib/usage-dashboard-helpers.js";
+import type { DashboardSummary } from "../../lib/dashboard/usage-dashboard-helpers.js";
 import {
 	formatCompactTokens,
 	formatTokens,
 	type Translate,
-} from "../../lib/usage-format.js";
+} from "../../lib/usage/usage-format.js";
 
 interface KpiCardsProps {
 	summary: DashboardSummary;

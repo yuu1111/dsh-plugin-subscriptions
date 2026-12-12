@@ -2,8 +2,6 @@ import { useSyncExternalStore } from "react";
 
 /**
  * 表示だけを変える設定
- *
- * 認証情報やアカウント履歴は保存しない
  */
 export type UsageBadgeMode = "recent" | "hidden";
 
@@ -12,8 +10,6 @@ const MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
 
 /**
  * ブラウザーに保存した設定を読む
- *
- * ストレージへのアクセスが拒否されたら既定の表示を維持する
  *
  * @returns 現在の表示モード
  */
@@ -35,8 +31,6 @@ export function readUsageBadgeMode(): UsageBadgeMode {
 
 /**
  * 保存してから変更を通知する
- *
- * 書き込みが拒否された場合は、設定欄でその旨を知らせる
  *
  * @param mode - 保存する表示モード
  */
@@ -83,8 +77,6 @@ export function useUsageBadgeMode(): UsageBadgeMode {
 
 /**
  * バッジの表示・非表示とは独立した設定
- *
- * 既定では従来どおり使用済みの割合を表示する
  */
 export type QuotaDisplayMode = "used" | "remaining";
 
@@ -93,8 +85,6 @@ const QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
 
 /**
  * ブラウザーに保存した設定を読む
- *
- * ストレージへのアクセスが拒否されたら既定の表示を維持する
  *
  * @returns 現在の表示モード
  */
@@ -116,8 +106,6 @@ export function readQuotaDisplayMode(): QuotaDisplayMode {
 
 /**
  * 保存してから変更を通知する
- *
- * 書き込みが拒否された場合は、設定欄でその旨を知らせる
  *
  * @param mode - 保存する表示モード
  */
@@ -164,8 +152,6 @@ export function useQuotaDisplayMode(): QuotaDisplayMode {
 
 /**
  * サイドバーの起動項目を表示するかどうかの設定
- *
- * 非表示にしても消えるのはサイドバーの項目だけで、ページの登録は残るため、「設定 → Subscriptions」から開ける
  */
 export type SidebarEntryMode = "shown" | "hidden";
 
@@ -174,8 +160,6 @@ const SIDEBAR_EVENT = "dsh:subscriptions:sidebar-entry";
 
 /**
  * ブラウザーに保存した設定を読む
- *
- * ストレージへのアクセスが拒否されたら、起動項目は既定の表示のままにする
  *
  * @returns 現在のサイドバー表示モード
  */
@@ -197,8 +181,6 @@ export function readSidebarEntry(): SidebarEntryMode {
 
 /**
  * 保存してから変更を通知する
- *
- * 書き込みが拒否された場合は、設定欄でその旨を知らせる
  *
  * @param mode - 保存するサイドバー表示モード
  */

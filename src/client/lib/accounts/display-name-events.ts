@@ -1,4 +1,4 @@
-import type { SubscriptionProvider } from "../types.js";
+import type { SubscriptionProvider } from "../../types.js";
 
 /**
  * 保存に成功したら、クォータを再取得せずにマウント済みのビューへ通知する
