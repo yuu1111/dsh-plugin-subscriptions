@@ -20,7 +20,7 @@ export interface ResetConfirmation {
  * @returns モーダルダイアログ
  */
 export function ResetConfirmDialog(props: {
-	dialogRef: RefObject<HTMLDialogElement>;
+	dialogRef: RefObject<HTMLDialogElement | null>;
 	confirmation: ResetConfirmation | undefined;
 	accountLabel: string | undefined;
 	acknowledged: boolean;

@@ -32,7 +32,7 @@ export function useAccountCatalog(input: {
 }) {
 	const { provider, rpc, accountsVersion, dialog, initialize, t } = input;
 	const [selectedAccount, setSelectedAccount] = useState<string>();
-	const selectedAccountRef = useRef<string>();
+	const selectedAccountRef = useRef(selectedAccount);
 	selectedAccountRef.current = selectedAccount;
 	const tabRefs = useRef<Record<string, HTMLButtonElement>>({});
 	const restoreAccountFocus = useRef(false);

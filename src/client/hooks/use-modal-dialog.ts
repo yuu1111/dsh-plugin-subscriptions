@@ -8,7 +8,7 @@ import { useEffect } from "react";
  * @param open - ダイアログを表示するか
  */
 export function useModalDialog(
-	ref: RefObject<HTMLDialogElement>,
+	ref: RefObject<HTMLDialogElement | null>,
 	open: boolean,
 ): void {
 	useEffect(() => {

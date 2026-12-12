@@ -9,7 +9,7 @@ import type { SectionTranslate } from "./translate.js";
  * @returns モーダルダイアログ
  */
 export function AntigravityEnableDialog(props: {
-	dialogRef: RefObject<HTMLDialogElement>;
+	dialogRef: RefObject<HTMLDialogElement | null>;
 	open: boolean;
 	acknowledged: boolean;
 	busy: boolean;

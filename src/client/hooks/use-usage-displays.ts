@@ -41,7 +41,7 @@ export function useUsageDisplays(
 		new Map<SubscriptionProvider, { revision: number; name: string }>(),
 	);
 
-	const statusRef = useRef<StatusResponse>();
+	const statusRef = useRef<StatusResponse | undefined>(undefined);
 	const refresh = useCallback(
 		async (cacheOnly = false): Promise<void> => {
 			if (rpc === undefined) {

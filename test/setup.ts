@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+import { transformSync } from "esbuild";
 
 const require = createRequire(import.meta.url);
 const primitives = pathToFileURL(
@@ -25,17 +25,15 @@ registerHooks({
 			};
 		}
 		if (url.endsWith(".tsx") && url.includes("/node_modules/")) {
-			const { outputText } = ts.transpileModule(
-				readFileSync(fileURLToPath(url), "utf8"),
-				{
-					compilerOptions: {
-						jsx: ts.JsxEmit.ReactJSX,
-						module: ts.ModuleKind.ESNext,
-						target: ts.ScriptTarget.ES2022,
-					},
-				},
-			);
-			return { format: "module", source: outputText, shortCircuit: true };
+			const sourcefile = fileURLToPath(url);
+			const { code } = transformSync(readFileSync(sourcefile, "utf8"), {
+				sourcefile,
+				loader: "tsx",
+				jsx: "automatic",
+				format: "esm",
+				target: "es2022",
+			});
+			return { format: "module", source: code, shortCircuit: true };
 		}
 		return nextLoad(url, context);
 	},

@@ -40,8 +40,8 @@ export function badgePosition(
  */
 export function useBadgePosition(
 	open: boolean,
-	anchorRef: RefObject<HTMLElement>,
-	panelRef: RefObject<HTMLElement>,
+	anchorRef: RefObject<HTMLElement | null>,
+	panelRef: RefObject<HTMLElement | null>,
 	gap: number,
 	margin: number,
 ): { left: number; top: number } | null {
