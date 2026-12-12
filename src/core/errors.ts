@@ -185,8 +185,6 @@ export function parseRetryAfterMs(response: Response): number | undefined {
 /**
  * fetch が投げたエラーを分類する
  *
- * 呼び出し元による中止は ABORTED、無通信タイムアウトは TIMEOUT、それ以外（DNS、TLS、接続拒否）は原因をチェーンに残して TRANSPORT にする
- *
  * @param label - 診断情報の接頭辞に使うプロバイダー API 名
  * @param error - 投げられた値
  * @param watchdog - リクエストの無通信監視

@@ -26,9 +26,6 @@ import type {
 
 /**
  * undici 自身の fetch を DOM の fetch シグネチャーで型付けする
- *
- * undici の同梱型はより厳密で、Request に `duplex` が必須で `RequestInit.body` に null を許さず、プロバイダーのコードが渡す DOM の型とは互換性がない
- * 実行時のオブジェクトは Node が使う Web fetch と同じ実装
  */
 const dispatchFetch = undiciFetch as typeof fetch;
 
