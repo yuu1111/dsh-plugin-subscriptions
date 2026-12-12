@@ -392,9 +392,9 @@ void test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/accou
 void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard & clearUsageHistory(all)", async (t: TestContext) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-dashboard-rpc-"));
 	let clock = NOW - DAY_MS;
+	t.mock.method(Date, "now", () => clock);
 	const store = new WindowStore({
 		dir,
-		now: () => clock,
 		saveDelayMs: 2 ** 30,
 		advanceIntervalMs: 2 ** 30,
 	});
@@ -475,11 +475,8 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	await store.flush();
 
 	clock = NOW;
-	const controller = createUsageHistoryController(
-		service,
-		async (provider) =>
-			provider === "codex" ? [{ key: "acct-a", label: "a@example.com" }] : [],
-		() => clock,
+	const controller = createUsageHistoryController(service, async (provider) =>
+		provider === "codex" ? [{ key: "acct-a", label: "a@example.com" }] : [],
 	);
 
 	const ctx = new Context();

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { UsageService, type UsageStoreView } from "../../src/usage/service.js";
+import { nodeUsageFileSystem } from "../../src/usage/store/usage-files.js";
 import type { PreTrackingStatus } from "../../src/usage/tracking/pre-tracking.js";
 import {
 	createUsageHistoryController,
@@ -47,24 +48,44 @@ const makeView = (entries: WindowUsageEntry[]) => ({
 	preTracking: { state: "not-computed" as const },
 });
 
-void test("retry transparently leaves pending after first quota snapshot, without accepting arbitrary kinds or scopes", async () => {
+async function reader(
+	t: TestContext,
+	entries: UsageStoreView["entries"],
+	status?: () => Promise<PreTrackingStatus>,
+) {
+	const dir = await mkdtemp(join(tmpdir(), "usage-reader-"));
+	const store: UsageStoreView = {
+		dir,
+		ready: Promise.resolve(),
+		trackingStartedAt: started,
+		tracker: undefined,
+		entries,
+		unsavedDeltas: () => new Map(),
+		unsavedDayDeltas: () => new Map(),
+		clearedAt: () => undefined,
+		clearProvider: async () => {
+			throw new Error("unexpected clear");
+		},
+	};
+	const service = new UsageService({
+		store,
+		...(status ? { preTracking: { status } } : {}),
+	});
+	t.after(async () => {
+		service.dispose();
+		await rm(dir, { recursive: true, force: true });
+	});
+	return { dir, service };
+}
+
+void test("retry transparently leaves pending after first quota snapshot, without accepting arbitrary kinds or scopes", async (t) => {
 	let entries = [
 		row("pending", { kind: "pending", window0: "tracking-start" }),
 	];
-	const controller = createUsageHistoryController(
-		{
-			accounts: async () => ["fixture"],
-			summary: async () => ({ accounts: 1, earlierHistory: false }),
-			read: async (query) => ({
-				view: buildUsageView(makeView(entries), query),
-				errors: [],
-			}),
-			clear: async () => {
-				throw new Error("not called");
-			},
-		},
-		async () => [{ key: "fixture" }],
-	);
+	const { service } = await reader(t, () => entries);
+	const controller = createUsageHistoryController(service, async () => [
+		{ key: "fixture" },
+	]);
 	const payload = {
 		provider: "codex" as const,
 		account: "fixture",
@@ -94,45 +115,30 @@ void test("retry transparently leaves pending after first quota snapshot, withou
 });
 
 void test("another process clear marker invalidates previously shown provider totals and local memory rows before purge", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "usage-reader-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	const store: UsageStoreView = {
-		dir,
-		ready: Promise.resolve(),
-		trackingStartedAt: started,
-		tracker: undefined,
-		entries: () => [row("old")],
-		unsavedDeltas: () => new Map(),
-		unsavedDayDeltas: () => new Map(),
-		clearedAt: () => undefined,
-		clearProvider: async () => {
-			throw new Error("used only by the peer");
-		},
-	};
 	let reads = 0;
-	const service = new UsageService({
-		store,
-		preTracking: {
-			status: async () => {
-				reads++;
-				return {
-					state: "stored",
-					total: {
-						v: 2,
-						trackingStartedAt: started,
-						days: { "2026-11-20": { history: tokens(13) } },
-						models: { history: tokens(13) },
-					},
-				};
-			},
+	const { dir, service } = await reader(
+		t,
+		() => [row("old")],
+		async () => {
+			reads++;
+			return {
+				state: "stored",
+				total: {
+					v: 2,
+					trackingStartedAt: started,
+					days: { "2026-11-20": { history: tokens(13) } },
+					models: { history: tokens(13) },
+				},
+			};
 		},
-	});
-	t.after(() => service.dispose());
+	);
+	const controller = createUsageHistoryController(service, async () => []);
 	const query = { provider: "codex" as const, account: "fixture" };
-	const prior = (await service.read(query)).view;
-	assert.equal(prior.providerTotal.state, "stored");
-	assert.equal(prior.window?.models["fixture-model"]?.inputTokens, 5);
-	assert.equal((await service.summary("codex")).earlierHistory, true);
+	const prior = await controller.accountUsage(query);
+	assert.equal(prior.view.providerTotal.state, "stored");
+	assert.equal(prior.view.window?.models["fixture-model"]?.inputTokens, 5);
+	const repeated = await controller.accountUsage(query);
+	assert.equal(repeated.stored.earlierHistory, true);
 	assert.equal(reads, 1, "pre-clear provider total was reused");
 	const cutoff = started + 200;
 	await writeFile(
@@ -143,13 +149,13 @@ void test("another process clear marker invalidates previously shown provider to
 			clearedAt: { codex: cutoff },
 		}),
 	);
-	const view = (await service.read(query)).view;
+	const { view, accounts, stored } = await controller.accountUsage(query);
 	assert.deepEqual(view.providerTotal, { state: "cleared" });
 	assert.equal(view.clearedAt, cutoff);
 	assert.equal(view.window, undefined);
 	assert.equal(view.empty, "cleared");
-	assert.deepEqual(await service.accounts("codex"), []);
-	assert.deepEqual(await service.summary("codex"), {
+	assert.deepEqual(accounts, []);
+	assert.deepEqual(stored, {
 		accounts: 0,
 		earlierHistory: false,
 	});
@@ -192,36 +198,10 @@ void test("selected window merges day buckets by model, excluding repeated IDs a
 });
 
 void test("accountUsage uses single snapshot load and falls back to default account when a removed account disappears", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "usage-reader-snap-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	let readdirCalls = 0;
-	const store: UsageStoreView = {
-		dir,
-		ready: Promise.resolve(),
-		trackingStartedAt: started,
-		tracker: undefined,
-		entries: () => [row("active", { account: "logged-in" })],
-		unsavedDeltas: () => new Map(),
-		unsavedDayDeltas: () => new Map(),
-		clearedAt: () => undefined,
-		clearProvider: async () => {
-			throw new Error("unused");
-		},
-	};
-	const { nodeUsageFileSystem } = await import(
-		"../../src/usage/store/usage-files.js"
-	);
-	const service = new UsageService({
-		store,
-		fs: {
-			...nodeUsageFileSystem,
-			readdir: async (path) => {
-				readdirCalls++;
-				return nodeUsageFileSystem.readdir(path);
-			},
-		},
-	});
-	t.after(() => service.dispose());
+	const { service } = await reader(t, () => [
+		row("active", { account: "logged-in" }),
+	]);
+	const readdir = t.mock.method(nodeUsageFileSystem, "readdir");
 	const controller = createUsageHistoryController(service, async () => [
 		{ key: "logged-in", label: "in@example.com" },
 	]);
@@ -230,7 +210,7 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 		account: "removed-after-clear",
 	});
 	assert.equal(
-		readdirCalls,
+		readdir.mock.callCount(),
 		1,
 		"accountUsage must load provider files only once per request",
 	);
@@ -243,27 +223,12 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 });
 
 void test("a newly computed before-tracking total appears without a restart", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "usage-reader-pre-tracking-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	const store: UsageStoreView = {
-		dir,
-		ready: Promise.resolve(),
-		trackingStartedAt: started,
-		tracker: undefined,
-		entries: () => [],
-		unsavedDeltas: () => new Map(),
-		unsavedDayDeltas: () => new Map(),
-		clearedAt: () => undefined,
-		clearProvider: async () => {
-			throw new Error("not called");
-		},
-	};
 	let total: PreTrackingStatus = { state: "not-computed" };
-	const service = new UsageService({
-		store,
-		preTracking: { status: async () => total },
-	});
-	t.after(() => service.dispose());
+	const { service } = await reader(
+		t,
+		() => [],
+		async () => total,
+	);
 
 	assert.equal((await service.snapshot("codex")).total.state, "not-computed");
 	total = {

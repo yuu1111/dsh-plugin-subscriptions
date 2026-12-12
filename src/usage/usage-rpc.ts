@@ -5,7 +5,6 @@ import type {
 } from "./dashboard/dashboard-types.js";
 import { buildUsageDashboard } from "./dashboard/usage-dashboard.js";
 import type {
-	AccountUsageQuery,
 	ClearResult,
 	ProviderUsageSnapshot,
 	UsageService,
@@ -132,13 +131,6 @@ function checkReported(view: UsageView, payload: AccountUsagePayload): void {
 	}
 }
 
-type UsageServiceFace = Pick<
-	UsageService,
-	"read" | "accounts" | "summary" | "clear"
-> & {
-	snapshot?: (provider: TrackedProvider) => Promise<ProviderUsageSnapshot>;
-};
-
 type SnapshotFn = (provider: TrackedProvider) => Promise<ProviderUsageSnapshot>;
 
 /**
@@ -244,53 +236,12 @@ async function accountUsageFromSnapshot(
 }
 
 /**
- * 保存済みの使用量を読んでアカウント単位の使用量を組み立てる
- *
- * @param service - 使用量を読むサービス
- * @param loggedInAccounts - プロバイダーのログイン済みアカウントを返す関数
- * @param payload - アカウント単位の使用量のペイロード
- * @returns アカウント単位の使用量の応答
- */
-async function accountUsageFromRead(
-	service: UsageServiceFace,
-	loggedInAccounts: (provider: TrackedProvider) => Promise<LoggedInAccount[]>,
-	payload: AccountUsagePayload,
-): Promise<AccountUsageResponse> {
-	const [loggedIn, storedAccounts] = await Promise.all([
-		loggedInAccounts(payload.provider),
-		service.accounts(payload.provider),
-	]);
-	const accounts = usageAccounts(loggedIn, storedAccounts);
-	const account = selectAccount(accounts, payload.account);
-	const query: AccountUsageQuery = {
-		provider: payload.provider,
-		account: account ?? NO_ACCOUNT,
-		...viewQueryOf(payload),
-	};
-	const [{ view, errors }, stored] = await Promise.all([
-		service.read(query),
-		service.summary(payload.provider),
-	]);
-	checkReported(view, payload);
-	return {
-		provider: payload.provider,
-		...(account === undefined ? {} : { account }),
-		accounts,
-		view,
-		stored,
-		errors,
-	};
-}
-
-/**
  * 全プロバイダーの履歴を消去し、失敗は集めて返す
  *
  * @param service - 使用量のサービス
  * @returns 最も新しい消去時刻と、集めたエラー
  */
-async function clearAllProviders(
-	service: UsageServiceFace,
-): Promise<ClearResult> {
+async function clearAllProviders(service: UsageService): Promise<ClearResult> {
 	const errors: string[] = [];
 	let clearedAt: number | undefined;
 	let firstFailure: unknown;
@@ -333,32 +284,28 @@ function failureOf(failure: unknown): Error {
  *
  * @param service - 使用量を読み込むサービス
  * @param loggedInAccounts - プロバイダーのログイン済みアカウント
- * @param now - ダッシュボードのテストで実行時刻に依存しないよう、時計を差し替えるためのオプション
  * @returns 使用量履歴のコントローラー
  */
 export function createUsageHistoryController(
-	service: UsageServiceFace,
+	service: UsageService,
 	loggedInAccounts: (provider: TrackedProvider) => Promise<LoggedInAccount[]>,
-	now: () => number = Date.now,
 ): UsageHistoryController {
+	const snapshot = service.snapshot.bind(service);
 	return {
 		async usageDashboard(payload) {
-			if (service.snapshot === undefined) {
-				throw new Error("usage dashboard requires UsageService.snapshot");
-			}
-			const snapshotFn = service.snapshot.bind(service);
 			const providerInputs = await Promise.all(
 				USAGE_TRACKED_PROVIDERS.map((provider) =>
-					dashboardProviderInput(snapshotFn, loggedInAccounts, provider),
+					dashboardProviderInput(snapshot, loggedInAccounts, provider),
 				),
 			);
+			const now = Date.now();
 			const trackingStartedAt = providerInputs.reduce(
 				(min, item) => Math.min(min, item.trackingStartedAt),
-				providerInputs[0]?.trackingStartedAt ?? now(),
+				providerInputs[0]?.trackingStartedAt ?? now,
 			);
 			return buildUsageDashboard(
 				{
-					now: now(),
+					now,
 					trackingStartedAt,
 					providers: providerInputs,
 				},
@@ -366,15 +313,8 @@ export function createUsageHistoryController(
 			);
 		},
 
-		async accountUsage(payload) {
-			if (service.snapshot !== undefined) {
-				return accountUsageFromSnapshot(
-					service.snapshot.bind(service),
-					loggedInAccounts,
-					payload,
-				);
-			}
-			return accountUsageFromRead(service, loggedInAccounts, payload);
+		accountUsage(payload) {
+			return accountUsageFromSnapshot(snapshot, loggedInAccounts, payload);
 		},
 
 		async clearUsageHistory(provider) {

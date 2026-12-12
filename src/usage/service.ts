@@ -17,19 +17,16 @@ import {
 	errorCode,
 	nodeUsageFileSystem,
 	readOptional,
-	type UsageFileSystem,
 } from "./store/usage-files.js";
 import type { WindowStore } from "./store/window-store.js";
 import type {
 	PreTracking,
 	PreTrackingStatus,
 } from "./tracking/pre-tracking.js";
-import type { UsageView, ViewQuery } from "./windows/view-types.js";
 import type {
 	ObservedWindow,
 	WindowUsageEntry,
 } from "./windows/window-types.js";
-import { buildUsageView } from "./windows/window-view.js";
 
 /**
  * 使用量サービスがウィンドウストアに求める機能
@@ -53,23 +50,6 @@ export type UsageStoreView = Pick<
 export interface UsageServiceOptions {
 	store: UsageStoreView;
 	preTracking?: Pick<PreTracking, "status">;
-	fs?: UsageFileSystem;
-}
-
-/**
- * アカウント単位の使用量を問い合わせる条件
- */
-export interface AccountUsageQuery extends ViewQuery {
-	provider: TrackedProvider;
-	account: string;
-}
-
-/**
- * アカウント単位の使用量の表示と読み取り時の異常
- */
-export interface AccountUsageResult {
-	view: UsageView;
-	errors: string[];
 }
 
 /**
@@ -122,7 +102,6 @@ interface Loaded {
 export class UsageService {
 	private readonly store: UsageStoreView;
 	private readonly preTracking: Pick<PreTracking, "status"> | undefined;
-	private readonly fs: UsageFileSystem;
 	private readonly caches = new Map<TrackedProvider, ProviderCache>();
 	private readonly generations = new Map<TrackedProvider, number>();
 	private disposed = false;
@@ -130,7 +109,6 @@ export class UsageService {
 	constructor(options: UsageServiceOptions) {
 		this.store = options.store;
 		this.preTracking = options.preTracking;
-		this.fs = options.fs ?? nodeUsageFileSystem;
 	}
 
 	async snapshot(provider: TrackedProvider): Promise<ProviderUsageSnapshot> {
@@ -160,44 +138,6 @@ export class UsageService {
 			observed: (account) =>
 				this.store.tracker?.observedWindows(provider, account) ?? [],
 		};
-	}
-
-	async read(query: AccountUsageQuery): Promise<AccountUsageResult> {
-		const { provider, account, ...viewQuery } = query;
-		const snap = await this.snapshot(provider);
-		const view = buildUsageView(
-			{
-				provider,
-				account,
-				entries: snap.entries,
-				observed: snap.observed(account),
-				trackingStartedAt: snap.trackingStartedAt,
-				...(snap.clearedAt === undefined ? {} : { clearedAt: snap.clearedAt }),
-				preTracking: snap.total,
-			},
-			viewQuery,
-		);
-		return { view, errors: snap.errors };
-	}
-
-	async accounts(provider: TrackedProvider): Promise<string[]> {
-		return [
-			...new Set((await this.visible(provider)).map((entry) => entry.account)),
-		].sort();
-	}
-
-	async summary(provider: TrackedProvider): Promise<StoredSummary> {
-		const { entries, total, clearedAt } = await this.load(provider);
-		return summarizeStored(entries, total, clearedAt);
-	}
-
-	private async visible(
-		provider: TrackedProvider,
-	): Promise<WindowUsageEntry[]> {
-		const { entries, clearedAt } = await this.load(provider);
-		return entries.filter(
-			(entry) => entry.countedFrom >= (clearedAt ?? Number.NEGATIVE_INFINITY),
-		);
 	}
 
 	async clear(provider: TrackedProvider): Promise<ClearResult> {
@@ -306,7 +246,7 @@ export class UsageService {
 		const local = this.store.clearedAt(provider);
 		try {
 			const raw = await readOptional(
-				this.fs,
+				nodeUsageFileSystem,
 				join(this.store.dir, USAGE_FILES.meta),
 			);
 			const shared =
@@ -363,7 +303,7 @@ export class UsageService {
 		const dir = join(this.store.dir, provider);
 		let listed: string[];
 		try {
-			listed = await this.fs.readdir(dir);
+			listed = await nodeUsageFileSystem.readdir(dir);
 		} catch (error) {
 			return {
 				entries: [],
@@ -409,12 +349,12 @@ export class UsageService {
 		cached: CachedFile | undefined,
 	): Promise<CachedFile | undefined> {
 		try {
-			const stat = await this.fs.stat(path);
+			const stat = await nodeUsageFileSystem.stat(path);
 			const key = `${stat.mtimeMs}:${stat.ctimeMs ?? ""}:${stat.size ?? ""}`;
 			if (cached?.key === key) {
 				return cached;
 			}
-			const text = await readOptional(this.fs, path);
+			const text = await readOptional(nodeUsageFileSystem, path);
 			if (text === undefined) {
 				return undefined;
 			}
@@ -447,7 +387,7 @@ export class UsageService {
 		const label = `${provider}/${USAGE_FILES.preTracking}`;
 		try {
 			const text = await readOptional(
-				this.fs,
+				nodeUsageFileSystem,
 				join(this.store.dir, provider, USAGE_FILES.preTracking),
 			);
 			if (
