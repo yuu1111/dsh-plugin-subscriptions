@@ -80,7 +80,6 @@ function summarizeTarget(
 
 /**
  * プロバイダー 1 件または全件の保存済み使用履歴を消去する確認ダイアログ
- * Usage Dashboard ページから直接開き、別のダイアログ内からは開かない
  */
 export function ClearUsageHistoryDialog({
 	target,
