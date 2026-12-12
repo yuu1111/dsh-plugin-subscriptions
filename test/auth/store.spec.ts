@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { accountKeyOf } from "../../src/auth/account-resolve.js";
@@ -17,7 +24,7 @@ import {
 	saveAccountSession,
 	setDefaultAccount,
 } from "../../src/auth/store.js";
-import { loadStore } from "../../src/auth/store-read.js";
+import { authFilePath, loadStore } from "../../src/auth/store-read.js";
 import { defined } from "../../src/core/defined.js";
 import { isRecord } from "../../src/core/is-record.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
@@ -473,6 +480,33 @@ void test("the first account is the default; deleting it shifts the badge", asyn
 		() => assert.fail("setDefault of an unknown account must throw"),
 		(error: unknown) => assert.match(String(error), /no claude account/),
 	);
+});
+
+void test("an old router auth file is neither loaded nor moved", async () => {
+	const home = dirname(storePath());
+	const oldPath = join(home, "plugins", "router", "auth.json");
+	const currentPath = join(home, "plugins", "subscriptions", "auth.json");
+	const account = accountKeyOf("claude", CLAUDE);
+	const saved = JSON.stringify({
+		claude: { default: account, accounts: { [account]: CLAUDE } },
+	});
+	mkdirSync(dirname(oldPath), { recursive: true });
+	writeFileSync(oldPath, saved, { mode: 0o600 });
+
+	const previousHome = process.env.DSH_HOME;
+	process.env.DSH_HOME = home;
+	try {
+		assert.equal(authFilePath(), currentPath);
+		assert.deepEqual(await listAccounts("claude"), []);
+		assert.equal(readFileSync(oldPath, "utf8"), saved);
+		assert.equal(existsSync(currentPath), false);
+	} finally {
+		if (previousHome === undefined) {
+			delete process.env.DSH_HOME;
+		} else {
+			process.env.DSH_HOME = previousHome;
+		}
+	}
 });
 
 void test("a single-account store migrates on read, preserving every field", async () => {

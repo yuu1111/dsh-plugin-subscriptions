@@ -6,6 +6,10 @@ Fork of [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subsc
 
 DeepSeek Harness `0.2.2-rc.2` or later.
 
+## Upgrading from the router plugin
+
+The plugin no longer imports `plugins/router/auth.json` from the DSH home directory. If you only have credentials at that path, sign in again. The old file is left untouched.
+
 ## License
 
 [MIT](LICENSE)

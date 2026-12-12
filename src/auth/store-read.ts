@@ -1,4 +1,4 @@
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { isRecord } from "../core/is-record.js";
 import { parseJsonText } from "../core/json-text.js";
@@ -10,7 +10,6 @@ import {
 	type SessionMap,
 	type StoredSession,
 } from "./session-types.js";
-import { writeStore } from "./store-write.js";
 
 /**
  * 認証ストアファイルの絶対パス
@@ -19,15 +18,6 @@ import { writeStore } from "./store-write.js";
  */
 export function authFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "auth.json");
-}
-
-/**
- * プラグインの改名前に使っていたストアの保存先
- *
- * 初回の読み取り時に移行する
- */
-function legacyAuthFilePath(): string {
-	return dshHomePath("plugins", "router", "auth.json");
 }
 
 function isNotFound(error: unknown): boolean {
@@ -51,24 +41,10 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
 	try {
 		text = await readFile(path, "utf8");
 	} catch (error) {
-		if (!isNotFound(error)) {
-			throw error;
-		}
-		if (path !== authFilePath()) {
+		if (isNotFound(error)) {
 			return {};
 		}
-		try {
-			text = await readFile(legacyAuthFilePath(), "utf8");
-		} catch (legacyError) {
-			if (isNotFound(legacyError)) {
-				return {};
-			}
-			throw legacyError;
-		}
-		const migrated = parseStore(text, legacyAuthFilePath());
-		await writeStore(migrated, path);
-		await rm(legacyAuthFilePath(), { force: true });
-		return migrated;
+		throw error;
 	}
 	return parseStore(text, path);
 }
