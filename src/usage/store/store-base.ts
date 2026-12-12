@@ -7,7 +7,6 @@ import {
 	USAGE_DIR_SEGMENTS,
 	USAGE_FILES,
 	USAGE_LOCK_STALE_MS,
-	USAGE_SAVE_DELAY_MS,
 	USAGE_TRACKED_PROVIDERS,
 } from "../constants.js";
 import type { DaySums, ModelSums, UsageMeta } from "../usage-schema.js";
@@ -18,7 +17,6 @@ import type { Aggregate, Held, WindowStoreOptions } from "./store-types.js";
 import { getOrCreate } from "./store-util.js";
 import {
 	nodeUsageFileSystem,
-	type UsageFileSystem,
 	type UsageLock,
 	usageLock,
 	usageLockWaitMs,
@@ -30,11 +28,8 @@ import {
 export abstract class StoreBase {
 	readonly dir: string;
 	readonly ready: Promise<void>;
-	protected readonly fs: UsageFileSystem;
-	protected readonly now: () => number;
+	protected readonly fs = nodeUsageFileSystem;
 	protected readonly warn: (message: string) => void;
-	protected readonly saveDelayMs: number;
-	protected readonly lockStaleMs: number;
 	protected live: WindowTracker | undefined;
 	protected meta: UsageMeta | undefined;
 	protected readonly early: (() => void)[] = [];
@@ -68,12 +63,8 @@ export abstract class StoreBase {
 
 	constructor(options: WindowStoreOptions = {}) {
 		this.dir = options.dir ?? dshHomePath(...USAGE_DIR_SEGMENTS);
-		this.fs = options.fs ?? nodeUsageFileSystem;
-		this.now = options.now ?? Date.now;
 		this.warn = options.onWarn ?? (() => undefined);
-		this.saveDelayMs = options.saveDelayMs ?? USAGE_SAVE_DELAY_MS;
-		this.lockStaleMs = options.lockStaleMs ?? USAGE_LOCK_STALE_MS;
-		const startedAt = this.now();
+		const startedAt = Date.now();
 		this.ready = this.load(startedAt)
 			.catch((error) => {
 				this.live = undefined;
@@ -85,10 +76,9 @@ export abstract class StoreBase {
 					run();
 				}
 			});
-		const interval = options.advanceIntervalMs ?? USAGE_ADVANCE_INTERVAL_MS;
 		this.advanceTimer = setInterval(() => {
 			this.advance();
-		}, interval);
+		}, USAGE_ADVANCE_INTERVAL_MS);
 		this.advanceTimer.unref?.();
 	}
 
@@ -173,11 +163,11 @@ export abstract class StoreBase {
 	}
 
 	protected lockWaitMs(): number {
-		return usageLockWaitMs(this.lockStaleMs);
+		return usageLockWaitMs(USAGE_LOCK_STALE_MS);
 	}
 
 	protected lock(name: string): UsageLock {
-		return usageLock(this.fs, this.dir, name, this.now, this.lockStaleMs);
+		return usageLock(this.fs, this.dir, name, Date.now, USAGE_LOCK_STALE_MS);
 	}
 
 	protected providerDir(provider: TrackedProvider): string {

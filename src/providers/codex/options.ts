@@ -24,7 +24,7 @@ export interface CodexAdapterOptions {
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
 	accountCatalogStore?: (account: string) => CatalogPersistence;
-	discoveryTimeoutMs?: number;
+
 	rateLimit?: RateLimitWait;
 
 	defaultEffortOf?: (model: string) => string | undefined;

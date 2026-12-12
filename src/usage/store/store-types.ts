@@ -1,17 +1,11 @@
 import type { SeriesState, WindowUsageEntry } from "../windows/window-types.js";
-import type { UsageFileSystem } from "./usage-files.js";
 
 /**
  * WindowStore の生成オプション
  */
 export interface WindowStoreOptions {
 	dir?: string;
-	fs?: UsageFileSystem;
-	now?: () => number;
 	onWarn?: (message: string) => void;
-	saveDelayMs?: number;
-	lockStaleMs?: number;
-	advanceIntervalMs?: number;
 }
 
 /**

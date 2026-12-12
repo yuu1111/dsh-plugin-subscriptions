@@ -806,7 +806,8 @@ void test("parseVideoStartResponse / parseVideoStatusResponse", () => {
 	);
 });
 
-void test("video_generate execute: submit, poll to done, download and save", async () => {
+void test("video_generate execute: submit, poll to done, download and save", async (t) => {
+	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
 	const dir = mkdtempSync(join(tmpdir(), "subscriptions-videos-"));
 	const mp4 = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]);
 	const { fetchFn, requests } = sequenceFetch([
@@ -825,12 +826,24 @@ void test("video_generate execute: submit, poll to done, download and save", asy
 		tokens: memoryTokens(grokSession),
 		fetchFn,
 		videosDir: dir,
-		pollIntervalMs: 0,
 	});
-	const value = (await tool.execute(
+	const result = tool.execute(
 		{ prompt: "a crashing wave", duration: 8, resolution: "720p" },
 		fakeExec(),
-	)) as { path: string; url: string; duration?: number };
+	);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	t.mock.timers.tick(2_999);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	assert.equal(requests.length, 1);
+	t.mock.timers.tick(1);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	assert.equal(requests.length, 2);
+	t.mock.timers.tick(3_000);
+	const value = (await result) as {
+		path: string;
+		url: string;
+		duration?: number;
+	};
 	assert.ok(value.path.startsWith(dir));
 	assert.ok(value.path.endsWith(".mp4"));
 	assert.equal(value.url, "https://vidgen.x.ai/v.mp4");
@@ -851,7 +864,8 @@ void test("video_generate execute: submit, poll to done, download and save", asy
 	assert.equal(requests[3]?.url, "https://vidgen.x.ai/v.mp4");
 });
 
-void test("video_generate execute: failed status, poll timeout, error status, logged-out", async () => {
+void test("video_generate execute: failed status, poll timeout, error status, logged-out", async (t) => {
+	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
 	const dir = mkdtempSync(join(tmpdir(), "subscriptions-videos-"));
 	const failed = createVideoGenerateTool({
 		tokens: memoryTokens(grokSession),
@@ -863,12 +877,15 @@ void test("video_generate execute: failed status, poll timeout, error status, lo
 			),
 		]).fetchFn,
 		videosDir: dir,
-		pollIntervalMs: 0,
 	});
-	await assert.rejects(
+	const failure = assert.rejects(
 		() => failed.execute({ prompt: "x" }, fakeExec()),
 		/failed \(request req-2\): moderated/,
 	);
+
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	t.mock.timers.tick(3_000);
+	await failure;
 
 	const timedOut = createVideoGenerateTool({
 		tokens: memoryTokens(grokSession),
@@ -877,13 +894,14 @@ void test("video_generate execute: failed status, poll timeout, error status, lo
 			new Response(JSON.stringify({ status: "pending" }), { status: 200 }),
 		]).fetchFn,
 		videosDir: dir,
-		pollIntervalMs: 0,
-		maxWaitMs: 0,
 	});
-	await assert.rejects(
+	const timeout = assert.rejects(
 		() => timedOut.execute({ prompt: "x" }, fakeExec()),
-		/timed out/,
+		/timed out after 600000ms waiting for request req-3/,
 	);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	t.mock.timers.tick(600_000);
+	await timeout;
 
 	const rateLimited = createVideoGenerateTool({
 		tokens: memoryTokens(grokSession),

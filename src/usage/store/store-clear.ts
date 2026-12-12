@@ -15,7 +15,7 @@ import { errorCode, writeAtomic } from "./usage-files.js";
  */
 export abstract class StoreClear extends StoreWrite {
 	protected async clear(provider: TrackedProvider): Promise<void> {
-		const at = this.now();
+		const at = Date.now();
 		const release = await this.acquireMetaLock();
 		try {
 			const meta = (await this.readMeta()) ?? this.meta;

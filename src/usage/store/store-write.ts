@@ -48,7 +48,7 @@ export abstract class StoreWrite extends StoreRead {
 			return [];
 		}
 		for (const provider of this.changedProviders(() => {
-			tracker.advance(this.now());
+			tracker.advance(Date.now());
 		})) {
 			this.dirty.add(provider);
 		}
@@ -106,7 +106,7 @@ export abstract class StoreWrite extends StoreRead {
 			return;
 		}
 		this.meta.clearedAt[provider] = clearedAt;
-		const at = this.now();
+		const at = Date.now();
 		const closing = this.closingOf(provider);
 		for (const entry of [...tracker.entries(provider), ...closing.values()]) {
 			if (entry.countedFrom < clearedAt) {

@@ -2710,7 +2710,6 @@ void test("listModels keeps a healthy account catalog when the default account i
 		tokens: memoryAccounts({ expired, good }),
 		discovery: true,
 		fetchFn,
-		discoveryTimeoutMs: 50,
 	});
 	const models = await adapter.listModels("codex");
 	assert.ok(
@@ -2859,7 +2858,11 @@ void test("resolveModel and Speed use a non-default account catalog for a model 
 	assert.deepEqual(await adapter.fastCapableModels(), ["gpt-5.6-sol"]);
 });
 
-void test("listModels sits out a hanging non-default account instead of blocking the picker", async () => {
+void test("listModels sits out a hanging non-default account instead of blocking the picker", async (t) => {
+	const timeout = AbortSignal.timeout.bind(AbortSignal);
+	t.mock.method(AbortSignal, "timeout", (ms: number) =>
+		timeout(ms === 10_000 ? 20 : ms),
+	);
 	const plus = { ...codexSession, accountId: "plus" };
 	const max = { ...codexSession, accountId: "max" };
 	const fetchFn = ((_url: string, init?: RequestInit) => {
@@ -2893,7 +2896,6 @@ void test("listModels sits out a hanging non-default account instead of blocking
 		tokens: memoryAccounts({ plus, max }),
 		discovery: true,
 		fetchFn,
-		discoveryTimeoutMs: 20,
 	});
 	const started = Date.now();
 	const models = await adapter.listModels("codex");

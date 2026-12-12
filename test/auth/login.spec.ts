@@ -9,7 +9,10 @@ import { accountKeyOf } from "../../src/auth/account-resolve.js";
 import { readClaudeCodeCredentials } from "../../src/auth/claude-code-creds.js";
 import { SubscriptionsAuthController } from "../../src/auth/controller.js";
 import { DeviceFlowManager } from "../../src/auth/device-flow.js";
-import { OAuthFlowManager } from "../../src/auth/oauth-flow.js";
+import {
+	type OAuthAttempt,
+	OAuthFlowManager,
+} from "../../src/auth/oauth-flow.js";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
 import type {
 	ClaudeSession,
@@ -17,8 +20,10 @@ import type {
 } from "../../src/auth/session-types.js";
 import { listAccounts } from "../../src/auth/store.js";
 import { authFilePath } from "../../src/auth/store-read.js";
+import { serialize } from "../../src/auth/store-write.js";
 import { defined } from "../../src/core/defined.js";
 import { noop } from "../../src/core/noop.js";
+import type { ProviderId } from "../../src/core/provider-id.js";
 import * as plugin from "../../src/index.js";
 import {
 	CLAUDE_AUTHORIZE_URL,
@@ -128,7 +133,19 @@ function makeController(
 	readClaudeCreds: () => ClaudeSession | undefined,
 	flows = new OAuthFlowManager(),
 ) {
-	return new SubscriptionsAuthController(
+	class ObservedController extends SubscriptionsAuthController {
+		exchangeResult?: Promise<StoredSession>;
+
+		protected override exchange(
+			provider: ProviderId,
+			code: string,
+			attempt: OAuthAttempt,
+		): Promise<StoredSession> {
+			this.exchangeResult = super.exchange(provider, code, attempt);
+			return this.exchangeResult;
+		}
+	}
+	return new ObservedController(
 		flows,
 		new DeviceFlowManager(),
 		noop,
@@ -624,11 +641,15 @@ void test("login(claude): an import beats a token exchange that is still running
 			);
 
 			held.release();
-			await controller.settled("claude");
-			assert.equal(
-				(await listAccounts("claude"))[0]?.session.accessToken,
-				"imported-cli",
-				"the superseded exchange did not overwrite the imported session",
+			assert.ok(controller.exchangeResult);
+			assert.equal((await controller.exchangeResult).accessToken, "old-oauth");
+			await serialize(authFilePath(), async () => undefined);
+			assert.deepEqual(
+				(await listAccounts("claude")).map(
+					({ session }) => session.accessToken,
+				),
+				["imported-cli"],
+				"the superseded exchange neither replaced nor added an account",
 			);
 		} finally {
 			held.restore();
@@ -652,7 +673,8 @@ void test("login(claude): an import beats a token exchange that then fails", asy
 			await controller.login("claude");
 
 			held.release();
-			await controller.settled("claude");
+			assert.ok(controller.exchangeResult);
+			await assert.rejects(controller.exchangeResult, /fetch failed/);
 			const status = await controller.status("claude");
 			assert.equal(
 				status.accounts.length,
@@ -689,7 +711,9 @@ void test("login(claude): a logout beats a token exchange that is still running"
 			);
 
 			held.release();
-			await controller.settled("claude");
+			assert.ok(controller.exchangeResult);
+			assert.equal((await controller.exchangeResult).accessToken, "old-oauth");
+			await serialize(authFilePath(), async () => undefined);
 			assert.equal(
 				(await listAccounts("claude")).length,
 				0,

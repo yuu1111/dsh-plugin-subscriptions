@@ -71,8 +71,6 @@ export class SubscriptionsAuthController implements AuthController {
 		}
 	}
 
-	private completions = new Map<ProviderId, Promise<void>>();
-
 	private claims = new Map<ProviderId, number>();
 
 	constructor(
@@ -228,18 +226,12 @@ export class SubscriptionsAuthController implements AuthController {
 				);
 			}
 			const attempt = await this.flows.start("claude", claudeFlow);
-			this.completions.set(
-				"claude",
-				this.complete("claude", attempt, this.claim("claude")),
-			);
+			void this.complete("claude", attempt, this.claim("claude"));
 			return { authorizeUrl: attempt.authorizeUrl };
 		}
 		if (provider === "claude") {
 			const attempt = await this.flows.start("claude", claudeFlow);
-			this.completions.set(
-				"claude",
-				this.complete("claude", attempt, this.claim("claude")),
-			);
+			void this.complete("claude", attempt, this.claim("claude"));
 			return { authorizeUrl: attempt.authorizeUrl };
 		}
 		if (provider === "copilot") {
@@ -257,10 +249,7 @@ export class SubscriptionsAuthController implements AuthController {
 		const spec = await this.resolveFlowSpec(provider);
 		const attempt = await this.flows.start(provider, spec);
 		this.beginFinalizing(provider);
-		this.completions.set(
-			provider,
-			this.complete(provider, attempt, this.claim(provider)),
-		);
+		void this.complete(provider, attempt, this.claim(provider));
 		return { authorizeUrl: attempt.authorizeUrl };
 	}
 
@@ -376,10 +365,6 @@ export class SubscriptionsAuthController implements AuthController {
 			accountKeyOf(provider, session),
 			session as never,
 		);
-	}
-
-	async settled(provider: ProviderId): Promise<void> {
-		await this.completions.get(provider);
 	}
 
 	manual(provider: ProviderId, input: string): Promise<void> {

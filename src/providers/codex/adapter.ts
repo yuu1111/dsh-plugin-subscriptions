@@ -188,7 +188,7 @@ export class CodexAdapter extends LlmAdapter {
 			(key, accountSignal) =>
 				this.listOwnModels(provider, key, accountSignal, preferCached),
 			{
-				timeoutMs: this.options.discoveryTimeoutMs ?? DISCOVERY_TIMEOUT_MS,
+				timeoutMs: DISCOVERY_TIMEOUT_MS,
 				...(signal === undefined ? {} : { signal }),
 			},
 		);

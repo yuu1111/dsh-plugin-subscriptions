@@ -31,14 +31,14 @@ export function videoStatusUrl(requestId: string): string {
 }
 
 /**
- * 状態のポーリング間隔の既定値
+ * 状態のポーリング間隔
  */
-export const DEFAULT_POLL_INTERVAL_MS = 3_000;
+const POLL_INTERVAL_MS = 3_000;
 
 /**
- * 動画生成 1 回の制限時間（送信から完了まで）の既定値
+ * 動画生成 1 回の制限時間（送信から完了まで）
  */
-export const DEFAULT_MAX_WAIT_MS = 10 * 60_000;
+const MAX_WAIT_MS = 10 * 60_000;
 
 /**
  * xAI が対応する動画の長さの範囲
@@ -52,8 +52,6 @@ export interface VideoGenerateToolOptions {
 	tokens: AccountTokenManager<GrokSession>;
 	fetchFn?: FetchFn;
 	videosDir?: string;
-	pollIntervalMs?: number;
-	maxWaitMs?: number;
 }
 
 /**
@@ -218,10 +216,7 @@ function truncate(text: string, max = 60): string {
 /**
  * 中断シグナルに応じて打ち切れる、ポーリング間の待機
  */
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-	if (ms <= 0) {
-		return Promise.resolve();
-	}
+function waitForPoll(signal: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const onAbort = (): void => {
 			clearTimeout(timer);
@@ -234,7 +229,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 		const timer = setTimeout(() => {
 			signal.removeEventListener("abort", onAbort);
 			resolve();
-		}, ms);
+		}, POLL_INTERVAL_MS);
 		if (signal.aborted) {
 			onAbort();
 			return;
@@ -260,8 +255,6 @@ interface PollParams {
 	headers: Record<string, string>;
 	requestId: string;
 	signal: AbortSignal;
-	pollIntervalMs: number;
-	maxWaitMs: number;
 }
 
 /**
@@ -273,11 +266,10 @@ interface PollParams {
 async function pollUntilDone(
 	params: PollParams,
 ): Promise<{ url: string; duration?: number }> {
-	const { fetchFn, headers, requestId, signal, pollIntervalMs, maxWaitMs } =
-		params;
-	const deadline = Date.now() + maxWaitMs;
+	const { fetchFn, headers, requestId, signal } = params;
+	const deadline = Date.now() + MAX_WAIT_MS;
 	for (;;) {
-		await sleep(pollIntervalMs, signal);
+		await waitForPoll(signal);
 		const poll = await fetchFn(videoStatusUrl(requestId), {
 			method: "GET",
 			headers,
@@ -298,7 +290,7 @@ async function pollUntilDone(
 		}
 		if (Date.now() >= deadline) {
 			throw new Error(
-				`video_generate: timed out after ${String(maxWaitMs)}ms waiting for request ${requestId}`,
+				`video_generate: timed out after ${String(MAX_WAIT_MS)}ms waiting for request ${requestId}`,
 			);
 		}
 	}
@@ -339,8 +331,6 @@ async function downloadVideo(
 export function createVideoGenerateTool(
 	options: VideoGenerateToolOptions,
 ): ToolDefinition {
-	const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-	const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
 	return defineTool({
 		name: "video_generate",
 		description:
@@ -431,8 +421,6 @@ export function createVideoGenerateTool(
 				headers,
 				requestId,
 				signal: exec.signal,
-				pollIntervalMs,
-				maxWaitMs,
 			});
 			const path = await downloadVideo(
 				fetchFn,

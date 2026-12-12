@@ -58,7 +58,7 @@ export abstract class StoreRead extends StoreBase {
 			parsed = undefined;
 		}
 		if (parsed === undefined) {
-			const aside = `${path}${USAGE_FILES.corruptMark}${this.now()}`;
+			const aside = `${path}${USAGE_FILES.corruptMark}${Date.now()}`;
 			try {
 				await this.fs.rename(path, aside);
 			} catch (error) {
@@ -84,7 +84,7 @@ export abstract class StoreRead extends StoreBase {
 		if ((file.dropped ?? 0) === 0 || file.text === undefined) {
 			return;
 		}
-		const aside = `${this.openPath(provider)}${USAGE_FILES.corruptMark}${this.now()}`;
+		const aside = `${this.openPath(provider)}${USAGE_FILES.corruptMark}${Date.now()}`;
 		await writeAtomic(this.fs, aside, file.text);
 		this.warn(
 			`usage file ${this.openPath(provider)}: the original with its invalid record(s) was copied to ${aside}`,
@@ -174,7 +174,7 @@ export abstract class StoreRead extends StoreBase {
 			},
 		});
 		this.meta = meta;
-		this.live.advance(this.now());
+		this.live.advance(Date.now());
 		for (const provider of USAGE_TRACKED_PROVIDERS) {
 			if (
 				(this.staleOpen.get(provider)?.size ?? 0) > 0 ||

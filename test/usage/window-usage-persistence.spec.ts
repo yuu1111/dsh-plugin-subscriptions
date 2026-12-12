@@ -6,10 +6,7 @@ import test, { type TestContext } from "node:test";
 import { defined } from "../../src/core/defined.js";
 import { parseClosed } from "../../src/usage/store/closed-lines.js";
 import { parseOpenFile } from "../../src/usage/store/schema-parse.js";
-import {
-	nodeUsageFileSystem,
-	type UsageFileSystem,
-} from "../../src/usage/store/usage-files.js";
+import { nodeUsageFileSystem } from "../../src/usage/store/usage-files.js";
 import { WindowStore } from "../../src/usage/store/window-store.js";
 import type { WindowUsageEntry } from "../../src/usage/windows/window-types.js";
 
@@ -49,6 +46,8 @@ async function fixture(t: TestContext) {
 	const openPath = join(dir, provider, "open.json");
 	const closedPath = join(dir, provider, "closed-2026.jsonl");
 	let now = t0;
+	t.mock.method(Date, "now", () => now);
+	t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
 	t.after(async () => {
 		try {
 			for (const store of stores.reverse()) {
@@ -58,14 +57,8 @@ async function fixture(t: TestContext) {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
-	async function open(fs?: UsageFileSystem): Promise<WindowStore> {
-		const store = new WindowStore({
-			dir,
-			now: () => now,
-			saveDelayMs: 2 ** 30,
-			advanceIntervalMs: 2 ** 30,
-			...(fs === undefined ? {} : { fs }),
-		});
+	async function open(): Promise<WindowStore> {
+		const store = new WindowStore({ dir });
 		stores.push(store);
 		await store.ready;
 		assert.ok(store.tracker, "tracking is ready");
@@ -104,6 +97,31 @@ async function fixture(t: TestContext) {
 	};
 }
 
+void test("an open window retries a failed save without another request", async (t) => {
+	const f = await fixture(t);
+	const store = await f.open();
+	observe(store, t0, t0 + 5 * hour);
+	record(store, t0 + 1, 100);
+	await store.flush();
+	record(store, t0 + 2, 10);
+	const failing = t.mock.method(nodeUsageFileSystem, "rename", async () => {
+		throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+	});
+	await store.flush();
+	failing.mock.restore();
+	assert.equal(
+		(await f.openFile()).entries[0]?.models[model]?.inputTokens,
+		100,
+	);
+	t.mock.timers.tick(5_000);
+	await t.waitFor(async () => {
+		assert.equal(
+			(await f.openFile()).entries[0]?.models[model]?.inputTokens,
+			110,
+		);
+	});
+});
+
 for (const bCloses of [false, true]) {
 	void test(`closed window wins over a stale open copy when second process ${bCloses ? "closes it" : "still considers it open"}`, async (t) => {
 		const f = await fixture(t);
@@ -114,23 +132,23 @@ for (const bCloses of [false, true]) {
 		await seed.dispose();
 		const id = (await f.openFile()).entries[0]?.id;
 		assert.ok(id);
-		let fail = false;
-		const fs: UsageFileSystem = {
-			...nodeUsageFileSystem,
-			rename: async (from, to) => {
-				if (fail && to === f.openPath) {
+		const a = await f.open();
+		const b = await f.open();
+		record(a, t0 + 2, 10);
+		observe(a, reset, reset + 5 * hour);
+		const rename = nodeUsageFileSystem.rename.bind(nodeUsageFileSystem);
+		const failing = t.mock.method(
+			nodeUsageFileSystem,
+			"rename",
+			async (from: string, to: string) => {
+				if (to === f.openPath) {
 					throw Object.assign(new Error("injected open rewrite failure"), {
 						code: "ENOSPC",
 					});
 				}
-				await nodeUsageFileSystem.rename(from, to);
+				await rename(from, to);
 			},
-		};
-		const a = await f.open(fs);
-		const b = await f.open();
-		record(a, t0 + 2, 10);
-		observe(a, reset, reset + 5 * hour);
-		fail = true;
+		);
 		await a.flush();
 		assert.equal(
 			(await f.openFile()).entries.find((entry) => entry.id === id)?.models[
@@ -144,17 +162,16 @@ for (const bCloses of [false, true]) {
 			110,
 		);
 
+		failing.mock.restore();
 		record(b, t0 + 3 * hour, 20);
 		if (bCloses) {
 			observe(b, reset, reset + 5 * hour);
 		}
 		await b.flush();
-		fail = false;
 		await a.flush();
 		await b.flush();
 		f.setNow(reset);
 		const restarted = await f.open();
-		await restarted.settled();
 		const persisted = (await f.closed()).filter((entry) => entry.id === id);
 		assert.equal(persisted.length, 1);
 		assert.equal(persisted[0]?.models[model]?.inputTokens, 130);

@@ -48,7 +48,6 @@ interface Options {
 	settings: ProviderSettingsStore;
 	accounts: () => Promise<readonly { key: string; label: string }[]>;
 	pool: () => PoolAdapter | undefined;
-	discoveryTimeoutMs?: number;
 	onRequestEnd?: RequestEndObserver;
 	enabled?: () => boolean;
 }
@@ -107,7 +106,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 							signal,
 							true,
 						),
-					this.options.discoveryTimeoutMs ?? DISCOVERY_TIMEOUT_MS,
+					DISCOVERY_TIMEOUT_MS,
 				),
 			signal,
 		);

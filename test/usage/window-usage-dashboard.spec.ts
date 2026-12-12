@@ -393,11 +393,7 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	const dir = await mkdtemp(join(tmpdir(), "usage-dashboard-rpc-"));
 	let clock = NOW - DAY_MS;
 	t.mock.method(Date, "now", () => clock);
-	const store = new WindowStore({
-		dir,
-		saveDelayMs: 2 ** 30,
-		advanceIntervalMs: 2 ** 30,
-	});
+	const store = new WindowStore({ dir });
 	const service = new UsageService({ store });
 	t.after(async () => {
 		service.dispose();
@@ -508,7 +504,7 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		undefined,
 		controller,
 	);
-	await new Promise((resolve) => setTimeout(resolve, 20));
+	await t.waitFor(() => assert.ok(fake.registered()));
 	const signal = new AbortController().signal;
 
 	const badRange = await fake.handler(

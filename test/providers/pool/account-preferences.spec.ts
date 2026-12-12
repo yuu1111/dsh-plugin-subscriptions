@@ -724,7 +724,11 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 	}
 });
 
-void test("a timed-out discovery falls back to the account's last known catalog", async () => {
+void test("a timed-out discovery falls back to the account's last known catalog", async (t) => {
+	const timeout = AbortSignal.timeout.bind(AbortSignal);
+	t.mock.method(AbortSignal, "timeout", (ms: number) =>
+		timeout(ms === 10_000 ? 20 : ms),
+	);
 	const dir = await mkdtemp(join(tmpdir(), "account-timeout-"));
 	try {
 		class Hanging extends Raw {
@@ -760,7 +764,6 @@ void test("a timed-out discovery falls back to the account's last known catalog"
 			settings,
 			accounts: async () => [{ key: "a", label: "A" }],
 			pool: () => undefined,
-			discoveryTimeoutMs: 20,
 		});
 		assert.deepEqual(
 			(await route.listModels("codex")).map((model) => model.id),

@@ -3,6 +3,7 @@ import type { RequestEnd } from "../../core/request-end.js";
 import type { ProviderUsage } from "../../core/usage-types.js";
 import {
 	type TrackedProvider,
+	USAGE_SAVE_DELAY_MS,
 	USAGE_SHUTDOWN_LOCK_WAITS,
 } from "../constants.js";
 import { requestCounts, servedModel } from "../tracking/request-counts.js";
@@ -72,16 +73,6 @@ export class WindowStore extends StoreClear {
 
 	flush(): Promise<void> {
 		return this.enqueue(() => this.saveDirty(0));
-	}
-
-	async settled(): Promise<void> {
-		await this.ready;
-		for (let queue = this.queue; ; queue = this.queue) {
-			await queue;
-			if (queue === this.queue) {
-				return;
-			}
-		}
 	}
 
 	clearProvider(provider: string): Promise<void> {
@@ -160,7 +151,7 @@ export class WindowStore extends StoreClear {
 	protected advance(): void {
 		this.event((tracker) => {
 			for (const provider of this.changedProviders(() => {
-				tracker.advance(this.now());
+				tracker.advance(Date.now());
 			})) {
 				this.markDirty(provider);
 			}
@@ -189,7 +180,7 @@ export class WindowStore extends StoreClear {
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = undefined;
 			void this.flush();
-		}, this.saveDelayMs);
+		}, USAGE_SAVE_DELAY_MS);
 		this.saveTimer.unref?.();
 	}
 
