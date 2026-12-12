@@ -2,8 +2,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 /**
- * ImageAttachmentRef（packages/attachment/attachment/src/types.ts）に構造を合わせた型
- * attachmentId のブランド型はコンパイル時にしか使わないため、ここでは string で足りる
+ * ImageAttachmentRefに構造を合わせた型
  */
 export interface ImageAttachmentRef {
 	attachmentId: string;
@@ -29,8 +28,6 @@ export interface ImageLightboxLabels {
 
 /**
  * メッセージ内の画像に添える文言
- *
- * 所有側が自分のロケール名前空間から取得する
  */
 export interface MessageImageLabels {
 	image: string;
@@ -42,11 +39,7 @@ export interface MessageImageLabels {
 }
 
 /**
- * 画像が 1 枚のときの表示領域（プラットフォームのルール）
- *
- * 長辺は 240px とし、描画時の縦横比を [0.25, 4] に収める
- *
- * 領域からはみ出す部分は `object-fit: cover` で切り抜き、画像の原寸を超えて拡大しない情報が画像の先頭にあることが多いため、極端に縦長の画像は上端を、横長の画像は左端を残す
+ * 画像が 1 枚のときの表示領域
  */
 function singleFit(attachment: ImageAttachmentRef): {
 	width: number;
@@ -166,10 +159,6 @@ const styles: Record<string, CSSProperties> = {
 
 /**
  * 原画像をビューポート全体に表示するプレビュー
- *
- * 背景か閉じるボタンをクリックするか、Escape を押すと閉じる
- *
- * 画像自体では操作を受け付けず、画像をクリックしても背景のクリックとして扱わないのでプレビューは閉じない
  */
 function ImageLightbox({
 	src,
@@ -217,10 +206,6 @@ function ImageLightbox({
 
 /**
  * 履歴用のコンパクトな画像表示
- *
- * 読み込みは再試行でき、クリックで原画像のプレビューを開く
- *
- * 画像が 1 枚なら `singleFit` で求めたサイズで、複数なら 1 枚ずつ固定の 64px 四方のタイルで表示する
  */
 export function MessageImage({
 	attachment,
@@ -315,8 +300,6 @@ export function MessageImage({
 
 /**
  * 折り返しのある画像一覧
- *
- * 画像が 1 枚なら大きく、複数なら 64px 四方のタイルで表示する（プラットフォームのギャラリーと同じルール）
  */
 export function ImageGallery({
 	images,
