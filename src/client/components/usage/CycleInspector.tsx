@@ -253,7 +253,8 @@ function InspectorDetails(props: {
  *
  * @param props - 周期、現在時刻、翻訳関数、選択解除の処理
  * @returns インスペクターの要素
- */ export function CycleInspector(props: {
+ */
+export function CycleInspector(props: {
 	cycle: DashboardActiveWindow;
 	now: number;
 	t: Translate;
