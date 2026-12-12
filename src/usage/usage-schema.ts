@@ -50,12 +50,9 @@ export interface OpenFile {
  * バージョン 2 のファイルには `days` だけを保存する
  *
  * `models` は読み込み時にその合計を求めるので、両者が食い違うことはない
- *
- * バージョン 1 のファイル（モデルごとの合計だけで、日別データはない）も読み込めるため、以前の履歴の合計は引き続き表示される
- * 日別データを補うためにスキャンを再実行する
  */
 export interface PreTrackingTotal {
-	v: 1 | 2;
+	v: 2;
 	trackingStartedAt: number;
 	days: DaySums;
 	models: ModelSums;

@@ -6,7 +6,6 @@ import type { WindowUsageEntry } from "../windows/window-types.js";
 import { isInstant, isObject } from "./schema-guards.js";
 import {
 	sanitizeAccount,
-	sanitizeBuckets,
 	sanitizeDaysWith,
 	sanitizeEntry,
 } from "./schema-sanitize.js";
@@ -20,16 +19,11 @@ import {
  * @returns パースした合計、不正なら undefined
  */
 export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
-	if (!isObject(value) || !isInstant(value.trackingStartedAt)) {
-		return undefined;
-	}
-	if (value.v === 1) {
-		const models = sanitizeBuckets(value.models, false);
-		return models === undefined
-			? undefined
-			: { v: 1, trackingStartedAt: value.trackingStartedAt, days: {}, models };
-	}
-	if (value.v !== 2) {
+	if (
+		!isObject(value) ||
+		value.v !== 2 ||
+		!isInstant(value.trackingStartedAt)
+	) {
 		return undefined;
 	}
 	const days = sanitizeDaysWith(value.days, false);

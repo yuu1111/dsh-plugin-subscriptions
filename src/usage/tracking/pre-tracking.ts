@@ -215,10 +215,7 @@ export class PreTracking {
 				continue;
 			}
 			const total = await this.readTotal(provider);
-			if (
-				total?.v !== 2 ||
-				total.trackingStartedAt !== meta.trackingStartedAt
-			) {
+			if (total?.trackingStartedAt !== meta.trackingStartedAt) {
 				missing.push(provider);
 			}
 		}
@@ -315,10 +312,7 @@ export class PreTracking {
 				return;
 			}
 			const stored = await this.readTotal(provider);
-			if (
-				stored?.v === 2 &&
-				stored.trackingStartedAt === total.trackingStartedAt
-			) {
+			if (stored?.trackingStartedAt === total.trackingStartedAt) {
 				return;
 			}
 			const file = {

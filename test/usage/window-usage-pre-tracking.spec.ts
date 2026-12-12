@@ -135,7 +135,7 @@ void test("pre-tracking fold ignores events whose time cannot name a day", () =>
 	assert.deepEqual(result.totals.codex, { "gpt-5.4": counts(10) });
 });
 
-void test("pre-tracking files keep version 1 totals readable and reject malformed days", () => {
+void test("pre-tracking files derive model totals from valid daily buckets", () => {
 	const total = parsePreTracking({
 		v: 2,
 		trackingStartedAt: START,
@@ -147,14 +147,6 @@ void test("pre-tracking files keep version 1 totals readable and reject malforme
 	assert.deepEqual(total?.models, { "gpt-5.4": counts(15, 2) });
 	assert.deepEqual(total?.days["2026-04-28"], { "gpt-5.4": counts(10, 2) });
 
-	const legacy = parsePreTracking({
-		v: 1,
-		trackingStartedAt: START,
-		models: { "gpt-5.4": counts(15) },
-	});
-	assert.equal(legacy?.v, 1);
-	assert.deepEqual(legacy?.days, {});
-	assert.deepEqual(legacy?.models, { "gpt-5.4": counts(15) });
 	assert.equal(
 		parsePreTracking({
 			v: 2,
@@ -173,7 +165,7 @@ void test("pre-tracking files keep version 1 totals readable and reject malforme
 	);
 });
 
-void test("the one-time scan rewrites an old total with daily buckets and keeps its sums", async (t) => {
+void test("a version 1 file is ignored and rebuilt from session logs", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-pre-tracking-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	await writeFile(
@@ -214,19 +206,7 @@ void test("the one-time scan rewrites an old total with daily buckets and keeps 
 		dir,
 		trackingStartedAt: async () => START,
 	});
-	assert.deepEqual(
-		await preTracking.status("codex"),
-		{
-			state: "stored",
-			total: {
-				v: 1,
-				trackingStartedAt: START,
-				days: {},
-				models: { "gpt-5.4": counts(999) },
-			},
-		},
-		"the old total stays visible until the scan fills in the days",
-	);
+	assert.deepEqual(await preTracking.status("codex"), { state: "unavailable" });
 	const detach = preTracking.attach(query);
 	await preTracking.settled();
 	await detach();

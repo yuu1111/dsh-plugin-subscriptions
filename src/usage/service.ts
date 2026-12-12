@@ -287,10 +287,7 @@ export class UsageService {
 			) {
 				continue;
 			}
-			if (
-				total.state === "cleared" ||
-				(total.state === "stored" && total.total.v === 2)
-			) {
+			if (total.state === "cleared" || total.state === "stored") {
 				cache.total = total;
 			}
 			this.caches.set(provider, cache);

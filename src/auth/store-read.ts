@@ -3,9 +3,8 @@ import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { isRecord } from "../core/is-record.js";
 import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS } from "../core/provider-id.js";
-import { accountKeyOf, migrateCodex } from "./account-resolve.js";
+import { migrateCodex } from "./account-resolve.js";
 import {
-	type CodexSession,
 	isValidSessionShape,
 	type SessionMap,
 	type StoredSession,
@@ -29,8 +28,7 @@ function isNotFound(error: unknown): boolean {
  *
  * ファイルがなければ空のストアとして扱う
  *
- * トークンを通知なしで捨てるとユーザーが原因を特定できないため、不正な JSON やエントリーは例外とする
- * 単一アカウント形式のエントリーはメモリー上で移行し、次回の書き込みで新しい形式を保存する
+ * 不正な JSON や未対応の単一アカウント形式を空のストアとして扱うと、次の書き込みで認証情報を失うため例外にする
  *
  * @param path - ストアファイルのパス
  *   既定値は {@link authFilePath}
@@ -80,7 +78,7 @@ function parseStore(text: string, path: string): SessionMap {
 	const raw = parsed;
 	const store: SessionMap = {};
 	for (const provider of PROVIDER_IDS) {
-		const entry = parseProviderEntry(provider, raw[provider]);
+		const entry = parseProviderEntry(provider, raw[provider], path);
 		if (entry !== undefined) {
 			Object.assign(store, { [provider]: entry });
 		}
@@ -98,12 +96,14 @@ function parseStore(text: string, path: string): SessionMap {
  *
  * @param provider - エントリーを所有するプロバイダー ID
  * @param entry - ストアファイルから読み取った未加工のエントリー
+ * @param path - 認証ストアのパス
  * @returns 正規化したエントリー
  *   使用できなければ undefined
  */
 function parseProviderEntry(
 	provider: (typeof PROVIDER_IDS)[number],
 	entry: unknown,
+	path: string,
 ): Record<string, unknown> | undefined {
 	if (entry === undefined) {
 		return undefined;
@@ -116,7 +116,9 @@ function parseProviderEntry(
 	}
 	const record = entry;
 	if (typeof record.accessToken === "string") {
-		return parseLegacyEntry(provider, record);
+		throw new Error(
+			`subscriptions auth store at ${path}: "${provider}" uses an unsupported single-account format; back up the file, remove that provider entry, and sign in again`,
+		);
 	}
 	const accounts = record.accounts;
 	if (!isRecord(accounts)) {
@@ -149,29 +151,4 @@ function parseProviderEntry(
 			? (record.default as string | undefined)
 			: Object.keys(kept)[0];
 	return { ...record, default: validDefault, accounts: kept };
-}
-
-/**
- * 単一セッションの旧形式エントリーを、複数アカウント形式に変換する
- *
- * @param provider - エントリーを所有するプロバイダー ID
- * @param record - トップレベルにトークンを持つ旧形式エントリー
- * @returns 変換したエントリー
- *   トークンを使用できなければ undefined
- */
-function parseLegacyEntry(
-	provider: (typeof PROVIDER_IDS)[number],
-	record: Record<string, unknown>,
-): Record<string, unknown> | undefined {
-	if (!isValidSessionShape(record)) {
-		console.warn(
-			`subscriptions auth store: legacy entry "${provider}" has no usable tokens; skipped`,
-		);
-		return undefined;
-	}
-	const key =
-		provider === "codex"
-			? (record as CodexSession).accountId
-			: accountKeyOf(provider, record);
-	return { default: key, accounts: { [key]: record } };
 }

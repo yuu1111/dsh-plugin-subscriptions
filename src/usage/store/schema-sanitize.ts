@@ -128,7 +128,7 @@ function sanitizeCounts(sums: Json, split: boolean): TokenCounts | undefined {
  * @param split - キャッシュ書き込みの内訳を残すかどうか
  * @returns 検証済みのモデル別合計、不正なら undefined
  */
-export function sanitizeBuckets(
+function sanitizeBuckets(
 	value: unknown,
 	split: boolean,
 ): ModelSums | undefined {

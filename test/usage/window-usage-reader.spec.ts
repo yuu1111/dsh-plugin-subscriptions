@@ -242,8 +242,8 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 	assert.equal(res.view.account, "logged-in");
 });
 
-void test("a version 1 before-tracking total is re-read, so an upgraded total shows without a restart", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "usage-reader-legacy-"));
+void test("a newly computed before-tracking total appears without a restart", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "usage-reader-pre-tracking-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const store: UsageStoreView = {
 		dir,
@@ -258,22 +258,14 @@ void test("a version 1 before-tracking total is re-read, so an upgraded total sh
 			throw new Error("not called");
 		},
 	};
-	let total: PreTrackingStatus = {
-		state: "stored",
-		total: {
-			v: 1,
-			trackingStartedAt: started,
-			days: {},
-			models: { history: tokens(13) },
-		},
-	};
+	let total: PreTrackingStatus = { state: "not-computed" };
 	const service = new UsageService({
 		store,
 		preTracking: { status: async () => total },
 	});
 	t.after(() => service.dispose());
 
-	assert.equal((await service.snapshot("codex")).total.state, "stored");
+	assert.equal((await service.snapshot("codex")).total.state, "not-computed");
 	total = {
 		state: "stored",
 		total: {

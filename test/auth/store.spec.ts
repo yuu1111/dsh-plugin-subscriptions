@@ -509,48 +509,25 @@ void test("an old router auth file is neither loaded nor moved", async () => {
 	}
 });
 
-void test("a single-account store migrates on read, preserving every field", async () => {
-	const path = storePath();
-	writeFileSync(
-		path,
-		JSON.stringify({
-			codex: { ...CODEX, emailAddress: "alice@example.com", planType: "pro" },
-			claude: CLAUDE,
-		}),
-		{ mode: 0o600 },
-	);
-	const store = await loadStore(path);
-	assert.deepEqual(store.codex, {
-		default: accountKeyOf("codex", {
-			...CODEX,
-			emailAddress: "alice@example.com",
-		}),
-		aliases: {
-			"acct-1": accountKeyOf("codex", {
-				...CODEX,
-				emailAddress: "alice@example.com",
-			}),
-		},
-		accounts: {
-			[accountKeyOf("codex", { ...CODEX, emailAddress: "alice@example.com" })]:
-				{ ...CODEX, emailAddress: "alice@example.com", planType: "pro" },
-		},
-	});
-	assert.deepEqual(store.claude, {
-		default: "alice@example.com",
-		accounts: { "alice@example.com": CLAUDE },
-	});
-	assert.equal(
-		(await getAccountSession("codex", undefined, path))?.accessToken,
-		CODEX.accessToken,
-	);
-	await saveAccountSession("codex", "acct-1", CODEX, path);
-	const onDisk = readStoreFile(path);
-	const codexOnDisk = onDisk.codex;
-	assert.ok(
-		isRecord(codexOnDisk) && codexOnDisk.accounts !== undefined,
-		"the file now uses the accounts shape",
-	);
+void test("a single-account auth entry is rejected without overwriting credentials", async () => {
+	const account = accountKeyOf("codex", CODEX);
+	const unsupported =
+		/"claude".*unsupported single-account format.*back up.*sign in again/i;
+	for (const legacy of [CLAUDE, { ...CLAUDE, accounts: {} }]) {
+		const path = storePath();
+		const saved = JSON.stringify({
+			codex: { default: account, accounts: { [account]: CODEX } },
+			claude: legacy,
+		});
+		writeFileSync(path, saved, { mode: 0o600 });
+
+		await assert.rejects(listAccounts("codex", path), unsupported);
+		await assert.rejects(
+			saveAccountSession("codex", account, CODEX, path),
+			unsupported,
+		);
+		assert.equal(readFileSync(path, "utf8"), saved);
+	}
 });
 
 void test("saveAccountSession rejects an empty-token session before it can poison the store", async () => {
