@@ -5,7 +5,9 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 
 /**
- * 旧バージョンのホストやインポートした履歴で使うツール結果ブロック
+ * インポートした履歴で使う旧形式のツール結果
+ *
+ * @typeParam Block - ツール結果以外の内容ブロック
  */
 export interface LegacyToolResultBlock<Block = ContentBlock> {
 	type: "tool-result";
@@ -15,14 +17,18 @@ export interface LegacyToolResultBlock<Block = ContentBlock> {
 }
 
 /**
- * 現行ホストのツール結果形式と旧来のネストした形式の両方を受け付ける
+ * 現行のブロックまたは入れ子の旧ツール結果
+ *
+ * @typeParam Block - ツール結果以外の内容ブロック
  */
 export type CompatibleContentBlock<Block = ContentBlock> =
 	| Block
 	| LegacyToolResultBlock<Block>;
 
 /**
- * アダプターの入力は、永続的な識別情報を持たない単発リクエストも受け付ける
+ * 現行形式と旧ツールロールを受け付けるアダプター入力
+ *
+ * @typeParam Block - ツール結果以外の内容ブロック
  */
 export interface CompatibleMessage<Block = ContentBlock> {
 	id?: HostMessage["id"];

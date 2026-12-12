@@ -82,10 +82,14 @@ function copilotMaxTokens(
  * 直下とツール結果内の両方を調べる
  */
 function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
-	return messages.some((message) => message.content.some((block) =>
-		block.type === "image" ||
-		(block.type === "tool-result" && block.content.some((part) => part.type === "image")),
-	));
+	return messages.some((message) =>
+		message.content.some(
+			(block) =>
+				block.type === "image" ||
+				(block.type === "tool-result" &&
+					block.content.some((part) => part.type === "image")),
+		),
+	);
 }
 
 /**

@@ -123,7 +123,13 @@ async function loadFile(path: string): Promise<Error | undefined> {
 	}
 }
 
-/** @internal */
+/**
+ * 保存されたモデル既定値を読み込む
+ *
+ * @returns 読み込みに失敗した場合はそのエラー、正常時は undefined
+ *
+ * @internal
+ */
 export function loadModelDefaults(): Promise<Error | undefined> {
 	ready ??= loadFile(modelDefaultsFilePath()).catch((error: unknown) =>
 		error instanceof Error ? error : new Error(String(error)),

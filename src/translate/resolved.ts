@@ -32,6 +32,9 @@ export interface ResolvedImagePart {
  */
 type TranslatableLeaf = ContentBlock | ResolvedImagePart;
 
+/**
+ * 画像解決とツール結果の正規化を終えた変換用ブロック
+ */
 export type TranslatableBlock = TranslatableLeaf | ResolvedToolResultBlock;
 
 /**
@@ -43,8 +46,15 @@ export interface ResolvedToolResultBlock
 }
 
 type ResolvedHistoryMessage = CompatibleMessage<TranslatableLeaf>;
+
 type ResolvedHistoryBlock = CompatibleContentBlock<TranslatableLeaf>;
 
+/**
+ * テキストだけを受け付けるプロバイダー向けに、ツール結果のテキストを連結する
+ *
+ * @param block - 正規化済みのツール結果
+ * @returns 連結したテキスト
+ */
 export function toolResultText(block: ResolvedToolResultBlock): string {
 	return block.content
 		.map((part) => (part.type === "text" ? part.text : ""))
@@ -518,6 +528,16 @@ function normalizeMessage(
 	};
 }
 
+/**
+ * 添付画像を解決し、旧形式のツール結果を変換用の形式にそろえる
+ *
+ * @param messages - 会話履歴
+ * @param attachments - 添付ストア
+ * @param signal - 読み取りを中止するシグナル
+ * @param limit - 送信画像のサイズ制限
+ * @param mapHostPath - ホスト上のパスをツール実行環境のパスに変換する関数
+ * @returns 変換用の会話履歴
+ */
 export async function resolveImages(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
@@ -535,6 +555,17 @@ export async function resolveImages(
 	return normalizeMessages(resolved);
 }
 
+/**
+ * ホストのオフロード順を保つため、ツール結果を平坦化する前に対象画像数を数える
+ *
+ * @param messages - 会話履歴
+ * @param attachments - 添付ストア
+ * @param signal - 読み取りを中止するシグナル
+ * @param limit - 送信画像のサイズ制限
+ * @param mapHostPath - ホスト上のパスをツール実行環境のパスに変換する関数
+ * @param maxBase64Bytes - 画像の base64 データに使える総バイト数
+ * @returns 変換用の履歴と追加でオフロードする画像数
+ */
 export async function resolveImagesWithOffloadCount(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
@@ -553,7 +584,6 @@ export async function resolveImagesWithOffloadCount(
 		limit,
 		mapHostPath,
 	);
-	// 結果を平坦化した順序では、ホストが次にオフロードする画像と一致しないことがある。
 	const offloadImages = requiredImageOffloadCount(resolved, maxBase64Bytes);
 	return { messages: normalizeMessages(resolved), offloadImages };
 }

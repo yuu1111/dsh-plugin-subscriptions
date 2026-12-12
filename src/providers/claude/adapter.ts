@@ -25,9 +25,7 @@ import {
 import { streamAnthropic } from "../../translate/anthropic/stream.js";
 import { isRefusedThinkingError } from "../../translate/anthropic/thinking.js";
 import type { ThinkingBinding } from "../../translate/anthropic/types.js";
-import {
-	resolveImagesWithOffloadCount,
-} from "../../translate/resolved.js";
+import { resolveImagesWithOffloadCount } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";
 import {

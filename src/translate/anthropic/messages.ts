@@ -3,9 +3,9 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 import { defined } from "../../core/defined.js";
 import {
 	type ResolvedToolResultBlock,
-	toolResultText,
 	type TranslatableBlock,
 	type TranslatableMessage,
+	toolResultText,
 } from "../resolved.js";
 import {
 	CACHE_BLOCK_STRIDE,

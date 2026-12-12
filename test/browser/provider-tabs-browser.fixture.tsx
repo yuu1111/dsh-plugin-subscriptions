@@ -22,25 +22,30 @@ interface RpcPayload {
 	force?: boolean;
 }
 
-const state = window as Window & FixtureState;
 const account = (provider: string) => ({
 	key: provider,
 	account: `${provider}@example.test`,
 	isDefault: true,
 });
 
-state.providers = {
-	codex: { busy: false, accounts: [account("codex")], displayName: "Zulu" },
-	claude: { busy: false, accounts: [account("claude")], displayName: "Alpha" },
-	grok: { busy: false, accounts: [] },
-	copilot: { busy: false, accounts: [] },
-	antigravity: { busy: false, accounts: [] },
-};
 let releaseStatus!: () => void;
 const firstStatus = new Promise<void>((resolve) => {
 	releaseStatus = resolve;
 });
-state.releaseStatus = releaseStatus;
+const state: FixtureState = Object.assign(window, {
+	providers: {
+		codex: { busy: false, accounts: [account("codex")], displayName: "Zulu" },
+		claude: {
+			busy: false,
+			accounts: [account("claude")],
+			displayName: "Alpha",
+		},
+		grok: { busy: false, accounts: [] },
+		copilot: { busy: false, accounts: [] },
+		antigravity: { busy: false, accounts: [] },
+	},
+	releaseStatus,
+});
 let statusCalls = 0;
 
 /**
@@ -99,11 +104,17 @@ const handlers: Record<
 > = {
 	status: statusResponse,
 	login: (payload) => {
-		state.providers[payload.provider].accounts = [account(payload.provider)];
+		defined(
+			state.providers[payload.provider],
+			`Unknown provider: ${payload.provider}`,
+		).accounts = [account(payload.provider)];
 		return { ok: true, value: { authorizeUrl: "" } };
 	},
 	logout: (payload) => {
-		state.providers[payload.provider].accounts = [];
+		defined(
+			state.providers[payload.provider],
+			`Unknown provider: ${payload.provider}`,
+		).accounts = [];
 		return { ok: true, value: {} };
 	},
 	proxyGet: () => ({
@@ -137,7 +148,7 @@ const rpc = {
 			: undefined;
 		return handler ? await handler(payload) : { ok: true, value: {} };
 	},
-} as Parameters<typeof SubscriptionsSection>[0]["rpc"];
+} as NonNullable<Parameters<typeof SubscriptionsSection>[0]["rpc"]>;
 createRoot(
 	defined(
 		document.getElementById("root"),

@@ -1,5 +1,9 @@
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
-import { toolResultText, type TranslatableMessage, withToolResultImages } from "../resolved.js";
+import {
+	type TranslatableMessage,
+	toolResultText,
+	withToolResultImages,
+} from "../resolved.js";
 
 type ChatMessage = Record<string, unknown>;
 

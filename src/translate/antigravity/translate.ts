@@ -8,9 +8,9 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 import { isRecord } from "../../core/is-record.js";
 import {
 	type ResolvedToolResultBlock,
-	toolResultText,
 	type TranslatableBlock,
 	type TranslatableMessage,
+	toolResultText,
 	withToolResultImages,
 } from "../resolved.js";
 import { antigravityToolParameters } from "./schema.js";

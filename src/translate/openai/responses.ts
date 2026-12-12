@@ -1,5 +1,9 @@
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
-import { toolResultText, type TranslatableMessage, withToolResultImages } from "../resolved.js";
+import {
+	type TranslatableMessage,
+	toolResultText,
+	withToolResultImages,
+} from "../resolved.js";
 
 /**
  * 1件の Responses リクエスト向けに組み立てた `instructions` と `input` の組

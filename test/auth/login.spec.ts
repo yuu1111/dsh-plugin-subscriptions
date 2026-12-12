@@ -73,8 +73,6 @@ async function withEnv<T>(
 
 /**
  * この呼び出しの間だけ Harness 専用のホームを使う
- *
- * 一括実行では他のテストとプロセスを共有し、独自のホームを設定するファイルより後にこのファイルを読み込むため、プロセス全体の設定は上書きしない
  */
 async function inIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
 	const home = tempDir("login-spec-dsh-");

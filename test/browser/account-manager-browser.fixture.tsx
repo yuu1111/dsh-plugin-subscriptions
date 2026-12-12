@@ -21,11 +21,12 @@ interface FixtureState {
 	changeAccounts?: (accounts: unknown) => void;
 }
 
-const state = window as Window & FixtureState;
-state.settings = { visibleModels: ["alpha"], accounts: {} };
-state.failSave = false;
-state.saved = [];
-state.efforts = [];
+const state: FixtureState = Object.assign(window, {
+	settings: { visibleModels: ["alpha"], accounts: {} },
+	failSave: false,
+	saved: [],
+	efforts: [],
+});
 const rpc = {
 	call: async (
 		_channel: string,
