@@ -25,7 +25,11 @@ void test("the account picker keeps exact effort IDs rather than selecting their
 	const family = { id: "claude-sonnet-5-5", name: "Sonnet" };
 	const concrete = { id: "claude-sonnet-5-5-low", name: "Sonnet Low" };
 	const stale = "claude-sonnet-5-5-high";
-	const account = { key: "primary", label: "Primary", models: [family, concrete] };
+	const account = {
+		key: "primary",
+		label: "Primary",
+		models: [family, concrete],
+	};
 	const preferences = { poolModels: [concrete.id, stale] };
 	assert.deepEqual(
 		accountPoolSelection(preferences, account.models),

@@ -37,8 +37,6 @@ export interface VideoGenerateToolviewInjected {
 
 /**
  * toolview の描画側から受け取るプロパティ
- *
- * 所有側の共有プロパティ、注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
  */
 export type VideoGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	Partial<VideoGenerateToolviewInjected> & {
@@ -61,7 +59,6 @@ export function createVideoLoader(
 
 /**
  * 単独描画時にロケール情報が渡されない場合に使う英語の代替辞書
- * フレームワークは常に名前空間に紐づく翻訳関数を渡す
  */
 function fallbackTranslate(
 	key: SubscriptionsKey,
@@ -94,10 +91,8 @@ function resultText(block: ToolCallBlock): string {
 }
 
 /**
- * 生成した動画のファイル名（パスを含まない）
- *
- * 表示用メタデータ（トップレベルの呼び出し）を優先し、なければ表示用テキストの "Saved video to …" 行から取得する
- * ネストされた呼び出しではメタデータが生成されない
+ * 生成した動画のファイル名
+
  */
 function resolveFileName(block: ToolCallBlock): string | undefined {
 	if (!("kind" in block)) {

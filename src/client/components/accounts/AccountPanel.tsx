@@ -24,15 +24,8 @@ export function AccountPanel(props: {
 	edit: (key: string, next: AccountPreferences) => void;
 	t: Translate;
 }) {
-	const {
-		account,
-		preferences,
-		tabIdPrefix,
-		accountDomId,
-		active,
-		edit,
-		t,
-	} = props;
+	const { account, preferences, tabIdPrefix, accountDomId, active, edit, t } =
+		props;
 	const selected = accountPoolSelection(preferences, account.models);
 	const models = accountModelRows(account, preferences).sort(
 		(a, b) =>

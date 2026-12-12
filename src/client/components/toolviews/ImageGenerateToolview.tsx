@@ -44,8 +44,6 @@ export interface ImageGenerateToolviewInjected {
 
 /**
  * toolview の描画側から受け取るプロパティ
- *
- * 所有側の共有プロパティ、注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
  */
 export type ImageGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	Partial<ImageGenerateToolviewInjected> & {
@@ -56,8 +54,6 @@ export type ImageGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 
 /**
  * `image` エンドポイントの結果
- *
- * 型の構造は Node 側で定義する
  */
 interface ImageEndpointResult {
 	mediaType: string;
@@ -116,8 +112,6 @@ function resultText(block: ToolCallBlock): string {
 
 /**
  * 実行完了後の結果に含まれる画像の添付一覧
- *
- * 実行中、またはテキストのみの経路では空
  */
 function resultImages(
 	block: ToolCallBlock,
@@ -182,7 +176,6 @@ const styles: Record<string, CSSProperties> = {
  *
  * @param props - 所有側の共有プロパティ、注入用インターフェース、ロケール情報（同じ階層に展開済み）
  * @returns 呼び出し行
- *   完了後はギャラリー、テキスト、エラー本文のいずれかを含む
  */
 export function ImageGenerateToolview(props: ImageGenerateToolviewProps) {
 	const { block, load } = props;
