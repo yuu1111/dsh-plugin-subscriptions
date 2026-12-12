@@ -43,7 +43,8 @@ function quotaSummaryText(
  *
  * @param props - 周期、位置、総数、現在時刻、翻訳関数
  * @returns ツールチップの要素
- */ export function CycleTooltip(props: {
+ */
+export function CycleTooltip(props: {
 	cycle: DashboardActiveWindow;
 	index: number;
 	total: number;
