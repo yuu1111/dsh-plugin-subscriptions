@@ -8,6 +8,7 @@ import type {
 import {
 	EMPTY_RESPONSE_CODE,
 	errorChain,
+	IMAGE_OFFLOAD_REQUIRED_CODE,
 	LlmAdapter,
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
@@ -25,8 +26,6 @@ import { streamAnthropic } from "../../translate/anthropic/stream.js";
 import { isRefusedThinkingError } from "../../translate/anthropic/thinking.js";
 import type { ThinkingBinding } from "../../translate/anthropic/types.js";
 import {
-	hostSupportsImageOffload,
-	IMAGE_OFFLOAD_REQUIRED,
 	requiredImageOffloadCount,
 	resolveImages,
 } from "../../translate/resolved.js";
@@ -370,19 +369,17 @@ export class ClaudeAdapter extends LlmAdapter {
 			CLAUDE_IMAGE_LIMIT,
 			this.options.resolveHostPathMapper?.(),
 		);
-		if (hostSupportsImageOffload()) {
-			const offloadImages = requiredImageOffloadCount(
-				messages,
-				CLAUDE_REQUEST_IMAGE_BUDGET,
+		const offloadImages = requiredImageOffloadCount(
+			messages,
+			CLAUDE_REQUEST_IMAGE_BUDGET,
+		);
+		if (offloadImages > 0) {
+			throw new LlmError(
+				`claude request images exceed the ${CLAUDE_REQUEST_IMAGE_BUDGET}-byte base64 budget; ` +
+					`${offloadImages} more oldest image(s) must be offloaded`,
+				IMAGE_OFFLOAD_REQUIRED_CODE,
+				{ offloadImages } as ErrorOptions,
 			);
-			if (offloadImages > 0) {
-				throw new LlmError(
-					`claude request images exceed the ${CLAUDE_REQUEST_IMAGE_BUDGET}-byte base64 budget; ` +
-						`${offloadImages} more oldest image(s) must be offloaded`,
-					IMAGE_OFFLOAD_REQUIRED,
-					{ offloadImages } as ErrorOptions,
-				);
-			}
 		}
 		const disc = await this.discovered(options.model);
 		const maxTokens =

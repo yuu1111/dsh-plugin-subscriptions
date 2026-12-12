@@ -4,8 +4,7 @@ import type {
 	GenerateOptions,
 	ToolSchema,
 } from "@deepseek-ai/dsh-llm";
-import { LlmError } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../../core/compat.js";
+import { LlmError, ToolCallId } from "@deepseek-ai/dsh-llm";
 import { isRecord } from "../../core/is-record.js";
 import type {
 	ResolvedToolResultBlock,

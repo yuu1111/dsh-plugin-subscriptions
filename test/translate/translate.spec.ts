@@ -3,12 +3,11 @@ import { test } from "node:test";
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
 import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
-import { LlmError, MessageId } from "@deepseek-ai/dsh-llm";
+import { LlmError, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type {
 	CompatibleContentBlock as ContentBlock,
 	CompatibleMessage as Message,
 } from "../../src/core/compat.js";
-import { ToolCallId } from "../../src/core/compat.js";
 import {
 	CLAUDE_CODE_IDENTITY,
 	cacheControl,

@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import { LlmError } from "@deepseek-ai/dsh-llm";
+import { LlmError, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { CompatibleMessage as Message } from "../../core/compat.js";
-import { ToolCallId } from "../../core/compat.js";
 import type { ResponsesRequestInput } from "../../translate/openai/responses.js";
 import { toResponsesTools } from "../../translate/openai/responses.js";
 import { CODEX_FAST_SERVICE_TIER } from "./constants.js";

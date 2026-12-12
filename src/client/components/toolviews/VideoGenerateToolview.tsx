@@ -1,18 +1,12 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
-import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";
+import { IconSparkleRegular as SparkleIcon } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import { en } from "../../i18n/en.js";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
-import { hostIcon } from "../../lib/host-icons.js";
 import { mediaArguments } from "../../lib/media-arguments.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
-
-/**
- * DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する
- */
-const SparkleIcon = hostIcon(primitives, "Sparkle");
 
 /**
  * ui-tool の ToolCallOwnerProps に構造を合わせた型（ImageGenerateToolview を参照）

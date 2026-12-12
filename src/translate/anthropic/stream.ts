@@ -8,8 +8,8 @@ import {
 	CONTEXT_WINDOW_EXCEEDED_CODE,
 	EMPTY_RESPONSE_CODE,
 	LlmError,
+	ToolCallId,
 } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../../core/compat.js";
 import { parseSse } from "../sse.js";
 import { REDACTED_THINKING_TEXT, responseContentDigest } from "./digest.js";
 import {

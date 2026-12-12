@@ -16,53 +16,9 @@ import {
 } from "./rate-limit.js";
 
 /**
- * 外部またはプラグイン固有の失敗を、コードや詳細を失わずに再送出する
- * DSH 0.2.2 はコンストラクターが受け付けるコードを組み込みのものに限定し、fromFailure を追加した
- *
- * それ以前の対応ホストでは、コンストラクターで任意のコードを受け付ける
- *
- * @param failure - 再送出する失敗
- * @param options - `cause` などのエラーオプション
- * @returns 生成した LlmError
+ * 利用規約違反によるアカウント停止を、再認証で解消できる認証エラーと区別する
  */
-export function llmErrorFromFailure(
-	failure: LlmError["failure"],
-	options?: ErrorOptions,
-): LlmError {
-	const llmError = LlmError as typeof LlmError & {
-		fromFailure?: (
-			failure: LlmError["failure"],
-			options?: ErrorOptions,
-		) => LlmError;
-	};
-	if (typeof llmError.fromFailure === "function") {
-		return llmError.fromFailure(failure, options);
-	}
-	const legacy: unknown = Reflect.construct(LlmError, [
-		failure.message,
-		failure.code,
-		{ ...failure, ...options },
-	]);
-	if (!(legacy instanceof LlmError)) {
-		throw new TypeError("LlmError construction did not produce an LlmError");
-	}
-	return legacy;
-}
-
-/**
- * 利用規約違反により Google が無効化したアカウントを表すコード
- *
- * この型キャストは意図的に行う
- *
- * `BuiltinLlmFailureCode` は dsh-llm が提供するコードに限定されたユニオン型で、恒久的に停止したアカウントと認証情報の異常を区別するコードがない
- *
- * 型の拡張を決めるのはこのプラグインではなく、上流プロジェクト
- * 実行時の LlmError はコードとして空でない任意の文字列を受け付けるため、この値を変えずに UI へ渡せる
- *
- * 従来の UI ではすべての `AUTH` を無効な API キーとして表示し、アカウントが拒否された本当の理由が分からなかった
- */
-export const ACCOUNT_SUSPENDED_CODE =
-	"ACCOUNT_SUSPENDED" as ConstructorParameters<typeof LlmError>[1];
+export const ACCOUNT_SUSPENDED_CODE = "ACCOUNT_SUSPENDED";
 
 /**
  * {@link httpLlmError} がレート制限の期間や診断用ヘッダーを読み取るために使う、呼び出しごとの任意のフック
@@ -115,11 +71,7 @@ function requestIdOf(
  * @param shown - 表示用に切り詰めたレスポンスボディー
  * @returns エラーコード
  */
-function codeOfFailure(
-	status: number,
-	body: string,
-	shown: string,
-): ConstructorParameters<typeof LlmError>[1] {
+function codeOfFailure(status: number, body: string, shown: string): string {
 	if (status === 401) {
 		return "AUTH";
 	}
@@ -141,7 +93,7 @@ function codeOfFailure(
 	if (status >= 500) {
 		return "SERVER";
 	}
-	return `HTTP_${String(status)}` as `HTTP_${number}`;
+	return `HTTP_${String(status)}`;
 }
 
 /**
@@ -191,7 +143,9 @@ export async function httpLlmError(
 	if (reset === undefined && rateLimited) {
 		options.onWarn?.(`${label}: ${rateLimitDiagnostics(response, body)}`);
 	}
-	return new LlmError(message, code, {
+	return LlmError.fromFailure({
+		message,
+		code,
 		status: response.status,
 		...(reset === undefined
 			? {}

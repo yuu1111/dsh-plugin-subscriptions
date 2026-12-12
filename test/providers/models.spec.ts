@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../support/keep-alive.js";
 import type { Message } from "@deepseek-ai/dsh-llm";
-import { MessageId, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
+import { MessageId, ReasoningEffortId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type {
 	ClaudeSession,
 	CodexSession,
@@ -11,7 +11,6 @@ import type {
 } from "../../src/auth/session-types.js";
 import type { FetchFn } from "../../src/core/async.js";
 import { withTimeout } from "../../src/core/async.js";
-import { ToolCallId } from "../../src/core/compat.js";
 import { noop } from "../../src/core/noop.js";
 import { oauthEndpointError } from "../../src/core/oauth-error.js";
 import { Config } from "../../src/index.js";

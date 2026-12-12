@@ -1,8 +1,8 @@
 import type {
 	ContentBlock,
 	Message as HostMessage,
+	ToolCallId,
 } from "@deepseek-ai/dsh-llm";
-import * as llm from "@deepseek-ai/dsh-llm";
 
 /**
  * 旧バージョンのホストやインポートした履歴で使うツール結果ブロック
@@ -31,31 +31,6 @@ export interface CompatibleMessage {
 	tool_call_id?: string;
 	isError?: boolean;
 }
-
-/**
- * インストールされている dsh-llm の系列が使う、型ブランド付きのツール呼び出し ID
- */
-export type ToolCallId = Extract<ContentBlock, { type: "tool-call" }>["id"];
-
-/**
- * 文字列にツール呼び出し ID の型ブランドを付ける
- *
- * alpha では `ToolCallId`、rc.2 では `CallId`
- */
-export const ToolCallId: (id: string) => ToolCallId = (() => {
-	if ("ToolCallId" in llm && typeof llm.ToolCallId === "function") {
-		return llm.ToolCallId;
-	}
-	if ("CallId" in llm && typeof llm.CallId === "function") {
-		const legacy = llm.CallId;
-		return (id: string): ToolCallId => legacy(id);
-	}
-	return () => {
-		throw new Error(
-			"@deepseek-ai/dsh-llm exports neither ToolCallId nor CallId",
-		);
-	};
-})();
 
 /**
  * dsh の両系列が使う RPC 結果と同じ構造を持つ型（rc.2 の apiproxy の `RpcResult` または alpha の connection の `ConnectionRpcResult`）

@@ -1,6 +1,5 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
-import { llmErrorFromFailure } from "../../core/errors.js";
 import type { ConcretePoolMember } from "./family.js";
 import { accountKey, classifyPoolFailure, memberKey } from "./health.js";
 import type { MemberFailure } from "./member-report.js";
@@ -206,7 +205,7 @@ export abstract class PoolSelection extends PoolState {
 		const failure =
 			last?.error instanceof LlmError ? last.error.failure : undefined;
 		this.options.onWarn(message);
-		return llmErrorFromFailure(
+		return LlmError.fromFailure(
 			{
 				message,
 				code,

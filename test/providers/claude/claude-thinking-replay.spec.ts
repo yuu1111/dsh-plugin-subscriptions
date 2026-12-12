@@ -17,9 +17,9 @@ import {
 	LlmError,
 	LlmRuntime,
 	MessageId,
+	ToolCallId,
 } from "@deepseek-ai/dsh-llm";
 import { accountModelId } from "../../../src/core/account-model-id.js";
-import { ToolCallId } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";
 import { isRecord } from "../../../src/core/is-record.js";
 import { noop } from "../../../src/core/noop.js";

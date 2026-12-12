@@ -6,7 +6,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountWindows } from "../../src/client/components/badge/AccountWindows.js";
 import { CodexExhaustionNotice } from "../../src/client/components/badge/CodexExhaustionNotice.js";
-import { usageBadgeIcon } from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
 import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
 import { en } from "../../src/client/i18n/en.js";
@@ -495,27 +494,6 @@ void test("a non-subscription model clears the badge instead of keeping the last
 		).map((d) => d.provider),
 		["antigravity"],
 	);
-});
-
-void test("data icon supports both DSH export names without requiring either named import", () => {
-	const modern = () => createElement("svg", { "data-version": "modern" });
-	const legacy = () => createElement("svg", { "data-version": "legacy" });
-	assert.equal(
-		usageBadgeIcon({
-			IconDataOutlineRegular: modern,
-			IconDataOutline16: legacy,
-		}),
-		modern,
-	);
-	assert.equal(usageBadgeIcon({ IconDataOutlineRegular: modern }), modern);
-	assert.equal(usageBadgeIcon({ IconDataOutline16: legacy }), legacy);
-	assert.match(
-		renderToStaticMarkup(
-			createElement(usageBadgeIcon({ IconDataOutlineRegular: modern })),
-		),
-		/data-version="modern"/,
-	);
-	assert.equal(renderToStaticMarkup(createElement(usageBadgeIcon({}))), "");
 });
 
 void test("Antigravity previews only the exact current model, retaining all hidden windows", () => {

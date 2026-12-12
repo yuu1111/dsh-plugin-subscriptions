@@ -3,8 +3,7 @@ import type {
 	ImageAttachmentRef,
 	ImageMediaType,
 } from "@deepseek-ai/dsh-attachment";
-import type { ImageBlock } from "@deepseek-ai/dsh-llm";
-import { llmErrorFromFailure } from "../../core/errors.js";
+import { type ImageBlock, LlmError } from "@deepseek-ai/dsh-llm";
 
 const MEDIA_TYPES: readonly string[] = [
 	"image/png",
@@ -30,7 +29,7 @@ export class AntigravityOutputImages {
 	async save(value: unknown): Promise<ImageBlock> {
 		this.signal?.throwIfAborted();
 		if (value === null || typeof value !== "object") {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity returned invalid inlineData",
 				code: "INVALID_IMAGE_RESPONSE",
 			});
@@ -42,7 +41,7 @@ export class AntigravityOutputImages {
 			typeof data !== "string" ||
 			data.length === 0
 		) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message:
 					"Antigravity returned an unsupported image MIME type or empty image",
 				code: "INVALID_IMAGE_RESPONSE",
@@ -50,7 +49,7 @@ export class AntigravityOutputImages {
 		}
 		const store = this.attachments;
 		if (store === undefined) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity image output requires the DSH attachment store",
 				code: "UNSUPPORTED",
 			});
@@ -64,32 +63,32 @@ export class AntigravityOutputImages {
 			this.count >= limits.maxImagesPerMessage ||
 			data.length > Math.ceil(byteBudget / 3) * 4
 		) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity image output exceeds host attachment limits",
 				code: "IMAGE_OUTPUT_LIMIT",
 			});
 		}
 		if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity returned invalid image base64",
 				code: "INVALID_IMAGE_RESPONSE",
 			});
 		}
 		const bytes = Buffer.from(data, "base64");
 		if (bytes.toString("base64") !== data) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity returned non-canonical image base64",
 				code: "INVALID_IMAGE_RESPONSE",
 			});
 		}
 		if (bytes.length > byteBudget) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity image output exceeds host attachment limits",
 				code: "IMAGE_OUTPUT_LIMIT",
 			});
 		}
 		if (!limits.mediaTypes.includes(mimeType as ImageMediaType)) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "Antigravity image MIME type is disabled by the host",
 				code: "INVALID_IMAGE_RESPONSE",
 			});
@@ -102,7 +101,7 @@ export class AntigravityOutputImages {
 			});
 		} catch (error) {
 			this.signal?.throwIfAborted();
-			throw llmErrorFromFailure(
+			throw LlmError.fromFailure(
 				{
 					message: "Could not validate or persist Antigravity output image",
 					code: "IMAGE_OUTPUT_STORAGE",

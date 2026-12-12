@@ -2,14 +2,17 @@ import type {
 	AttachmentStore,
 	ImageAttachmentRef,
 } from "@deepseek-ai/dsh-attachment";
-import * as llm from "@deepseek-ai/dsh-llm";
+import {
+	LlmError,
+	offloadedImageText,
+	resolveImageAttachmentAccess,
+} from "@deepseek-ai/dsh-llm";
 import type {
 	CompatibleContentBlock as ContentBlock,
 	CompatibleMessage as Message,
 	LegacyToolResultBlock as ToolResultBlock,
 } from "../core/compat.js";
 import { defined } from "../core/defined.js";
-import { llmErrorFromFailure } from "../core/errors.js";
 
 /**
  * 送信用に、画像のバイト列をインラインの base64 データに解決済みの画像ブロック
@@ -134,42 +137,9 @@ export interface ImageRequestLimit {
 }
 
 /**
- * ホストのオフロード用プレースホルダーに記載する、画像1件のツール実行環境での読み取りパス
- */
-export interface ImageAccess {
-	readonlyPath: string;
-}
-
-/**
  * ホスト上の絶対パス1件を現在のツール実行環境のパスに変換する
  */
 export type HostPathMapper = (hostPath: string) => string | undefined;
-
-/**
- * ホストの画像オフロード実行処理が、保持している最も古い画像をテキストに置き換えて
- * 再試行する失敗コード（dsh-llm 0.2+ の `IMAGE_OFFLOAD_REQUIRED_CODE`）
- * 古いホストでもビルド時にリンクできるよう、値を直接記述する
- */
-export const IMAGE_OFFLOAD_REQUIRED = "IMAGE_OFFLOAD_REQUIRED";
-
-/**
- * インストール済みのホストが画像のオフロードを記録できるかどうか
- *
- * 実行処理の追加前のホストは画像に `offloaded` を記録しない
- *
- * そのようなホストにオフロードを求めると、画像データは減らず、後続のリクエストがすべて失敗する
- *
- * @returns ホストが画像オフロードに対応していれば true
- */
-export function hostSupportsImageOffload(): boolean {
-	const exports: object = llm;
-	return (
-		"IMAGE_OFFLOAD_REQUIRED_CODE" in exports &&
-		exports.IMAGE_OFFLOAD_REQUIRED_CODE === IMAGE_OFFLOAD_REQUIRED &&
-		"offloadedImageText" in exports &&
-		typeof exports.offloadedImageText === "function"
-	);
-}
 
 /**
  * 解決済みリクエストの画像データを `maxBase64Bytes` に収めるために、引き続きインラインで送信している画像のうち古いものから何件オフロードする必要があるかを求める
@@ -281,42 +251,18 @@ export function imageRequestTarget(
 }
 
 /**
- * オフロード用プレースホルダーに載せる保存済み画像1件の読み取りパス
- *
- * ホストの組み込み
- * ルートと同様に、モデルが省略された画像をツールで開き直せるようにする
- *
- * ホストが `resolveImageAttachmentAccess` の追加前のものだったり、マッパーが設定されていなかったり、参照を解決できなかったりした場合は undefined
- *
- * この場合、リクエストを失敗させず、プレースホルダーにはパスなしの文言を使う
- *
- * @param attachments - 添付ストア
- * @param mapHostPath - ホストパスのマッパー
- * @param ref - 画像参照
- * @returns 画像の読み取りパス、解決できなければ undefined
+ * パスの解決に失敗しても、画像のプレースホルダーはパスなしで返せるようにする
  */
-export function offloadedImageAccess(
+function offloadedImageAccess(
 	attachments: AttachmentStore | undefined,
 	mapHostPath: HostPathMapper | undefined,
 	ref: ImageAttachmentRef,
-): ImageAccess | undefined {
+) {
 	if (attachments === undefined || mapHostPath === undefined) {
 		return undefined;
 	}
-	const resolve = (
-		llm as {
-			resolveImageAttachmentAccess?: (
-				store: AttachmentStore,
-				map: HostPathMapper,
-				ref: ImageAttachmentRef,
-			) => ImageAccess | undefined;
-		}
-	).resolveImageAttachmentAccess;
-	if (typeof resolve !== "function") {
-		return undefined;
-	}
 	try {
-		return resolve(attachments, mapHostPath, ref);
+		return resolveImageAttachmentAccess(attachments, mapHostPath, ref);
 	} catch {
 		return undefined;
 	}
@@ -361,7 +307,7 @@ export async function resolveImages(
 		attachments === undefined &&
 		messages.some((message) => message.content.some(hasRetainedImage))
 	) {
-		throw llmErrorFromFailure({
+		throw LlmError.fromFailure({
 			message:
 				"dsh-plugin-subscriptions: the request carries an image but no attachments service is mounted; " +
 				"image input requires the harness attachment store",
@@ -370,7 +316,7 @@ export async function resolveImages(
 	}
 	const readForRequest = async (ref: ImageAttachmentRef) => {
 		if (attachments === undefined) {
-			throw llmErrorFromFailure({
+			throw LlmError.fromFailure({
 				message: "No attachment service for retained image",
 				code: "UNSUPPORTED",
 			});
@@ -415,24 +361,14 @@ export async function resolveImages(
 		if (block.type !== "image") {
 			return [block];
 		}
-		if ("offloaded" in block && block.offloaded === true) {
-			const format = (
-				llm as {
-					offloadedImageText?: (
-						ref: ImageAttachmentRef,
-						access?: ImageAccess,
-					) => string;
-				}
-			).offloadedImageText;
+		if (block.offloaded === true) {
 			return [
 				{
 					type: "text",
-					text:
-						format?.(
-							block.attachment,
-							offloadedImageAccess(attachments, mapHostPath, block.attachment),
-						) ??
-						`[image omitted to fit request image limits; ${block.attachment.attachmentId}]`,
+					text: offloadedImageText(
+						block.attachment,
+						offloadedImageAccess(attachments, mapHostPath, block.attachment),
+					),
 				},
 			];
 		}

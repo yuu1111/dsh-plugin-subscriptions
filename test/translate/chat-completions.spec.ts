@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
-import { LlmError, MessageId } from "@deepseek-ai/dsh-llm";
+import { LlmError, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type {
 	CompatibleContentBlock as ContentBlock,
 	CompatibleMessage as Message,
 } from "../../src/core/compat.js";
-import { ToolCallId } from "../../src/core/compat.js";
 import type { ChatCompletionsStreamEvent } from "../../src/translate/openai/chat-completions.js";
 import {
 	ChatCompletionsStreamTranslator,

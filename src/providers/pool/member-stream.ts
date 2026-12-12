@@ -1,6 +1,5 @@
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
-import { llmErrorFromFailure } from "../../core/errors.js";
 import type { AccountAwareAdapter } from "../base/accounts.js";
 import { streamAccountWithReplay } from "../base/replay.js";
 import type { PoolAdapterOptions } from "./adapter-options.js";
@@ -56,7 +55,7 @@ export async function startMember(
 			);
 		}
 		if (first.value.type === "finish" && first.value.reason.kind === "error") {
-			throw llmErrorFromFailure(first.value.reason.failure);
+			throw LlmError.fromFailure(first.value.reason.failure);
 		}
 		return { iterator, first: first.value, leadingUsage };
 	} catch (error: unknown) {

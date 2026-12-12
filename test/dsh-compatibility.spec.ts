@@ -28,7 +28,7 @@ void test("all DSH peers share one minimum-only range without an engines overrid
 		"an engines.dsh override requires testing that host admission range too",
 	);
 	for (const [name, range] of peers) {
-		assert.equal(range, ">=0.2.2-0", name);
+		assert.equal(range, ">=0.2.2-rc.2", name);
 	}
 });
 
@@ -77,9 +77,9 @@ for (const includePrerelease of [false, true]) {
 	const mode = includePrerelease ? "DSH" : "npm";
 	const options = { includePrerelease };
 
-	void test(`${mode}: admits 0.2.2 prereleases and every later stable release`, () => {
+	void test(`${mode}: admits the minimum supported prerelease and later stable releases`, () => {
 		for (const version of [
-			"0.2.2-0",
+			"0.2.2-rc.2",
 			"0.2.2-rc.3",
 			"0.2.2",
 			"0.2.3",
@@ -106,8 +106,15 @@ for (const includePrerelease of [false, true]) {
 		}
 	});
 
-	void test(`${mode}: rejects versions below 0.2.2`, () => {
-		for (const version of ["0.1.7", "0.2.0", "0.2.1", "0.2.1-rc.5"]) {
+	void test(`${mode}: rejects versions below the supported floor`, () => {
+		for (const version of [
+			"0.1.7",
+			"0.2.0",
+			"0.2.1",
+			"0.2.1-rc.5",
+			"0.2.2-alpha.2",
+			"0.2.2-rc.1",
+		]) {
 			for (const [name, range] of peers) {
 				assert.equal(
 					semver.satisfies(version, range, options),

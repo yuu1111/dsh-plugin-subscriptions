@@ -5,8 +5,11 @@ import type {
 	StreamChunk,
 	TokenUsage,
 } from "@deepseek-ai/dsh-llm";
-import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../../core/compat.js";
+import {
+	EMPTY_RESPONSE_CODE,
+	LlmError,
+	ToolCallId,
+} from "@deepseek-ai/dsh-llm";
 import { isAbsent } from "../../core/is-absent.js";
 import { isRecord } from "../../core/is-record.js";
 import { parseSse } from "../sse.js";

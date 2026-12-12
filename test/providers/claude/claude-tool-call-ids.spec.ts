@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";
-import { BlockAssembler } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../../../src/core/compat.js";
+import { BlockAssembler, ToolCallId } from "@deepseek-ai/dsh-llm";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { toAnthropicMessages } from "../../../src/translate/anthropic/messages.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";

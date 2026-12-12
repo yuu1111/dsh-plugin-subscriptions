@@ -1,10 +1,11 @@
-import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";
-import { useDismissOnOutsidePointer } from "@deepseek-ai/dsh-client-ui-primitives/client";
+import {
+	IconDataOutlineRegular as UsageBadgeIcon,
+	useDismissOnOutsidePointer,
+} from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type {
 	PropsLocale,
 	PropsRuntime,
 } from "@deepseek-ai/dsh-client-ui-slots";
-import type { ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { defined } from "../../../core/defined.js";
@@ -12,7 +13,6 @@ import { useBadgePosition } from "../../hooks/use-badge-position.js";
 import { useComposerStatsRow } from "../../hooks/use-composer-stats-row.js";
 import { useModelSelection } from "../../hooks/use-model-selection.js";
 import { useUsageDisplays } from "../../hooks/use-usage-displays.js";
-import { hostIcon } from "../../lib/host-icons.js";
 import {
 	collapsedDisplays,
 	compactSegment,
@@ -41,21 +41,6 @@ import {
 import { AccountMeta } from "./AccountMeta.js";
 import { AccountWindows } from "./AccountWindows.js";
 import { CodexExhaustionNotice } from "./CodexExhaustionNotice.js";
-
-/**
- * DSH 0.1.7 でデータアイコンが改名されたため、サポート対象の旧ホストにも対応する
- *
- * @param icons - ホストが提供するアイコン群
- * @returns データアイコンのコンポーネント
- */
-export function usageBadgeIcon(icons: {
-	IconDataOutlineRegular?: ComponentType;
-	IconDataOutline16?: ComponentType;
-}): ComponentType {
-	return hostIcon(icons, "DataOutline");
-}
-
-const UsageBadgeIcon = usageBadgeIcon(primitives);
 
 /**
  * トリガーの上端とダイアログの下端の間隔（ホストの統計ダイアログと同じ）

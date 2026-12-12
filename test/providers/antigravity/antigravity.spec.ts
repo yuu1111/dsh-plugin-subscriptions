@@ -5,14 +5,13 @@ import type {
 	Message,
 	StreamChunk,
 } from "@deepseek-ai/dsh-llm";
-import { MessageId } from "@deepseek-ai/dsh-llm";
+import { MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import type {
 	CompatibleMessage,
 	CompatibleContentBlock as ContentBlock,
 } from "../../../src/core/compat.js";
-import { ToolCallId } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";
 import { noop, noopAsync } from "../../../src/core/noop.js";
 import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";

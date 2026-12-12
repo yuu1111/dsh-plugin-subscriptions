@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
 import type { GenerateOptions, Message } from "@deepseek-ai/dsh-llm";
-import { MessageId } from "@deepseek-ai/dsh-llm";
+import { MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
-import { ToolCallId } from "../../../src/core/compat.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import {
@@ -14,7 +13,6 @@ import {
 } from "../../../src/providers/claude/request.js";
 import type { TranslatableMessage } from "../../../src/translate/resolved.js";
 import {
-	hostSupportsImageOffload,
 	imageRequestTarget,
 	requiredImageOffloadCount,
 	resolveImages,
@@ -529,10 +527,6 @@ void test("tool-result images count toward the budget and assistant images do no
 		...resolvedImages(80),
 	];
 	assert.equal(requiredImageOffloadCount(messages, 100), 1);
-});
-
-void test("this host records image offloads", () => {
-	assert.equal(hostSupportsImageOffload(), true);
 });
 
 void test("Claude asks the host to offload the oldest images instead of sending an oversized request", async () => {

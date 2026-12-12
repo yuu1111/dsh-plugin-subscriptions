@@ -1,6 +1,5 @@
 import type { Hash } from "node:crypto";
-import { LlmError } from "@deepseek-ai/dsh-llm";
-import { ToolCallId } from "../../core/compat.js";
+import { LlmError, ToolCallId } from "@deepseek-ai/dsh-llm";
 import { defined } from "../../core/defined.js";
 import type {
 	ResolvedToolResultBlock,

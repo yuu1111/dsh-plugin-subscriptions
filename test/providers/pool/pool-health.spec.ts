@@ -88,7 +88,10 @@ void test("classifyPoolFailure: auth failures park the account until re-login", 
 });
 
 void test("classifyPoolFailure: a suspended account parks the whole account like an auth failure", () => {
-	const error = new LlmError("account suspended", ACCOUNT_SUSPENDED_CODE);
+	const error = LlmError.fromFailure({
+		message: "account suspended",
+		code: ACCOUNT_SUSPENDED_CODE,
+	});
 	assert.equal(error.code, "ACCOUNT_SUSPENDED");
 	assert.deepEqual(classifyPoolFailure(error, "antigravity"), {
 		action: "switch",
