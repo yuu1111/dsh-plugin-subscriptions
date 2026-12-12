@@ -323,12 +323,12 @@ function custom(value: unknown): unknown {
  * 登録元のスキーマは変更しない
  *
  * @param parameters - ツールの引数スキーマ
- * @param legacy - 旧形式で出力するか
+ * @param schemaField - 関数宣言の格納先（Claude・GPT-OSS 向けの `parameters` ではキーワードを制限する）
  * @returns 正規化したスキーマ
  */
 export function antigravityToolParameters(
 	parameters: Schema,
-	legacy: boolean,
+	schemaField: "parameters" | "parametersJsonSchema",
 ): Schema {
 	const resolved = resolve(parameters, parameters) as Schema;
 	const root = { ...resolved, type: resolved.type ?? "object" };
@@ -338,5 +338,5 @@ export function antigravityToolParameters(
 			"INVALID_REQUEST",
 		);
 	}
-	return (legacy ? custom(root) : root) as Schema;
+	return (schemaField === "parameters" ? custom(root) : root) as Schema;
 }

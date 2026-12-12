@@ -51,6 +51,23 @@ function claudeLegacyWindow(
 }
 
 /**
+ * `limits` から使用量を取得できない場合だけ、Claude の旧バケットを読む
+ *
+ * @param payload - Claude の使用量応答
+ * @returns 有効な使用量ウィンドウの一覧
+ */
+function legacyClaudeUsageWindows(
+	payload: Record<string, unknown>,
+): UsageWindow[] {
+	return [
+		claudeLegacyWindow(payload.five_hour, "session"),
+		claudeLegacyWindow(payload.seven_day, "weekly"),
+		claudeLegacyWindow(payload.seven_day_opus, "weekly", "Opus"),
+		claudeLegacyWindow(payload.seven_day_sonnet, "weekly", "Sonnet"),
+	].filter((window) => window !== undefined);
+}
+
+/**
  * 新形式の `limits` 配列の 1 要素（使用する部分のみ）
  */
 interface ClaudeLimitEntry {
@@ -122,11 +139,7 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
 }
 
 /**
- * OAuth の使用量エンドポイントから Claude サブスクリプションの使用量を取得する
- * Claude Code の `/usage` 画面もこの情報を使う
- *
- * 新しい応答には構造化された `limits` 配列が、古い応答にはフラットな `five_hour`/`seven_day*` バケットが含まれる
- * 両形式に対応し、配列に要素がある場合はそちらを優先する
+ * Claude の OAuth エンドポイントからサブスクリプションの使用量を取得する
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
  * @param fetchFn - fetch の実装（テストで差し替え可能）
@@ -162,17 +175,5 @@ export async function fetchClaudeUsage(
 	if (modern.length > 0) {
 		return { supported: true, windows: modern };
 	}
-	const windows: UsageWindow[] = [];
-	const legacy = [
-		claudeLegacyWindow(payload.five_hour, "session"),
-		claudeLegacyWindow(payload.seven_day, "weekly"),
-		claudeLegacyWindow(payload.seven_day_opus, "weekly", "Opus"),
-		claudeLegacyWindow(payload.seven_day_sonnet, "weekly", "Sonnet"),
-	];
-	for (const window of legacy) {
-		if (window !== undefined) {
-			windows.push(window);
-		}
-	}
-	return { supported: true, windows };
+	return { supported: true, windows: legacyClaudeUsageWindows(payload) };
 }

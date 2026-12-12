@@ -178,14 +178,15 @@ export function toAntigravityTools(
 	if (tools.length === 0) {
 		return [];
 	}
-	const legacy = /^(claude-|gpt-oss-)/.test(model);
+	const schemaField = /^(claude-|gpt-oss-)/.test(model)
+		? "parameters"
+		: "parametersJsonSchema";
 	return [
 		{
 			functionDeclarations: tools.map((tool) => ({
 				name: tool.name,
 				description: tool.description,
-				[legacy ? "parameters" : "parametersJsonSchema"]:
-					antigravityToolParameters(tool.parameters, legacy),
+				[schemaField]: antigravityToolParameters(tool.parameters, schemaField),
 			})),
 		},
 	];
