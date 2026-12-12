@@ -51,8 +51,7 @@ import {
  *
  * バックグラウンドで OAuth の認証試行を開始・完了するほか、貼り付けたコードの受け付け、キャンセル、ログアウト、使用量の照会を処理する
  *
- * @internal テスト用にのみエクスポートする
- *   プラグインの公開 API には含まれない
+ * @internal
  */
 export class SubscriptionsAuthController implements AuthController {
 	private lastError = new Map<ProviderId, string>();

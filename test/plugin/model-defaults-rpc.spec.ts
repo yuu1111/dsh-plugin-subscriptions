@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
@@ -16,12 +16,19 @@ const clearCodexCatalog = Object.getOwnPropertyDescriptor(
 	"clearAccountCatalog",
 )?.value as (this: CodexAdapter, account?: string) => void;
 
+const prior = process.env.DSH_HOME;
 const HOME = mkdtempSync(join(tmpdir(), "model-defaults-rpc-test-"));
 
 const plugin = await import("../../src/index.js");
-const { modelDefaultsFilePath, resetModelDefaultsForTests } = await import(
-	"../../src/settings/model-defaults.js"
-);
+after(() => {
+	CodexAdapter.prototype.clearAccountCatalog = clearCodexCatalog;
+	if (prior === undefined) {
+		delete process.env.DSH_HOME;
+	} else {
+		process.env.DSH_HOME = prior;
+	}
+	rmSync(HOME, { recursive: true, force: true });
+});
 
 interface FakeLlm {
 	registered: string[];
@@ -29,27 +36,10 @@ interface FakeLlm {
 	catalogClears: number;
 }
 
-/**
- * テスト用の llm カタログでプラグインをマウントし、RPC ハンドラーを返す
- *
- * 各テストファイルはプロセスを共有し、テストの実行前に ESM が各モジュールのトップレベルを評価する
- *
- * 読み込み時に `DSH_HOME` を設定すると最後に読み込んだ
- * ファイルの設定が全体に適用されるため、マウントごとに設定する
- *
- * 保存状態も毎回
- * リセットしてファイルを削除するので、記述順に依存せず各ケースを実行できる
- */
 async function mount(
 	options: { tier?: string } = {},
 ): Promise<{ handler: ConnectionRpcHandler; fake: FakeLlm }> {
 	process.env.DSH_HOME = HOME;
-	assert.ok(
-		modelDefaultsFilePath().startsWith(HOME),
-		"the store resolves inside this spec's temp home",
-	);
-	await resetModelDefaultsForTests();
-	rmSync(modelDefaultsFilePath(), { force: true });
 	const fake: FakeLlm = { registered: [], replaced: [], catalogClears: 0 };
 	CodexAdapter.prototype.clearAccountCatalog = function (account?: string) {
 		fake.catalogClears++;
@@ -164,8 +154,15 @@ void test("modelDefaults refresh validates force and re-announces the picker onl
 	assert.equal(fake.catalogClears, 1);
 });
 
-void test("setModelDefault persists and the next modelDefaults reports it", async () => {
+void test("setModelDefault persists and the next modelDefaults reports it", async (t) => {
 	const { handler, fake } = await mount();
+	t.after(async () => {
+		const cleared = await call(handler, "setModelDefault", {
+			provider: "codex",
+			model: "gpt-5.6-sol",
+		});
+		assert.equal(cleared.ok, true);
+	});
 	const set = await call(handler, "setModelDefault", {
 		provider: "codex",
 		model: "gpt-5.6-sol",

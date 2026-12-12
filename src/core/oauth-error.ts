@@ -3,8 +3,6 @@ import { isRecord } from "./is-record.js";
 
 /**
  * OAuth トークンエンドポイントのエラー
- *
- * プロバイダーが送信した場合は `error` コードも保持する
  */
 export class OAuthEndpointError extends Error {
 	readonly status: number;
@@ -57,11 +55,6 @@ function readOAuthErrorBody(parsed: Record<string, unknown>): {
 
 /**
  * OAuth の JSON エラーボディーを読み取り、{@link OAuthEndpointError} に変換する
- *
- * 対応する形式は、RFC 6749（`{ error: "invalid_grant", error_description }`）と、現在 auth.openai.com のトークンエンドポイントが返す OpenAI API のエンベロープ（`{ error: { code: "refresh_token_reused", message } }`）の 2 種類
- * 恒久的な失敗の判定は `oauthCode` を使うため、どちらの形式でもエラーコードをここに設定する必要がある
- *
- * 形式を認識できないと、無効になったログインが削除されずに残り続ける
  *
  * @param response - トークンエンドポイントの失敗レスポンス
  * @param label - 診断情報の接頭辞に使うプロバイダー名

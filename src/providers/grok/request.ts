@@ -3,7 +3,7 @@ import type { ResponsesRequestInput } from "../../translate/openai/responses.js"
 import { toResponsesTools } from "../../translate/openai/responses.js";
 
 /**
- * xAI Responses のリクエスト本文を組み立てる（{@link codexRequestBody} と同様にテスト用に公開する）
+ * xAI Responses のリクエスト本文を組み立てる
  * ツール関連の 3 項目はツールがある場合にだけ出力する
  *
  * ツールなしの呼び出しで xAI が 400 invalid-argument を返したとの報告があるため、ツールを渡さない場合は制御項目も省く

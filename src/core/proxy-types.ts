@@ -1,8 +1,4 @@
 /**
- * プロキシ設定と接続テストの型
- */
-
-/**
  * 保存済みのプロキシ設定（proxy.json の形式）
  */
 export interface ProxyConfig {
@@ -51,8 +47,6 @@ export interface ProxyTestResult {
 
 /**
  * 1 回の接続テストに使う保存前のプロキシ設定
- *
- * 永続化はしない
  */
 export interface ProxyDraft {
 	url: string;

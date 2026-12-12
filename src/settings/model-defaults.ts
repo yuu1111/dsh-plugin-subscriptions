@@ -14,22 +14,19 @@ import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 /**
  * モデル ID と、そのモデルに設定した既定の推論 effort ID の対応
  */
-export type ModelDefaultMap = Readonly<Record<string, string>>;
+type ModelDefaultMap = Readonly<Record<string, string>>;
 
 /**
  * プロバイダールートとモデルごとの既定値の対応
  */
-
-export type ModelDefaults = Readonly<
-	Partial<Record<ProviderId, ModelDefaultMap>>
->;
+type ModelDefaults = Readonly<Partial<Record<ProviderId, ModelDefaultMap>>>;
 
 /**
  * 既定値ファイルの絶対パス
  *
  * @returns 既定値ファイルの絶対パス
  */
-export function modelDefaultsFilePath(): string {
+function modelDefaultsFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "model-defaults.json");
 }
 
@@ -43,12 +40,7 @@ let current: ModelDefaults = EMPTY;
 /**
  * 必要になった時点で、プロセスごとに一度だけファイルを読み込む処理
  */
-let ready: Promise<void> | undefined;
-
-/**
- * 呼び出し元に伝える直近の読み込みエラー（既定値は空のまま）
- */
-let loadError: unknown;
+let ready: Promise<Error | undefined> | undefined;
 
 /**
  * 書き込みはすべて直列化する
@@ -104,24 +96,25 @@ function sanitizeDefaults(value: unknown): {
 /**
  * ディスク上のファイルを読み込んで検証する
  */
-async function loadFile(path: string): Promise<ModelDefaults> {
+async function loadFile(path: string): Promise<Error | undefined> {
 	let text: string;
 	try {
 		text = await readFile(path, "utf8");
 	} catch (error) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-			return EMPTY;
+			return undefined;
 		}
 		throw error;
 	}
 	try {
 		const { defaults, dropped } = sanitizeDefaults(parseJsonText(text));
+		current = defaults;
 		if (dropped.length > 0) {
-			loadError = new Error(
+			return new Error(
 				`subscriptions model defaults: ${dropped.length} malformed entr${dropped.length === 1 ? "y" : "ies"} skipped (${dropped.join(", ")}); fix or delete the file`,
 			);
 		}
-		return defaults;
+		return undefined;
 	} catch (error) {
 		throw new Error(
 			`subscriptions model defaults at ${path} are not valid JSON; fix or delete the file`,
@@ -130,18 +123,10 @@ async function loadFile(path: string): Promise<ModelDefaults> {
 	}
 }
 
-/**
- * ディスクからモジュールの状態を 1 回だけ読み込む
- */
-async function ensureReady(): Promise<void> {
-	ready ??= loadFile(modelDefaultsFilePath()).then(
-		(loaded) => {
-			current = loaded;
-		},
-		(error) => {
-			loadError = error;
-			current = EMPTY;
-		},
+/** @internal */
+export function loadModelDefaults(): Promise<Error | undefined> {
+	ready ??= loadFile(modelDefaultsFilePath()).catch((error: unknown) =>
+		error instanceof Error ? error : new Error(String(error)),
 	);
 	return ready;
 }
@@ -165,43 +150,6 @@ async function atomicPersist(
 	}
 }
 
-let persistDefaults: (defaults: ModelDefaults, path: string) => Promise<void> =
-	atomicPersist;
-
-/**
- * プロバイダー 1 件分の設定を複製する
- */
-function sectionOf(
-	defaults: ModelDefaults,
-	provider: ProviderId,
-): ModelDefaultMap | undefined {
-	const section = defaults[provider];
-	if (section === undefined) {
-		return undefined;
-	}
-	return Object.assign(Object.create(null) as ModelDefaultMap, section);
-}
-
-/**
- * 既定値ストアを初期化する
- *
- * @internal テスト用にエクスポートする
- *   index.ts は apply 時に呼び出すため、
- * 以降の同期読み取りでは永続化済みの状態を参照できる
- */
-export async function loadModelDefaults(): Promise<void> {
-	await ensureReady();
-}
-
-/**
- * 直近の読み込みエラー、または読み込み時に除外した項目についての警告
- *
- * @returns 直近のエラーまたは警告、なければ undefined
- */
-export function modelDefaultsLoadError(): unknown {
-	return loadError;
-}
-
 /**
  * モデル 1 件に設定された既定の effort
  *
@@ -222,22 +170,6 @@ export function defaultEffortOf(
 }
 
 /**
- * RPC インターフェースでの表示と差分比較に使う、元の状態とは独立したスナップショット
- *
- * @returns 複製した既定値
- */
-export function modelDefaultsSnapshot(): ModelDefaults {
-	const result: Partial<Record<ProviderId, ModelDefaultMap>> = {};
-	for (const provider of PROVIDER_IDS) {
-		const section = sectionOf(current, provider);
-		if (section !== undefined) {
-			result[provider] = section;
-		}
-	}
-	return Object.freeze(result);
-}
-
-/**
  * モデル 1 件分の既定の effort を設定または解除し、永続化する
  *
  * @param provider - サブスクリプションのプロバイダールート
@@ -250,8 +182,8 @@ export function setDefaultEffort(
 	effort: string | undefined,
 ): Promise<void> {
 	const run = writeChain.then(async () => {
-		await ensureReady();
-		const section = { ...sectionOf(current, provider) };
+		await loadModelDefaults();
+		const section = { ...current[provider] };
 		if (effort === undefined) {
 			delete section[model];
 		} else {
@@ -264,34 +196,9 @@ export function setDefaultEffort(
 			next[provider] = Object.freeze(section);
 		}
 		const frozen = Object.freeze(next);
-		await persistDefaults(frozen, modelDefaultsFilePath());
+		await atomicPersist(frozen, modelDefaultsFilePath());
 		current = frozen;
 	});
 	writeChain = run.catch(() => undefined);
 	return run;
-}
-
-/**
- * メモリ上の状態とキャッシュした読み込み結果を破棄する
- *
- * @internal テスト専用のエクスポートであり、プラグインの公開インターフェースには含まれない
- */
-export async function resetModelDefaultsForTests(): Promise<void> {
-	current = EMPTY;
-	ready = undefined;
-	loadError = undefined;
-	writeChain = Promise.resolve();
-	persistDefaults = atomicPersist;
-}
-
-/**
- * テスト専用の差し替え口
- *
- * @internal テスト専用のエクスポート
- * @param persist - 差し替える永続化関数
- */
-export function overridePersistForTests(
-	persist: (defaults: ModelDefaults, path: string) => Promise<void>,
-): void {
-	persistDefaults = persist;
 }

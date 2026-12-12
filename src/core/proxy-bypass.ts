@@ -1,11 +1,5 @@
 /**
- * プロキシ URL の検証と、バイパス対象ホストの判定
- */
-
-/**
  * プロキシ URL を解析して検証する
- *
- * undici のディスパッチャーは HTTP 経由で CONNECT を使うため、対応するのは HTTP(S) プロキシのみで、socks5 は未対応
  *
  * @param raw - ユーザーが設定した URL
  * @returns 解析済み URL
@@ -70,7 +64,6 @@ function hostMatchesBypassEntry(host: string, entry: string): boolean {
  *
  * @param hostname - リクエストのホスト名
  * @param entries - 設定済みのバイパスエントリー
- *   ホストの完全一致、ワイルドカードなしの接尾辞（`example.com` は `api.example.com` にも一致）、または `*.example.com`
  * @returns バイパス対象なら true
  */
 export function matchesBypass(

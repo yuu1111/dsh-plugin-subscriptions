@@ -39,7 +39,6 @@ export interface ProviderUsage {
 	stale?: boolean;
 	refreshFailed?: boolean;
 	retryAt?: number;
-
 	supported: boolean;
 	windows?: UsageWindow[];
 	plan?: string;

@@ -8,7 +8,6 @@ import {
 	proxiedFetch,
 	proxySetConfig,
 	proxyTestConnection,
-	resetProxyForTests,
 } from "../../src/core/http.js";
 
 void test("disabled and bypassed plugin proxy preserve the host global dispatcher, including probes", async () => {
@@ -18,12 +17,11 @@ void test("disabled and bypassed plugin proxy preserve the host global dispatche
 	const host = new MockAgent();
 	host.disableNetConnect();
 	process.env.DSH_HOME = dir;
-	await resetProxyForTests();
 	setGlobalDispatcher(host);
 	try {
 		const target = "https://subscriptions.example";
 		const pool = host.get(target);
-		for (const bypass of [false, true]) {
+		for (const bypass of [true, false]) {
 			await proxySetConfig({
 				enabled: bypass,
 				url: "http://127.0.0.1:1",
@@ -48,7 +46,6 @@ void test("disabled and bypassed plugin proxy preserve the host global dispatche
 		}
 		host.assertNoPendingInterceptors();
 	} finally {
-		await resetProxyForTests();
 		setGlobalDispatcher(previousDispatcher);
 		await host.close();
 		if (previousHome === undefined) {

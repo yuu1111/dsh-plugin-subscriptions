@@ -36,25 +36,16 @@ export const DEFAULT_PROXY_TEST_URL = "https://api.x.ai/v1/models";
 
 /**
  * 接続テストの制限時間
- *
- * プロキシから応答がなくても、設定ダイアログを待機させ続けない
  */
 export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000;
 
 /**
  * Node の Happy Eyeballs（`net.autoSelectFamilyAttemptTimeout`）が各アドレスへの接続試行にかける最短時間
- * Node の既定値 250 ミリ秒は、遅延の大きい回線で Cloudflare を経由するホスト（registry.npmjs.org、chatgpt.com）への TCP ハンドシェイク 1 回にかかる時間よりも短い
- * そのため、curl では接続できても、すべてのアドレスが ETIMEDOUT になり、fetch 全体が失敗する
  */
 export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500;
 
 /**
  * プロセス全体の Happy Eyeballs の接続試行タイムアウトを `minMs` 以上にする
- *
- * ホストが設定した値を引き下げることはない
- * 設定はプロセス単位で、ホストのグローバルディスパッチャーを通しても有効なディスパッチャー単位の設定はない
- *
- * そのため、プラグインの破棄時に元の値へ戻す
  *
  * @param minMs - 設定する下限
  * @returns 呼び出し前に使われていた値
@@ -80,15 +71,11 @@ export function restoreConnectAttemptTimeout(previous: number): void {
 
 /**
  * プロキシを無効にした設定
- *
- * 初回読み込み前のモジュールの状態
  */
 const DISABLED: ProxyConfig = { enabled: false, url: "", bypass: [] };
 
 /**
  * 現在の設定
- *
- * 読み込み・適用・保存のたびに更新する
  */
 let current: ProxyConfig = DISABLED;
 
@@ -112,7 +99,7 @@ let ready: Promise<ProxyConfig> | undefined;
  *
  * @returns プロキシ設定ファイルの絶対パス
  */
-export function proxyFilePath(): string {
+function proxyFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "proxy.json");
 }
 
@@ -132,8 +119,6 @@ function withError(error: unknown): void {
 
 /**
  * 設定を検証して正規化する
- *
- * 不正な場合はユーザー向けのメッセージを付けて例外を投げる
  */
 function normalizeConfig(input: ProxyInput): ProxyConfig {
 	const url = input.url.trim();
@@ -167,8 +152,6 @@ function normalizeConfig(input: ProxyInput): ProxyConfig {
 
 /**
  * 設定に対応する undici エージェントを作成する
- *
- * URL が使えなければ例外を投げる
  */
 function buildAgent(cfg: ProxyConfig): ProxyAgent | undefined {
 	if (!cfg.enabled || cfg.url === "") {
@@ -186,8 +169,6 @@ function buildAgent(cfg: ProxyConfig): ProxyAgent | undefined {
 
 /**
  * 設定とエージェントを差し替える
- *
- * エージェントの作成に失敗した場合はホスト側のルーティングに戻す
  */
 async function applyConfig(cfg: ProxyConfig | undefined): Promise<void> {
 	let next: ProxyAgent | undefined;
@@ -210,8 +191,6 @@ async function applyConfig(cfg: ProxyConfig | undefined): Promise<void> {
 
 /**
  * ディスク上の設定ファイルを読み取る
- *
- * ファイルがなければ、既定どおりプロキシを無効にする
  */
 async function loadConfigFile(path: string): Promise<ProxyConfig> {
 	let text: string;
@@ -258,8 +237,6 @@ async function loadConfigFile(path: string): Promise<ProxyConfig> {
 
 /**
  * ディスク上の設定からモジュールの状態を一度だけ初期化する
- *
- * 失敗した場合はプロキシを無効にする
  */
 async function ensureReady(): Promise<ProxyConfig> {
 	ready ??= loadConfigFile(proxyFilePath()).then(
@@ -293,28 +270,7 @@ async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
 }
 
 /**
- * 使用中のエージェントを閉じ、キャッシュした設定を破棄する
- *
- * テスト専用で、テストスイートがプロセス終了前にエージェントの keep-alive ソケットを閉じられるようにする
- *
- * @internal テスト用にのみエクスポートする
- *   プラグインの公開 API には含まれない
- */
-export async function resetProxyForTests(): Promise<void> {
-	const previous = agent;
-	agent = undefined;
-	current = { ...DISABLED, bypass: [] };
-	ready = undefined;
-	configError = undefined;
-	if (previous !== undefined) {
-		await previous.close().catch(() => undefined);
-	}
-}
-
-/**
  * クライアントに返す現在のプロキシ設定
- *
- * 機密情報は含まない
  *
  * @returns 設定ビュー
  *   保存済みの設定を使えない場合、{@link ProxyConfigView.error} に直近の読み込みまたは適用の失敗が入る
@@ -346,8 +302,6 @@ function resolvePassword(input: string | null | undefined): string | undefined {
 
 /**
  * プロキシ設定を検証し、保存して適用する
- *
- * `password` が `undefined` なら保存済みの値を保持し、`null` または `''` なら削除する
  *
  * @param input - クライアントのペイロード
  * @returns 適用後の設定ビュー（機密情報は含まない）
@@ -384,14 +338,6 @@ function requestUrl(input: RequestInfo | URL): URL {
 
 /**
  * すべてのサブスクリプション処理で使う fetch のラッパー
- *
- * リクエストのホスト名がバイパス対象でなければ、設定済みのプロキシを経由する
- * プロキシを使わない場合は、入力をそのままグローバルの fetch に渡す
- *
- * ホスト自身が環境設定のプロキシ経由でグローバルの fetch を実行する場合があるため
- *
- * プロキシ経由では、グローバルの fetch ではなく undici 自身の fetch を使い、ProxyAgent のディスパッチャーとリクエストを発行する fetch を同じ undici ビルドに揃える
- * ビルドが異なるディスパッチャーは、ホストのグローバルの fetch に通知なしで無視されることがある
  *
  * @param input - リクエスト先
  * @param init - fetch に渡すオプション
@@ -492,14 +438,9 @@ function resolveProbe(
 /**
  * プロキシ経由で宛先への接続を試し、HTTP ステータスまたは原因をまとめた通信エラーを返す
  *
- * `draft` を指定した場合はダイアログの現在の入力を保存せずに使い、指定しなかった場合は保存済みの設定を使う
- *
  * @param target - 取得する `http(s)` の URL
- *   既定値は {@link DEFAULT_PROXY_TEST_URL}
  * @param draft - テストする保存前のプロキシ設定
- *   省略時は保存済みの設定を使う
  * @returns 接続テストの結果
- *   HTTP ステータスが返れば値を問わず接続成功とみなし、通信の失敗だけをエラーとする
  */
 export async function proxyTestConnection(
 	target = DEFAULT_PROXY_TEST_URL,

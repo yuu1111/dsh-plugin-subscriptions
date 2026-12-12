@@ -18,7 +18,5 @@ export interface RequestEnd {
 
 /**
  * 完了したリクエストを受け取る
- *
- * 処理をブロックしてはならず、ここで発生したエラーは無視される
  */
 export type RequestEndObserver = (end: RequestEnd) => void;

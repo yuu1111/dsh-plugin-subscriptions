@@ -4,18 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { loadStore } from "../../src/auth/store-read.js";
-import {
-	proxyFilePath,
-	proxyGetConfig,
-	resetProxyForTests,
-} from "../../src/core/http.js";
+import { proxyGetConfig } from "../../src/core/http.js";
 import { catalogStore } from "../../src/providers/base/catalog-store.js";
 import {
 	defaultEffortOf,
 	loadModelDefaults,
-	modelDefaultsFilePath,
-	modelDefaultsLoadError,
-	resetModelDefaultsForTests,
 } from "../../src/settings/model-defaults.js";
 import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 
@@ -76,30 +69,33 @@ void test("BOM-bearing JSON loads through all five stores; malformed JSON still 
 		await write(catalog, "{");
 		assert.equal(await catalogStore("codex", catalog).load(), undefined);
 
-		await resetModelDefaultsForTests();
-		await write(
-			modelDefaultsFilePath(),
-			JSON.stringify({ codex: { m: "high" } }),
-		);
-		await loadModelDefaults();
+		const root = join(dir, "plugins", "subscriptions");
+		const defaults = join(root, "model-defaults.json");
+		await write(defaults, JSON.stringify({ codex: { m: "high" } }));
+		assert.equal(await loadModelDefaults(), undefined);
 		assert.equal(defaultEffortOf("codex", "m"), "high");
-		await write(modelDefaultsFilePath(), "{");
-		await resetModelDefaultsForTests();
-		await loadModelDefaults();
-		assert.ok(modelDefaultsLoadError());
+		await write(defaults, "{");
+		const reloaded: typeof import("../../src/settings/model-defaults.js") =
+			await import(
+				new URL(
+					"../../src/settings/model-defaults.ts?malformed",
+					import.meta.url,
+				).href
+			);
+		assert.match(String(await reloaded.loadModelDefaults()), /not valid JSON/);
 
-		await resetProxyForTests();
+		const proxy = join(root, "proxy.json");
 		await write(
-			proxyFilePath(),
+			proxy,
 			JSON.stringify({ enabled: false, url: "", bypass: ["example.invalid"] }),
 		);
 		assert.deepEqual((await proxyGetConfig()).bypass, ["example.invalid"]);
-		await write(proxyFilePath(), "{");
-		await resetProxyForTests();
-		assert.ok((await proxyGetConfig()).error);
+		await write(proxy, "{");
+		const restarted: typeof import("../../src/core/http.js") = await import(
+			new URL("../../src/core/http.ts?malformed", import.meta.url).href
+		);
+		assert.ok((await restarted.proxyGetConfig()).error);
 	} finally {
-		await resetProxyForTests();
-		await resetModelDefaultsForTests();
 		if (prior === undefined) {
 			delete process.env.DSH_HOME;
 		} else {

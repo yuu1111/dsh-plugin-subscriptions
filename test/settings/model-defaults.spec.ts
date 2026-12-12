@@ -1,79 +1,60 @@
 import assert from "node:assert/strict";
 import {
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	rmdirSync,
 	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
-const HOME = mkdtempSync(join(tmpdir(), "model-defaults-test-"));
+import {
+	effortDisplayName,
+	mergeReasoning,
+} from "../../src/providers/base/models.js";
 
-const {
-	defaultEffortOf,
-	loadModelDefaults,
-	modelDefaultsFilePath,
-	modelDefaultsLoadError,
-	modelDefaultsSnapshot,
-	resetModelDefaultsForTests,
-	setDefaultEffort,
-} = await import("../../src/settings/model-defaults.js");
-const { effortDisplayName, mergeReasoning } = await import(
-	"../../src/providers/base/models.js"
-);
-
-/**
- * この呼び出しの間だけ `DSH_HOME` をこのテスト専用の一時ディレクトリに向け、モジュールの状態と保存ファイルを消去する
- *
- * 一括実行では全テストファイルが同じプロセスを共有し、ESM がテストの実行前に各モジュールのトップレベルを評価する
- *
- * そこで `DSH_HOME` を代入すると、最後に読み込んだファイルの設定がすべてのテストに適用される
- *
- * 以前は別のテストの保存先に書き込んでおり、残っていたキーが偶然衝突せずに成功していた
- */
-async function fresh(): Promise<void> {
-	process.env.DSH_HOME = HOME;
-	assert.ok(
-		modelDefaultsFilePath().startsWith(HOME),
-		"the store resolves inside this spec's temp home",
-	);
-	await resetModelDefaultsForTests();
-	rmSync(modelDefaultsFilePath(), { force: true });
-	await loadModelDefaults();
+async function fresh(t: TestContext, contents?: string) {
+	const prior = process.env.DSH_HOME;
+	const home = mkdtempSync(join(tmpdir(), "model-defaults-test-"));
+	process.env.DSH_HOME = home;
+	t.after(() => {
+		if (prior === undefined) {
+			delete process.env.DSH_HOME;
+		} else {
+			process.env.DSH_HOME = prior;
+		}
+		rmSync(home, { recursive: true, force: true });
+	});
+	const dir = join(home, "plugins", "subscriptions");
+	const path = join(dir, "model-defaults.json");
+	if (contents !== undefined) {
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(path, contents);
+	}
+	const url = new URL("../../src/settings/model-defaults.ts", import.meta.url);
+	url.searchParams.set("home", home);
+	const store: typeof import("../../src/settings/model-defaults.js") =
+		await import(url.href);
+	const warning = await store.loadModelDefaults();
+	return { ...store, path, warning };
 }
 
-/**
- * スナップショットをプレーンなデータとして返す
- *
- * 各セクションにプロトタイプがないため、`toString` のようなモデル ID でも継承された関数に解決されない
- * `deepStrictEqual` でオブジェクトリテラルと直接比較するとプロトタイプの違いも検出されるため、構造は JSON を介して比較し、プロトタイプの有無は別に検証する
- */
-function plainSnapshot(): unknown {
-	return JSON.parse(JSON.stringify(modelDefaultsSnapshot()));
-}
-
-void test("an absent file reads as empty: no model has a configured default", async () => {
-	await fresh();
+void test("an absent file reads as empty: no model has a configured default", async (t) => {
+	const { defaultEffortOf } = await fresh(t);
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), undefined);
-	assert.deepEqual(plainSnapshot(), {});
 });
 
-void test("setDefaultEffort persists the override and serves it from memory", async () => {
-	await fresh();
+void test("setDefaultEffort persists the override and serves it from memory", async (t) => {
+	const { defaultEffortOf, setDefaultEffort, path } = await fresh(t);
 	await setDefaultEffort("claude", "claude-sonnet-5", "high");
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), "high");
 	assert.equal(defaultEffortOf("codex", "gpt-5.6-sol"), undefined);
-	assert.deepEqual(plainSnapshot(), { claude: { "claude-sonnet-5": "high" } });
-	assert.equal(
-		Object.getPrototypeOf(modelDefaultsSnapshot().claude),
-		null,
-		"sections are prototype-less so a model id cannot inherit from Object.prototype",
-	);
-	const path = modelDefaultsFilePath();
+
 	assert.ok(statSync(path).isFile(), "the file exists after a write");
 	assert.equal(
 		JSON.parse(readFileSync(path, "utf8")).claude["claude-sonnet-5"],
@@ -84,45 +65,39 @@ void test("setDefaultEffort persists the override and serves it from memory", as
 	}
 });
 
-void test("clearing the last override drops the provider section", async () => {
-	await fresh();
+void test("clearing the last override drops the provider section", async (t) => {
+	const { defaultEffortOf, setDefaultEffort, path } = await fresh(t);
 	await setDefaultEffort("grok", "grok-4", "medium");
 	await setDefaultEffort("grok", "grok-4", undefined);
 	assert.equal(defaultEffortOf("grok", "grok-4"), undefined);
-	assert.deepEqual(plainSnapshot(), {});
-	assert.deepEqual(
-		JSON.parse(readFileSync(modelDefaultsFilePath(), "utf8")),
-		{},
-	);
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {});
 });
 
-void test("a malformed file reads as empty and is rewritten by the next save", async () => {
-	await fresh();
-	writeFileSync(modelDefaultsFilePath(), "{ not json", "utf8");
-	await resetModelDefaultsForTests();
-	await loadModelDefaults();
+void test("a malformed file reads as empty and is rewritten by the next save", async (t) => {
+	const { defaultEffortOf, setDefaultEffort, warning } = await fresh(
+		t,
+		"{ not json",
+	);
+	assert.match(String(warning), /not valid JSON/);
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), undefined);
 	await setDefaultEffort("claude", "claude-sonnet-5", "max");
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), "max");
 });
 
-void test("a malformed entry is skipped, the rest of its section survives", async () => {
-	await fresh();
-	writeFileSync(
-		modelDefaultsFilePath(),
+void test("a malformed entry is skipped, the rest of its section survives", async (t) => {
+	const { defaultEffortOf, warning } = await fresh(
+		t,
 		JSON.stringify({
 			claude: { "claude-sonnet-5": "high", broken: 42 },
 			codex: { "gpt-5.6-sol": "low" },
 			unknown: { x: "y" },
 		}),
-		"utf8",
 	);
-	await resetModelDefaultsForTests();
-	await loadModelDefaults();
 	assert.equal(defaultEffortOf("claude", "claude-sonnet-5"), "high");
 	assert.equal(defaultEffortOf("codex", "gpt-5.6-sol"), "low");
-	assert.match(String(modelDefaultsLoadError()), /malformed/);
-	assert.match(String(modelDefaultsLoadError()), /broken/);
+	assert.match(String(warning), /malformed/);
+	assert.match(String(warning), /broken/);
+	assert.equal(defaultEffortOf("claude", "broken"), undefined);
 });
 
 void test("effortDisplayName spells xhigh out", () => {
@@ -221,8 +196,8 @@ void test("mergeReasoning: nothing configured, nothing discovered, nothing retur
 	assert.equal(mergeReasoning(undefined, undefined), undefined);
 });
 
-void test("a model named after an Object.prototype member has no configured default", async () => {
-	await fresh();
+void test("a model named after an Object.prototype member has no configured default", async (t) => {
+	const { defaultEffortOf, setDefaultEffort } = await fresh(t);
 	await setDefaultEffort("codex", "gpt-5.6-sol", "high");
 	for (const inherited of [
 		"toString",
@@ -303,58 +278,49 @@ void test("mergeReasoning keeps defaultEffort ∈ efforts through the pool inter
 	}
 });
 
-void test("a hostile file cannot pollute Object.prototype or smuggle in a provider", async () => {
-	await fresh();
-	writeFileSync(
-		modelDefaultsFilePath(),
-		JSON.stringify({
-			__proto__: { polluted: "yes" },
-			evil: { x: "high" },
-			codex: { __proto__: "high", "real-model": "low" },
-		}),
-		"utf8",
+void test("a hostile file cannot pollute Object.prototype or smuggle in a provider", async (t) => {
+	const { defaultEffortOf, setDefaultEffort, path } = await fresh(
+		t,
+		'{"__proto__":{"polluted":"yes"},"evil":{"x":"high"},"codex":{"__proto__":"high","real-model":"low"}}',
 	);
-	await resetModelDefaultsForTests();
-	await loadModelDefaults();
 	assert.equal("polluted" in {}, false, "Object.prototype is untouched");
+	assert.equal(defaultEffortOf("codex", "__proto__"), undefined);
+	assert.equal(defaultEffortOf("codex", "real-model"), "low");
+	await setDefaultEffort("codex", "missing", undefined);
 	assert.deepEqual(
-		plainSnapshot(),
+		JSON.parse(readFileSync(path, "utf8")),
 		{ codex: { "real-model": "low" } },
 		"unknown providers and inherited keys are dropped, real entries survive",
 	);
 });
 
-void test("overlapping saves do not lose either update", async () => {
-	await fresh();
+void test("overlapping saves do not lose either update", async (t) => {
+	const { defaultEffortOf, setDefaultEffort, path } = await fresh(t);
 	await Promise.all([
 		setDefaultEffort("codex", "model-a", "high"),
 		setDefaultEffort("codex", "model-b", "low"),
 		setDefaultEffort("claude", "model-c", "max"),
 	]);
-	assert.deepEqual(plainSnapshot(), {
-		codex: { "model-a": "high", "model-b": "low" },
-		claude: { "model-c": "max" },
-	});
-	assert.deepEqual(JSON.parse(readFileSync(modelDefaultsFilePath(), "utf8")), {
+	assert.equal(defaultEffortOf("codex", "model-a"), "high");
+	assert.equal(defaultEffortOf("codex", "model-b"), "low");
+	assert.equal(defaultEffortOf("claude", "model-c"), "max");
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {
 		codex: { "model-a": "high", "model-b": "low" },
 		claude: { "model-c": "max" },
 	});
 });
 
-void test("a failed save propagates and does not wedge later saves", async () => {
-	await fresh();
-	const { overridePersistForTests } = await import(
-		"../../src/settings/model-defaults.js"
-	);
-	overridePersistForTests(() =>
-		Promise.reject(new Error("injected persist failure")),
-	);
-	await assert.rejects(
-		() => setDefaultEffort("codex", "x", "high"),
-		/injected persist failure/,
-	);
+void test("a failed save propagates and does not wedge later saves", async (t) => {
+	const { defaultEffortOf, setDefaultEffort, path } = await fresh(t);
+	mkdirSync(path, { recursive: true });
+	await assert.rejects(() => setDefaultEffort("codex", "x", "high"), {
+		syscall: "rename",
+	});
 	assert.equal(defaultEffortOf("codex", "x"), undefined);
-	await fresh();
+	rmdirSync(path);
 	await setDefaultEffort("codex", "model-a", "high");
 	assert.equal(defaultEffortOf("codex", "model-a"), "high");
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {
+		codex: { "model-a": "high" },
+	});
 });

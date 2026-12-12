@@ -104,7 +104,13 @@ export function apply(ctx: Context, config: Config): void {
 	const resolved = resolveConfig(config);
 	const flows = new OAuthFlowManager();
 	const deviceFlows = new DeviceFlowManager();
-	void loadModelDefaults();
+	void loadModelDefaults().then((warning) => {
+		if (warning !== undefined) {
+			ctx.logger.warn(
+				"dsh-plugin-subscriptions: could not load all model defaults; check model-defaults.json",
+			);
+		}
+	});
 	const speedState = createSpeedState(ctx, preferences);
 	const usage = createUsageTracking(ctx, (message) => {
 		ctx.logger.warn(`dsh-plugin-subscriptions: ${message}`);
