@@ -2,22 +2,8 @@ import type { AntigravitySession } from "../../auth/session-types.js";
 import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import type { AntigravityRequest } from "../../translate/antigravity/translate.js";
-import { type AntigravityRuntimeConfig, antigravityBaseURL } from "./config.js";
+import type { AntigravityRuntimeConfig } from "./config.js";
 import { antigravityHeaders, fetchAntigravity } from "./http.js";
-
-/**
- * ストリーミングの有無に応じた v1internal の生成エンドポイントの URL
- *
- * @param baseURL - ベース URL
- * @param stream - ストリーミングなら true
- * @returns 生成エンドポイントの URL
- */
-export function antigravityGenerateURL(
-	baseURL: string | undefined,
-	stream: boolean,
-): string {
-	return `${antigravityBaseURL(baseURL)}/v1internal:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
-}
 
 /**
  * 構築済みのペイロード 1 件を `generateContent` または `streamGenerateContent` へ送る

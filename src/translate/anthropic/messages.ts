@@ -476,22 +476,6 @@ export function assembleAnthropicMessages(
 }
 
 /**
- * ハーネスのメッセージを Anthropic のメッセージに変換する（{@link assembleAnthropicMessages}）
- *
- * @param messages - 会話順に並んだメッセージ
- *   画像は解決済み
- * @param replay - リクエストのルート、モデル、リクエスト単位のプレフィックス
- *   省略すると推論を再送しない
- * @returns 会話順に並んだ Anthropic メッセージ
- */
-export function toAnthropicMessages(
-	messages: readonly TranslatableMessage[],
-	replay?: ThinkingReplayContext,
-): AnthropicMessage[] {
-	return assembleAnthropicMessages(messages, replay).messages;
-}
-
-/**
  * 会話にキャッシュのブレークポイントを直接付ける
  *
  * 最後のコンテンツブロックから {@link CACHE_BLOCK_STRIDE} ブロックずつさかのぼり、合計 {@link

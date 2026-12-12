@@ -4,12 +4,3 @@
 export function noop(): void {
 	return;
 }
-
-/**
- * 何もせず解決する Promise を返す関数.
- *
- * @returns 解決済みの Promise.
- */
-export function noopAsync(): Promise<void> {
-	return Promise.resolve();
-}

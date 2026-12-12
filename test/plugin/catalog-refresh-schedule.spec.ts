@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../../src/auth/store.js";
-import { noopAsync } from "../../src/core/noop.js";
 import * as plugin from "../../src/index.js";
 import { ModelCatalogCache } from "../../src/providers/base/catalog-cache.js";
 import {
@@ -15,6 +14,7 @@ import {
 } from "../../src/providers/base/catalog-refresh.js";
 import { catalogStore } from "../../src/providers/base/catalog-store.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noopAsync } from "../support/noop.js";
 import { requestUrl } from "../support/request-info.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));

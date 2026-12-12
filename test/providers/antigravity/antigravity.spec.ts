@@ -10,7 +10,7 @@ import type { AntigravitySession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";
-import { noop, noopAsync } from "../../../src/core/noop.js";
+import { noop } from "../../../src/core/noop.js";
 import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
 import { fetchAntigravityModels } from "../../../src/providers/antigravity/catalog.js";
 import {
@@ -23,10 +23,7 @@ import {
 	exchangeAntigravityCode,
 	refreshAntigravity,
 } from "../../../src/providers/antigravity/oauth.js";
-import {
-	antigravityGenerateURL,
-	requestAntigravityContent,
-} from "../../../src/providers/antigravity/request.js";
+import { requestAntigravityContent } from "../../../src/providers/antigravity/request.js";
 import { fetchAntigravityUsage } from "../../../src/providers/antigravity/usage.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import type { CatalogSnapshot } from "../../../src/providers/base/catalog-cache.js";
@@ -41,6 +38,7 @@ import {
 	type TranslatableMessage,
 } from "../../../src/translate/resolved.js";
 import { drain as drainStream } from "../../support/drain.js";
+import { noopAsync } from "../../support/noop.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
 const oauth = {
@@ -555,14 +553,6 @@ function byteStream(text: string): ReadableStream<Uint8Array> {
 }
 
 void test("streamGenerateContent SSE and generateContent URL/forwarding are both supported", async () => {
-	assert.equal(
-		antigravityGenerateURL(runtime.baseURL, true),
-		`${runtime.baseURL}/v1internal:streamGenerateContent?alt=sse`,
-	);
-	assert.equal(
-		antigravityGenerateURL(runtime.baseURL, false),
-		`${runtime.baseURL}/v1internal:generateContent`,
-	);
 	const streamed: StreamChunk[] = [];
 	const frame = {
 		response: {
@@ -581,29 +571,31 @@ void test("streamGenerateContent SSE and generateContent URL/forwarding are both
 		["block-start", "text-delta", "block-end", "finish"],
 	);
 
-	const calls: RecordedCall[] = [];
 	const payload = toAntigravityRequest(
 		options([]),
 		[message("user", [{ type: "text", text: "hi" }])],
 		session.projectId,
 	);
-	await requestAntigravityContent(
-		session,
-		payload,
-		false,
-		runtime,
-		routed(
-			{
-				[`${runtime.baseURL}/v1internal:generateContent`]: { response: {} },
-			},
-			calls,
-		),
-	);
-	assert.equal(calls[0]?.init?.method, "POST");
-	assert.equal(
-		new Headers(calls[0]?.init?.headers).get("authorization"),
-		"Bearer access-token",
-	);
+	for (const [stream, endpoint] of [
+		[true, "streamGenerateContent?alt=sse"],
+		[false, "generateContent"],
+	] as const) {
+		const url = `${runtime.baseURL}/v1internal:${endpoint}`;
+		const calls: RecordedCall[] = [];
+		await requestAntigravityContent(
+			session,
+			payload,
+			stream,
+			runtime,
+			routed({ [url]: { response: {} } }, calls),
+		);
+		assert.equal(calls[0]?.url, url);
+		assert.equal(calls[0]?.init?.method, "POST");
+		assert.equal(
+			new Headers(calls[0]?.init?.headers).get("authorization"),
+			"Bearer access-token",
+		);
+	}
 });
 
 void test("local merge preserves explicit Hub UA for catalog, usage and generation", async () => {

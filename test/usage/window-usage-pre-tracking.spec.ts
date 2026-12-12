@@ -7,10 +7,7 @@ import { buildUsageDashboard } from "../../src/usage/dashboard/usage-dashboard.j
 import { parsePreTracking } from "../../src/usage/store/schema-parse.js";
 import type { HostSessionLog } from "../../src/usage/tracking/host-events.js";
 import { PreTracking } from "../../src/usage/tracking/pre-tracking.js";
-import {
-	foldSessions,
-	PreTrackingFolder,
-} from "../../src/usage/tracking/pre-tracking-fold.js";
+import { PreTrackingFolder } from "../../src/usage/tracking/pre-tracking-fold.js";
 import type { TokenCounts } from "../../src/usage/windows/window-types.js";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -70,7 +67,9 @@ void test("pre-tracking fold keeps UTC daily sums and their model totals in step
 		},
 		message(START, 3, 1, counts(999)),
 	];
-	const fold = foldSessions([log(events)], START);
+	const folder = new PreTrackingFolder(START);
+	folder.add(log(events));
+	const fold = folder.result();
 
 	assert.deepEqual(fold.days.codex, {
 		"2026-04-28": { "gpt-5.4": counts(7) },

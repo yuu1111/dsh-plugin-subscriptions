@@ -4,7 +4,7 @@ import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
-import { toAnthropicMessages } from "../../../src/translate/anthropic/messages.js";
+import { assembleAnthropicMessages } from "../../../src/translate/anthropic/messages.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
 import type { AnthropicStreamEvent } from "../../../src/translate/anthropic/stream-events.js";
 import type {
@@ -380,17 +380,17 @@ void test("tool-call ids the API accepts are sent verbatim next to normalized on
 void test("a normalized id never takes an id another call of the request already has", () => {
 	const foreign = "call_x|fc_y";
 	const [alone] = toolIds(
-		toAnthropicMessages([
+		assembleAnthropicMessages([
 			codexTurn([call(foreign)]),
 			toolMessage(foreign, "r"),
-		]),
+		]).messages,
 	).uses;
 	assert.equal(alone, "call_x_fc_y_GBNlpy9_LWOX42zM");
-	const messages = toAnthropicMessages([
+	const messages = assembleAnthropicMessages([
 		codexTurn([call(alone), call(foreign)]),
 		toolMessage(alone, "genuine"),
 		toolMessage(foreign, "foreign"),
-	]);
+	]).messages;
 	const { uses } = toolIds(messages);
 	assert.equal(uses[0], alone);
 	assert.equal(
@@ -420,10 +420,10 @@ void test("ids that differ only in refused characters or past the length cut sta
 		`${"x".repeat(100)}|1`,
 		`${"x".repeat(100)}|2`,
 	];
-	const messages = toAnthropicMessages([
+	const messages = assembleAnthropicMessages([
 		codexTurn(ids.map((id) => call(id))),
 		...ids.map((id, index) => toolMessage(id, `result ${index}`)),
-	]);
+	]).messages;
 	const { uses, results } = toolIds(messages);
 	assert.equal(new Set(uses).size, ids.length);
 	assert.equal(

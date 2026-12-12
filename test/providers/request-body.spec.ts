@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import { noopAsync } from "../../src/core/noop.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { CODEX_API_URL } from "../../src/providers/codex/constants.js";
@@ -13,6 +12,7 @@ import { GROK_API_URL } from "../../src/providers/grok/constants.js";
 import { grokRequestBody } from "../../src/providers/grok/request.js";
 import { toResponsesInput } from "../../src/translate/openai/responses.js";
 import { drain as drainStream } from "../support/drain.js";
+import { noopAsync } from "../support/noop.js";
 import { requestBody, requestUrl } from "../support/request-info.js";
 
 function parseJsonObject(text: string): Record<string, unknown> {

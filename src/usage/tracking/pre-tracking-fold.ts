@@ -450,21 +450,3 @@ function negate(counts: TokenCounts): TokenCounts {
 			: { cacheWrite1hTokens: -counts.cacheWrite1hTokens }),
 	};
 }
-
-/**
- * 履歴全体を一度に集計する（{@link PreTrackingFolder} を参照）
- *
- * @param logs - ホストのセッションログ
- * @param trackingStartedAt - 追跡開始時刻
- * @returns 畳み込み結果
- */
-export function foldSessions(
-	logs: Iterable<HostSessionLog>,
-	trackingStartedAt: number,
-): PreTrackingFold {
-	const fold = new PreTrackingFolder(trackingStartedAt);
-	for (const log of logs) {
-		fold.add(log);
-	}
-	return fold.result();
-}

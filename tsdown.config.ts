@@ -56,9 +56,11 @@ const client = defineConfig({
 	dts: false,
 	sourcemap: true,
 	clean: false,
-	external: [...CLIENT_EXTERNALS],
-	noExternal: (id: string) =>
-		CLIENT_EXTERNALS.includes(id) ? undefined : true,
+	deps: {
+		neverBundle: [...CLIENT_EXTERNALS],
+		alwaysBundle: (id: string) =>
+			CLIENT_EXTERNALS.includes(id) ? undefined : true,
+	},
 	define: {
 		"process.env.NODE_ENV": JSON.stringify("production"),
 		"import.meta.env.MODE": JSON.stringify("production"),

@@ -26,7 +26,6 @@ import { noop } from "../../../src/core/noop.js";
 import {
 	checksThinkingPrefix,
 	claudeRequest,
-	claudeRequestBody,
 	withThinkingBinding,
 } from "../../../src/providers/claude/request.js";
 import { AccountPreferencesAdapter } from "../../../src/providers/pool/account-preferences.js";
@@ -37,8 +36,8 @@ import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
 import { REDACTED_THINKING_TEXT } from "../../../src/translate/anthropic/digest.js";
 import {
+	assembleAnthropicMessages,
 	markMessageCache,
-	toAnthropicMessages,
 } from "../../../src/translate/anthropic/messages.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
 import type { AnthropicStreamEvent } from "../../../src/translate/anthropic/stream-events.js";
@@ -496,23 +495,13 @@ void test("the reviewer reproduction: an edited first message no longer carries 
 		responseEvents({ thinking: ["summary"], text: "answer" }).events,
 	);
 	const history = [user("original prompt"), assistant];
-	const body = claudeRequestBody(
-		options(history),
-		await resolveImages(history, undefined),
-		32_000,
-		ADAPTIVE,
-	);
+	const body = (await build(history)).body;
 	assert.equal(sentThinking(body).length, 1, "unchanged history replays");
 	const changed = structuredClone(history);
 	const [firstChanged] = changed;
 	assert.ok(firstChanged);
 	(firstChanged.content[0] as { text: string }).text = "replacement summary";
-	const edited = claudeRequestBody(
-		options(changed),
-		await resolveImages(changed, undefined),
-		32_000,
-		ADAPTIVE,
-	);
+	const edited = (await build(changed)).body;
 	assert.deepEqual(sentThinking(edited), []);
 });
 
@@ -701,8 +690,8 @@ void test("history from earlier builds (no binding) and foreign envelopes replay
 	}
 	const { history } = await toolLoop(1);
 	assert.equal(
-		toAnthropicMessages(await resolveImages(history, undefined))
-			.flatMap((message) => message.content)
+		assembleAnthropicMessages(await resolveImages(history, undefined))
+			.messages.flatMap((message) => message.content)
 			.some((block) => block.type === "thinking"),
 		false,
 	);

@@ -6,7 +6,6 @@ import test, { type TestContext } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { registerAuthRpc } from "../../src/auth/rpc.js";
 import { defined } from "../../src/core/defined.js";
-import { noopAsync } from "../../src/core/noop.js";
 import { buildUsageDashboard } from "../../src/usage/dashboard/usage-dashboard.js";
 import { UsageService } from "../../src/usage/service.js";
 import { summarizeStored } from "../../src/usage/store/service-files.js";
@@ -17,6 +16,7 @@ import type {
 	WindowUsageEntry,
 } from "../../src/usage/windows/window-types.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noopAsync } from "../support/noop.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const HOUR_MS = 60 * 60_000;

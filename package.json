@@ -42,7 +42,8 @@
 		"lint": "oxlint && biome lint",
 		"format": "biome check --write --unsafe . && oxfmt --write .",
 		"knip": "knip",
-		"check:quality": "quality-check"
+		"knip:production": "knip --production --include exports --no-tag-hints",
+		"check:quality": "pnpm run knip:production && quality-check"
 	},
 	"peerDependencies": {
 		"@deepseek-ai/cordis": "^4.1.0-0",

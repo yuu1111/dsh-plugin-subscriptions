@@ -12,7 +12,7 @@ import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import * as plugin from "../../../src/index.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
-import { claudeRequestBody } from "../../../src/providers/claude/request.js";
+import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
 import { parseStreamEvent } from "../../../src/translate/anthropic/stream-events.js";
 import {
@@ -144,24 +144,25 @@ const body = (
 		],
 		tools,
 	};
-	return claudeRequestBody(
+	return claudeRequest(
 		options,
 		[{ role: "user", content: [{ type: "text", text: "hi" }] }],
 		1_000,
 		undefined,
 		undefined,
 		undefined,
+		true,
 		patterns,
-	);
+	).body;
 };
 
-void test("claudeRequestBody: default patterns leave the whole body identical to the pre-existing shape", () => {
+void test("claudeRequest: default patterns leave the whole body identical to the pre-existing shape", () => {
 	const tools = [schema("mcp__a__one"), schema("bash")];
 	assert.equal(JSON.stringify(body(tools)), JSON.stringify(body(tools, [])));
 	assert.deepEqual(body(tools).tools, toAnthropicTools(tools));
 });
 
-void test("claudeRequestBody: the cache marks stay on system and messages, never on tools", () => {
+void test("claudeRequest: the cache marks stay on system and messages, never on tools", () => {
 	const sent = body([schema("mcp__a__one"), schema("bash")], ["mcp__*"]);
 	for (const entry of sent.tools as Record<string, unknown>[]) {
 		assert.equal("cache_control" in entry, false);
@@ -396,7 +397,7 @@ void test("usage of an ordinary reply is unchanged: message_delta repeats the me
 	);
 });
 
-void test("claudeRequestBody: a tool DSH marked with deferLoading is deferred when core passes it through", () => {
+void test("claudeRequest: a tool DSH marked with deferLoading is deferred when core passes it through", () => {
 	const sent = body([schema("bash"), schema("later", { deferLoading: true })]);
 	assert.deepEqual(
 		(sent.tools as Record<string, unknown>[]).map((entry) => entry.name),

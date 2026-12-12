@@ -11,7 +11,6 @@ import { AttachmentId, AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../../src/auth/session-types.js";
-import { noopAsync } from "../../../src/core/noop.js";
 import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
@@ -29,6 +28,7 @@ import {
 import type { AntigravityPart } from "../../../src/translate/antigravity/translate.js";
 import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
+import { noopAsync } from "../../support/noop.js";
 import { requestUrl } from "../../support/request-info.js";
 
 const PNG =

@@ -132,7 +132,8 @@ const { OAuthEndpointError } = await import("../../src/core/oauth-error.js");
 const { OAuthFlowManager } = await import("../../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../../src/auth/device-flow.js");
 const { registerAuthRpc } = await import("../../src/auth/rpc.js");
-const { noop, noopAsync } = await import("../../src/core/noop.js");
+const { noop } = await import("../../src/core/noop.js");
+const { noopAsync } = await import("../support/noop.js");
 const { createFakeConnection } = await import("../support/fake-connection.js");
 const dependencies = await readdir("node_modules/.pnpm");
 const packagePath = (name: string): string => {

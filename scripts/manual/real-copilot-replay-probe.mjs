@@ -4,7 +4,7 @@ import {
 	getSession,
 	saveSession,
 } from "../../src/auth/store.ts";
-import { noop, noopAsync } from "../../src/core/noop.js";
+import { noop } from "../../src/core/noop.js";
 import { catalogStore } from "../../src/providers/base/catalog-store.ts";
 import { TokenManager } from "../../src/providers/base/token-manager.ts";
 
@@ -41,6 +41,7 @@ import {
 	isCopilotPermanentRefreshError,
 	refreshCopilot,
 } from "../../src/providers/copilot/adapter.ts";
+import { noopAsync } from "../../test/support/noop.ts";
 
 const BUDGET = Number(process.env.PROBE_BUDGET ?? 4);
 const MAX_TOKENS = 800;

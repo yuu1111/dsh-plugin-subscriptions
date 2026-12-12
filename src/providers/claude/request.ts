@@ -126,53 +126,7 @@ function buildAnthropicTools(
 }
 
 /**
- * Anthropic に送るリクエスト本文を組み立てる
- *
- * 通信形式、とくにキャッシュのブレークポイントを API に接続せずにテストできるよう、アダプターから切り出している
- *
- * 実際に送信するブロックに印を付けられるよう、本文に格納する前にメッセージ配列へ設定する
- *
- * 最後の `system` ブロックに 1 つ
- * （先に配置される `tools` と `system` をまとめてカバー）、履歴に最大 3 つで、Anthropic の上限である計 4 つに収める
- *
- * @param options - 生成リクエスト
- * @param messages - 画像を解決済みの会話メッセージ
- * @param maxTokens - 決定済みの出力上限
- * @param thinking - モデルが受け付ける場合の thinking パラメーター
- * @param effort - モデルが公開している場合の推論強度
- * @param cacheTtl - 各キャッシュのブレークポイントの有効期間
- *   既定値は 5 分
- * @param deferToolPatterns - 遅延読み込みにするツール名のパターン（{@link toAnthropicToolsDeferred} を参照）
- *   空なら本文は変更しない
- * `purpose` が指定されたリクエスト（履歴圧縮、セッションタイトルの生成）は、従来どおりに
- * 補助リクエストを処理するため、常に 5 分を使う
- *   5 分の指定でも、1 時間の指定で書き込んだ
- * キャッシュを読み出せる
- * @returns POST する JSON 本文
- */
-export function claudeRequestBody(
-	options: GenerateOptions<string>,
-	messages: readonly TranslatableMessage[],
-	maxTokens: number,
-	thinking?: Record<string, unknown>,
-	effort?: string,
-	cacheTtl?: PromptCacheTtl,
-	deferToolPatterns: readonly string[] = [],
-): Record<string, unknown> {
-	return claudeRequest(
-		options,
-		messages,
-		maxTokens,
-		thinking,
-		effort,
-		cacheTtl,
-		true,
-		deferToolPatterns,
-	).body;
-}
-
-/**
- * {@link claudeRequestBody} の結果と、その応答に記録する必要がある束縛情報を返す
+ * Anthropic に送るリクエスト本文と、応答に記録する束縛情報を返す
  *
  * @param options - 生成オプション
  * @param messages - 変換済みメッセージ

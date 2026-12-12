@@ -22,7 +22,7 @@ import type {
 import { ModelCatalogCache } from "../../src/providers/base/catalog-cache.js";
 import { ClaudeAdapter } from "../../src/providers/claude/adapter.js";
 import { fetchClaudeModels } from "../../src/providers/claude/catalog.js";
-import { claudeRequestBody } from "../../src/providers/claude/request.js";
+import { claudeRequest } from "../../src/providers/claude/request.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { fetchCodexModels } from "../../src/providers/codex/catalog.js";
 import { isCodexPermanentRefreshError } from "../../src/providers/codex/oauth.js";
@@ -1300,7 +1300,7 @@ function claudeMessage(
 	return { id: MessageId(id), role, content, source: { kind: "user" } };
 }
 
-void test("claudeRequestBody ships the cache breakpoints and never exceeds four", () => {
+void test("claudeRequest ships the cache breakpoints and never exceeds four", () => {
 	const history: (Message & TranslatableMessage)[] = [
 		claudeMessage("s0", "system", "opening"),
 	];
@@ -1308,7 +1308,7 @@ void test("claudeRequestBody ships the cache breakpoints and never exceeds four"
 		history.push(claudeMessage(`u${turn}`, "user", `q${turn}`));
 		history.push(claudeMessage(`a${turn}`, "assistant", `r${turn}`));
 	}
-	const body = claudeRequestBody(
+	const body = claudeRequest(
 		{
 			provider: "claude",
 			model: "claude-opus-5",
@@ -1327,7 +1327,7 @@ void test("claudeRequestBody ships the cache breakpoints and never exceeds four"
 		32_000,
 		{ type: "adaptive", display: "summarized" },
 		"high",
-	);
+	).body;
 	const system = body.system as Record<string, unknown>[];
 	const messages = body.messages as { content: Record<string, unknown>[] }[];
 	const marked = [
@@ -1381,7 +1381,7 @@ function cacheMarkers(body: Record<string, unknown>): unknown[] {
 		.map((block) => block.cache_control);
 }
 
-void test("claudeRequestBody without a TTL is byte-identical to the five-minute request", () => {
+void test("claudeRequest without a TTL is byte-identical to the five-minute request", () => {
 	const history = claudeHistory(16);
 	const options = {
 		provider: "claude",
@@ -1389,15 +1389,15 @@ void test("claudeRequestBody without a TTL is byte-identical to the five-minute 
 		messages: history,
 		system: "explicit",
 	};
-	const implicit = claudeRequestBody(options, history, 32_000);
-	const explicit = claudeRequestBody(
+	const implicit = claudeRequest(options, history, 32_000).body;
+	const explicit = claudeRequest(
 		options,
 		history,
 		32_000,
 		undefined,
 		undefined,
 		"5m",
-	);
+	).body;
 	assert.equal(
 		JSON.stringify(explicit),
 		JSON.stringify(implicit),
@@ -1414,7 +1414,7 @@ void test("claudeRequestBody without a TTL is byte-identical to the five-minute 
 	);
 });
 
-void test("claudeRequestBody marks every breakpoint one-hour when asked, and only the marker changes", () => {
+void test("claudeRequest marks every breakpoint one-hour when asked, and only the marker changes", () => {
 	const history = claudeHistory(16);
 	const options = {
 		provider: "claude",
@@ -1422,15 +1422,15 @@ void test("claudeRequestBody marks every breakpoint one-hour when asked, and onl
 		messages: history,
 		system: "explicit",
 	};
-	const short = claudeRequestBody(options, history, 32_000);
-	const long = claudeRequestBody(
+	const short = claudeRequest(options, history, 32_000).body;
+	const long = claudeRequest(
 		options,
 		history,
 		32_000,
 		undefined,
 		undefined,
 		"1h",
-	);
+	).body;
 	assert.deepEqual(
 		cacheMarkers(long),
 		Array(4).fill({ type: "ephemeral", ttl: "1h" }),
@@ -1441,10 +1441,10 @@ void test("claudeRequestBody marks every breakpoint one-hour when asked, and onl
 	);
 });
 
-void test("claudeRequestBody never puts a one-hour mark after a five-minute one", () => {
+void test("claudeRequest never puts a one-hour mark after a five-minute one", () => {
 	for (const ttl of ["5m", "1h"] as const) {
 		const history = claudeHistory(16);
-		const body = claudeRequestBody(
+		const body = claudeRequest(
 			{
 				provider: "claude",
 				model: "claude-opus-5",
@@ -1456,7 +1456,7 @@ void test("claudeRequestBody never puts a one-hour mark after a five-minute one"
 			undefined,
 			undefined,
 			ttl,
-		);
+		).body;
 		const ttls = new Set(
 			cacheMarkers(body).map(
 				(marker) => (marker as { ttl?: string }).ttl ?? "5m",
@@ -1466,10 +1466,10 @@ void test("claudeRequestBody never puts a one-hour mark after a five-minute one"
 	}
 });
 
-void test("claudeRequestBody keeps auxiliary calls (compaction, session titles) on five minutes even when 1h is set", () => {
+void test("claudeRequest keeps auxiliary calls (compaction, session titles) on five minutes even when 1h is set", () => {
 	for (const purpose of ["compaction", "session-title"] as const) {
 		const history = claudeHistory(16);
-		const body = claudeRequestBody(
+		const body = claudeRequest(
 			{
 				provider: "claude",
 				model: "claude-opus-5",
@@ -1482,7 +1482,7 @@ void test("claudeRequestBody keeps auxiliary calls (compaction, session titles) 
 			undefined,
 			undefined,
 			"1h",
-		);
+		).body;
 		assert.deepEqual(
 			cacheMarkers(body),
 			Array(4).fill({ type: "ephemeral" }),
@@ -1490,7 +1490,7 @@ void test("claudeRequestBody keeps auxiliary calls (compaction, session titles) 
 		);
 	}
 	const history = claudeHistory(16);
-	const ordinary = claudeRequestBody(
+	const ordinary = claudeRequest(
 		{
 			provider: "claude",
 			model: "claude-opus-5",
@@ -1502,7 +1502,7 @@ void test("claudeRequestBody keeps auxiliary calls (compaction, session titles) 
 		undefined,
 		undefined,
 		"1h",
-	);
+	).body;
 	assert.deepEqual(
 		cacheMarkers(ordinary),
 		Array(4).fill({ type: "ephemeral", ttl: "1h" }),
@@ -1554,15 +1554,15 @@ void test("the plugin Config accepts 5m and 1h for claudePromptCacheTtl, default
 	}
 });
 
-void test("claudeRequestBody omits tools, thinking and effort when the request carries none", () => {
+void test("claudeRequest omits tools, thinking and effort when the request carries none", () => {
 	const history: (Message & TranslatableMessage)[] = [
 		claudeMessage("u0", "user", "hi"),
 	];
-	const body = claudeRequestBody(
+	const body = claudeRequest(
 		{ provider: "claude", model: "claude-opus-5", messages: history },
 		history,
 		32_000,
-	);
+	).body;
 	assert.equal("tools" in body, false);
 	assert.equal("thinking" in body, false);
 	assert.equal("output_config" in body, false);

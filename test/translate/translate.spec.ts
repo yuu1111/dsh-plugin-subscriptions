@@ -10,8 +10,8 @@ import {
 	cacheControl,
 } from "../../src/translate/anthropic/cache.js";
 import {
+	assembleAnthropicMessages,
 	markMessageCache,
-	toAnthropicMessages,
 } from "../../src/translate/anthropic/messages.js";
 import { AnthropicStreamTranslator } from "../../src/translate/anthropic/stream.js";
 import type { AnthropicStreamEvent } from "../../src/translate/anthropic/stream-events.js";
@@ -153,7 +153,7 @@ void test("toResponsesInput: first-class tool-role messages become function outp
 		tool_call_id: "call-current",
 		content: "current result",
 	});
-	assert.deepEqual(toAnthropicMessages(messages)[1], {
+	assert.deepEqual(assembleAnthropicMessages(messages).messages[1], {
 		role: "user",
 		content: [
 			{
@@ -211,7 +211,7 @@ void test("first-class parallel tool results preserve Claude error flags and cal
 		],
 		undefined,
 	);
-	assert.deepEqual(toAnthropicMessages(messages)[1], {
+	assert.deepEqual(assembleAnthropicMessages(messages).messages[1], {
 		role: "user",
 		content: [
 			{
@@ -240,7 +240,7 @@ void test("developer messages from DSH 0.1.7 are not attributed to the assistant
 	assert.deepEqual(toChatMessages(messages), [
 		{ role: "developer", content: "Tool inventory changed." },
 	]);
-	assert.deepEqual(toAnthropicMessages(messages), [
+	assert.deepEqual(assembleAnthropicMessages(messages).messages, [
 		{
 			role: "user",
 			content: [{ type: "text", text: "Tool inventory changed." }],
@@ -590,7 +590,7 @@ void test("imported nested results retain each call's output, errors and attachm
 	const messages = await resolveImages(history, {
 		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
 	} as never);
-	const results = toAnthropicMessages(messages)[1]?.content;
+	const results = assembleAnthropicMessages(messages).messages[1]?.content;
 	assert.deepEqual(results?.[0], {
 		type: "tool_result",
 		tool_use_id: "outer",
@@ -656,7 +656,7 @@ void test("tool-result images: resolve attachments and retain parallel results b
 	);
 	assert.equal(reads, 2);
 	assert.deepEqual(messages, before, "must not mutate stored history");
-	const anthropic = toAnthropicMessages(resolved);
+	const anthropic = assembleAnthropicMessages(resolved).messages;
 	const toolTurn = anthropic[1];
 	assert.ok(toolTurn, "the tool results must ride in the second message");
 	for (const result of toolTurn.content) {
@@ -746,7 +746,7 @@ void test("tool-result images: image-only errors, multiple images and separate t
 			],
 		},
 	];
-	const anthropic = toAnthropicMessages(messages);
+	const anthropic = assembleAnthropicMessages(messages).messages;
 	const erroredResult = anthropic[0]?.content[0];
 	assert.ok(erroredResult, "the errored tool result must be present");
 	assert.equal(erroredResult.is_error, true);
@@ -986,8 +986,8 @@ void test("Responses translator: response.failed maps context overflow and quota
 	);
 });
 
-void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () => {
-	const messages = toAnthropicMessages([
+void test("assembleAnthropicMessages: merge, tool_use input parsing, tool_result", () => {
+	const messages = assembleAnthropicMessages([
 		message("system", [{ type: "text", text: "system text" }]),
 		message("user", [{ type: "text", text: "first" }]),
 		message("user", [
@@ -998,7 +998,7 @@ void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () 
 			{ type: "text", text: "calling" },
 			toolCall("call-1", "bash", '{"cmd":"ls"}'),
 		]),
-	]);
+	]).messages;
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -1022,9 +1022,9 @@ void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () 
 		},
 	]);
 
-	const malformed = toAnthropicMessages([
+	const malformed = assembleAnthropicMessages([
 		message("assistant", [toolCall("c", "n", "{bad")]),
-	]);
+	]).messages;
 	assert.deepEqual(malformed[0]?.content[0], {
 		type: "tool_use",
 		id: "c",
@@ -1033,8 +1033,8 @@ void test("toAnthropicMessages: merge, tool_use input parsing, tool_result", () 
 	});
 });
 
-void test("toAnthropicMessages: a replayed tool call in a user message rides as text", () => {
-	const messages = toAnthropicMessages([
+void test("assembleAnthropicMessages: a replayed tool call in a user message rides as text", () => {
+	const messages = assembleAnthropicMessages([
 		message(
 			"user",
 			[
@@ -1046,7 +1046,7 @@ void test("toAnthropicMessages: a replayed tool call in a user message rides as 
 			],
 			{ kind: "user" },
 		),
-	]);
+	]).messages;
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -1062,8 +1062,8 @@ void test("toAnthropicMessages: a replayed tool call in a user message rides as 
 	assert.ok(!JSON.stringify(messages).includes("tool_use"));
 });
 
-void test("toAnthropicMessages: merged user message keeps tool_result blocks in one leading run", () => {
-	const messages = toAnthropicMessages([
+void test("assembleAnthropicMessages: merged user message keeps tool_result blocks in one leading run", () => {
+	const messages = assembleAnthropicMessages([
 		message("assistant", [
 			toolCall("call-1", "bash", "{}"),
 			toolCall("call-2", "bash", "{}"),
@@ -1077,7 +1077,7 @@ void test("toAnthropicMessages: merged user message keeps tool_result blocks in 
 			kind: "tool",
 			callId: ToolCallId("call-2"),
 		}),
-	]);
+	]).messages;
 	assert.deepEqual(messages[1], {
 		role: "user",
 		content: [
@@ -1087,20 +1087,20 @@ void test("toAnthropicMessages: merged user message keeps tool_result blocks in 
 		],
 	});
 
-	const plain = toAnthropicMessages([
+	const plain = assembleAnthropicMessages([
 		message("user", [
 			{ type: "text", text: "a" },
 			{ type: "text", text: "b" },
 		]),
-	]);
+	]).messages;
 	assert.deepEqual(plain[0]?.content, [
 		{ type: "text", text: "a" },
 		{ type: "text", text: "b" },
 	]);
 });
 
-void test("toAnthropicMessages: resolved image parts become base64 image blocks", () => {
-	const messages = toAnthropicMessages([
+void test("assembleAnthropicMessages: resolved image parts become base64 image blocks", () => {
+	const messages = assembleAnthropicMessages([
 		{
 			role: "user",
 			content: [
@@ -1108,7 +1108,7 @@ void test("toAnthropicMessages: resolved image parts become base64 image blocks"
 				{ type: "text", text: "what is this?" },
 			],
 		},
-	]);
+	]).messages;
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -1160,13 +1160,13 @@ void test("toAnthropicSystem hoists only the system messages that precede the co
 	);
 });
 
-void test("toAnthropicMessages: a mid-conversation system message rides in place as a reminder", () => {
-	const messages = toAnthropicMessages([
+void test("assembleAnthropicMessages: a mid-conversation system message rides in place as a reminder", () => {
+	const messages = assembleAnthropicMessages([
 		message("system", [{ type: "text", text: "opening" }]),
 		message("user", [{ type: "text", text: "hi" }]),
 		message("assistant", [{ type: "text", text: "hello" }]),
 		message("system", [{ type: "text", text: "terse mode" }]),
-	]);
+	]).messages;
 	assert.deepEqual(messages, [
 		{ role: "user", content: [{ type: "text", text: "hi" }] },
 		{ role: "assistant", content: [{ type: "text", text: "hello" }] },
@@ -1228,13 +1228,13 @@ void test("markMessageCache leaves an empty conversation alone", () => {
 	});
 });
 
-void test("toAnthropicMessages: a system reminder merged with tool results stays behind the leading run", () => {
-	const messages = toAnthropicMessages([
+void test("assembleAnthropicMessages: a system reminder merged with tool results stays behind the leading run", () => {
+	const messages = assembleAnthropicMessages([
 		message("user", [{ type: "text", text: "go" }]),
 		message("assistant", [toolCall("c1", "bash", "{}")]),
 		message("user", [toolResult("c1", "ok")]),
 		message("system", [{ type: "text", text: "terse mode" }]),
-	]);
+	]).messages;
 	assert.deepEqual(
 		messages[2]?.content,
 		[
@@ -1255,7 +1255,7 @@ void test("an all-system history hoists everything and leaves no messages", () =
 		{ type: "text", text: "first" },
 		{ type: "text", text: "second", cache_control: { type: "ephemeral" } },
 	]);
-	assert.deepEqual(toAnthropicMessages(history), []);
+	assert.deepEqual(assembleAnthropicMessages(history).messages, []);
 });
 
 void test("toAnthropicSystem marks the identity block when it is the only one", () => {

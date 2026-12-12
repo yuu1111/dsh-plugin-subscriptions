@@ -3,7 +3,6 @@ import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import { defined } from "../../src/core/defined.js";
-import { noopAsync } from "../../src/core/noop.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { CODEX_API_URL } from "../../src/providers/codex/constants.js";
@@ -11,6 +10,7 @@ import { deterministicSessionId } from "../../src/providers/codex/session-id.js"
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { GROK_API_URL } from "../../src/providers/grok/constants.js";
 import { drain as drainStream } from "../support/drain.js";
+import { noopAsync } from "../support/noop.js";
 import { requestUrl } from "../support/request-info.js";
 
 const UUID_RE =
