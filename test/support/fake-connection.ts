@@ -1,25 +1,23 @@
+import type {
+	ConnectionFetchRoute,
+	ConnectionRpcResult,
+	HostConnectionFetch,
+} from "@deepseek-ai/dsh-client-connection";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
-import type { RpcResult } from "../../src/core/compat.js";
 import { isRecord } from "../../src/core/is-record.js";
-
-interface FakeRoute {
-	path: string;
-	methods: readonly string[];
-	fetch: (request: Request) => Promise<Response>;
-}
 
 /**
  * プラグインに渡す偽の接続とそのテスト用操作
  */
 export interface FakeConnection {
 	connection: {
-		fetch: { register: (route: FakeRoute) => () => Promise<void> };
+		fetch: HostConnectionFetch;
 	};
 	registered: () => boolean;
 	handler: ConnectionRpcHandler;
 }
 
-function parseRpcResult(value: unknown): RpcResult<unknown> {
+function parseRpcResult(value: unknown): ConnectionRpcResult<unknown> {
 	if (!isRecord(value)) {
 		throw new Error("invalid rpc result");
 	}
@@ -49,10 +47,10 @@ function parseRpcResult(value: unknown): RpcResult<unknown> {
  * @returns 偽の接続
  */
 export function createFakeConnection(): FakeConnection {
-	const routes = new Map<string, FakeRoute>();
+	const routes = new Map<string, ConnectionFetchRoute>();
 	const connection = {
 		fetch: {
-			register: (route: FakeRoute) => {
+			register: (route: ConnectionFetchRoute) => {
 				if (routes.has(route.path)) {
 					throw new Error(`duplicate fake route ${route.path}`);
 				}

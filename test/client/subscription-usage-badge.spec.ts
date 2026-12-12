@@ -90,69 +90,35 @@ void test("media views observe streaming prompt updates and settled arguments", 
 			subCalls: [],
 			isError: false,
 		};
-		assert.match(
-			renderToStaticMarkup(createElement(Component, { block: settled })),
-			/Finished/,
+		const restored = renderToStaticMarkup(
+			createElement(Component, { block: settled }),
 		);
+		assert.match(restored, /Finished/);
+		if (name === "image_generate") {
+			assert.match(restored, /\(2 ref\)/);
+		}
 	}
 });
 
-/**
- * 古いホストが公開するツール呼び出しには、型で必須とされる引数の逐次表示用データがない
- */
-function legacyView(block: ToolCallBlock): ToolCallBlock {
-	const copy: ToolCallBlock = { ...block };
-	const mutable: { args?: unknown } = copy;
-	delete mutable.args;
-	return copy;
-}
-
-void test("media views support legacy calls without argument views", () => {
+void test("media views display only the first raw line when the argument view has no prompt", () => {
 	for (const [Component, name] of [
 		[ImageGenerateToolview, "image_generate"],
 		[VideoGenerateToolview, "video_generate"],
 	] as const) {
-		const raw = JSON.stringify({
-			prompt: "Legacy prompt",
-			referenceImages: [{}, {}],
-		});
-		const start = (argsRaw: string): ToolCallBlock =>
-			legacyView({
-				phase: "start",
-				callId: "legacy",
-				name,
-				turn: 0,
-				step: 0,
-				time: 0,
-				subCalls: [],
-				args: PartialArguments.EMPTY,
-				argsRaw,
-			});
-		const result = legacyView({
-			kind: "tool-result",
-			seq: 1,
-			time: 0,
-			callId: "legacy",
+		const block: ToolCallBlock = {
+			phase: "start",
+			callId: "media-call",
 			name,
-			args: PartialArguments.EMPTY,
-			call: { name, argsRaw: raw },
-			callTime: 0,
-			content: [],
+			turn: 0,
+			step: 0,
+			time: 0,
 			subCalls: [],
-			isError: false,
-		});
-		for (const block of [start(raw), result]) {
-			const html = renderToStaticMarkup(createElement(Component, { block }));
-			assert.match(html, /Legacy prompt/);
-			if (name === "image_generate") {
-				assert.match(html, /\(2 ref\)/);
-			}
-		}
-		const malformed = start("invalid raw\nsecond line");
-		assert.match(
-			renderToStaticMarkup(createElement(Component, { block: malformed })),
-			/invalid raw/,
-		);
+			args: PartialArguments.EMPTY,
+			argsRaw: "invalid raw\nsecond line",
+		};
+		const html = renderToStaticMarkup(createElement(Component, { block }));
+		assert.match(html, /invalid raw/);
+		assert.doesNotMatch(html, /second line/);
 	}
 });
 

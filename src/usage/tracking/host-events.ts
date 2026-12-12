@@ -1,7 +1,5 @@
 /**
- * DSH の `TokenUsage`（dsh-llm）
- *
- * 重複しない集計区分を使い、推論トークンは出力トークンに含まれる
+ * 集計で参照する DSH の `TokenUsage`（推論トークンは出力の内数）
  */
 export interface HostTokenUsage {
 	inputTokens: number;
@@ -13,7 +11,7 @@ export interface HostTokenUsage {
 }
 
 /**
- * DSH の `SessionHeader` からここで読み取る項目
+ * 集計で参照する DSH のセッションヘッダー
  */
 export interface HostSessionHeader {
 	id: string;
@@ -22,9 +20,7 @@ export interface HostSessionHeader {
 }
 
 /**
- * DSH の `SessionEvent`
- *
- * `type` を判別子とするユニオンを、内容を特定しないペイロードで表す
+ * DSH のセッションイベント（`data` の形式は `type` ごとに異なる）
  */
 export interface HostSessionEvent {
 	type: string;
@@ -34,16 +30,14 @@ export interface HostSessionEvent {
 }
 
 /**
- * DSH の `SessionRecord`（dsh-session-query）からここで読み取る項目
+ * セッション一覧から取得するヘッダー
  */
 export interface HostSessionRecord {
 	header: HostSessionHeader;
 }
 
 /**
- * DSH の `SessionLogSnapshot`（dsh-session-query）
- *
- * 再生による検証を通った完全なログ 1 件
+ * ホストが再生・検証したセッションログ（親から継承したイベントを含む）
  */
 export interface HostSessionLog {
 	session: HostSessionHeader;
@@ -52,7 +46,7 @@ export interface HostSessionLog {
 }
 
 /**
- * 一度だけ行うスキャンで使う `ctx.sessionQuery`（`SessionQueryEngine`）の 2 つの読み取り操作
+ * 追跡開始前の使用量を集計するために使う `ctx.sessionQuery` の読み取り操作
  */
 export interface HostSessionQuery {
 	listSessions(signal?: AbortSignal): Promise<readonly HostSessionRecord[]>;
@@ -60,9 +54,7 @@ export interface HostSessionQuery {
 }
 
 /**
- * 集計で読み取るセッションイベントの種別
- *
- * それ以外の種別は無視する
+ * 使用量集計で参照するセッションイベントの種別
  */
 export const HOST_EVENT = {
 	assistantMessage: "assistant/message",
@@ -73,7 +65,7 @@ export const HOST_EVENT = {
 } as const;
 
 /**
- * 展開済みのチャンク 1 件を包む生のストリームレコード（`AssistantStreamRecord`）と、使用量チャンクの種別
+ * `AssistantStreamRecord` から使用量チャンクを取り出すための種別
  */
 export const HOST_STREAM = {
 	rawRecord: "chunk",

@@ -6,15 +6,7 @@ import type { TrackedProvider, WindowKind } from "../constants.js";
 export type EntryKind = WindowKind | "pending";
 
 /**
- * エントリの `startsAt` の決め方
- *
- * 通常は `disclosed`、`length`、`nominal`、`previous-reset` のいずれか
- *
- * `redemption` はプラグイン内でクレジットを引き換えた
- * 正確な時刻を、`first-usage` はウィンドウ 0 を表す
- *
- * `observed` はどの規則からも開始時刻が得られず、ウィンドウを開いた観測時刻を開始に使ったことを表す
- * （早期リセット後に使う代替手段）
+ * `startsAt` の決定根拠（`redemption` は引換時刻、`first-usage` はウィンドウ 0、`observed` は早期リセット後に開始を推定できない場合の観測時刻）
  */
 export type StartSource =
 	| "disclosed"
@@ -27,8 +19,6 @@ export type StartSource =
 
 /**
  * 1 モデルの重複しないトークン集計区分
- *
- * キャッシュ書き込みの保持期間別の 2 区分は `cacheWriteTokens` の内訳
  */
 export interface TokenCounts {
 	inputTokens: number;
@@ -42,8 +32,6 @@ export interface TokenCounts {
 
 /**
  * すべてのモデル別合計に共通する、重複しない集計区分
- *
- * ストアが集計と検証に同じ区分を使えるように公開する
  */
 export const REQUIRED_BUCKETS = [
 	"inputTokens",
@@ -55,8 +43,6 @@ export const REQUIRED_BUCKETS = [
 
 /**
  * `cacheWriteTokens` の保持期間別の内訳
- *
- * Claude のみ
  */
 export const SPLIT_BUCKETS = [
 	"cacheWrite5mTokens",
@@ -114,8 +100,6 @@ export interface HeldSum {
 
 /**
  * 1 アカウントについて報告された 1 ウィンドウを、複数のスナップショットにわたって追跡する状態
- *
- * ストアが復元した状態を検証できるよう、型を公開する
  */
 export interface SeriesState {
 	key: string;
@@ -126,24 +110,18 @@ export interface SeriesState {
 	lastReset?: number;
 	pendingR1?: number;
 	anchored: boolean;
-
 	countFloor?: number;
 	window0?: string;
 	open?: string;
 	lastEnd?: number;
 	held?: Omit<HeldSum, "kind" | "scope">;
-
 	absent?: true;
-
 	turnedAway?: true;
-
 	entryIds: string[];
 }
 
 /**
  * 1 アカウント分のトラッカーのメモリ上の状態
- *
- * ストアが復元した状態を検証できるよう、型を公開する
  */
 export interface AccountState {
 	provider: TrackedProvider;
@@ -155,8 +133,6 @@ export interface AccountState {
 
 /**
  * シリアライズ可能なトラッカーの状態
- *
- * {@link WindowTracker.state} が返し、コンストラクターが復元する
  */
 export interface TrackerState {
 	v: 1;
@@ -167,8 +143,6 @@ export interface TrackerState {
 
 /**
  * 一部のエントリを作成した後で分類された系列
- *
- * それらのエントリにも `kind` が付いたことを表す
  */
 export interface Reclassification {
 	provider: TrackedProvider;

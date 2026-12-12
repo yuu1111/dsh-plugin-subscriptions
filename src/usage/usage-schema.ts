@@ -27,8 +27,6 @@ export interface UsageMeta {
 }
 
 /**
- * `<provider>/open.json`
- *
  * 開いているエントリと、トラッカーが保持する対象プロバイダーのアカウント別のウィンドウ状態
  */
 export interface OpenFile {
@@ -39,17 +37,7 @@ export interface OpenFile {
 }
 
 /**
- * `<provider>/pre-tracking.json`
- *
- * プロバイダー 1 件の `trackingStartedAt` より前の使用量を、UTC の日付・モデルごとに保持する
- *
- * 保存するのは重複しない集計区分だけ
- * DSH のログにはキャッシュ書き込みの保持期間がないため、Claude も含めて
- * 期間別の内訳は持たず、アカウントやセッションも保持しない
- *
- * バージョン 2 のファイルには `days` だけを保存する
- *
- * `models` は読み込み時にその合計を求めるので、両者が食い違うことはない
+ * `<provider>/pre-tracking.json` には、追跡開始前の使用量を UTC 日別・モデル別の `days` として保存し、`models` は読み込み時に集計する
  */
 export interface PreTrackingTotal {
 	v: 2;

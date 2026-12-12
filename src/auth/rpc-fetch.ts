@@ -1,33 +1,12 @@
-import type { RpcResult } from "../core/compat.js";
+import type {
+	ConnectionFetchRoute,
+	ConnectionRpcResult,
+} from "@deepseek-ai/dsh-client-connection";
 import { isRecord } from "../core/is-record.js";
 import {
 	SUBSCRIPTIONS_AUTH_PREFIX,
 	type SubscriptionsRpcHandler,
 } from "./rpc-types.js";
-
-/**
- * dsh の両系列で使える `connection.fetch.register` の構造的な型
- *
- * 0.1.2-alpha の型定義には `GET`/`HEAD` のみがあり、`requestBody` はない
- *
- * 0.1.5 系列では `POST` とリクエストボディーのモードが加わる
- * 両系列とも実行時には、宣言したどの HTTP メソッドも完全一致ルートにディスパッチされる
- *
- * そのため、どちらかの系列の型定義に依存せず、ここでルートの型を定義する
- */
-export interface FetchRouteCompat {
-	readonly path: string;
-	readonly methods: readonly ("GET" | "HEAD" | "POST")[];
-	readonly requestBody: "buffered";
-	readonly fetch: (request: Request) => Promise<Response>;
-}
-
-/**
- * `connection.fetch.register` の呼び出し形
- */
-export type FetchRegisterCompat = (
-	route: FetchRouteCompat,
-) => () => Promise<void>;
 
 /**
  * ブラウザー側の RPC 呼び出し元が送信する Connection の `client-request` エンベロープ
@@ -58,7 +37,10 @@ function readEnvelope(body: unknown): ClientRequestEnvelope | undefined {
 	};
 }
 
-function serverResponse(rpcId: string, result: RpcResult<unknown>): Response {
+function serverResponse(
+	rpcId: string,
+	result: ConnectionRpcResult<unknown>,
+): Response {
 	return Response.json({ type: "server-response", rpcId, result });
 }
 
@@ -75,7 +57,7 @@ function serverResponse(rpcId: string, result: RpcResult<unknown>): Response {
 export function fetchRouteFor(
 	endpoint: string,
 	handler: SubscriptionsRpcHandler,
-): FetchRouteCompat {
+): ConnectionFetchRoute {
 	const method = `${SUBSCRIPTIONS_AUTH_PREFIX}${endpoint}`;
 	return {
 		path: `/api/${method}`,

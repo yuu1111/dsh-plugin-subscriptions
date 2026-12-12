@@ -3,9 +3,9 @@ import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import type { SubscriptionsAuthController as AuthControllerType } from "../../src/auth/controller.js";
 import type { ProviderStatus } from "../../src/auth/rpc-types.js";
-import type { RpcResult } from "../../src/core/compat.js";
 import { isRecord } from "../../src/core/is-record.js";
 import type { ProviderId } from "../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../src/core/usage-types.js";
@@ -81,7 +81,7 @@ interface UsageRequest {
 	force: boolean;
 	account: unknown;
 	provider: unknown;
-	result: RpcResult<unknown>;
+	result: ConnectionRpcResult<unknown>;
 }
 
 function isProviderUsage(value: unknown): value is ProviderUsage {

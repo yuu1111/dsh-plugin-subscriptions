@@ -1,6 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
-import type { HostConnectionHandle } from "@deepseek-ai/dsh-client-connection";
-import type { RpcResult } from "../core/compat.js";
+import type {
+	ConnectionRpcResult,
+	HostConnectionHandle,
+} from "@deepseek-ai/dsh-client-connection";
 import { PROVIDER_IDS } from "../core/provider-id.js";
 import { UsageUnavailable } from "../usage/service.js";
 import {
@@ -8,7 +10,7 @@ import {
 	UsageQueryRejected,
 } from "../usage/usage-rpc.js";
 import { BadRequest, Unsupported } from "./rpc-errors.js";
-import { type FetchRegisterCompat, fetchRouteFor } from "./rpc-fetch.js";
+import { fetchRouteFor } from "./rpc-fetch.js";
 import {
 	readAccountUsage,
 	readClearUsage,
@@ -39,11 +41,11 @@ import {
 	type SubscriptionsRpcHandler,
 } from "./rpc-types.js";
 
-function ok(value: unknown): RpcResult<unknown> {
+function ok(value: unknown): ConnectionRpcResult<unknown> {
 	return { ok: true, value };
 }
 
-function failure(error: unknown): RpcResult<unknown> {
+function failure(error: unknown): ConnectionRpcResult<unknown> {
 	const message = error instanceof Error ? error.message : String(error);
 	if (error instanceof BadRequest || error instanceof UsageQueryRejected) {
 		return {
@@ -134,7 +136,7 @@ async function dispatchUsageHistory(
 	endpoint: string,
 	payload: unknown,
 	usageHistory: UsageHistoryController | undefined,
-): Promise<RpcResult<unknown> | undefined> {
+): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "usageDashboard": {
 			const input = readUsageDashboard(payload);
@@ -167,7 +169,7 @@ async function dispatchProviderSettings(
 	endpoint: string,
 	payload: unknown,
 	providerSettings: ProviderSettingsController | undefined,
-): Promise<RpcResult<unknown> | undefined> {
+): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "providerSettings":
 			if (!providerSettings) {
@@ -215,7 +217,7 @@ async function dispatchAccount(
 	endpoint: string,
 	payload: unknown,
 	signal: AbortSignal,
-): Promise<RpcResult<unknown> | undefined> {
+): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "login": {
 			const provider = readProvider(payload);
@@ -271,7 +273,7 @@ async function dispatchResetAndMedia(
 	endpoint: string,
 	payload: unknown,
 	signal: AbortSignal,
-): Promise<RpcResult<unknown> | undefined> {
+): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "prepareReset":
 			if (!controller.prepareReset) {
@@ -311,7 +313,7 @@ async function dispatchSpeed(
 	speed: SpeedController,
 	endpoint: string,
 	payload: unknown,
-): Promise<RpcResult<unknown> | undefined> {
+): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "speed":
 			return ok(
@@ -343,7 +345,7 @@ async function dispatchConfig(
 	modelDefaults: ModelDefaultsController | undefined,
 	endpoint: string,
 	payload: unknown,
-): Promise<RpcResult<unknown> | undefined> {
+): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "proxyGet":
 			if (proxy === undefined) {
@@ -390,7 +392,7 @@ async function dispatch(
 	signal: AbortSignal,
 	providerSettings?: ProviderSettingsController,
 	usageHistory?: UsageHistoryController,
-): Promise<RpcResult<unknown>> {
+): Promise<ConnectionRpcResult<unknown>> {
 	if (endpoint === "status") {
 		return ok(await providersStatus(controller, providerSettings));
 	}
@@ -452,10 +454,7 @@ export function registerAuthRpc(
 		};
 		for (const endpoint of SUBSCRIPTIONS_AUTH_ENDPOINTS) {
 			ctx.effect(
-				() =>
-					(connection.fetch as { register: FetchRegisterCompat }).register(
-						fetchRouteFor(endpoint, handler),
-					),
+				() => connection.fetch.register(fetchRouteFor(endpoint, handler)),
 				`dsh-plugin-subscriptions: /api/${SUBSCRIPTIONS_AUTH_PREFIX}${endpoint} route`,
 			);
 		}

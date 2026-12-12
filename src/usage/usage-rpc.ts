@@ -329,6 +329,8 @@ function failureOf(failure: unknown): Error {
 }
 
 /**
+ * ダッシュボードの集計、アカウント別の使用量の取得、履歴の削除を扱う RPC コントローラーを作る
+ *
  * @param service - 使用量を読み込むサービス
  * @param loggedInAccounts - プロバイダーのログイン済みアカウント
  * @param now - ダッシュボードのテストで実行時刻に依存しないよう、時計を差し替えるためのオプション

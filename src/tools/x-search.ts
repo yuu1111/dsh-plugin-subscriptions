@@ -189,11 +189,6 @@ function collectOutputItem(
 /**
  * Responses の本文から回答文と引用 URL を取り出す
  *
- * 回答文は 簡易フィールド `output_text` か
- * メッセージ出力内のパーツから取得する
- *
- * 引用元は最上位の `citations` とインラインの `url_citation` アノテーションの両方から取得する
- *
  * @param payload - Responses の本文
  * @returns 回答文と引用 URL
  */

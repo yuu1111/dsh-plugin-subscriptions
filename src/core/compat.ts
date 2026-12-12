@@ -31,12 +31,3 @@ export interface CompatibleMessage {
 	tool_call_id?: string;
 	isError?: boolean;
 }
-
-/**
- * dsh の両系列が使う RPC 結果と同じ構造を持つ型（rc.2 の apiproxy の `RpcResult` または alpha の connection の `ConnectionRpcResult`）
- *
- * @typeParam T - 成功時の値の型
- */
-export type RpcResult<T> =
-	| { ok: true; value: T }
-	| { ok: false; error: { code: string; message: string; details: object } };

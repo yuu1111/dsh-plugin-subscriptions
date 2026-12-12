@@ -7,8 +7,6 @@ export type FetchFn = typeof fetch;
 
 /**
  * アカウントのカタログ取得または使用量ポーリング 1 回の時間上限
- *
- * 応答がなくても選択欄を操作不能にしない
  */
 export const DISCOVERY_TIMEOUT_MS = 10_000;
 

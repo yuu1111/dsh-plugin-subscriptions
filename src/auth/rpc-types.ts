@@ -1,5 +1,5 @@
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
-import type { RpcResult } from "../core/compat.js";
+import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import type { ProviderId } from "../core/provider-id.js";
 import type {
 	ProxyConfigView,
@@ -18,7 +18,7 @@ export type SubscriptionsRpcHandler = (
 	endpoint: string,
 	payload: unknown,
 	signal: AbortSignal,
-) => Promise<RpcResult<unknown>>;
+) => Promise<ConnectionRpcResult<unknown>>;
 
 /**
  * 共有の `/api` チャネルにおけるエンドポイント名のプレフィックス

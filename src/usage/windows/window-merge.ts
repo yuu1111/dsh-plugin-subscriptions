@@ -108,9 +108,7 @@ function mergedStatus(a: Group, b: Group): Group["status"] {
 }
 
 /**
- * 読み込み時の統合（C2）
- *
- * 開始時刻と `countedFrom` は最も早い値、リセット時刻と終了時刻は最も遅い値を採用し、状態は開いているものを優先する
+ * 読み込み時の統合
  *
  * @param a - 一方のグループ
  * @param b - 他方のグループ

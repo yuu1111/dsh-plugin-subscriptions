@@ -243,7 +243,6 @@ export function modelDefaultsSnapshot(): ModelDefaults {
  * @param provider - サブスクリプションのプロバイダールート
  * @param model - API に送るモデル ID
  * @param effort - effort ID
- *   上書き設定を解除する場合は undefined
  */
 export function setDefaultEffort(
 	provider: ProviderId,
@@ -274,9 +273,6 @@ export function setDefaultEffort(
 
 /**
  * メモリ上の状態とキャッシュした読み込み結果を破棄する
- *
- * テスト専用
- * 次の `loadModelDefaults` の前に、テストスイートが遅延初期化されるシングルトンをリセットできる
  *
  * @internal テスト専用のエクスポートであり、プラグインの公開インターフェースには含まれない
  */

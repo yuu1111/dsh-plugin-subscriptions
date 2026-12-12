@@ -111,8 +111,6 @@ function parseWireModel(value: unknown): AntigravityWireModel {
 /**
  * 利用できる `models` オブジェクトがないペイロードでは、そのフィールドを未設定のままにする
  *
- * カタログの取得時には、その欠落をエラーとして報告する
- *
  * @param value - 上流の応答本文
  * @returns 検証済みのモデル一覧応答
  */
@@ -270,8 +268,6 @@ export async function fetchAntigravityModels(
 
 /**
  * モデルの並び順には、標準のモデル選択欄での位置を使う
- *
- * そこにないモデルは末尾に置く
  *
  * @param ordered - セレクタ順のモデル ID
  * @param id - 対象のモデル ID

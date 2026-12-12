@@ -55,8 +55,6 @@ interface ModelSelection {
 /**
  * モデル群ではなく個別のモデル ID が指定された場合の選択処理
  *
- * 推論の努力度が指定されていれば検証する
- *
  * @param options - 生成オプション
  * @param models - アカウントで利用できるモデル
  * @returns 送信に使うオプションとワイヤモデル

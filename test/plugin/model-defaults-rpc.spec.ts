@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
+import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
-import type { RpcResult } from "../../src/core/compat.js";
 import { noop } from "../../src/core/noop.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { createFakeConnection } from "../support/fake-connection.js";
@@ -113,7 +113,7 @@ async function call(
 	handler: ConnectionRpcHandler,
 	endpoint: string,
 	payload: unknown,
-): Promise<RpcResult<unknown>> {
+): Promise<ConnectionRpcResult<unknown>> {
 	return handler(endpoint, payload, new AbortController().signal);
 }
 

@@ -33,12 +33,6 @@ export interface HttpLlmErrorOptions {
 /**
  * 403 のレスポンスボディーが利用規約違反による Google アカウントの無効化を示すか判定する
  *
- * Antigravity と Cloud Code Private API は、利用規約違反による停止時に `details[].reason: "TOS_VIOLATION"` と異議申し立て用 URL、および "This service has been disabled in this account for violation of
- * Terms of Service" という文言を含む Google RPC エラーを返す
- * これはリクエストの拒否ではなくアカウントの恒久的な状態で、再認証では解除できず、異議申し立てでのみ解除できる
- * エンベロープを解析せず理由の識別子を照合することで、レスポンス内の位置が異なっても判定できる
- *
- * 表示用の冒頭 500 文字より後にある詳細オブジェクトも判定に使えるよう、レスポンスボディー全体を検索する
  * @param body - レスポンスボディー全体
  * @returns レスポンスボディーが利用規約違反の理由を含むかどうか
  */
@@ -99,13 +93,6 @@ function codeOfFailure(status: number, body: string, shown: string): string {
 /**
  * プロバイダーの 2xx 以外のレスポンスから LlmError を作る
  *
- * ステータスを一貫したエラーコードに変換し、レート制限されたリクエストでは、通知されたリセット時刻からリトライプラグインの待機時間 `providerRetryAfterMs` を求める
- *
- * 429 はクォータ関連の文言を確かめる前に、ステータスだけで `RATE_LIMIT` に分類する
- *
- * 対象のルートに区別すべき恒久的なクォータ切れはなく、サブスクリプションには残高を補充する仕組みもない
- * あるのは再開する制限枠だけだが、プロバイダーがその上限到達を通知する文言（`usage_limit_reached`）を共通の分類処理は恒久的なエラーと解釈する
- *
  * @param response - 失敗レスポンス
  * @param label - 診断情報の接頭辞に使うプロバイダー API 名
  * @param options - 呼び出し元のプロバイダーが使うレート制限の読み取り処理と警告の出力先
@@ -159,15 +146,9 @@ export async function httpLlmError(
 /**
  * 429 のレスポンスボディーから Google RPC クォータのリセット時刻を読み取る
  *
- * Antigravity は `quotaResetDelay` と `quotaResetTimeStamp` で制限枠について通知し、レート制限の読み取り処理を渡さない
- * 待機時間がルートの上限を超える場合、制限が解除されていない状態でリトライ回数を消費せず、リトライプラグインはそのターンを直ちに失敗させる
- * 相対的な待機時間を優先する
- *
- * レスポンスを基準に測るため、絶対時刻とは異なり、ローカルの時計のずれで待機が長くなったり不要と判定されたりしない
  * @param body - レスポンスボディー全体
  * @param now - 現在のエポック時刻（ミリ秒）
  * @returns リセット時刻
- *   レスポンスボディーに指定がなければ undefined
  */
 function googleQuotaReset(body: string, now: number): number | undefined {
 	const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(body)?.[1];

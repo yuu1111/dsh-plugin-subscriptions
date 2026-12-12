@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
+import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import { accountKeyOf } from "../../src/auth/account-resolve.js";
 import { readClaudeCodeCredentials } from "../../src/auth/claude-code-creds.js";
 import { SubscriptionsAuthController } from "../../src/auth/controller.js";
@@ -16,7 +17,6 @@ import type {
 } from "../../src/auth/session-types.js";
 import { listAccounts } from "../../src/auth/store.js";
 import { authFilePath } from "../../src/auth/store-read.js";
-import type { RpcResult } from "../../src/core/compat.js";
 import { defined } from "../../src/core/defined.js";
 import { noop } from "../../src/core/noop.js";
 import * as plugin from "../../src/index.js";
@@ -757,7 +757,7 @@ interface StatusValue {
  *
  * RPC が失敗した場合はそのエラーでテストを失敗させる
  */
-function okValue<T>(result: RpcResult<unknown>, what: string): T {
+function okValue<T>(result: ConnectionRpcResult<unknown>, what: string): T {
 	assert.ok(result.ok, `${what}: ${result.ok ? "" : result.error.message}`);
 	return result.value as T;
 }
