@@ -16,7 +16,9 @@ import { isTrackedProvider } from "../usage/windows/window-classify.js";
 import { BadRequest, Unsupported } from "./rpc-errors.js";
 import type { LoginMethod } from "./rpc-types.js";
 
-/** 添付ストアで受け付けるメディアタイプ（ImageMediaType） */
+/**
+ * 添付ストアで受け付けるメディアタイプ（ImageMediaType）
+ */
 const IMAGE_MEDIA_TYPES = [
 	"image/png",
 	"image/jpeg",
@@ -24,7 +26,9 @@ const IMAGE_MEDIA_TYPES = [
 	"image/gif",
 ] as const;
 
-/** `video` エンドポイントで受け付ける MP4 のファイル名（パス区切り文字は含まない） */
+/**
+ * `video` エンドポイントで受け付ける MP4 のファイル名（パス区切り文字は含まない）
+ */
 const VIDEO_NAME_PATTERN = /^[\w.-]+\.mp4$/;
 
 /**

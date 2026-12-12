@@ -1,6 +1,5 @@
 /**
- * DeepSeek Harness のメッセージやツールの形式を、Gemini 形式に沿った Antigravity の
- * v1internal リクエストエンベロープに変換する
+ * DeepSeek Harness のメッセージやツールの形式を、Gemini 形式に沿った Antigravity の v1internal リクエストエンベロープに変換する
  */
 
 import { randomUUID } from "node:crypto";
@@ -80,9 +79,7 @@ export interface AntigravityRequest {
  * 配列、文字列、数値、真偽値をそのまま渡すと、エンドポイントが次のエラーで拒否する
  * "Proto field is not repeating, cannot start list"
  *
- * JSON オブジェクトだけは変更せず、
- * その他の JSON 値は、JSON として扱えない値に既に使用している "output" エンベロープで
- * 包む
+ * JSON オブジェクトだけは変更せず、その他の JSON 値は、JSON として扱えない値に既に使用している "output" エンベロープで包む
  *
  * ほかの Cloud Code Assist クライアントも、すべてのツール結果をこの形式で送る
  */
@@ -110,7 +107,9 @@ function toolResultValue(
 	};
 }
 
-/** このアダプターが出力したブロック単位のリプレイ用メタデータを安全に読み取る */
+/**
+ * このアダプターが出力したブロック単位のリプレイ用メタデータを安全に読み取る
+ */
 function replayBlocks(
 	message: TranslatableMessage,
 	model?: string,
@@ -205,13 +204,11 @@ const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
  *
  * Gemini 3 と 4 では、各ステップの最初の関数呼び出しに署名が必要
  *
- * 別のモデルやルートの履歴で
- * 再利用できる署名がなければ、ドキュメントに記載のプレースホルダーを使う
+ * 別のモデルやルートの履歴で再利用できる署名がなければ、ドキュメントに記載のプレースホルダーを使う
  * https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures
  * この処理の対象はこれらのモデルファミリーに限定する
  *
- * 将来のバージョンやバージョンなしの
- * エイリアスで同じ代替処理を有効にする前には、検証が必要
+ * 将来のバージョンやバージョンなしのエイリアスで同じ代替処理を有効にする前には、検証が必要
  */
 function requiresThoughtSignatures(model?: string): boolean {
 	return model !== undefined && /^gemini-[34](?:[.-]|$)/i.test(model.trim());
@@ -273,7 +270,9 @@ function toolMessagePart(
 	};
 }
 
-/** メッセージの各ブロックを変換する間に共有する、メッセージ単位の状態 */
+/**
+ * メッセージの各ブロックを変換する間に共有する、メッセージ単位の状態
+ */
 interface BlockContext {
 	callNames: Map<string, string>;
 	model: string | undefined;
@@ -391,8 +390,7 @@ function messageParts(
 /**
  * 画像を解決済みのハーネスメッセージを Gemini の contents に変換する
  *
- * DSH はツール結果を
- * ID で対応付けるが、Gemini のワイヤ形式では ID と名前の両方が必要なため、先行する
+ * DSH はツール結果を ID で対応付けるが、Gemini のワイヤ形式では ID と名前の両方が必要なため、先行する
  * ツール呼び出しから関数レスポンスの名前を求める
  *
  * @param messages - 解決済みメッセージ
@@ -526,8 +524,7 @@ function systemText(
 
 /**
  * v1internal の generateContent/streamGenerateContent リクエストを1件組み立てる
- * forStreaming が true でモデルが Claude の場合、INVALID_ARGUMENT エラーを避けるために
- * maxOutputTokens の上限を 64000 にする
+ * forStreaming が true でモデルが Claude の場合、INVALID_ARGUMENT エラーを避けるために maxOutputTokens の上限を 64000 にする
  *
  * @param options - 生成オプション
  * @param messages - 解決済みメッセージ

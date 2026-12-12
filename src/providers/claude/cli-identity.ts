@@ -3,14 +3,11 @@ import type { CliVersion } from "../base/npm-cli-version.js";
 import { compareVersions } from "../base/npm-cli-version.js";
 
 /**
- * サブスクリプションのエンドポイントは Claude Code を名乗るリクエストだけを受け付けるため、
- * ヘッダーには CLI の識別情報を使う
+ * サブスクリプションのエンドポイントは Claude Code を名乗るリクエストだけを受け付けるため、ヘッダーには CLI の識別情報を使う
  *
- * User-Agent の枠は 1 つしかなく、CLI 側を優先するため、
- * ここではハーネスを示す User-Agent は送れない
+ * User-Agent の枠は 1 つしかなく、CLI 側を優先するため、ここではハーネスを示す User-Agent は送れない
  *
- * 新しいモデルを利用できるかどうかも CLI の
- * バージョンで決まるため、通常は npm から取得する（`ClaudeCliVersionCache`）
+ * 新しいモデルを利用できるかどうかも CLI のバージョンで決まるため、通常は npm から取得する（`ClaudeCliVersionCache`）
  * この値はオフライン時の下限としてのみ使う
  */
 export const CLAUDE_CLI_FALLBACK_VERSION = "2.1.283";
@@ -18,8 +15,7 @@ export const CLAUDE_CLI_FALLBACK_VERSION = "2.1.283";
 /**
  * 優先順に並べた起動方法の候補
  *
- * Windows で npm から Claude Code をインストールすると
- * `.cmd` ラッパーが置かれるため、シェル経由で起動する必要がある
+ * Windows で npm から Claude Code をインストールすると `.cmd` ラッパーが置かれるため、シェル経由で起動する必要がある
  */
 const CLAUDE_VERSION_PROBES: readonly (readonly [
 	string,

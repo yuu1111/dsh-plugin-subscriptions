@@ -390,7 +390,9 @@ function memoryTokens<
 	});
 }
 
-/** 指定された JSON を返し、実行回数を記録する fetch の実装 */
+/**
+ * 指定された JSON を返し、実行回数を記録する fetch の実装
+ */
 function fakeFetch(
 	payload: unknown,
 	status = 200,
@@ -1267,7 +1269,9 @@ void test("codexRequestBody bounds tool-call ids without losing their pairings",
 	assert.notEqual(collisionIds[0], collisionIds[2]);
 });
 
-/** リクエスト本文の組み立てに使う、任意のロールのテキストメッセージ 1 件 */
+/**
+ * リクエスト本文の組み立てに使う、任意のロールのテキストメッセージ 1 件
+ */
 function claudeMessage(
 	id: string,
 	role: Exclude<Message["role"], "tool">,
@@ -1345,7 +1349,9 @@ void test("claudeRequestBody ships the cache breakpoints and never exceeds four"
 	assert.equal(body.stream, true);
 });
 
-/** リクエストにブレークポイントを 4 つすべて配置できる長さの会話履歴 */
+/**
+ * リクエストにブレークポイントを 4 つすべて配置できる長さの会話履歴
+ */
 function claudeHistory(turns: number): Message[] {
 	const history: Message[] = [claudeMessage("s0", "system", "opening")];
 	for (let turn = 0; turn < turns; turn++) {
@@ -1638,7 +1644,9 @@ void test("grok discovery drops generation and embedding models", async () => {
 	);
 });
 
-/** モデルの有無を判定する基準となる api.x.ai のモデル一覧 */
+/**
+ * モデルの有無を判定する基準となる api.x.ai のモデル一覧
+ */
 const GROK_API_PAYLOAD = {
 	data: [{ id: "grok-4.6" }, { id: "grok-4.5" }, { id: "grok-build-0.1" }],
 };
@@ -1646,9 +1654,7 @@ const GROK_API_PAYLOAD = {
 /**
  * 各モデルの推論レベル、名前、コンテキスト長を補う CLI カタログ
  *
- * 実際のペイロードと同様に
- * grok-4.6 の 2 つのレベルを `default: true` とし、トップレベルの
- * `reasoning_effort` フィールドが優先されることを検証する
+ * 実際のペイロードと同様に grok-4.6 の 2 つのレベルを `default: true` とし、トップレベルの `reasoning_effort` フィールドが優先されることを検証する
  */
 const GROK_CLI_PAYLOAD = {
 	data: [
@@ -1686,7 +1692,9 @@ const GROK_CLI_PAYLOAD = {
 	],
 };
 
-/** URL に応じて CLI カタログと api.x.ai のモデル一覧の応答を切り替える fetch */
+/**
+ * URL に応じて CLI カタログと api.x.ai のモデル一覧の応答を切り替える fetch
+ */
 function grokDualFetch(
 	cliPayload: unknown = GROK_CLI_PAYLOAD,
 	cliStatus = 200,
@@ -1938,7 +1946,9 @@ void test("empty discovery payload falls back to the static catalog with a warni
 	assert.match(warning, /empty catalog/);
 });
 
-/** 保存したスナップショットを参照できる、メモリ上のテスト用 `CatalogPersistence` */
+/**
+ * 保存したスナップショットを参照できる、メモリ上のテスト用 `CatalogPersistence`
+ */
 function memoryCatalogStore(initial?: CatalogSnapshot): CatalogPersistence & {
 	saved: () => CatalogSnapshot | undefined;
 } {
@@ -1957,7 +1967,9 @@ function memoryCatalogStore(initial?: CatalogSnapshot): CatalogPersistence & {
 	};
 }
 
-/** 呼び出し元が待機しない Promise チェーン（バックグラウンド更新、更新時の書き込み）の完了を待つ */
+/**
+ * 呼び出し元が待機しない Promise チェーン（バックグラウンド更新、更新時の書き込み）の完了を待つ
+ */
 function settle(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }
@@ -2627,7 +2639,9 @@ void test("a member adapter keeps catalog rows and delegates pooled / extra ids"
 	assert.deepEqual(delegated, ["resolve:gpt-5.1-codex", "stream:smart"]);
 });
 
-/** `init.signal` が中止されるまで保留し、中止時に失敗する fetch */
+/**
+ * `init.signal` が中止されるまで保留し、中止時に失敗する fetch
+ */
 function abortableHang(): { fetchFn: FetchFn; signals: AbortSignal[] } {
 	const signals: AbortSignal[] = [];
 	const fetchFn = ((_url: string, init?: RequestInit) => {

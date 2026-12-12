@@ -9,8 +9,7 @@ import { failUsage, publishUsage, retainUsageAccounts } from "./usage-cache.js";
  * Node 側では、すべてのエンドポイントを共有の `/api` チャネルに完全一致の POST ルート
  * （`/api/subscriptions-auth.<endpoint>`）として登録する
  *
- * ブラウザーからは `/api` チャネルに
- * プレフィックス付きのエンドポイント名を渡して呼び出す
+ * ブラウザーからは `/api` チャネルにプレフィックス付きのエンドポイント名を渡して呼び出す
  *
  * 専用チャネルは使わない
  * dsh 0.1.5 以降、プラグインから `rpc.handle` で専用チャネルを登録できないため（`src/auth/rpc.ts` を参照）

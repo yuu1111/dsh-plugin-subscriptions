@@ -36,7 +36,9 @@ interface FakeStore {
 	): Promise<{ ref: unknown; data: Uint8Array }>;
 }
 
-/** テスト用の llm と接続（必要に応じて添付サービスも）でプラグインをマウントし、RPC ハンドラーを返す */
+/**
+ * テスト用の llm と接続（必要に応じて添付サービスも）でプラグインをマウントし、RPC ハンドラーを返す
+ */
 async function mount(
 	t: TestContext,
 	attachments?: FakeStore,

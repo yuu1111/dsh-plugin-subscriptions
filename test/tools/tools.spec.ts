@@ -35,12 +35,16 @@ import {
 } from "../../src/tools/x-search.js";
 import { requestBody, requestUrl } from "../support/request-info.js";
 
-/** 指定されたペイロードを含む署名なし JWT を作る */
+/**
+ * 指定されたペイロードを含む署名なし JWT を作る
+ */
 function unsignedJwt(payload: Record<string, unknown>): string {
 	return `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
 }
 
-/** ツールが参照する `signal` だけを持つ実行コンテキスト */
+/**
+ * ツールが参照する `signal` だけを持つ実行コンテキスト
+ */
 function fakeExec(): ToolRunContext {
 	return { signal: new AbortController().signal } as ToolRunContext;
 }
@@ -544,7 +548,9 @@ void test("image_generate presentCall", () => {
 	});
 });
 
-/** `saveImage` が決まった参照を返すテスト用の添付ストア */
+/**
+ * `saveImage` が決まった参照を返すテスト用の添付ストア
+ */
 function fakeAttachments() {
 	const saved: { name?: string }[] = [];
 	const store = {
@@ -567,7 +573,9 @@ function fakeAttachments() {
 	return { store, saved };
 }
 
-/** 指定されたプロバイダーとモデルを使うエージェントを格納したテスト用の exec */
+/**
+ * 指定されたプロバイダーとモデルを使うエージェントを格納したテスト用の exec
+ */
 function routedExec(
 	provider: string,
 	model: string,
@@ -583,7 +591,9 @@ function routedExec(
 	} as ToolRunContext;
 }
 
-/** `resolveModelInfo` が指定されたモダリティを返すテスト用の llm サービス */
+/**
+ * `resolveModelInfo` が指定されたモダリティを返すテスト用の llm サービス
+ */
 function fakeLlm(inputModalities: string[] | undefined) {
 	return {
 		resolveModelInfo: () =>
@@ -699,7 +709,9 @@ void test("image_generate render: image blocks when value.images present, text-o
 	assert.equal(textOnly[0]?.type, "text");
 });
 
-/** 決められた順序で応答し、すべてのリクエストを記録する fetch のスタブ */
+/**
+ * 決められた順序で応答し、すべてのリクエストを記録する fetch のスタブ
+ */
 function sequenceFetch(responses: Response[]): {
 	fetchFn: FetchFn;
 	requests: { url: string; method: string; body?: unknown }[];
@@ -951,7 +963,9 @@ void test("image_generate: nested dispatch defers no context (code mode injects 
 	assert.equal(deferred.length, 0);
 });
 
-/** 編集には保存済みのバイト列を使い、元画像の順序と所定の出力仕様を維持する */
+/**
+ * 編集には保存済みのバイト列を使い、元画像の順序と所定の出力仕様を維持する
+ */
 function editFixture() {
 	const ref = {
 		attachmentId: `sha256:${"a".repeat(64)}`,

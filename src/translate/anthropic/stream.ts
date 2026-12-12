@@ -22,7 +22,9 @@ import type {
 	ThinkingBinding,
 } from "./types.js";
 
-/** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
+/**
+ * 組み立て中で、まだ閉じていないハーネスのブロック1件
+ */
 interface OpenBlock {
 	index: number;
 	kind: "text" | "reasoning" | "tool-call";
@@ -33,7 +35,9 @@ interface OpenBlock {
 	redactedData?: string;
 }
 
-/** 閉じたブロック1件から終了時のエンベロープに追加するリプレイ用エントリ */
+/**
+ * 閉じたブロック1件から終了時のエンベロープに追加するリプレイ用エントリ
+ */
 function blockReplay(block: OpenBlock): AnthropicBlockReplay {
 	if (block.kind !== "reasoning") {
 		return {};
@@ -47,7 +51,9 @@ function blockReplay(block: OpenBlock): AnthropicBlockReplay {
 	return {};
 }
 
-/** 開いているブロック1件から最終的な ContentBlock を組み立てる */
+/**
+ * 開いているブロック1件から最終的な ContentBlock を組み立てる
+ */
 function closeBlock(block: OpenBlock): ContentBlock {
 	switch (block.kind) {
 		case "text":
@@ -87,7 +93,9 @@ export function anthropicFailure(
 	return new LlmError(message, "SERVER");
 }
 
-/** 終端の使用量チャンクまで保持する入力トークン数 */
+/**
+ * 終端の使用量チャンクまで保持する入力トークン数
+ */
 interface PendingUsage {
 	inputTokens: number;
 	cacheReadTokens?: number;
@@ -155,14 +163,11 @@ function appendSignature(block: OpenBlock, fragment: string | undefined): void {
 /**
  * プッシュ型の Anthropic SSE 変換処理
  *
- * パース済みのイベントオブジェクトを順に
- * {@link push} に渡し、出力されるハーネスの StreamChunks を集める
+ * パース済みのイベントオブジェクトを順に {@link push} に渡し、出力されるハーネスの StreamChunks を集める
  *
- * ブロックの
- * インデックスは出現順に割り当てる
+ * ブロックのインデックスは出現順に割り当てる
  *
- * 終端の `finish` より前に `usage` を出力し、
- * その後は何も出力しない
+ * 終端の `finish` より前に `usage` を出力し、その後は何も出力しない
  *
  * `error` イベントでは {@link LlmError} をスローする
  */

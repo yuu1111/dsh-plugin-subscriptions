@@ -9,7 +9,9 @@ import {
 	responsesFailure,
 } from "./responses-events.js";
 
-/** 組み立て中で、まだ閉じていないハーネスのブロック1件 */
+/**
+ * 組み立て中で、まだ閉じていないハーネスのブロック1件
+ */
 interface OpenBlock {
 	key: string;
 	index: number;
@@ -19,7 +21,9 @@ interface OpenBlock {
 	name?: string;
 }
 
-/** 開いているブロック1件から最終的な ContentBlock を組み立てる */
+/**
+ * 開いているブロック1件から最終的な ContentBlock を組み立てる
+ */
 function closeBlock(block: OpenBlock): ContentBlock {
 	switch (block.kind) {
 		case "text":
@@ -39,17 +43,13 @@ function closeBlock(block: OpenBlock): ContentBlock {
 /**
  * プッシュ型の Responses SSE 変換処理
  *
- * パース済みのイベントオブジェクトを順に
- * {@link push} に渡し、出力されるハーネスの StreamChunks を集める
+ * パース済みのイベントオブジェクトを順に {@link push} に渡し、出力されるハーネスの StreamChunks を集める
  *
- * ブロックの
- * インデックスは出現順に割り当てる
+ * ブロックのインデックスは出現順に割り当てる
  *
- * 終端の `finish` より前に `usage` を出力し、
- * その後は何も出力しない
+ * 終端の `finish` より前に `usage` を出力し、その後は何も出力しない
  *
- * プロバイダー側の失敗で終了した場合は
- * {@link LlmError} をスローする
+ * プロバイダー側の失敗で終了した場合は {@link LlmError} をスローする
  */
 export class ResponsesStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();

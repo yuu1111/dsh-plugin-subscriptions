@@ -1,20 +1,16 @@
 /**
  * GitHub Copilot サブスクリプションのプロバイダー
  *
- * VS Code Copilot Chat のクライアント ID で
- * OAuth デバイス認可を行い、`copilot_internal/v2/token` で GitHub トークンを Copilot トークンに交換する
+ * VS Code Copilot Chat のクライアント ID で OAuth デバイス認可を行い、`copilot_internal/v2/token` で GitHub トークンを Copilot トークンに交換する
  * 上流のストリーミング API はモデルごとに選ぶ
  *
- * カタログに `/chat/completions` があるモデルには
- * OpenAI 互換の Chat Completions エンドポイントを使い、`/responses` だけを掲載する新しいモデル群
+ * カタログに `/chat/completions` があるモデルには OpenAI 互換の Chat Completions エンドポイントを使い、`/responses` だけを掲載する新しいモデル群
  * （gpt-5.5/5.6 など）には Responses エンドポイントを使う
  *
  * どちらもストリーミング専用
  *
- * 有効期間の長い GitHub OAuth トークンをセッションの `refreshToken` として保持し、
- * 交換で得た有効期間約 30 分の Copilot API トークンを `accessToken` として保持する
- * TokenManager の「更新」では新たにトークン交換を行うため、標準の事前更新と 401 時の再試行を
- * 変更せずに使える
+ * 有効期間の長い GitHub OAuth トークンをセッションの `refreshToken` として保持し、交換で得た有効期間約 30 分の Copilot API トークンを `accessToken` として保持する
+ * TokenManager の「更新」では新たにトークン交換を行うため、標準の事前更新と 401 時の再試行を変更せずに使える
  */
 
 import type {

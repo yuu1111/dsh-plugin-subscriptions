@@ -75,8 +75,7 @@ function positiveTokenCount(value: unknown): number | undefined {
  * サブスクリプションのエンドポイントから最新のモデルカタログを取得する
  * `signal` で取得を中断できる
  *
- * `cliVersion` は提示する Claude Code のバージョンを解決し、
- * 省略時はローカルで決まる最低バージョンを使う
+ * `cliVersion` は提示する Claude Code のバージョンを解決し、省略時はローカルで決まる最低バージョンを使う
  *
  * @param session - Claude のセッション
  * @param fetchFn - 差し替え可能な fetch

@@ -1,14 +1,3 @@
-/**
- * `x_search` ツール
- *
- * Grok サブスクリプションの OAuth セッションを使い、
- * xAI が提供する X（Twitter）検索を実行する
- *
- * 組み込みの `x_search` ツール定義を
- * ストリーミングなしの Responses リクエストに含めて送る
- * 正規出力は `{ answer, citations }`
- */
-
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { GrokSession } from "../auth/session-types.js";
@@ -27,7 +16,10 @@ export const X_SEARCH_URL = "https://api.x.ai/v1/responses";
  * 検索に使う Grok モデル（Grok プロバイダーのカタログに掲載されているモデル）
  */
 export const X_SEARCH_MODEL = "grok-4";
-/** xAI では、ハンドル名のフィルターリストはそれぞれ 10 件まで */
+
+/**
+ * xAI では、ハンドル名のフィルターリストはそれぞれ 10 件まで
+ */
 const MAX_HANDLES = 10;
 
 /**
@@ -38,7 +30,9 @@ export interface XSearchToolOptions {
 	fetchFn?: FetchFn;
 }
 
-/** 検索 1 回分の正規化・検証済み引数 */
+/**
+ * 検索 1 回分の正規化・検証済み引数
+ */
 interface XSearchRequest {
 	query: string;
 	tool: Record<string, unknown>;
@@ -46,10 +40,6 @@ interface XSearchRequest {
 
 /**
  * ツール引数を検証し、リクエストに必要な情報をまとめる
- *
- * クエリが空の場合、ハンドル名の件数が
- * 上限を超えた場合、または排他的なフィルターを併用した場合は、通常の Error を投げる
- * これらの条件はスキーマ DSL では表現できない
  *
  * @param args - ツール引数
  * @returns 検証済みのリクエスト情報
@@ -99,7 +89,9 @@ export function buildXSearchRequest(args: {
 	return { query, tool };
 }
 
-/** 先頭の `@` を除き、空の項目を除外し、プロバイダーが定めるハンドル名の件数上限を適用する */
+/**
+ * 先頭の `@` を除き、空の項目を除外し、プロバイダーが定めるハンドル名の件数上限を適用する
+ */
 function normalizeHandles(
 	value: string[] | undefined,
 	field: string,
@@ -118,7 +110,9 @@ function normalizeHandles(
 	return handles;
 }
 
-/** 検索 1 回が成功したときの正規の出力 */
+/**
+ * 検索 1 回が成功したときの正規の出力
+ */
 interface XSearchOutput {
 	answer: string;
 	citations: string[];
@@ -198,8 +192,7 @@ function collectOutputItem(
  * 回答文は 簡易フィールド `output_text` か
  * メッセージ出力内のパーツから取得する
  *
- * 引用元は最上位の `citations` と
- * インラインの `url_citation` アノテーションの両方から取得する
+ * 引用元は最上位の `citations` とインラインの `url_citation` アノテーションの両方から取得する
  *
  * @param payload - Responses の本文
  * @returns 回答文と引用 URL
@@ -226,7 +219,9 @@ export function parseXSearchResponse(payload: unknown): XSearchOutput {
 	};
 }
 
-/** ツール呼び出しカードのタイトルに表示するクエリの長さを制限する */
+/**
+ * ツール呼び出しカードのタイトルに表示するクエリの長さを制限する
+ */
 function truncate(text: string, max = 60): string {
 	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }

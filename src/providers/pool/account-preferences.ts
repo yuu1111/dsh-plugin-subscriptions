@@ -56,7 +56,10 @@ export function accountAllowsPool(
 		selected.some((id) => antigravitySelectionId(id, models) === model)
 	);
 }
-/** モデル検出前に、旧来のファミリー対応表を適用しても許可リストに一致しないアカウントを除く */
+
+/**
+ * モデル検出前に、旧来のファミリー対応表を適用しても許可リストに一致しないアカウントを除く
+ */
 
 function mayAllowPool(
 	preferences: AccountPreferences | undefined,

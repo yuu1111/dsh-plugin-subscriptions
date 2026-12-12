@@ -10,7 +10,9 @@ import { copilotHeaders } from "./headers.js";
 import { latestVsCodeVersion } from "./vscode-version.js";
 import type { CopilotWire } from "./wire.js";
 
-/** このプラグインが参照する /models カタログのエントリー項目 */
+/**
+ * このプラグインが参照する /models カタログのエントリー項目
+ */
 interface CopilotWireModel {
 	id?: string | undefined;
 	name?: string | undefined;
@@ -81,7 +83,9 @@ function parseWireModel(value: unknown): CopilotWireModel | undefined {
 	};
 }
 
-/** Copilot API に渡す推論強度の値に対応する表示名 */
+/**
+ * Copilot API に渡す推論強度の値に対応する表示名
+ */
 function copilotEffortName(effort: string): string {
 	return effort === "xhigh"
 		? "Extra High"
@@ -188,22 +192,17 @@ function toDiscoveredCopilotModel(
 /**
  * 最新の Copilot モデル一覧を取得する
  *
- * 選択欄で非表示のモデル、ポリシーで無効なモデル、
- * アダプターが扱うどちらのプロトコルにも対応しないモデルは除外する
+ * 選択欄で非表示のモデル、ポリシーで無効なモデル、アダプターが扱うどちらのプロトコルにも対応しないモデルは除外する
  *
  * `/chat/completions` を掲載する
  * モデルでは Chat Completions 形式を使う
  *
- * `/responses` だけを掲載するモデル（gpt-5.6 などの
- * 新しい GPT ファミリー）では Responses 形式を使う
+ * `/responses` だけを掲載するモデル（gpt-5.6 などの新しい GPT ファミリー）では Responses 形式を使う
  *
- * リクエストを対応するエンドポイントに送れるよう、
- * 選んだ通信形式を検出済みエントリーに記録する
+ * リクエストを対応するエンドポイントに送れるよう、選んだ通信形式を検出済みエントリーに記録する
  *
- * 両エンドポイントを掲載するモデルでは `/responses` への
- * 対応も記録し、ツールと推論強度を併用するリクエストの送信先を {@link copilotRequestWire} が切り替える際に使う
- * カタログの画像認識対応をモデルの入力モダリティに反映し、空でない `supports.reasoning_effort` 配列は
- * 選択可能な推論強度に変換する
+ * 両エンドポイントを掲載するモデルでは `/responses` への対応も記録し、ツールと推論強度を併用するリクエストの送信先を {@link copilotRequestWire} が切り替える際に使う
+ * カタログの画像認識対応をモデルの入力モダリティに反映し、空でない `supports.reasoning_effort` 配列は選択可能な推論強度に変換する
  *
  * エンドポイントは既定値を公開しないため、こちらでも指定しない
  *

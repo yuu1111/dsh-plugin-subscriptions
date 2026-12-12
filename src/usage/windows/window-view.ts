@@ -36,11 +36,9 @@ function sameOption(
 /**
  * 読み取り側が表示できる、このアカウントのエントリ
  *
- * クリア前に計上したものは除き、
- * 同じ ID は 1 件だけ残す
+ * クリア前に計上したものは除き、同じ ID は 1 件だけ残す
  *
- * 2 回の書き込みの間に異常終了し、開いたままの古いコピーが
- * 残っていた場合は、閉じた方を優先する（STORE-DEDUP）
+ * 2 回の書き込みの間に異常終了し、開いたままの古いコピーが残っていた場合は、閉じた方を優先する（STORE-DEDUP）
  */
 function visibleEntries(input: ViewInput): WindowUsageEntry[] {
 	const byId = new Map<string, WindowUsageEntry>();
@@ -82,7 +80,9 @@ function kindOptions(
 	);
 }
 
-/** 同じ種別・スコープのウィンドウを古い順に並べた一覧 */
+/**
+ * 同じ種別・スコープのウィンドウを古い順に並べた一覧
+ */
 function windowsOf(
 	entries: readonly WindowUsageEntry[],
 	option: KindOption,
@@ -272,10 +272,8 @@ function windowIndexAt(
 /**
  * 1 件の問い合わせに対し、1 アカウント分の表示を組み立てる
  *
- * 表示できる種別、
- * マーカーとトークン合計を含む選択ウィンドウ、前後の移動に必要な情報を含む
- * 問い合わせ条件がなければ、現在のウィンドウがある先頭の種別から
- * そのウィンドウを選んで表示する
+ * 表示できる種別、マーカーとトークン合計を含む選択ウィンドウ、前後の移動に必要な情報を含む
+ * 問い合わせ条件がなければ、現在のウィンドウがある先頭の種別からそのウィンドウを選んで表示する
  *
  * @param input - 表示を組み立てる入力
  * @param query - 表示するウィンドウの条件
@@ -337,11 +335,9 @@ export function buildUsageView(
 }
 
 /**
- * 1 アカウントについて、報告済みまたは保存済みの (kind, scope) の全組み合わせから、
- * 統合済みウィンドウ（現在分と履歴）をすべて返す
+ * 1 アカウントについて、報告済みまたは保存済みの (kind, scope) の全組み合わせから、統合済みウィンドウ（現在分と履歴）をすべて返す
  *
- * {@link windowsOf} と {@link presentWindow} を
- * 再利用し、各サイクルに重複を除いた正確な合計、マーカー、クォータ使用率を含める
+ * {@link windowsOf} と {@link presentWindow} を再利用し、各サイクルに重複を除いた正確な合計、マーカー、クォータ使用率を含める
  *
  * @param input - 表示を組み立てる入力
  * @returns 全ウィンドウの一覧

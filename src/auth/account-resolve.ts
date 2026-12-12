@@ -232,7 +232,9 @@ export function migrateCodex(entry: ProviderAccounts<CodexSession>): void {
 	}
 }
 
-/** 識別情報のフィールドを持たないセッションに使う、短く再現可能なハッシュ */
+/**
+ * 識別情報のフィールドを持たないセッションに使う、短く再現可能なハッシュ
+ */
 function tokenHash(refreshToken: string): string {
 	return `token-${createHash("sha256").update(refreshToken).digest("hex").slice(0, 16)}`;
 }

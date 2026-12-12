@@ -52,7 +52,9 @@ import { streamResponses } from "../../../src/translate/openai/responses-stream.
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
-/** テスト対象が送ったリクエスト本文を解析し、オブジェクトでなければテストを失敗させる */
+/**
+ * テスト対象が送ったリクエスト本文を解析し、オブジェクトでなければテストを失敗させる
+ */
 function parseJsonObject(text: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(text);
 	assert.ok(isRecord(parsed), "request body must be a JSON object");
@@ -68,7 +70,9 @@ function recordField(
 	return value;
 }
 
-/** メッセージの `tool_calls` に含まれる `id` の一覧 */
+/**
+ * メッセージの `tool_calls` に含まれる `id` の一覧
+ */
 function toolCallIds(message: Record<string, unknown> | undefined): string[] {
 	const calls = message?.tool_calls;
 	assert.ok(Array.isArray(calls), "message must carry tool_calls");
@@ -81,7 +85,9 @@ function toolCallIds(message: Record<string, unknown> | undefined): string[] {
 	});
 }
 
-/** URL ごとに用意した応答を返し、リクエストのヘッダーを記録する fetch の実装 */
+/**
+ * URL ごとに用意した応答を返し、リクエストのヘッダーを記録する fetch の実装
+ */
 function fakeFetch(
 	routes: Record<string, { payload: unknown; status?: number } | Error>,
 ): {
@@ -756,18 +762,13 @@ function memoryTokens(
 /**
  * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
  *
- * アダプターは
- * プロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのは
- * モデル検出だけである
+ * アダプターはプロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのはモデル検出だけである
  *
- * ストリームのテストではグローバルを差し替え、
- * `finally` で元に戻す
+ * ストリームのテストではグローバルを差し替え、`finally` で元に戻す
  *
- * `node:test` は同じファイル内のテストを順番に実行するため、
- * 差し替え中に別のテストと競合しない
+ * `node:test` は同じファイル内のテストを順番に実行するため、差し替え中に別のテストと競合しない
  *
- * 各リクエストには SSE をキューの順に 1 件ずつ返し、
- * リクエスト URL と解析済みの本文を記録する
+ * 各リクエストには SSE をキューの順に 1 件ずつ返し、リクエスト URL と解析済みの本文を記録する
  */
 function recordingSseFetch(queuedResponses: string[]): {
 	calls: { url: string; body: Record<string, unknown> }[];
@@ -797,7 +798,9 @@ function recordingSseFetch(queuedResponses: string[]): {
 	};
 }
 
-/** テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード */
+/**
+ * テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード
+ */
 const COMPLETED_SSE = sseBody([
 	{
 		type: "response.output_item.added",
@@ -819,7 +822,9 @@ const COMPLETED_SSE = sseBody([
 	},
 ]);
 
-/** `adapter.stream()` の呼び出しに必要な最小限の生成オプション */
+/**
+ * `adapter.stream()` の呼び出しに必要な最小限の生成オプション
+ */
 const STREAM_OPTIONS: GenerateOptions = {
 	provider: "copilot",
 	model: "gpt-5.6-sol",
@@ -984,10 +989,8 @@ void test("CopilotResponsesItemNormalizer does not capture without both sides of
 /**
  * アダプターが受信した内容を記録するテスト用の SSE ペイロード
  *
- * モデルは推論してから
- * ツールを 1 回呼び出し、その引数は完了イベントでまとめて届く
- * `encrypted` を指定した場合、推論の完了イベントには ID、要約、状態、暗号化済みデータが
- * そろった項目が含まれる
+ * モデルは推論してからツールを 1 回呼び出し、その引数は完了イベントでまとめて届く
+ * `encrypted` を指定した場合、推論の完了イベントには ID、要約、状態、暗号化済みデータがそろった項目が含まれる
  */
 function reasoningToolCallSse(
 	encrypted: string | undefined,
@@ -1099,7 +1102,9 @@ function secondReasoningToolCallSse(): string {
 	]);
 }
 
-/** ツール実行後に 2 番目のリクエストへ渡す会話履歴 */
+/**
+ * ツール実行後に 2 番目のリクエストへ渡す会話履歴
+ */
 function toolRoundTripHistory(callId = "call_A"): GenerateOptions["messages"] {
 	return [
 		{
@@ -1158,7 +1163,9 @@ function twoRoundHistory(): GenerateOptions["messages"] {
 	];
 }
 
-/** 通信形式を Responses に固定し、モデル検出を行わずにグローバルの fetch スタブを使うアダプター */
+/**
+ * 通信形式を Responses に固定し、モデル検出を行わずにグローバルの fetch スタブを使うアダプター
+ */
 function responsesAdapter(
 	tokens: AccountTokenManager<CopilotSession> = memoryTokens(copilotSession),
 ): CopilotAdapter {
@@ -1170,7 +1177,9 @@ function responsesAdapter(
 	});
 }
 
-/** 再ログインを再現するため、テストからセッションを差し替えられる `AccountTokenManager` */
+/**
+ * 再ログインを再現するため、テストからセッションを差し替えられる `AccountTokenManager`
+ */
 function swappableTokens(initial: CopilotSession): {
 	tokens: AccountTokenManager<CopilotSession>;
 	swap: (next: CopilotSession) => void;
@@ -1208,11 +1217,15 @@ function swappableTokens(initial: CopilotSession): {
 	};
 }
 
-/** 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子） */
+/**
+ * 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子）
+ */
 const SessionId = (id: string): NonNullable<GenerateOptions["sessionId"]> =>
 	id as NonNullable<GenerateOptions["sessionId"]>;
 
-/** 記録したリクエスト本文 1 件の入力項目 */
+/**
+ * 記録したリクエスト本文 1 件の入力項目
+ */
 function inputOf(
 	calls: { url: string; body: Record<string, unknown> }[],
 	index: number,
@@ -1220,7 +1233,9 @@ function inputOf(
 	return calls[index]?.body.input as Record<string, unknown>[];
 }
 
-/** リクエスト 1 件の入力に含まれる推論項目の暗号化済みペイロード */
+/**
+ * リクエスト 1 件の入力に含まれる推論項目の暗号化済みペイロード
+ */
 function replayedEncrypted(input: Record<string, unknown>[]): string[] {
 	return input
 		.filter((item) => item.type === "reasoning")
@@ -1325,15 +1340,12 @@ function functionCallOutputViolation(
 /**
  * 往復テスト用に Responses の入力項目を実際の通信スキーマで検証する
  *
- * 再送する推論項目には
- * 空でない `id` と `encrypted_content` が必須で、修正前の `{ type, encrypted_content }`
+ * 再送する推論項目には空でない `id` と `encrypted_content` が必須で、修正前の `{ type, encrypted_content }`
  * だけの形式は無効
  *
- * `function_call` には `call_id`、`name`、JSON として解析可能な引数が、
- * `function_call_output` には `call_id` と `output` が必要となる
+ * `function_call` には `call_id`、`name`、JSON として解析可能な引数が、`function_call_output` には `call_id` と `output` が必要となる
  *
- * fetch のモックだけでは
- * 違反を検出できないため、この関数で実際のゲートウェイのスキーマ検証を代替する
+ * fetch のモックだけでは違反を検出できないため、この関数で実際のゲートウェイのスキーマ検証を代替する
  *
  * @param item - 検証する入力項目
  * @returns 違反内容を示すメッセージ
@@ -1839,7 +1851,9 @@ void test("hand-built requests anchor replay on the first message id", async () 
 	}
 });
 
-/** Chat Completions の SSE フレームを 1 つのストリーム本文にエンコードする */
+/**
+ * Chat Completions の SSE フレームを 1 つのストリーム本文にエンコードする
+ */
 function chatSseBody(text = "ok"): string {
 	const frames = [
 		{ choices: [{ index: 0, delta: { role: "assistant", content: text } }] },
@@ -1849,7 +1863,9 @@ function chatSseBody(text = "ok"): string {
 	return `${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")}data: [DONE]\n\n`;
 }
 
-/** 呼び出しごとに URL、ヘッダー、解析済みの JSON 本文を記録するグローバルの fetch スタブ */
+/**
+ * 呼び出しごとに URL、ヘッダー、解析済みの JSON 本文を記録するグローバルの fetch スタブ
+ */
 function recordingHeaderFetch(
 	queued: Array<{
 		body: string;

@@ -1,16 +1,12 @@
 /**
- * `trackingStartedAt` より前の DSH のセッション履歴を一度だけ集計し、
- * プロバイダーごとの `<provider>/pre-tracking.json` に UTC 日別の合計を保存する
+ * `trackingStartedAt` より前の DSH のセッション履歴を一度だけ集計し、プロバイダーごとの `<provider>/pre-tracking.json` に UTC 日別の合計を保存する
  *
- * {@link PreTracking} は、`ctx.sessionQuery` を使ったバックグラウンドでの一度限りの
- * スキャン、アトミックな書き込み、読み取り側で表示するステータスを扱う
+ * {@link PreTracking} は、`ctx.sessionQuery` を使ったバックグラウンドでの一度限りのスキャン、アトミックな書き込み、読み取り側で表示するステータスを扱う
  * どの処理もリクエストの処理経路では実行しない
  *
- * ステータスの読み取り時にも
- * セッション履歴にアクセスしない（PRE-ONCE）
+ * ステータスの読み取り時にもセッション履歴にアクセスしない（PRE-ONCE）
  *
- * 副作用のない集計処理は
- * `pre-tracking-fold.ts` にある
+ * 副作用のない集計処理は `pre-tracking-fold.ts` にある
  */
 
 import { join } from "node:path";
@@ -42,7 +38,9 @@ import { PreTrackingFolder } from "./pre-tracking-fold.js";
 
 export type { PreTrackingTotal } from "../usage-schema.js";
 
-/** スキャンに失敗した理由や、セッションをスキップした理由を警告に示す形式 */
+/**
+ * スキャンに失敗した理由や、セッションをスキップした理由を警告に示す形式
+ */
 const FAILURE_REASON = {
 	codePattern: /^[A-Z][A-Z0-9_]*$/,
 	unknownReason: "no error code",
@@ -63,11 +61,9 @@ function failureReason(error: unknown): string {
 
 /**
  * `work` の結果を待つか、`signal` が中断された時点でその理由で拒否する
- * どちらのホストでも `readSession` はシグナルを受け取らないため、この処理がないと、
- * スキャンを中断しても不要になった読み取りを待ち続ける
+ * どちらのホストでも `readSession` はシグナルを受け取らないため、この処理がないと、スキャンを中断しても不要になった読み取りを待ち続ける
  *
- * 読み取り自体は
- * 最後まで実行し、結果は破棄する
+ * 読み取り自体は最後まで実行し、結果は破棄する
  */
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 	return new Promise<T>((resolve, reject) => {

@@ -1,7 +1,3 @@
-/**
- * PoolAdapter のメンバー選択戦略と依存・設定の型
- */
-
 import type { ProviderId } from "../../core/provider-id.js";
 import type { RequestEndObserver } from "../../core/request-end.js";
 import type { AccountAwareAdapter } from "../base/accounts.js";

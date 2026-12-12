@@ -165,8 +165,7 @@ export function useQuotaDisplayMode(): QuotaDisplayMode {
 /**
  * サイドバーの起動項目を表示するかどうかの設定
  *
- * 非表示にしても消えるのはサイドバーの項目だけで、
- * ページの登録は残るため、「設定 → Subscriptions」から開ける
+ * 非表示にしても消えるのはサイドバーの項目だけで、ページの登録は残るため、「設定 → Subscriptions」から開ける
  */
 export type SidebarEntryMode = "shown" | "hidden";
 

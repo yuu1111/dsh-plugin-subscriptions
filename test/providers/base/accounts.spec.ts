@@ -20,7 +20,9 @@ function session(accessToken: string, expiresInMs = 3_600_000): TestSession {
 	};
 }
 
-/** 複数アカウントをメモリに保持し、`refresh` の呼び出しをアカウントごとに数えるストア */
+/**
+ * 複数アカウントをメモリに保持し、`refresh` の呼び出しをアカウントごとに数えるストア
+ */
 function harness(
 	options: {
 		accounts?: Record<string, TestSession>;

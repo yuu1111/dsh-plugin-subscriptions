@@ -10,7 +10,9 @@ import {
 } from "../../src/translate/openai/responses-events.js";
 import { ResponsesStreamTranslator } from "../../src/translate/openai/responses-stream.js";
 
-/** chatgpt.com/backend-api/codex で実際に観測されたペイロードの形式 */
+/**
+ * chatgpt.com/backend-api/codex で実際に観測されたペイロードの形式
+ */
 const OVERLOADED_EVENT: ResponsesStreamEvent = {
 	type: "error",
 	error: {

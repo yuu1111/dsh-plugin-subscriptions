@@ -1,6 +1,5 @@
 /**
- * ハーネスのメッセージとツールスキーマを OpenAI Chat Completions リクエストの
- * ワイヤ形式に変換する
+ * ハーネスのメッセージとツールスキーマを OpenAI Chat Completions リクエストのワイヤ形式に変換する
  */
 
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
@@ -11,7 +10,9 @@ import type {
 } from "../resolved.js";
 import { withToolResultImages } from "../resolved.js";
 
-/** `tool` メッセージ用に、ツール結果の内容をプレーンテキストにまとめる */
+/**
+ * `tool` メッセージ用に、ツール結果の内容をプレーンテキストにまとめる
+ */
 function toolResultText(block: ResolvedToolResultBlock): string {
 	return block.content
 		.map((part) => (part.type === "text" ? part.text : ""))
@@ -65,8 +66,7 @@ function developerRoleMessage(
 /**
  * ユーザーロールのメッセージをワイヤメッセージに変換する
  *
- * ユーザーロールのメッセージに
- * 含まれるツール結果はそれぞれ独立した `tool` メッセージにし、通常のブロックはユーザー
+ * ユーザーロールのメッセージに含まれるツール結果はそれぞれ独立した `tool` メッセージにし、通常のブロックはユーザー
  * メッセージ1件にまとめる
  *
  * @param message - ユーザーロールのメッセージ
@@ -126,8 +126,7 @@ function userRoleMessages(message: TranslatableMessage): ChatMessage[] {
 /**
  * アシスタントメッセージをワイヤメッセージに変換する
  *
- * テキストは本文に、
- * ツール呼び出しは tool_calls 配列に入れる
+ * テキストは本文に、ツール呼び出しは tool_calls 配列に入れる
  *
  * @param message - アシスタントメッセージ
  * @returns ワイヤメッセージ
@@ -204,11 +203,9 @@ function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
 /**
  * ハーネスのメッセージを Chat Completions の `messages` に変換する
  *
- * システムロールの
- * メッセージは先頭の `system` メッセージ1件にまとめる
+ * システムロールのメッセージは先頭の `system` メッセージ1件にまとめる
  *
- * 明示的な `system` 引数もある場合は
- * そちらを優先する
+ * 明示的な `system` 引数もある場合はそちらを優先する
  *
  * 推論ブロックは Responses の変換と同様に再送しない
  *
@@ -216,8 +213,7 @@ function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
  * しておく必要があり、未解決の ImageBlock はここで画像のバイト列を取得できないため
  * スキップする
  *
- * 一部のエンドポイントではコンテンツパーツの配列がまだ拒否されるため、
- * テキストだけのユーザーメッセージの本文は単一の文字列にまとめる
+ * 一部のエンドポイントではコンテンツパーツの配列がまだ拒否されるため、テキストだけのユーザーメッセージの本文は単一の文字列にまとめる
  *
  * ツール結果は独立した
  * `tool` メッセージに変換する
@@ -252,8 +248,7 @@ export function toChatMessages(
  * 入力を変更せず、Chat Completions ゲートウェイ向けにパラメータースキーマを最小限
  * 整える
  *
- * トップレベルの JSON Schema メタキーワード（`$schema`、`$id`）を除き、
- * ルートに `type` がなければ `'object'` を補う
+ * トップレベルの JSON Schema メタキーワード（`$schema`、`$id`）を除き、ルートに `type` がなければ `'object'` を補う
  *
  * これにより、厳格なバックエンド
  * （Copilot 経由の Gemini や Claude）でも有効なツール定義が拒否されない

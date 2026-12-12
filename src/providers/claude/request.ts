@@ -21,13 +21,10 @@ import type {
  * 以降のターンでも履歴を送るため、上限を超えるスクリーンショットが 1 枚あるだけで
  * そのセッションを使い続けられなくなる（#110）
  *
- * 画像はこの上限内で送り、
- * エンコードした画像を 3.75MB に抑えることで、画像ごとの base64 上限である 5MB を超えないようにする
+ * 画像はこの上限内で送り、エンコードした画像を 3.75MB に抑えることで、画像ごとの base64 上限である 5MB を超えないようにする
  * 1MB を超える画像は寸法を変えずに再エンコードする
  *
- * そうしないと、2〜4MB の可逆圧縮の
- * スクリーンショットは、下記の画像用の容量枠に 5〜6 枚しか収まらず、古い画像から
- * テキスト化することになる
+ * そうしないと、2〜4MB の可逆圧縮のスクリーンショットは、下記の画像用の容量枠に 5〜6 枚しか収まらず、古い画像からテキスト化することになる
  */
 export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = {
 	maxEdge: 2000,
@@ -37,16 +34,14 @@ export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = {
 
 /**
  * Claude のリクエストに埋め込める画像データの上限（base64 エンコード後のバイト数）
- * ターンごとに履歴を送るため、スクリーンショットが増えて API の本文上限 32MB を超えると、
- * 以降のターンも履歴の圧縮も HTTP 413 `request_too_large` で失敗する
+ * ターンごとに履歴を送るため、スクリーンショットが増えて API の本文上限 32MB を超えると、以降のターンも履歴の圧縮も HTTP 413 `request_too_large` で失敗する
  * 上限を超えた場合は、ホストが古い画像からテキストに置き換えて再試行する
  * 残りの 12MB はプロンプト、ツール、テキスト用に確保する
  */
 export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
 
 /**
- * 再送した thinking ブロックのプレフィックスが一致しない場合の処理を指定し、
- * 破棄された全ブロックを `input_transformations` で報告させるベータ機能
+ * 再送した thinking ブロックのプレフィックスが一致しない場合の処理を指定し、破棄された全ブロックを `input_transformations` で報告させるベータ機能
  * Claude Code もこの指定を送る
  * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#preserved-thinking-controls
  */
@@ -74,25 +69,19 @@ export function checksThinkingPrefix(model: string): boolean {
 }
 
 /**
- * 再送ブロックのプレフィックスが一致しないときに、リクエストを拒否せずブロックを破棄するよう、
- * `block_binding` を設定したリクエストの `thinking` パラメーター
+ * 再送ブロックのプレフィックスが一致しないときに、リクエストを拒否せずブロックを破棄するよう、`block_binding` を設定したリクエストの `thinking` パラメーター
  *
- * 記録済みのプレフィックスが今も一致するブロックだけを再送するため、この指定はプラグインで
- * 検出できない不一致に備えるもの
+ * 記録済みのプレフィックスが今も一致するブロックだけを再送するため、この指定はプラグインで検出できない不一致に備えるもの
  *
- * 指定しないと、2026-08-31 以降に作成されたアカウントでは
- * 不一致時に HTTP 400 になる
+ * 指定しないと、2026-08-31 以降に作成されたアカウントでは不一致時に HTTP 400 になる
  *
- * 検査するモデル（{@link checksThinkingPrefix}）にのみ、
- * {@link CLAUDE_THINKING_BINDING_BETA} と一緒に送る
+ * 検査するモデル（{@link checksThinkingPrefix}）にのみ、{@link CLAUDE_THINKING_BINDING_BETA} と一緒に送る
  *
- * このベータ指定がなければ API は
- * フィールドを拒否する
+ * このベータ指定がなければ API はフィールドを拒否する
  *
  * また、適応型 thinking の場合だけ送る
  *
- * Sonnet と Haiku 5.5 では
- * この指定に適応型 thinking が必要である
+ * Sonnet と Haiku 5.5 ではこの指定に適応型 thinking が必要である
  *
  * @param model - 対象のモデル
  * @param thinking - モデルが受け付ける thinking パラメーター（対応している場合）
@@ -139,15 +128,12 @@ function buildAnthropicTools(
 /**
  * Anthropic に送るリクエスト本文を組み立てる
  *
- * 通信形式、とくにキャッシュのブレークポイントを API に接続せずにテストできるよう、
- * アダプターから切り出している
+ * 通信形式、とくにキャッシュのブレークポイントを API に接続せずにテストできるよう、アダプターから切り出している
  *
- * 実際に送信するブロックに印を付けられるよう、
- * 本文に格納する前にメッセージ配列へ設定する
+ * 実際に送信するブロックに印を付けられるよう、本文に格納する前にメッセージ配列へ設定する
  *
  * 最後の `system` ブロックに 1 つ
- * （先に配置される `tools` と `system` をまとめてカバー）、履歴に最大 3 つで、
- * Anthropic の上限である計 4 つに収める
+ * （先に配置される `tools` と `system` をまとめてカバー）、履歴に最大 3 つで、Anthropic の上限である計 4 つに収める
  *
  * @param options - 生成リクエスト
  * @param messages - 画像を解決済みの会話メッセージ

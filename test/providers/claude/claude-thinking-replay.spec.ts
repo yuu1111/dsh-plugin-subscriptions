@@ -1,11 +1,8 @@
 /**
  * Claude の思考ブロックの再送を検証する
  *
- * SSE の変換時に各ブロックの署名や
- * `redacted_thinking` のペイロードと、応答元のリクエストとの対応情報を保持する
- * ブロックより前のシステムプロンプト、ツール、メッセージが変わらず、
- * 思考ブロックの連続性が保たれている間だけ、元の経路とモデルに
- * 署名付きの `thinking` または `redacted_thinking` ブロックとして再送する
+ * SSE の変換時に各ブロックの署名や `redacted_thinking` のペイロードと、応答元のリクエストとの対応情報を保持する
+ * ブロックより前のシステムプロンプト、ツール、メッセージが変わらず、思考ブロックの連続性が保たれている間だけ、元の経路とモデルに署名付きの `thinking` または `redacted_thinking` ブロックとして再送する
  * ネットワークは使わない
  */
 
@@ -75,7 +72,9 @@ const TOOLS: ToolSchema[] = [
 	},
 ];
 
-/** 会話の 1 ステップと、送信時に使ったシステムプロンプトおよびツール */
+/**
+ * 会話の 1 ステップと、送信時に使ったシステムプロンプトおよびツール
+ */
 interface Shape {
 	system?: string;
 	tools?: ToolSchema[];
@@ -93,7 +92,9 @@ function options(messages: Message[], shape: Shape = {}): GenerateOptions {
 	};
 }
 
-/** この会話履歴からプラグインが送るリクエストと、その対応情報 */
+/**
+ * この会話履歴からプラグインが送るリクエストと、その対応情報
+ */
 function build(messages: Message[], shape: Shape = {}, replayThinking = true) {
 	return claudeRequest(
 		options(messages, shape),
@@ -200,7 +201,9 @@ function responseEvents(opts: {
 	return { events, signatures };
 }
 
-/** アダプターと同じように応答をストリームで処理し、Harness と同じ方法で保存する */
+/**
+ * アダプターと同じように応答をストリームで処理し、Harness と同じ方法で保存する
+ */
 function respond(
 	binding: ThinkingBinding | undefined,
 	events: AnthropicStreamEvent[],
@@ -252,7 +255,9 @@ function wireOf(body: Record<string, unknown>): AnthropicMessage[] {
 	return body.messages as AnthropicMessage[];
 }
 
-/** リクエストで再送する思考ブロックの署名または伏せられたペイロードを、送信順に並べた一覧 */
+/**
+ * リクエストで再送する思考ブロックの署名または伏せられたペイロードを、送信順に並べた一覧
+ */
 function sentThinking(body: Record<string, unknown>): string[] {
 	return wireOf(body)
 		.flatMap((message) => message.content)
@@ -266,8 +271,7 @@ function sentThinking(body: Record<string, unknown>): string[] {
 }
 
 /**
- * 会話履歴に追記するツールループで実際のリクエスト組み立て処理を使い、各ステップの応答を
- * そのリクエストとの対応情報付きで生成する
+ * 会話履歴に追記するツールループで実際のリクエスト組み立て処理を使い、各ステップの応答をそのリクエストとの対応情報付きで生成する
  * @returns 会話履歴、各ステップの署名、最後のリクエスト
  */
 function toolLoop(steps: number, shape: Shape = {}) {

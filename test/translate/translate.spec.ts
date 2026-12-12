@@ -1,8 +1,7 @@
 /**
  * 通信形式の変換をネットワークなしで検証する
  *
- * リクエストの組み立てでは、
- * Harness のメッセージを Responses の入力や Anthropic のメッセージに変換する
+ * リクエストの組み立てでは、Harness のメッセージを Responses の入力や Anthropic のメッセージに変換する
  * SSE の状態機械では、解析したイベントを受け取るたびに `StreamChunk` の列を生成する
  */
 
@@ -45,7 +44,9 @@ import {
 
 let messageCounter = 0;
 
-/** 凍結されたコンストラクターを使わずに最小限のメッセージを作る */
+/**
+ * 凍結されたコンストラクターを使わずに最小限のメッセージを作る
+ */
 function message(
 	role: Message["role"],
 	content: ContentBlock[],
@@ -81,7 +82,9 @@ function toolResult(
 	};
 }
 
-/** 各イベントを変換し、生成されたチャンクを 1 つの配列にまとめる */
+/**
+ * 各イベントを変換し、生成されたチャンクを 1 つの配列にまとめる
+ */
 function drain<T>(
 	translator: { push(event: T): StreamChunk[] },
 	events: T[],

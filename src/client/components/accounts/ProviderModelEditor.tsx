@@ -53,10 +53,8 @@ export interface ProviderModelEditorHandle {
 /**
  * アカウント管理ダイアログに組み込むセクション
  *
- * モデル設定（表示の有無、
- * 推論強度、コンテキスト、ツール）の下書きは保持するが、保存は行わない
- * ダイアログがハンドルを通じて下書きを受け取り、アカウントの変更と一緒に
- * 保存するため、保存とキャンセルのボタンは一組で済む
+ * モデル設定（表示の有無、推論強度、コンテキスト、ツール）の下書きは保持するが、保存は行わない
+ * ダイアログがハンドルを通じて下書きを受け取り、アカウントの変更と一緒に保存するため、保存とキャンセルのボタンは一組で済む
  */
 export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 	function ProviderModelEditor(

@@ -44,7 +44,9 @@ function memoryTokens(initial: GrokSession): AccountTokenManager<GrokSession> {
 	});
 }
 
-/** テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード */
+/**
+ * テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード
+ */
 const COMPLETED_SSE = `${[
 	{
 		type: "response.output_item.added",
@@ -71,15 +73,11 @@ const COMPLETED_SSE = `${[
 /**
  * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
  *
- * アダプターは
- * プロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのは
- * モデル検出だけである
+ * アダプターはプロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのはモデル検出だけである
  *
- * そのためストリームのテストではグローバルを差し替え、
- * `finally` で元に戻す
+ * そのためストリームのテストではグローバルを差し替え、`finally` で元に戻す
  *
- * `node:test` は同じファイル内のテストを順番に実行するため、
- * 差し替え中に別のテストと競合しない
+ * `node:test` は同じファイル内のテストを順番に実行するため、差し替え中に別のテストと競合しない
  */
 function recordingSseFetch(): {
 	calls: { url: string; body: Record<string, unknown> }[];
@@ -104,11 +102,15 @@ function recordingSseFetch(): {
 	};
 }
 
-/** 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子） */
+/**
+ * 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子）
+ */
 const SessionId = (id: string): NonNullable<GenerateOptions["sessionId"]> =>
 	id as NonNullable<GenerateOptions["sessionId"]>;
 
-/** `adapter.stream()` の呼び出しに必要な最小限の生成オプション */
+/**
+ * `adapter.stream()` の呼び出しに必要な最小限の生成オプション
+ */
 const STREAM_OPTIONS: GenerateOptions = {
 	provider: "grok",
 	model: "grok-4",

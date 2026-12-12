@@ -4,19 +4,14 @@
  * 生成した動画を会話内に表示する
  * 呼び出し行には実行中も完了後もプロンプトを表示する
  *
- * 正常に完了すると、
- * Node 側の `/subscriptions-auth` の `video` エンドポイントにファイル名だけを渡して
- * MP4 データを取得し、Blob URL を作ってブラウザー標準の `<video controls>` 要素で
- * 再生する
+ * 正常に完了すると、Node 側の `/subscriptions-auth` の `video` エンドポイントにファイル名だけを渡して MP4 データを取得し、Blob URL を作ってブラウザー標準の `<video controls>` 要素で再生する
  *
  * トップレベルの呼び出しでは結果の表示用メタデータからファイル名を取得する
- * ネストされた呼び出し（Code Mode）ではハーネスがメタデータを生成しないため、
- * "Saved video to …" のテキスト行からファイル名を取得する
+ * ネストされた呼び出し（Code Mode）ではハーネスがメタデータを生成しないため、"Saved video to …" のテキスト行からファイル名を取得する
  * どちらからも取得できなければ結果のテキストを表示する
  * エラーの結果では、最初のエラー行を表示する
  *
- * 'tool.call.toolview' の SlotMap エントリーは、同じパッケージの
- * ImageGenerateToolview.tsx で宣言する（型の拡張ごとに 1 宣言）
+ * 'tool.call.toolview' の SlotMap エントリーは、同じパッケージの ImageGenerateToolview.tsx で宣言する（型の拡張ごとに 1 宣言）
  * このファイルでは所有側のプロパティの構造だけを合わせる
  */
 
@@ -31,10 +26,14 @@ import { hostIcon } from "../../lib/host-icons.js";
 import { mediaArguments } from "../../lib/media-arguments.js";
 import { callSubscriptionsAuth } from "../../lib/subscriptions-rpc.js";
 
-/** DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する */
+/**
+ * DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する
+ */
 const SparkleIcon = hostIcon(primitives, "Sparkle");
 
-/** ui-tool の ToolCallOwnerProps に構造を合わせた型（ImageGenerateToolview を参照） */
+/**
+ * ui-tool の ToolCallOwnerProps に構造を合わせた型（ImageGenerateToolview を参照）
+ */
 interface ToolCallOwnerProps {
 	callId: string;
 	toolName: string;
@@ -62,8 +61,7 @@ export interface VideoGenerateToolviewInjected {
 /**
  * toolview の描画側から受け取るプロパティ
  *
- * 所有側の共有プロパティ、
- * 注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
+ * 所有側の共有プロパティ、注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
  */
 export type VideoGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	Partial<VideoGenerateToolviewInjected> & {
@@ -99,7 +97,9 @@ function fallbackTranslate(
 	return text;
 }
 
-/** 実行完了後の結果にあるテキストブロックをまとめる（代替の本文とエラー行に使用） */
+/**
+ * 実行完了後の結果にあるテキストブロックをまとめる（代替の本文とエラー行に使用）
+ */
 function resultText(block: ToolCallBlock): string {
 	if (!("kind" in block)) {
 		return "";
@@ -119,8 +119,7 @@ function resultText(block: ToolCallBlock): string {
 /**
  * 生成した動画のファイル名（パスを含まない）
  *
- * 表示用メタデータ（トップレベルの呼び出し）を
- * 優先し、なければ表示用テキストの "Saved video to …" 行から取得する
+ * 表示用メタデータ（トップレベルの呼び出し）を優先し、なければ表示用テキストの "Saved video to …" 行から取得する
  * ネストされた呼び出しではメタデータが生成されない
  */
 function resolveFileName(block: ToolCallBlock): string | undefined {
@@ -142,7 +141,9 @@ function resolveFileName(block: ToolCallBlock): string | undefined {
 	return path.slice(path.lastIndexOf("/") + 1);
 }
 
-/** ブラウザー側で Buffer を使わず、base64 のデータをバイト列にデコードする */
+/**
+ * ブラウザー側で Buffer を使わず、base64 のデータをバイト列にデコードする
+ */
 function base64Bytes(dataBase64: string): Uint8Array {
 	const binary = atob(dataBase64);
 	const bytes = new Uint8Array(binary.length);
@@ -152,7 +153,9 @@ function base64Bytes(dataBase64: string): Uint8Array {
 	return bytes;
 }
 
-/** Blob URL の読み込み状態 */
+/**
+ * Blob URL の読み込み状態
+ */
 type LoadState =
 	| { phase: "loading" }
 	| { phase: "ready"; url: string }

@@ -26,8 +26,7 @@ export const CODEX_PREEMPT_MS = 5 * 60_000;
 /**
  * 高速ティア（Codex CLI の "fast mode"）
  *
- * Responses の `service_tier` で優先処理を指定する値で、
- * codex-rs の `ServiceTier::Fast.request_value()` に従う
+ * Responses の `service_tier` で優先処理を指定する値で、codex-rs の `ServiceTier::Fast.request_value()` に従う
  *
  * 旧カタログでは `additional_speed_tiers` の "fast" がこれに対応する
  */

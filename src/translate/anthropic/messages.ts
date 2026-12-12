@@ -41,7 +41,9 @@ export interface AnthropicMessagesAssembly {
 	replayedThinking: number;
 }
 
-/** ネイティブの画像ブロックを保持しつつ、テキストだけの場合は従来のワイヤ形式を保つ */
+/**
+ * ネイティブの画像ブロックを保持しつつ、テキストだけの場合は従来のワイヤ形式を保つ
+ */
 function toolResultContent(
 	block: ResolvedToolResultBlock,
 ): string | Record<string, unknown>[] {
@@ -72,20 +74,16 @@ function toolResultContent(
 }
 
 /**
- * ユーザーメッセージの `tool_result` ブロックを切れ目のないひとまとまりにして
- * 先頭へ移す
+ * ユーザーメッセージの `tool_result` ブロックを切れ目のないひとまとまりにして先頭へ移す
  *
  * 結果ブロック同士とそれ以外のブロック同士の相対順序はそれぞれ保つ
  *
  * Anthropic はすべての `tool_use` に対する応答を、次のメッセージの*先頭*から探す
- * そのため、結果の前や間に別のブロックがあると、応答のない呼び出しがあると見なして
- * リクエストを拒否する
+ * そのため、結果の前や間に別のブロックがあると、応答のない呼び出しがあると見なしてリクエストを拒否する
  *
- * ハーネスはユーザーの1ターン分の内容を1つのメッセージにまとめ、
- * 並列ツール呼び出しでは結果が呼び出しごとに別のメッセージとして届く
+ * ハーネスはユーザーの1ターン分の内容を1つのメッセージにまとめ、並列ツール呼び出しでは結果が呼び出しごとに別のメッセージとして届く
  *
- * このため、
- * 途中で追加された文脈は結果と結果の間に入る
+ * このため、途中で追加された文脈は結果と結果の間に入る
  *
  * ここでまとめ直せば、到着順にかかわらず
  * 結果を先頭に置ける
@@ -114,7 +112,9 @@ function leadWithToolResults(message: AnthropicMessage): void {
 	];
 }
 
-/** 組み立て中のワイヤメッセージ1件と、その中で始まったレスポンス */
+/**
+ * 組み立て中のワイヤメッセージ1件と、その中で始まったレスポンス
+ */
 interface WorkingMessage {
 	role: "user" | "assistant";
 	content: Record<string, unknown>[];
@@ -429,37 +429,29 @@ function resolvePlaceholders(
 /**
  * ハーネスのメッセージを Anthropic のメッセージに変換する
  *
- * 同じロールが連続する場合は
- * 複数のコンテンツブロックを持つ1つのメッセージにまとめる
+ * 同じロールが連続する場合は複数のコンテンツブロックを持つ1つのメッセージにまとめる
  *
  * ツール結果は `tool_result`
  * ブロックを持つユーザーメッセージになり、結合後も結果を先頭にまとめて配置する
  * （{@link leadWithToolResults}）
  *
- * 会話開始前のシステムロールのメッセージは
- * {@link toAnthropicSystem} が処理するため、ここではスキップする
+ * 会話開始前のシステムロールのメッセージは {@link toAnthropicSystem} が処理するため、ここではスキップする
  *
- * 開始後のものは
- * ユーザーロールの `<system-reminder>` ブロックとして元の位置に残す
+ * 開始後のものはユーザーロールの `<system-reminder>` ブロックとして元の位置に残す
  * 画像はあらかじめ解決済みでなければならない（{@link TranslatableMessage}）
  * 未解決の ImageBlock はここで画像のバイト列を取得できないため、スキップする
  *
- * 推論ブロックは、今回のリクエストと同じルートおよびモデルのレスポンスで、かつ
- * 関連付けがまだ有効な場合に限り、署名付きの `thinking` / `redacted_thinking`
+ * 推論ブロックは、今回のリクエストと同じルートおよびモデルのレスポンスで、かつ関連付けがまだ有効な場合に限り、署名付きの `thinking` / `redacted_thinking`
  * ブロックとして元の位置に再送する（{@link selectThinking}）
  *
- * 元のブロックの直前に
- * あったプレフィックスを、組み立て中のリクエストに基づいて計算するため、システム
- * プロンプトやツール集合、それ以前のメッセージが変わると、関連付けられた推論は
- * 省略する
+ * 元のブロックの直前にあったプレフィックスを、組み立て中のリクエストに基づいて計算するため、システム
+ * プロンプトやツール集合、それ以前のメッセージが変わると、関連付けられた推論は省略する
  *
  * 残りの履歴は従来どおり送信する
  *
- * OpenAI Codex ルートの `call_…|fc_…` など、Messages API が拒否するツール呼び出し ID は、
- * 毎回同じ有効な形式に変換して送る（{@link anthropicToolIds}）
+ * OpenAI Codex ルートの `call_…|fc_…` など、Messages API が拒否するツール呼び出し ID は、毎回同じ有効な形式に変換して送る（{@link anthropicToolIds}）
  *
- * 受理される ID や保存済みの
- * 履歴は変更しない
+ * 受理される ID や保存済みの履歴は変更しない
  *
  * @param messages - 会話順に並んだメッセージ
  *   画像は解決済み
@@ -473,7 +465,10 @@ export function assembleAnthropicMessages(
 ): AnthropicMessagesAssembly {
 	const history = replayHistory(messages, replay);
 	const toolId = anthropicToolIds(messages);
-	/** 採用する候補を選ぶ前に最終位置が分かるよう、各候補に用意するプレースホルダーオブジェクト */
+
+	/**
+	 * 採用する候補を選ぶ前に最終位置が分かるよう、各候補に用意するプレースホルダーオブジェクト
+	 */
 	const placeholders = new Map<Record<string, unknown>, number>();
 	const out = buildWireMessages(messages, history, toolId, placeholders);
 	let working: WorkingMessage[] = out.map((message) => ({
@@ -532,23 +527,18 @@ export function toAnthropicMessages(
 /**
  * 会話にキャッシュのブレークポイントを直接付ける
  *
- * 最後のコンテンツブロックから
- * {@link CACHE_BLOCK_STRIDE} ブロックずつさかのぼり、合計 {@link
+ * 最後のコンテンツブロックから {@link CACHE_BLOCK_STRIDE} ブロックずつさかのぼり、合計 {@link
  * MESSAGE_CACHE_BREAKPOINTS} 個付ける
  *
- * 履歴は末尾に追加するだけなので、あるリクエストで最後にマークしたブロックは次の
- * リクエストでもバイト単位で一致し、そのエントリを次のリクエストで読み取る
- * Anthropic の探索範囲と同じ数え方になるよう、マーカーの間隔はメッセージごとではなく
- * 全体を平坦化したブロック列で数える
+ * 履歴は末尾に追加するだけなので、あるリクエストで最後にマークしたブロックは次のリクエストでもバイト単位で一致し、そのエントリを次のリクエストで読み取る
+ * Anthropic の探索範囲と同じ数え方になるよう、マーカーの間隔はメッセージごとではなく全体を平坦化したブロック列で数える
  *
- * Anthropic は `thinking` または `redacted_thinking` ブロックの `cache_control` を
- * 拒否する（HTTP 400）
+ * Anthropic は `thinking` または `redacted_thinking` ブロックの `cache_control` を拒否する（HTTP 400）
  *
  * そこにマーカーを付けるはずだった場合は、マーカーを付けられる
  * 直近の先行ブロックに移す
  *
- * 次のマーカーの探索範囲にはどちらの場合でも推論ブロックが
- * 含まれるため、キャッシュされるプレフィックスには引き続きそのブロックが含まれる
+ * 次のマーカーの探索範囲にはどちらの場合でも推論ブロックが含まれるため、キャッシュされるプレフィックスには引き続きそのブロックが含まれる
  *
  * @param messages - 組み立て済みの Anthropic メッセージ
  *   元のオブジェクトにマーカーを付ける

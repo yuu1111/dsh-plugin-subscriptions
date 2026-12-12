@@ -22,7 +22,9 @@ export function replayDigest(opaque: string): string {
 		.slice(0, 22);
 }
 
-/** 同じ内容から常に同じハッシュ値が得られるよう、オブジェクトのキーを並べ替えた JSON */
+/**
+ * 同じ内容から常に同じハッシュ値が得られるよう、オブジェクトのキーを並べ替えた JSON
+ */
 function canonicalJson(value: unknown): string {
 	if (Array.isArray(value)) {
 		return `[${value.map(canonicalJson).join(",")}]`;
@@ -62,8 +64,7 @@ export function isThinkingBlock(block: Record<string, unknown>): boolean {
 
 /**
  * 各推論ブロックのプレフィックスのうち、リクエスト単位の部分のダイジェスト
- * `system` ブロックと、集合として比較する `tools`（検証では順序を問わない）が対象で、
- * キャッシュマーカーは含めない
+ * `system` ブロックと、集合として比較する `tools`（検証では順序を問わない）が対象で、キャッシュマーカーは含めない
  *
  * @param system - リクエストの `system` ブロック
  * @param tools - リクエストで送信する `tools` があればその値
@@ -170,8 +171,7 @@ function assistantWireBlock(
 
 /**
  * 1件のアシスタント応答に含まれる、推論以外の内容をワイヤ形式で表したダイジェスト
- * 同じレスポンスのテキストやツール呼び出しの後に続く推論ブロックは、その内容にも
- * 関連付けられる
+ * 同じレスポンスのテキストやツール呼び出しの後に続く推論ブロックは、その内容にも関連付けられる
  *
  * したがって、再送には保存されたレスポンスが変わっていないことも必要
  *

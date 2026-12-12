@@ -3,8 +3,7 @@ import type { CSSProperties } from "react";
 /**
  * 配置前のポータルパネル
  *
- * 配置時に表示領域へ収めるため、
- * 非表示のままレイアウトに含めて実寸を測れるようにする
+ * 配置時に表示領域へ収めるため、非表示のままレイアウトに含めて実寸を測れるようにする
  */
 export const MEASURE_STYLE: CSSProperties = {
 	visibility: "hidden",

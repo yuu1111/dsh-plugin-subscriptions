@@ -4,8 +4,7 @@
  * 生成した画像を会話内に表示する
  * 呼び出し行には実行中も完了後もプロンプトを表示する
  *
- * 完了後の結果に
- * 画像ブロックがある場合は、このプラグインの ImageGallery で表示する
+ * 完了後の結果に画像ブロックがある場合は、このプラグインの ImageGallery で表示する
  * ハーネス rc.8 以降はプラットフォーム版がパッケージから値としてエクスポートされない
  * 画像データは Node 側の `/subscriptions-auth` RPC チャネルから取得する
  * 永続化された ImageAttachmentRef 自体は直接取得に使える URL ではない
@@ -15,9 +14,7 @@
  * 'tool.call.toolview' スロットの契約は ui-tool
  * （packages/client/ui-tool/src/client/contract/slots.ts）が定義する
  *
- * このパッケージでは
- * ui-tool を解決できないため、以下の SlotMap の宣言マージと ToolCallOwnerProps の
- * 構造を元の定義に合わせる（platform-modules.d.ts と同じ方法）
+ * このパッケージでは ui-tool を解決できないため、以下の SlotMap の宣言マージと ToolCallOwnerProps の構造を元の定義に合わせる（platform-modules.d.ts と同じ方法）
  */
 
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
@@ -36,10 +33,14 @@ import type {
 } from "./ImageGallery.js";
 import { ImageGallery } from "./ImageGallery.js";
 
-/** DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する */
+/**
+ * DSH 0.1.7 で IconSparkle16 が改名されたため、名前で解決して旧ホストにも対応する
+ */
 const SparkleIcon = hostIcon(primitives, "Sparkle");
 
-/** ui-tool の ToolCallOwnerProps に構造を合わせた型（モジュール冒頭を参照） */
+/**
+ * ui-tool の ToolCallOwnerProps に構造を合わせた型（モジュール冒頭を参照）
+ */
 interface ToolCallOwnerProps {
 	callId: string;
 	toolName: string;
@@ -69,8 +70,7 @@ export interface ImageGenerateToolviewInjected {
 /**
  * toolview の描画側から受け取るプロパティ
  *
- * 所有側の共有プロパティ、
- * 注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
+ * 所有側の共有プロパティ、注入用インターフェース、フレームワークのロケール情報が同じ階層に並ぶ
  */
 export type ImageGenerateToolviewProps = Partial<ToolCallOwnerProps> &
 	Partial<ImageGenerateToolviewInjected> & {
@@ -120,7 +120,9 @@ function fallbackTranslate(
 	return text;
 }
 
-/** 実行完了後の結果にあるテキストブロックをまとめる（テキストのみの代替経路とエラー行に使用） */
+/**
+ * 実行完了後の結果にあるテキストブロックをまとめる（テキストのみの代替経路とエラー行に使用）
+ */
 function resultText(block: ToolCallBlock): string {
 	if (!("kind" in block)) {
 		return "";

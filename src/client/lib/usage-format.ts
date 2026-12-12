@@ -150,7 +150,9 @@ export function formatInstant(at: number): string {
 	return new Date(at).toLocaleString();
 }
 
-/** `Nov 23` のような短い UTC 日付ラベルを `YYYY-MM-DD` 形式の文字列から作る */
+/**
+ * `Nov 23` のような短い UTC 日付ラベルを `YYYY-MM-DD` 形式の文字列から作る
+ */
 const SHORT_MONTHS = [
 	"Jan",
 	"Feb",

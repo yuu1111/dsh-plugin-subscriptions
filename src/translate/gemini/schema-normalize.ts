@@ -10,7 +10,9 @@ import {
 } from "./schema-common.js";
 import { mergeUnionBranches, type UnionAnnotations } from "./schema-merge.js";
 
-/** 生のスキーマノードが JSON Schema の `null` だけを表すか判定する */
+/**
+ * 生のスキーマノードが JSON Schema の `null` だけを表すか判定する
+ */
 function isNullSchema(value: unknown): boolean {
 	if (!isRecord(value)) {
 		return false;
@@ -71,7 +73,9 @@ function typeBranchFields(node: Schema, rawType: string): Schema {
 	}
 }
 
-/** JSON Schema の `type: [...]` 配列を、型を1つずつ持つブランチに展開する */
+/**
+ * JSON Schema の `type: [...]` 配列を、型を1つずつ持つブランチに展開する
+ */
 function expandTypeArray(node: Schema, types: readonly string[]): Schema[] {
 	const branches: Schema[] = [];
 	const seen = new Set<string>();

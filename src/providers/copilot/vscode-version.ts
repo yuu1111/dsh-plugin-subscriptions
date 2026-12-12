@@ -10,8 +10,7 @@ let vscodeVersionInflight: Promise<string> | undefined;
 /**
  * Editor-Version として提示する VS Code のバージョンを解決する
  *
- * 更新フィードから最新の安定版を取得し、
- * 1 日間キャッシュする
+ * 更新フィードから最新の安定版を取得し、1 日間キャッシュする
  *
  * フィードから取得できなければ固定のバージョンを使う
  *

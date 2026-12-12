@@ -1,12 +1,9 @@
 /**
  * 推論の既定値を設定する折りたたみセクションの単体テスト
  *
- * 表示するモデル、
- * 折りたたみ時の件数表示、名前フィルターの表示条件と検索対象を
- * `deriveModelDefaultsView` で検証する
+ * 表示するモデル、折りたたみ時の件数表示、名前フィルターの表示条件と検索対象を `deriveModelDefaultsView` で検証する
  *
- * カタログを取得・再取得する条件は
- * `shouldFetchModelDefaults` と `modelDefaultsSignature` で検証する
+ * カタログを取得・再取得する条件は `shouldFetchModelDefaults` と `modelDefaultsSignature` で検証する
  * 表示と取得の判断はこれらの関数で完結するため、DOM や React は使わない
  */
 
@@ -42,7 +39,9 @@ function model(
 	};
 }
 
-/** `m0` から連番で名付けた `count` 件の推論モデルと、必要に応じて利用できないモデルを含むカタログ */
+/**
+ * `m0` から連番で名付けた `count` 件の推論モデルと、必要に応じて利用できないモデルを含むカタログ
+ */
 function catalog(count: number, withoutEfforts = 0): ModelDefaultView[] {
 	return [
 		...Array.from({ length: count }, (_, index) =>
@@ -145,7 +144,9 @@ void test("a blank filter is not a query: every reasoning model stays shown", ()
 	assert.equal(deriveModelDefaultsView(models, "   ").shown.length, 3);
 });
 
-/** アカウント一覧が `keys` のプロバイダー状態 1 件 */
+/**
+ * アカウント一覧が `keys` のプロバイダー状態 1 件
+ */
 function status(...keys: string[]): ProviderStatus {
 	return {
 		busy: false,

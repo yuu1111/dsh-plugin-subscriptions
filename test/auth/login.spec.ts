@@ -31,7 +31,9 @@ import { createFakeConnection } from "../support/fake-connection.js";
 
 const TEMP_DIRS: string[] = [];
 
-/** このファイルのテスト終了時に、テスト用トークンごと削除する一時ディレクトリ */
+/**
+ * このファイルのテスト終了時に、テスト用トークンごと削除する一時ディレクトリ
+ */
 function tempDir(prefix: string): string {
 	const dir = mkdtempSync(join(tmpdir(), prefix));
 	TEMP_DIRS.push(dir);
@@ -44,7 +46,9 @@ after(() => {
 	}
 });
 
-/** 未設定と空文字列を区別したまま環境変数の値を元に戻す */
+/**
+ * 未設定と空文字列を区別したまま環境変数の値を元に戻す
+ */
 function restoreEnv(name: string, value: string | undefined): void {
 	if (value === undefined) {
 		delete process.env[name];
@@ -70,9 +74,7 @@ async function withEnv<T>(
 /**
  * この呼び出しの間だけ Harness 専用のホームを使う
  *
- * 一括実行では他のテストと
- * プロセスを共有し、独自のホームを設定するファイルより後にこのファイルを
- * 読み込むため、プロセス全体の設定は上書きしない
+ * 一括実行では他のテストとプロセスを共有し、独自のホームを設定するファイルより後にこのファイルを読み込むため、プロセス全体の設定は上書きしない
  */
 async function inIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
 	const home = tempDir("login-spec-dsh-");
@@ -87,8 +89,7 @@ async function inIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
 
 /**
  * この環境で macOS のキーチェーンから認証情報を取得できるかを判定する
- * 取得できる場合は `CLAUDE_CONFIG_DIR` のフィクスチャが読まれず、
- * ファイルの解析を検証できないため、そのテストはスキップする
+ * 取得できる場合は `CLAUDE_CONFIG_DIR` のフィクスチャが読まれず、ファイルの解析を検証できないため、そのテストはスキップする
  */
 const keychainAnswers = ((): boolean => {
 	const saved = process.env.CLAUDE_CONFIG_DIR;
@@ -122,7 +123,9 @@ const VALID_BLOB = JSON.stringify({
 	},
 });
 
-/** `login` と `status` の呼び出しに必要な、LLM や RPC に接続しないコントローラー */
+/**
+ * `login` と `status` の呼び出しに必要な、LLM や RPC に接続しないコントローラー
+ */
 function makeController(
 	readClaudeCreds: () => ClaudeSession | undefined,
 	flows = new OAuthFlowManager(),
@@ -137,7 +140,9 @@ function makeController(
 	);
 }
 
-/** 認証データを 1 件だけ格納し、他の一時ファイルと一緒に削除するディレクトリ */
+/**
+ * 認証データを 1 件だけ格納し、他の一時ファイルと一緒に削除するディレクトリ
+ */
 function credentialsDir(prefix: string, blob: string): string {
 	const dir = tempDir(prefix);
 	writeFileSync(join(dir, ".credentials.json"), blob, { mode: 0o600 });
@@ -507,10 +512,14 @@ void test("login(claude): a later import cancels the OAuth attempt left in fligh
 	});
 });
 
-/** 保留中のトークンリクエストを再開したときの結果 */
+/**
+ * 保留中のトークンリクエストを再開したときの結果
+ */
 type ExchangeOutcome = "token" | "network-failure";
 
-/** `release()` を呼んだときにだけ応答する Claude のトークンエンドポイント */
+/**
+ * `release()` を呼んだときにだけ応答する Claude のトークンエンドポイント
+ */
 interface HeldTokenEndpoint {
 	readonly requested: Promise<void>;
 	release(): void;
@@ -523,8 +532,7 @@ interface HeldTokenEndpoint {
  * 模擬応答はこの URL だけで
  * 返す
  *
- * トークン取得後のプロフィール取得は 404 を許容するため、ほかの URL にも
- * 実際のネットワーク接続は行わない
+ * トークン取得後のプロフィール取得は 404 を許容するため、ほかの URL にも実際のネットワーク接続は行わない
  *
  * @param accessToken - 保留を解除した応答が返すアクセストークン
  * @param outcome - 保留解除時にトークンを返すか、通信途中の切断を再現するか
@@ -716,7 +724,9 @@ void test("claude: an import and a logout fired together settle in call order", 
 	});
 });
 
-/** テスト用の llm と接続ホストでプラグインをマウントし、RPC ハンドラーを返す */
+/**
+ * テスト用の llm と接続ホストでプラグインをマウントし、RPC ハンドラーを返す
+ */
 async function mountPlugin(t: TestContext): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {

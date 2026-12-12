@@ -516,7 +516,9 @@ export class AntigravityAdapter extends LlmAdapter {
 	}
 }
 
-/** 再生署名は、表示用のモデル群だけでなく、実際に使う派生モデルに結び付ける */
+/**
+ * 再生署名は、表示用のモデル群だけでなく、実際に使う派生モデルに結び付ける
+ */
 function withWireModel(chunk: StreamChunk, wireModel: string): StreamChunk {
 	if (chunk.type !== "finish" || chunk.replayState === undefined) {
 		return chunk;

@@ -1,7 +1,6 @@
 /**
  * Grok（X Premium / xAI）サブスクリプションのプロバイダー
- * OIDC ディスカバリーで得た auth.x.ai のエンドポイントに Grok CLI のクライアント ID で
- * OAuth 認証し、xAI の Responses 形式のエンドポイントから応答をストリーミングする
+ * OIDC ディスカバリーで得た auth.x.ai のエンドポイントに Grok CLI のクライアント ID で OAuth 認証し、xAI の Responses 形式のエンドポイントから応答をストリーミングする
  */
 
 import type {
@@ -54,14 +53,15 @@ import { grokRequestBody } from "./request.js";
 /**
  * Grok モデルごとの入力モダリティ
  *
- * チャットモデル（grok-4 ファミリー）は画像に対応し、
- * コードモデルと埋め込みモデルはテキストのみを受け付ける
+ * チャットモデル（grok-4 ファミリー）は画像に対応し、コードモデルと埋め込みモデルはテキストのみを受け付ける
  */
 function grokModalities(id: string): readonly ("text" | "image")[] {
 	return /code|embed/i.test(id) ? ["text"] : ["text", "image"];
 }
 
-/** 解決済みのモデルが公開する既定のコンテキストウィンドウ、選択可能な最大サイズ、選択肢の一覧 */
+/**
+ * 解決済みのモデルが公開する既定のコンテキストウィンドウ、選択可能な最大サイズ、選択肢の一覧
+ */
 function grokContextBounds(
 	discovered: DiscoveredModel | undefined,
 	configured: ModelEntry | undefined,

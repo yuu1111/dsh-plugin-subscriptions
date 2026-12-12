@@ -1,8 +1,7 @@
 /**
  * 追跡開始前の集計のうち、入出力以外の処理
  *
- * DSH のセッションログを受け取り、
- * プロバイダーごとに日別・モデル別の合計を返す（{@link PreTrackingFolder}）
+ * DSH のセッションログを受け取り、プロバイダーごとに日別・モデル別の合計を返す（{@link PreTrackingFolder}）
  */
 
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "../constants.js";
@@ -35,7 +34,9 @@ export interface PreTrackingFold {
 	invalid: number;
 }
 
-/** 1 件の使用量サンプルの経路を表す、プロバイダーと実際に応答したモデル */
+/**
+ * 1 件の使用量サンプルの経路を表す、プロバイダーと実際に応答したモデル
+ */
 interface Route {
 	provider: string;
 	model: string;
@@ -56,7 +57,9 @@ interface Slot {
 	};
 }
 
-/** {@link PreTrackingFolder.count} が、単に加算しなかった場合とは区別して、サンプル全体を無効とした場合に返す値 */
+/**
+ * {@link PreTrackingFolder.count} が、単に加算しなかった場合とは区別して、サンプル全体を無効とした場合に返す値
+ */
 const REJECTED = Symbol("rejected");
 
 type Json = Record<string, unknown>;
@@ -82,9 +85,7 @@ function routeOf(value: unknown): Route | undefined {
  *
  * 値がなければ `undefined` を返す
  *
- * 集計区分は
- * 呼び出し元が検証するため、必須の区分が欠けた使用量オブジェクトは、
- * 読み飛ばさず無効なサンプルとして数える
+ * 集計区分は呼び出し元が検証するため、必須の区分が欠けた使用量オブジェクトは、読み飛ばさず無効なサンプルとして数える
  */
 function usageOf(value: unknown): HostTokenUsage | undefined {
 	if (!isObject(value)) {
@@ -115,7 +116,9 @@ function bucketOf(value: unknown): number {
 	return typeof value === "number" ? value : Number.NaN;
 }
 
-/** コンパクト形式のストリームの最後の生の使用量チャンク（dsh-llm の `lastAssistantStreamChunk(stream, 'usage')`） */
+/**
+ * コンパクト形式のストリームの最後の生の使用量チャンク（dsh-llm の `lastAssistantStreamChunk(stream, 'usage')`）
+ */
 function lastStreamUsage(stream: unknown): HostTokenUsage | undefined {
 	if (!Array.isArray(stream)) {
 		return undefined;
@@ -142,8 +145,7 @@ function isTurnStep(data: Json): data is Json & { turn: number; step: number } {
 
 /**
  * `value` がエポックからのミリ秒を表す有限の非負数かを判定する
- * 保存済みのログには以前の DSH が書き込んだ値がそのまま入っているため、イベントの時刻が
- * `null`（数値との比較ではどの数値よりも小さいとみなされる）だったり、日付に変換できない
+ * 保存済みのログには以前の DSH が書き込んだ値がそのまま入っているため、イベントの時刻が `null`（数値との比較ではどの数値よりも小さいとみなされる）だったり、日付に変換できない
  * 別の値だったりすることがある
  *
  * その場合は 1970 年の日付に計上せず、イベントを読み飛ばす
@@ -158,8 +160,7 @@ function isEventTime(value: unknown): value is number {
  * 日付に変換できない値なら
  * `undefined` を返す
  *
- * そのサンプルは丸ごと集計から外すため、
- * 日別の合計を足し合わせると、必ずモデル別の合計と一致する
+ * そのサンプルは丸ごと集計から外すため、日別の合計を足し合わせると、必ずモデル別の合計と一致する
  */
 function utcDay(time: unknown): string | undefined {
 	if (!isEventTime(time)) {
@@ -202,8 +203,7 @@ function slotAfterRetry(
 }
 
 /**
- * DSH のセッションログから、`trackingStartedAt` より前の使用量を
- * プロバイダー別・モデル別に集計する（PRE-FOLD）
+ * DSH のセッションログから、`trackingStartedAt` より前の使用量をプロバイダー別・モデル別に集計する（PRE-FOLD）
  *
  * 時計も I/O も使わない
  * ログを 1 件ずつ追加するため、スキャン中にメモリに置くログは最大 1 件
@@ -218,14 +218,11 @@ function slotAfterRetry(
  *
  * 集計するのは `trackingStartedAt` より前のイベントだけ
  *
- * その時刻ちょうどのイベントは
- * ウィンドウのエントリに計上する（PRE-STRADDLE）
+ * その時刻ちょうどのイベントはウィンドウのエントリに計上する（PRE-STRADDLE）
  *
- * フォークの先頭から
- * `inheritedEventCount` 件のイベントは親に属し、親のログで集計する
+ * フォークの先頭から `inheritedEventCount` 件のイベントは親に属し、親のログで集計する
  *
- * ただし、その中の
- * `request/context` は子自身のイベントの経路を決める際にも使う
+ * ただし、その中の `request/context` は子自身のイベントの経路を決める際にも使う
  * DSH は経路が変わったときにしかこのイベントを記録しないため
  */
 export class PreTrackingFolder {
@@ -430,7 +427,9 @@ export class PreTrackingFolder {
 	}
 }
 
-/** 全項目が 0 のモデルと、モデルが残らなかった日を除いた日別集計 */
+/**
+ * 全項目が 0 のモデルと、モデルが残らなかった日を除いた日別集計
+ */
 function pruneDays(days: DaySums): DaySums {
 	const kept: DaySums = {};
 	for (const [day, models] of Object.entries(days)) {

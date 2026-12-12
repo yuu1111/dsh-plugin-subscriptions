@@ -6,8 +6,6 @@ import type { SpeedTier } from "../core/speed-tier.js";
 
 /**
  * コンポーザーのモデル別設定
- *
- * 変更はアトミックな保存に成功してから公開する
  */
 export class ModelSpeeds {
 	private current = new Map<string, SpeedTier>();

@@ -54,8 +54,7 @@ export const REPORTED_KIND: Readonly<
 };
 
 /**
- * プロバイダーが `UsageWindow.durationMs` でウィンドウ長を開示する場合に、
- * そのプロバイダーと開始時刻の規則を対応付ける
+ * プロバイダーが `UsageWindow.durationMs` でウィンドウ長を開示する場合に、そのプロバイダーと開始時刻の規則を対応付ける
  */
 export const DISCLOSED_START_SOURCE: Readonly<
 	Partial<Record<TrackedProvider, "disclosed" | "length">>
@@ -85,8 +84,7 @@ export const CACHE_WRITE_SPLIT_PROVIDER: TrackedProvider = "claude";
 export const USAGE_SAVE_DELAY_MS = 5_000;
 
 /**
- * 使用量のロックが取得されてからこの時間を超えたら、保存中にプロセスが異常終了したと
- * みなしてロックを引き継ぐ
+ * 使用量のロックが取得されてからこの時間を超えたら、保存中にプロセスが異常終了したとみなしてロックを引き継ぐ
  */
 export const USAGE_LOCK_STALE_MS = 10_000;
 

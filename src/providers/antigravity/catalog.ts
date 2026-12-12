@@ -156,7 +156,9 @@ export function parseModelsResponse(value: unknown): AntigravityModelsResponse {
 	};
 }
 
-/** ワイヤ上の列挙値と実際のカタログ ID が一致する場合に限り、古い Gemini バージョンのラベルを修正する */
+/**
+ * ワイヤ上の列挙値と実際のカタログ ID が一致する場合に限り、古い Gemini バージョンのラベルを修正する
+ */
 function catalogName(id: string, model: AntigravityWireModel): string {
 	const fallback = id
 		.split("-")

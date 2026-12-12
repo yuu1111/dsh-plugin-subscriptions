@@ -98,7 +98,9 @@ void test("media views observe streaming prompt updates and settled arguments", 
 	}
 });
 
-/** 古いホストが公開するツール呼び出しには、型で必須とされる引数の逐次表示用データがない */
+/**
+ * 古いホストが公開するツール呼び出しには、型で必須とされる引数の逐次表示用データがない
+ */
 function legacyView(block: ToolCallBlock): ToolCallBlock {
 	const copy: ToolCallBlock = { ...block };
 	const mutable: { args?: unknown } = copy;

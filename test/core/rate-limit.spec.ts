@@ -30,10 +30,14 @@ import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { grokRateLimitReset } from "../../src/providers/grok/errors.js";
 
-/** 許容範囲ではなく厳密な値で検証できるよう、時刻を固定する */
+/**
+ * 許容範囲ではなく厳密な値で検証できるよう、時刻を固定する
+ */
 const NOW = 1_800_000_000_000;
 
-/** 指定されたヘッダーと本文でエラー応答を作る */
+/**
+ * 指定されたヘッダーと本文でエラー応答を作る
+ */
 function failure(
 	status: number,
 	headers: Record<string, string>,

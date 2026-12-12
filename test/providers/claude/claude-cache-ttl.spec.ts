@@ -1,7 +1,6 @@
 /**
  * アダプターの設定 `claudePromptCacheTtl` が送信するリクエスト本文に反映されることを検証する
- * 本文の組み立て自体は models.spec.ts と translate.spec.ts で検証し、
- * ここでは設定がその処理に渡ることを確認する
+ * 本文の組み立て自体は models.spec.ts と translate.spec.ts で検証し、ここでは設定がその処理に渡ることを確認する
  */
 
 import assert from "node:assert/strict";
@@ -76,7 +75,9 @@ function parseSentBody(text: string): SentBody {
 	return { system, messages };
 }
 
-/** 実際のアダプターで 1 ターンを処理し、POST した JSON 本文を返す */
+/**
+ * 実際のアダプターで 1 ターンを処理し、POST した JSON 本文を返す
+ */
 async function sentBody(
 	promptCacheTtl: PromptCacheTtl | undefined,
 	promptCacheTtlOverride?: () => PromptCacheTtl | undefined,

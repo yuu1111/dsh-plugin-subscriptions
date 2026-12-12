@@ -8,7 +8,9 @@ import type { DiscoveredModel } from "../base/models.js";
 import { GROK_CLI_MODELS_URL } from "./constants.js";
 import { stringField } from "./wire.js";
 
-/** このプラグインが参照する CLI カタログ `/v1/models` のエントリー項目 */
+/**
+ * このプラグインが参照する CLI カタログ `/v1/models` のエントリー項目
+ */
 interface GrokCliWireModel {
 	id?: string;
 	name?: string;
@@ -85,8 +87,7 @@ export type GrokCliModelMeta = Partial<
  * （Claude と Codex のカタログもこの順）、配列内の位置で段階を表示する選択欄ではこの順序が必要になる
  * 一方、CLI カタログは強い順に並べている
  *
- * 未知の ID が `constructor` などの
- * `Object.prototype` のキーに一致しないよう、オブジェクトリテラルではなく Map を使う
+ * 未知の ID が `constructor` などの `Object.prototype` のキーに一致しないよう、オブジェクトリテラルではなく Map を使う
  */
 const EFFORT_STRENGTH: ReadonlyMap<string, number> = new Map([
 	["off", 0],

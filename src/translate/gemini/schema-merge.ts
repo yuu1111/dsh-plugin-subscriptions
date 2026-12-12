@@ -198,7 +198,9 @@ function mergeNumericGroup(
 	};
 }
 
-/** 同じスカラー型の正規化済みスキーマ2つを、制約を緩めた1つのスキーマにまとめる */
+/**
+ * 同じスカラー型の正規化済みスキーマ2つを、制約を緩めた1つのスキーマにまとめる
+ */
 function mergeSameTypeGroup(
 	typeKey: string,
 	branches: readonly Schema[],

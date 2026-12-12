@@ -32,13 +32,17 @@ export function copilotDeviceFlow(): DeviceFlowSpec {
 	};
 }
 
-/** Copilot のトークン交換の応答形式（使用する部分のみ） */
+/**
+ * Copilot のトークン交換の応答形式（使用する部分のみ）
+ */
 interface CopilotTokenWire {
 	token?: string;
 	expires_at?: number;
 }
 
-/** セッションのうち、トークン交換で新たに得た Copilot API トークンに関する部分 */
+/**
+ * セッションのうち、トークン交換で新たに得た Copilot API トークンに関する部分
+ */
 interface CopilotTokenPair {
 	accessToken: string;
 	expiresAt: number;
@@ -46,8 +50,7 @@ interface CopilotTokenPair {
 
 /**
  * 有効期間の長い GitHub OAuth トークンを、有効期間の短い Copilot API トークンに交換する
- * 401 または 403 は、GitHub トークンが失効したか、アカウントの Copilot サブスクリプションが
- * 失われたことを示す
+ * 401 または 403 は、GitHub トークンが失効したか、アカウントの Copilot サブスクリプションが失われたことを示す
  *
  * 一時的な失敗ではないため、再ログインが必要になる
  *

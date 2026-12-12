@@ -7,7 +7,9 @@ import type { ResponsesRequestInput } from "../../translate/openai/responses.js"
 import { toResponsesTools } from "../../translate/openai/responses.js";
 import { CODEX_FAST_SERVICE_TIER } from "./constants.js";
 
-/** リクエストにシステムプロンプトがないときに使う既定の指示 */
+/**
+ * リクエストにシステムプロンプトがないときに使う既定の指示
+ */
 const DEFAULT_CODEX_INSTRUCTIONS =
 	"You are Codex, a coding agent based on GPT-5. " +
 	"Help the user with their software engineering tasks.";
@@ -109,8 +111,7 @@ function collectToolCallIds(input: ResponsesRequestInput["input"]): {
 /**
  * ID の正規化後に、Responses 入力のツール呼び出しと出力の対応を整える
  *
- * すべての `function_call` に
- * 出力を割り当て、すべての `function_call_output` に対応する呼び出しがあるようにする
+ * すべての `function_call` に出力を割り当て、すべての `function_call_output` に対応する呼び出しがあるようにする
  * 出力がない場合は、結果不明の文言を含むエラー形式の出力を補い、呼び出し元のない出力は除外する
  * 同じ ID の呼び出しが重複しても、補う出力は 1 件だけ
  *
@@ -158,8 +159,7 @@ export function reconcileResponsesToolCalls(
  * （最大の推論強度とサブエージェントへの先回りした委譲）で、Codex CLI 自体も Responses API に送る際は `max` に変換する
  * バックエンドに `ultra` をそのまま送ると HTTP 400 になる
  *
- * モデル検出の結果にはもう含まれないが、
- * その変更前に保存した推論強度はここに届く場合がある
+ * モデル検出の結果にはもう含まれないが、その変更前に保存した推論強度はここに届く場合がある
  *
  * @param effort - 内部の推論強度名
  * @returns API に送る推論強度名
@@ -171,8 +171,7 @@ export function codexWireEffort(effort: string): string {
 /**
  * 1 回の生成に使う Responses のリクエスト本文
  *
- * 高速ティア（入力欄の Speed 切り替え、Codex CLI の高速モード）を
- * 使う場合は `service_tier: priority` を送る
+ * 高速ティア（入力欄の Speed 切り替え、Codex CLI の高速モード）を使う場合は `service_tier: priority` を送る
  *
  * それ以外は CLI と同様にフィールド自体を省く（標準ティアは明示しない）
  *

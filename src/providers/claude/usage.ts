@@ -50,7 +50,9 @@ function claudeLegacyWindow(
 	};
 }
 
-/** 新形式の `limits` 配列の 1 要素（使用する部分のみ） */
+/**
+ * 新形式の `limits` 配列の 1 要素（使用する部分のみ）
+ */
 interface ClaudeLimitEntry {
 	kind?: string;
 	percent?: number;
@@ -123,8 +125,7 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
  * OAuth の使用量エンドポイントから Claude サブスクリプションの使用量を取得する
  * Claude Code の `/usage` 画面もこの情報を使う
  *
- * 新しい応答には構造化された `limits` 配列が、
- * 古い応答にはフラットな `five_hour`/`seven_day*` バケットが含まれる
+ * 新しい応答には構造化された `limits` 配列が、古い応答にはフラットな `five_hour`/`seven_day*` バケットが含まれる
  * 両形式に対応し、配列に要素がある場合はそちらを優先する
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）

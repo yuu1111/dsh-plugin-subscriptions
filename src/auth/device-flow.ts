@@ -1,13 +1,19 @@
 import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
 
-/** デバイスコードの応答にポーリング間隔の指定がない場合の既定値 */
+/**
+ * デバイスコードの応答にポーリング間隔の指定がない場合の既定値
+ */
 const DEFAULT_INTERVAL_SEC = 5;
 
-/** 応答にデバイスコードの有効期間の指定がない場合の既定値（GitHub は 15 分） */
+/**
+ * 応答にデバイスコードの有効期間の指定がない場合の既定値（GitHub は 15 分）
+ */
 const DEFAULT_EXPIRES_IN_SEC = 900;
 
-/** デバイスコードのリクエスト 1 件あたりの通信試行回数 */
+/**
+ * デバイスコードのリクエスト 1 件あたりの通信試行回数
+ */
 const DEVICE_CODE_ATTEMPTS = 3;
 
 /**
@@ -17,7 +23,9 @@ const DEVICE_CODE_ATTEMPTS = 3;
  */
 const DEVICE_CODE_BACKOFF_MS = 400;
 
-/** ポーリングで通信に連続して失敗しても、ログインが失敗するまでに許容する回数 */
+/**
+ * ポーリングで通信に連続して失敗しても、ログインが失敗するまでに許容する回数
+ */
 const POLL_TRANSPORT_ATTEMPTS = 5;
 
 /**
@@ -41,7 +49,9 @@ export interface DeviceAttempt {
 	cancel(): void;
 }
 
-/** 未加工のデバイスコード応答の型（一部のフィールドのみ） */
+/**
+ * 未加工のデバイスコード応答の型（一部のフィールドのみ）
+ */
 interface DeviceCodeWire {
 	device_code?: string;
 	user_code?: string;
@@ -61,7 +71,9 @@ interface DeviceTokenWire {
 	error_description?: string;
 }
 
-/** デバイスコードの応答から、想定した型で届いたフィールドだけを残す */
+/**
+ * デバイスコードの応答から、想定した型で届いたフィールドだけを残す
+ */
 function parseDeviceCode(value: unknown): DeviceCodeWire {
 	if (!isRecord(value)) {
 		return {};
@@ -83,7 +95,9 @@ function parseDeviceCode(value: unknown): DeviceCodeWire {
 	};
 }
 
-/** トークンポーリングの応答から、想定した型で届いたフィールドだけを残す */
+/**
+ * トークンポーリングの応答から、想定した型で届いたフィールドだけを残す
+ */
 function parseDeviceToken(value: unknown): DeviceTokenWire {
 	if (!isRecord(value)) {
 		return {};
@@ -127,7 +141,9 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
-/** キャンセルシグナルなしで待機する（試行を作成する前に使う） */
+/**
+ * キャンセルシグナルなしで待機する（試行を作成する前に使う）
+ */
 function wait(ms: number): Promise<void> {
 	return new Promise((resolve) => {
 		setTimeout(resolve, ms);
@@ -170,18 +186,24 @@ async function requestDeviceCode(
 	}
 }
 
-/** 1 回のトークンポーリングの応答と対応する HTTP ステータスの組 */
+/**
+ * 1 回のトークンポーリングの応答と対応する HTTP ステータスの組
+ */
 interface PolledToken {
 	status: number;
 	result: DeviceTokenWire;
 }
 
-/** 1 回のポーリング応答を受けた後、ポーリングを続けるかログイン試行を終了するかの判定 */
+/**
+ * 1 回のポーリング応答を受けた後、ポーリングを続けるかログイン試行を終了するかの判定
+ */
 type PollStep =
 	| { kind: "continue"; intervalMs: number }
 	| { kind: "settle"; error?: Error; token?: string };
 
-/** トークンポーリングループの入力 */
+/**
+ * トークンポーリングループの入力
+ */
 interface PollParams {
 	provider: string;
 	spec: DeviceFlowSpec;

@@ -1,7 +1,6 @@
 /**
  * Claude Pro/Max サブスクリプションのプロバイダー
- * Claude Code のクライアント ID で claude.ai / platform.claude.com に OAuth 認証し、
- * Claude Code の識別ヘッダーを付けて Anthropic Messages API から応答をストリーミングする
+ * Claude Code のクライアント ID で claude.ai / platform.claude.com に OAuth 認証し、Claude Code の識別ヘッダーを付けて Anthropic Messages API から応答をストリーミングする
  */
 
 import type {
@@ -64,7 +63,9 @@ import {
 
 const CLAUDE_BETA_FLAGS = CLAUDE_BETA_FALLBACK;
 
-/** Claude 4.5 ファミリーは画像入力に対応する */
+/**
+ * Claude 4.5 ファミリーは画像入力に対応する
+ */
 const CLAUDE_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**

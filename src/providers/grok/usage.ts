@@ -22,7 +22,9 @@ function grokResetsAt(value: unknown): number | undefined {
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-/** このプラグインが参照する課金ペイロードの項目（新旧両方のクレジット設定形式に対応） */
+/**
+ * このプラグインが参照する課金ペイロードの項目（新旧両方のクレジット設定形式に対応）
+ */
 interface GrokBillingConfig {
 	creditUsagePercent?: number;
 	currentPeriod?: { type?: string; start?: string; end?: string };
@@ -38,7 +40,9 @@ function valField(value: unknown): { val?: number } | undefined {
 	return typeof value.val === "number" ? { val: value.val } : {};
 }
 
-/** 想定した型で返された課金フィールドだけを残す */
+/**
+ * 想定した型で返された課金フィールドだけを残す
+ */
 function parseBillingConfig(value: unknown): GrokBillingConfig {
 	if (!isRecord(value)) {
 		return {};

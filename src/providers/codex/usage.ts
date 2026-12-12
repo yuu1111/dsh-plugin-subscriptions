@@ -122,7 +122,9 @@ export async function consumeCodexResetCredit(
 	}
 }
 
-/** wham/usage のペイロードに含まれる `rate_limit.*_window` オブジェクト 1 件（使用する部分のみ） */
+/**
+ * wham/usage のペイロードに含まれる `rate_limit.*_window` オブジェクト 1 件（使用する部分のみ）
+ */
 interface CodexUsageWindow {
 	used_percent?: number;
 	limit_window_seconds?: number;
@@ -130,15 +132,16 @@ interface CodexUsageWindow {
 	reset_after_seconds?: number;
 }
 
-/** 標準のウィンドウ（5 時間のセッションと 7 日間の週次期間）の秒数 */
+/**
+ * 標準のウィンドウ（5 時間のセッションと 7 日間の週次期間）の秒数
+ */
 const SESSION_WINDOW_SECONDS = 5 * 60 * 60;
 const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 
 /**
  * wham/usage のウィンドウを、応答に記載された期間で分類する
  *
- * バックエンドが週次ウィンドウを
- * `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されている
+ * バックエンドが週次ウィンドウを `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されている
  * スロットの位置だけでは判定できないため、呼び出し元は期間がない場合に限り位置で判定する
  */
 
@@ -163,7 +166,9 @@ function codexWindowKind(
 	return "other";
 }
 
-/** wham/usage のペイロードに含まれる `credits` オブジェクト 1 件（使用する部分のみ） */
+/**
+ * wham/usage のペイロードに含まれる `credits` オブジェクト 1 件（使用する部分のみ）
+ */
 interface CodexCreditBalance {
 	has_credits?: unknown;
 	unlimited?: unknown;
@@ -192,8 +197,7 @@ function codexCreditBalanceString(value: unknown): string | undefined {
 /**
  * `wham/usage` の購入済みクレジットのオブジェクトを変換する
  *
- * フィールドが応答になければ undefined を返し、
- * 欠落を残高ゼロとして報告しない
+ * フィールドが応答になければ undefined を返し、欠落を残高ゼロとして報告しない
  *
  * @param value - 使用量レスポンスのクレジット欄
  * @returns 解釈したクレジット残高（形式が不正なら undefined）
@@ -275,12 +279,9 @@ function codexUsageWindow(
  * ChatGPT バックエンドの wham/usage エンドポイントから Codex サブスクリプションの使用量を取得する
  * Codex CLI の `/status` にあるレート制限の表示もこの情報を使う
  *
- * ウィンドウの分類にはスロットではなく
- * 応答に記載された期間（`limit_window_seconds`）を使う
+ * ウィンドウの分類にはスロットではなく応答に記載された期間（`limit_window_seconds`）を使う
  *
- * バックエンドが週次ウィンドウを
- * `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されているため、
- * スロット順を使うのは期間がない場合に限る
+ * バックエンドが週次ウィンドウを `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されているため、スロット順を使うのは期間がない場合に限る
  *
  * この照会自体はレート制限の枠を消費しない
  *

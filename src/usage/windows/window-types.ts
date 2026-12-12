@@ -8,14 +8,12 @@ export type EntryKind = WindowKind | "pending";
 /**
  * エントリの `startsAt` の決め方
  *
- * 通常は `disclosed`、`length`、`nominal`、
- * `previous-reset` のいずれか
+ * 通常は `disclosed`、`length`、`nominal`、`previous-reset` のいずれか
  *
  * `redemption` はプラグイン内でクレジットを引き換えた
  * 正確な時刻を、`first-usage` はウィンドウ 0 を表す
  *
- * `observed` はどの規則からも
- * 開始時刻が得られず、ウィンドウを開いた観測時刻を開始に使ったことを表す
+ * `observed` はどの規則からも開始時刻が得られず、ウィンドウを開いた観測時刻を開始に使ったことを表す
  * （早期リセット後に使う代替手段）
  */
 export type StartSource =

@@ -34,31 +34,29 @@ export function modelDefaultsFilePath(): string {
 }
 
 const EMPTY: ModelDefaults = Object.freeze({});
-/** すべての利用元（アダプターと RPC）が読み取るメモリ上のスナップショット */
+
+/**
+ * すべての利用元（アダプターと RPC）が読み取るメモリ上のスナップショット
+ */
 let current: ModelDefaults = EMPTY;
-/** 必要になった時点で、プロセスごとに一度だけファイルを読み込む処理 */
+
+/**
+ * 必要になった時点で、プロセスごとに一度だけファイルを読み込む処理
+ */
 let ready: Promise<void> | undefined;
-/** 呼び出し元に伝える直近の読み込みエラー（既定値は空のまま） */
+
+/**
+ * 呼び出し元に伝える直近の読み込みエラー（既定値は空のまま）
+ */
 let loadError: unknown;
 
 /**
  * 書き込みはすべて直列化する
- *
- * 読み込み・変更・書き込みの途中で別の保存が割り込むと、
- * 直後の保存が古い `current` を基にスナップショットを作り、最初の更新が通知なしに失われる
- * UI は保存中の行しか無効にしないため、保存が重なることはあり得る
  */
 let writeChain: Promise<void> = Promise.resolve();
 
 /**
  * 永続化されたプロバイダー 1 件分の設定を検証する
- *
- * 文字列から文字列へのマップ、または undefined を返す
- * 形式が不正な場合は、セクションごとではなく該当する *項目* だけを除外する
- *
- * たとえば手動編集で
- * 引用符が抜けた値が 1 つあっても、そのプロバイダーの全モデルの設定を通知なしに解除しない
- * 除外した項目は、設定の消失に気づけるよう、呼び出し元が通知できる形で報告する
  */
 function sanitizeProvider(
 	value: unknown,
@@ -83,8 +81,6 @@ function sanitizeProvider(
 
 /**
  * 読み込んだ設定文書を検証する
- *
- * 既知のプロバイダーだけを対象とし、形式が不正なセクションは除外する
  */
 function sanitizeDefaults(value: unknown): {
 	defaults: ModelDefaults;
@@ -107,8 +103,6 @@ function sanitizeDefaults(value: unknown): {
 
 /**
  * ディスク上のファイルを読み込んで検証する
- *
- * ファイルがなければ空として扱う
  */
 async function loadFile(path: string): Promise<ModelDefaults> {
 	let text: string;
@@ -138,8 +132,6 @@ async function loadFile(path: string): Promise<ModelDefaults> {
 
 /**
  * ディスクからモジュールの状態を 1 回だけ読み込む
- *
- * 失敗した場合は既定値を空のままにする
  */
 async function ensureReady(): Promise<void> {
 	ready ??= loadFile(modelDefaultsFilePath()).then(
@@ -154,7 +146,9 @@ async function ensureReady(): Promise<void> {
 	return ready;
 }
 
-/** 所有者だけにアクセスを許可し、スナップショットをアトミックに永続化する */
+/**
+ * 所有者だけにアクセスを許可し、スナップショットをアトミックに永続化する
+ */
 async function atomicPersist(
 	defaults: ModelDefaults,
 	path: string,
@@ -176,15 +170,6 @@ let persistDefaults: (defaults: ModelDefaults, path: string) => Promise<void> =
 
 /**
  * プロバイダー 1 件分の設定を複製する
- *
- * 設定がなければ undefined を返す
- * 複製にはプロトタイプを持たせない
- *
- * プロバイダーのカタログ由来のモデル ID をオブジェクトのキーに使い、
- * 利用元がそのキーで直接参照する（たとえば index.ts の RPC カタログ）
- *
- * プロトタイプを持たせると、
- * `toString` のような ID では、型宣言上は文字列を返すはずの参照が継承した *関数* を返してしまう
  */
 function sectionOf(
 	defaults: ModelDefaults,
@@ -210,7 +195,6 @@ export async function loadModelDefaults(): Promise<void> {
 
 /**
  * 直近の読み込みエラー、または読み込み時に除外した項目についての警告
- * 利用元では診断にだけ使う
  *
  * @returns 直近のエラーまたは警告、なければ undefined
  */
@@ -220,9 +204,6 @@ export function modelDefaultsLoadError(): unknown {
 
 /**
  * モデル 1 件に設定された既定の effort
- *
- * 設定がなければ undefined を返し、
- * 選択画面ではプロバイダー自身の既定値に従う
  *
  * @internal アダプターの `defaultEffortOf` オプション用にエクスポートする
  * @param provider - プロバイダー ID
@@ -258,8 +239,6 @@ export function modelDefaultsSnapshot(): ModelDefaults {
 
 /**
  * モデル 1 件分の既定の effort を設定または解除し、永続化する
- * アトミックな書き込みに成功してからメモリ上のスナップショットを更新するため、
- * 書き込みに失敗しても実行時の状態がファイルの内容に先行することはない
  *
  * @param provider - サブスクリプションのプロバイダールート
  * @param model - API に送るモデル ID
@@ -311,10 +290,6 @@ export async function resetModelDefaultsForTests(): Promise<void> {
 
 /**
  * テスト専用の差し替え口
- *
- * アトミックな永続化処理を差し替え、実際の書き込み経路で失敗を起こす
- * 失敗が呼び出し元に伝わり、後続の書き込みが止まらないことを検証できる
- * （resetModelDefaultsForTests で本来の実装に戻る）
  *
  * @internal テスト専用のエクスポート
  * @param persist - 差し替える永続化関数

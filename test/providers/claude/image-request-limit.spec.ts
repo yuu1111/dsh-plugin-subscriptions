@@ -127,7 +127,9 @@ function withImages(...refs: object[]): Message[] {
 	];
 }
 
-/** 画像ごとに使った読み取り方法を記録する添付ストア */
+/**
+ * 画像ごとに使った読み取り方法を記録する添付ストア
+ */
 function store(
 	options: { projection?: "unsupported"; hostPath?: string } = {},
 ) {
@@ -380,7 +382,9 @@ void test("without a limit, or on a host that cannot project, images are sent as
 	});
 });
 
-/** ログイン済みのアカウント 1 件を使い、リクエストには `fetch` が応答する Claude アダプター */
+/**
+ * ログイン済みのアカウント 1 件を使い、リクエストには `fetch` が応答する Claude アダプター
+ */
 function claudeAdapter(
 	attachments: unknown,
 	mapHostPath?: (hostPath: string) => string | undefined,
@@ -417,7 +421,9 @@ function claudeAdapter(
 	});
 }
 
-/** `fetch` をスタブに差し替えて Claude の 1 ターンを最後まで処理し、エラーとリクエスト件数を返す */
+/**
+ * `fetch` をスタブに差し替えて Claude の 1 ターンを最後まで処理し、エラーとリクエスト件数を返す
+ */
 async function claudeTurn(
 	messages: Message[],
 	attachments: unknown,
@@ -446,7 +452,9 @@ async function claudeTurn(
 	}
 }
 
-/** どの画像を読み出しても長さ `bytes` の生のバイト列を返す添付ストア */
+/**
+ * どの画像を読み出しても長さ `bytes` の生のバイト列を返す添付ストア
+ */
 function sizedStore(bytes: number) {
 	const data = new Uint8Array(bytes);
 	return {
@@ -466,7 +474,9 @@ void test("Claude turns send images within the 2000px many-image limit (#110)", 
 	assert.deepEqual(calls, ["request:tall"]);
 });
 
-/** 指定された base64 の長さごとにインライン画像を 1 件含む、解決済みのユーザーターン */
+/**
+ * 指定された base64 の長さごとにインライン画像を 1 件含む、解決済みのユーザーターン
+ */
 function firstResolvedContent(
 	...lengths: number[]
 ): TranslatableMessage["content"] {

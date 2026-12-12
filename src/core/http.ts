@@ -110,11 +110,20 @@ const DISABLED: ProxyConfig = { enabled: false, url: "", bypass: [] };
  * 読み込み・適用・保存のたびに更新する
  */
 let current: ProxyConfig = DISABLED;
-/** 現在のディスパッチャー（プロキシが無効かエラーなら `undefined`） */
+
+/**
+ * 現在のディスパッチャー（プロキシが無効かエラーなら `undefined`）
+ */
 let agent: ProxyAgent | undefined;
-/** 設定ビューに表示する、直近の読み込みまたは適用時のエラー */
+
+/**
+ * 設定ビューに表示する、直近の読み込みまたは適用時のエラー
+ */
 let configError: string | undefined;
-/** インポート時には実行せず、必要になった時点で設定ファイルを一度だけ読む処理 */
+
+/**
+ * インポート時には実行せず、必要になった時点で設定ファイルを一度だけ読む処理
+ */
 let ready: Promise<ProxyConfig> | undefined;
 
 /**
@@ -286,7 +295,9 @@ async function ensureReady(): Promise<ProxyConfig> {
 	return ready;
 }
 
-/** 所有者だけにアクセス権を付与し、設定を原子的に保存してから適用する */
+/**
+ * 所有者だけにアクセス権を付与し、設定を原子的に保存してから適用する
+ */
 async function persistConfig(cfg: ProxyConfig, path: string): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;

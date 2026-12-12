@@ -11,13 +11,11 @@ import { fetchGrokCliCatalog } from "./cli-catalog.js";
 import { GROK_MODELS_URL } from "./constants.js";
 
 /**
- * /v1/models には、チャットに対応しない生成モデル（grok-imagine-image*、grok-imagine-video*）と
- * 埋め込みモデルも含まれる
+ * /v1/models には、チャットに対応しない生成モデル（grok-imagine-image*、grok-imagine-video*）と埋め込みモデルも含まれる
  *
  * これらはモデル選択欄に出さない
  *
- * ID の部分文字列で判定し、
- * 実際のカタログで grok-build-0.1 と grok-4 ファミリーが通過することを確認済み
+ * ID の部分文字列で判定し、実際のカタログで grok-build-0.1 と grok-4 ファミリーが通過することを確認済み
  */
 function isChatModel(id: string): boolean {
 	return !/imagine|image-|video|embed/i.test(id);
@@ -91,8 +89,7 @@ function discoverChatModels(
  * CLI カタログは補足にのみ使うため、取得に失敗してもモデル検出は止めず、一覧だけを使う
  * 補足情報が得られない場合は、最後に取得できた機能情報を引き継ぐ
  *
- * これにより CLI カタログの一時的な障害で、
- * セッションで選択済みの推論強度が失われることを防ぐ
+ * これにより CLI カタログの一時的な障害で、セッションで選択済みの推論強度が失われることを防ぐ
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
  * @param fetchFn - fetch の実装（テストで差し替え可能）

@@ -4,7 +4,9 @@
 
 import type { CliVersion, NpmCliVersionCache } from "./npm-cli-version.js";
 
-/** 設定画面のステータスが CLI バージョンの更新を待ち、前回の値を表示するまでの時間 */
+/**
+ * 設定画面のステータスが CLI バージョンの更新を待ち、前回の値を表示するまでの時間
+ */
 const STATUS_VERSION_WAIT_MS = 1000;
 
 /**

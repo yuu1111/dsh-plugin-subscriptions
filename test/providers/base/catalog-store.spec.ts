@@ -14,7 +14,9 @@ async function tempStorePath(): Promise<string> {
 	return join(await mkdtemp(join(tmpdir(), "dsh-models-")), "models.json");
 }
 
-/** 保存ファイルを読み戻し、このテストが参照する部分の構造だけを検証する */
+/**
+ * 保存ファイルを読み戻し、このテストが参照する部分の構造だけを検証する
+ */
 async function readCatalogFile(
 	path: string,
 ): Promise<{ codex: unknown; accounts: { codex: Record<string, unknown> } }> {

@@ -29,7 +29,9 @@ export type FetchRegisterCompat = (
 	route: FetchRouteCompat,
 ) => () => Promise<void>;
 
-/** ブラウザー側の RPC 呼び出し元が送信する Connection の `client-request` エンベロープ */
+/**
+ * ブラウザー側の RPC 呼び出し元が送信する Connection の `client-request` エンベロープ
+ */
 interface ClientRequestEnvelope {
 	type: "client-request";
 	rpcId: string;

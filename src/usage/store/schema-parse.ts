@@ -73,8 +73,7 @@ export function parseMeta(value: unknown): UsageMeta | undefined {
 /**
  * `<provider>/open.json` を解析する
  *
- * 不正なエントリやアカウントだけを個別に除外して
- * 件数を記録するため、1 件の破損でほかのレコードが失われることはない
+ * 不正なエントリやアカウントだけを個別に除外して件数を記録するため、1 件の破損でほかのレコードが失われることはない
  *
  * @param provider - 対象プロバイダー
  * @param value - パース対象の値

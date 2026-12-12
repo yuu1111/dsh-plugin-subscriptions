@@ -1,15 +1,11 @@
 /**
  * Copilot 経由の Gemini `/chat/completions` 向けにツールスキーマを整える処理
  *
- * GitHub Copilot が Gemini モデルを仲介する際に使う Vertex/Gemini Schema の変換処理は、
- * Copilot の別のバックエンド（Claude、GPT）が受け付ける標準の JSON Schema の構文でも
- * 拒否し、詳細を示さない HTTP 400 の `invalid_request_body` を返す
+ * GitHub Copilot が Gemini モデルを仲介する際に使う Vertex/Gemini Schema の変換処理は、Copilot の別のバックエンド（Claude、GPT）が受け付ける標準の JSON Schema の構文でも拒否し、詳細を示さない HTTP 400 の `invalid_request_body` を返す
  *
- * このモジュールでは、
- * Copilot 経由の Gemini に送る段階でツール定義を正規化する
+ * このモジュールでは、Copilot 経由の Gemini に送る段階でツール定義を正規化する
  *
- * 呼び出し元のスキーマは
- * 変更せず、Gemini 以外のモデルにも手を加えない
+ * 呼び出し元のスキーマは変更せず、Gemini 以外のモデルにも手を加えない
  */
 
 import { isRecord } from "../../core/is-record.js";
@@ -20,8 +16,7 @@ import { preprocessSchema } from "./schema-preprocess.js";
 /**
  * Copilot のモデル識別子が Gemini モデルを指定しているか判定する
  *
- * 接頭辞なしの
- * `gemini-*` またはベンダー接頭辞付きの `google/gemini-*` が対象で、大文字と小文字は区別しない
+ * 接頭辞なしの `gemini-*` またはベンダー接頭辞付きの `google/gemini-*` が対象で、大文字と小文字は区別しない
  *
  * @param model - ワイヤ形式のモデル識別子
  * @returns Gemini モデルであれば true
@@ -34,8 +29,7 @@ export function isCopilotGeminiModel(model: string): boolean {
 }
 
 /**
- * GitHub Copilot 経由の Gemini `/chat/completions` エンドポイント向けに、ツール1件の
- * JSON Schema の `parameters` オブジェクトを整える
+ * GitHub Copilot 経由の Gemini `/chat/completions` エンドポイント向けに、ツール1件の JSON Schema の `parameters` オブジェクトを整える
  *
  * 入力は変更しない
  *
@@ -51,8 +45,7 @@ export function sanitizeCopilotGeminiSchema(
 
 /**
  * GitHub Copilot 経由の Gemini 向けに Chat Completions の `tools` 配列を整える
- * 関数名で重複を除き（最初の宣言を残す）、空でない説明を確保し、すべての
- * `function.parameters` スキーマを正規化する
+ * 関数名で重複を除き（最初の宣言を残す）、空でない説明を確保し、すべての `function.parameters` スキーマを正規化する
  *
  * 入力オブジェクトは変更しない
  *

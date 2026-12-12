@@ -9,28 +9,22 @@ import { catalogStore } from "../../src/providers/base/catalog-store.ts";
 import { TokenManager } from "../../src/providers/base/token-manager.ts";
 
 /**
- * 実際の GitHub Copilot ゲートウェイに最小限の通信を行い、Responses の推論項目の再送を
- * 確認する（`CopilotAdapter`、`CopilotResponsesItemNormalizer`、
- * `include:['reasoning.encrypted_content']`）
+ * 実際の GitHub Copilot ゲートウェイに最小限の通信を行い、Responses の推論項目の再送を確認する（`CopilotAdapter`、`CopilotResponsesItemNormalizer`、`include:['reasoning.encrypted_content']`）
  *
  * `GET /models` は最大 1 回
  *
- * 同じエンドポイントから取得した Copilot の項目が
- * 本番用カタログ `~/.dsh/plugins/subscriptions/models.json` にあれば取得しない
+ * 同じエンドポイントから取得した Copilot の項目が本番用カタログ `~/.dsh/plugins/subscriptions/models.json` にあれば取得しない
  * `POST /responses` は第 1 段階の各試行と第 2 段階の再送で各 1 回
  * モデルがツールの使用を拒んだ場合だけ、第 1 段階で指示を強めて再試行できる
  * 生成時の `maxTokens` は常に 800
  *
- * 出力はフィールド名、長さ、状態だけで、
- * トークン、ヘッダー、暗号化済みデータの内容は出さない
+ * 出力はフィールド名、長さ、状態だけで、トークン、ヘッダー、暗号化済みデータの内容は出さない
  *
- * LLM ゲートウェイではなく
- * api.github.com で Copilot トークンが事前更新され、実際の認証ストアに保存されることがある
+ * LLM ゲートウェイではなく api.github.com で Copilot トークンが事前更新され、実際の認証ストアに保存されることがある
  *
  * エージェントループが毎回ツール一覧を送るのに合わせ、第 2 段階にもツールを残す
  * これにより両方の通信形式に対応するモデル（gpt-5.4）が会話の続きでも `/responses` を使う
- * ツールがないと、ツールと推論レベルを条件とする経路切り替えが働かず、
- * 推論項目を再送できない `/chat/completions` が選ばれる
+ * ツールがないと、ツールと推論レベルを条件とする経路切り替えが働かず、推論項目を再送できない `/chat/completions` が選ばれる
  *
  * 環境変数：
  *   PROBE_EFFORT=<id>     カタログの推論レベル（既定値は low）

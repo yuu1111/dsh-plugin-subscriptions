@@ -1,13 +1,10 @@
 /**
  * 外部プラグインのブラウザークライアントをビルドする tsdown 設定
  *
- * deepseek-harness の
- * packages/client/tsdown.client.ts にある `clientConfig` と同様に、バンドルは
- * `window.__ModuleLoader__.load({id, factory})` を呼び出し、渡された `require` を通じて
+ * deepseek-harness の packages/client/tsdown.client.ts にある `clientConfig` と同様に、バンドルは `window.__ModuleLoader__.load({id, factory})` を呼び出し、渡された `require` を通じて
  * シェルのモジュールテーブルから外部依存を読み込む
  *
- * 同じ設定で Node.js 側の
- * dist/index.js も生成する
+ * 同じ設定で Node.js 側の dist/index.js も生成する
  *
  * `tsc` が生成した型宣言を消さないよう、`clean` は無効にする
  *
@@ -18,8 +15,7 @@ import { defineConfig } from "tsdown";
 /**
  * シェルのモジュールテーブルから読み込める外部依存
  *
- * 通常どおりにインポートし、
- * バンドルには `require()` 呼び出しとして残す
+ * 通常どおりにインポートし、バンドルには `require()` 呼び出しとして残す
  *
  * それ以外の依存はバンドルに含める
  */
@@ -36,9 +32,7 @@ const CLIENT_EXTERNALS: readonly string[] = [
 /**
  * シェルのモジュールテーブルのキーはサブパスなしのパッケージ ID
  *
- * `require` は指定子を
- * そのまま検索するため、`/client` を付けると読み込み時に "missed the module table" が
- * 発生し、プラグイン全体がマウントされない
+ * `require` は指定子をそのまま検索するため、`/client` を付けると読み込み時に "missed the module table" が発生し、プラグイン全体がマウントされない
  *
  * ソースでは型とテストで解決できる
  * `/client` をインポートし、バンドルではテーブルに登録された ID を使う
@@ -49,17 +43,20 @@ const PLATFORM_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
- * ブラウザーで動作し、`Symbol`、`instanceof`、シングルトンの状態など、実行時に
- * 共有すべき同一性を持たない通信形式や型の定義
+ * ブラウザーで動作し、`Symbol`、`instanceof`、シングルトンの状態など、実行時に共有すべき同一性を持たない通信形式や型の定義
  *
  * クライアントバンドルに含められる
  */
 const INLINE_SAFE = /^@deepseek-ai\/dsh-(session|llm|tools|brand)(\/|$)/;
 
-/** ブラウザーバンドルに含めるフレームワークの汎用ライブラリ */
+/**
+ * ブラウザーバンドルに含めるフレームワークの汎用ライブラリ
+ */
 const VENDORED_LIBRARY = /^@deepseek-ai\/(cosmokit|schemastery)(\/|$)/;
 
-/** 実行時の同一性を共有する必要がない、生成済みの記述子とコーデック */
+/**
+ * 実行時の同一性を共有する必要がない、生成済みの記述子とコーデック
+ */
 const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/;
 
 const client = defineConfig({

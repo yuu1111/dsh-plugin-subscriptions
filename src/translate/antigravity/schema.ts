@@ -73,7 +73,9 @@ function resolve(
 	);
 }
 
-/** 整数はすべて数値でもあるため、数値型の範囲を `number` に広げる */
+/**
+ * 整数はすべて数値でもあるため、数値型の範囲を `number` に広げる
+ */
 const NUMERIC = new Set(["integer", "number"]);
 
 /**
@@ -155,18 +157,15 @@ function widenObject(members: readonly Schema[]): Schema {
 }
 
 /**
- * 代替スキーマを、このブリッジで表現でき、どの代替スキーマよりも狭くならない1つの
- * 形にまとめる
+ * 代替スキーマを、このブリッジで表現でき、どの代替スキーマよりも狭くならない1つの形にまとめる
  *
  * どれか1つを選ぶと他の代替スキーマの値ではツールを呼べなくなる
  * それよりは制約を緩め、ツール側で引き続き検証するほうがよい
  *
- * オブジェクトでは
- * 全代替スキーマのプロパティを残し、すべてで必須のフィールドだけを必須にする
+ * オブジェクトでは全代替スキーマのプロパティを残し、すべてで必須のフィールドだけを必須にする
  * 同じスカラー型なら型を保ち、文字列なら許容値の和集合も保つ
  *
- * 型が混在する場合は
- * 制約を付けない
+ * 型が混在する場合は制約を付けない
  *
  * @param variants - 代替スキーマの一覧
  * @returns まとめたスキーマ
@@ -299,7 +298,9 @@ function copyCustomKey(out: Schema, key: string, value: unknown): void {
 	}
 }
 
-/** プロパティ名はそのままに、スキーマキーワードを Claude/GPT-OSS 向けに絞る */
+/**
+ * プロパティ名はそのままに、スキーマキーワードを Claude/GPT-OSS 向けに絞る
+ */
 function custom(value: unknown): unknown {
 	if (!object(value)) {
 		return value;

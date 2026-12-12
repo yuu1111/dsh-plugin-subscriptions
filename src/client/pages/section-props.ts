@@ -13,8 +13,7 @@ export interface SubscriptionsSectionInjected {
 /**
  * スロットの描画側が渡すプロパティ
  *
- * 描画時に共有プロパティの区切りが
- * なくなるため、注入用インターフェースの各プロパティが同じ階層に並ぶ
+ * 描画時に共有プロパティの区切りがなくなるため、注入用インターフェースの各プロパティが同じ階層に並ぶ
  */
 export type SubscriptionsSectionProps =
 	Partial<SubscriptionsSectionInjected> & {

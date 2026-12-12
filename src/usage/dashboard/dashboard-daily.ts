@@ -181,8 +181,7 @@ function pickBestCandidates(
 }
 
 /**
- * 1 アカウントについて、期間が重なる `(kind, scope)` 系列間で
- * 日別・モデル別のカウントの重複を除く
+ * 1 アカウントについて、期間が重なる `(kind, scope)` 系列間で日別・モデル別のカウントの重複を除く
  *
  * @param entries - 1 アカウント分の窓エントリー
  * @returns 重複を除いた日別集計

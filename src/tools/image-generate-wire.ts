@@ -177,7 +177,9 @@ export function buildImageGenerateBody(
 	};
 }
 
-/** Codex の `size` の値と Grok のアスペクト比の対応 */
+/**
+ * Codex の `size` の値と Grok のアスペクト比の対応
+ */
 const GROK_ASPECT_RATIOS: Record<
 	NonNullable<ImageGenerateArgs["size"]>,
 	string

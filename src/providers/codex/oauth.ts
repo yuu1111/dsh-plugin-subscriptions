@@ -17,7 +17,9 @@ const CODEX_SCOPE =
 	"openid profile email offline_access api.connectors.read api.connectors.invoke";
 const CODEX_CALLBACK_PATH = "/auth/callback";
 
-/** ログイン状態を復旧できないことを示す、更新グラントの拒否理由 */
+/**
+ * ログイン状態を復旧できないことを示す、更新グラントの拒否理由
+ */
 const PERMANENT_REFRESH_CODES = new Set([
 	"refresh_token_expired",
 	"refresh_token_reused",
@@ -48,7 +50,9 @@ export const codexFlow: FlowSpec = {
 	},
 };
 
-/** トークンエンドポイントの応答形式（使用する部分のみ） */
+/**
+ * トークンエンドポイントの応答形式（使用する部分のみ）
+ */
 interface CodexTokenResponse {
 	access_token?: string;
 	refresh_token?: string;
@@ -56,7 +60,9 @@ interface CodexTokenResponse {
 	id_token?: string;
 }
 
-/** 想定した型で返されたトークンのフィールドだけを残す */
+/**
+ * 想定した型で返されたトークンのフィールドだけを残す
+ */
 function parseTokenResponse(value: unknown): CodexTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -75,7 +81,9 @@ function parseTokenResponse(value: unknown): CodexTokenResponse {
 	};
 }
 
-/** ID トークンのペイロードから `chatgpt_account_id` を取り出す */
+/**
+ * ID トークンのペイロードから `chatgpt_account_id` を取り出す
+ */
 function accountIdOf(idToken: string | undefined): string {
 	const payload = idToken === undefined ? undefined : decodeJwtPayload(idToken);
 	const auth = payload?.["https://api.openai.com/auth"];
@@ -99,8 +107,7 @@ export interface CodexProfileClaims {
 /**
  * Codex の ID トークンからユーザー識別情報のクレームをデコードする
  *
- * 副作用のない軽量な処理で、
- * {@link accountIdOf} と同様に検証は行わない
+ * 副作用のない軽量な処理で、{@link accountIdOf} と同様に検証は行わない
  *
  * クレームのパスは codex-rs の `login/src/token_data.rs` に従う
  * メールアドレスは最上位の `email` を優先し、なければ `https://api.openai.com/profile`.email を使う

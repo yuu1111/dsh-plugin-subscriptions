@@ -34,10 +34,8 @@ function completedReasoningItem(
 
 /**
  * Copilot の Responses ゲートウェイが発行したアイテム ID を、アイテムごとに変わらないキーへ書き換える
- * chatgpt.com の Responses バックエンドと異なり、Copilot のゲートウェイは 1 応答のイベントごとに別々の
- * 不透明な `item.id`/`item_id` を発行する（`added`、各差分、`done` ですべて異なる）
- * そのままでは共通変換処理が ID でブロックを組み立てられず、テキストの断片ごとにブロックが作られ、
- * `done` で重複が生じる
+ * chatgpt.com の Responses バックエンドと異なり、Copilot のゲートウェイは 1 応答のイベントごとに別々の不透明な `item.id`/`item_id` を発行する（`added`、各差分、`done` ですべて異なる）
+ * そのままでは共通変換処理が ID でブロックを組み立てられず、テキストの断片ごとにブロックが作られ、`done` で重複が生じる
  *
  * 関数呼び出しの引数が `done` で初めてまとまって届く場合
  * （差分には空文字列が入る）は、空の引数で呼び出しの組み立てが終わってしまう
@@ -46,8 +44,7 @@ function completedReasoningItem(
  * `output_index` がない場合は直近の `output_item.added` のキーを使う
  *
  * これは同じアイテムのイベントが連続する
- * 場合にのみ正しく、フィールドを省くゲートウェイ向けに、イベントが入り交じる場合への対応前の挙動を残したもの
- * `added` がまだ届いていなければ従来どおり `copilot-item-0` を使う
+ * 場合にのみ正しく、フィールドを省くゲートウェイ向けに、イベントが入り交じる場合への対応前の挙動を残したもの `added` がまだ届いていなければ従来どおり `copilot-item-0` を使う
  * 関数呼び出しの識別には、ゲートウェイ内で変わらない `call_id` も使う
  */
 export class CopilotResponsesItemNormalizer {

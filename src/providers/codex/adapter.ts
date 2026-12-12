@@ -1,9 +1,7 @@
 /**
  * ChatGPT/Codex サブスクリプションのプロバイダー
  *
- * Codex CLI のクライアント ID で
- * auth.openai.com に OAuth 認証し、ChatGPT バックエンドの Responses エンドポイントから
- * 応答をストリーミングする
+ * Codex CLI のクライアント ID で auth.openai.com に OAuth 認証し、ChatGPT バックエンドの Responses エンドポイントから応答をストリーミングする
  */
 
 import type {
@@ -64,7 +62,10 @@ const CODEX_EFFORTS = [
 	{ id: ReasoningEffortId("xhigh"), name: "Extra High" },
 ] as const;
 const CODEX_DEFAULT_EFFORT = ReasoningEffortId("high");
-/** gpt-5.x の Codex モデルはすべて画像入力に対応する */
+
+/**
+ * gpt-5.x の Codex モデルはすべて画像入力に対応する
+ */
 const CODEX_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**

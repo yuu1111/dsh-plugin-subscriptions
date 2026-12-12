@@ -10,8 +10,7 @@ const TOKEN_URL = "https://github.com/login/oauth/access_token";
 
 /**
  * URL ごとに用意した応答を順番に返し、リクエストの本文を記録する fetch の実装
- * 応答の代わりに `Error` が指定されている場合はリクエストを失敗させ、
- * サーバーからの応答がない通信障害を再現する
+ * 応答の代わりに `Error` が指定されている場合はリクエストを失敗させ、サーバーからの応答がない通信障害を再現する
  */
 function fakeFetch(script: Record<string, unknown[]>): {
 	fetchFn: typeof fetch;

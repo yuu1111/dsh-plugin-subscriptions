@@ -49,10 +49,14 @@ const RESET_GRACE_MS = 2_000;
  */
 const MIN_WAIT_MS = 1_000;
 
-/** 数値単体がこの値を下回る場合は、エポック時刻ではなく待機時間（秒）として扱う */
+/**
+ * 数値単体がこの値を下回る場合は、エポック時刻ではなく待機時間（秒）として扱う
+ */
 const EPOCH_SECONDS_FLOOR = 1_000_000_000;
 
-/** 数値単体のエポック時刻がこの値以上なら、すでにミリ秒単位 */
+/**
+ * 数値単体のエポック時刻がこの値以上なら、すでにミリ秒単位
+ */
 const EPOCH_MILLIS_FLOOR = 1_000_000_000_000;
 
 /**
@@ -343,7 +347,9 @@ export function waitFromReset(instant: number, now: number): number {
 	return Math.max(MIN_WAIT_MS, instant - now + RESET_GRACE_MS);
 }
 
-/** 429 の通知からリセット時刻を認識できなかった場合に表示するヘッダー名 */
+/**
+ * 429 の通知からリセット時刻を認識できなかった場合に表示するヘッダー名
+ */
 const DIAGNOSTIC_HEADER = /rate-?limit|retry|reset|^x-codex-/i;
 
 /**

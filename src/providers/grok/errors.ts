@@ -1,7 +1,9 @@
 import type { RateLimitResetReader } from "../../core/rate-limit.js";
 import { jsonBody, resetFromFields } from "../../core/rate-limit.js";
 
-/** xAI が待機時間またはリセット時刻を示す応答本文のフィールド */
+/**
+ * xAI が待機時間またはリセット時刻を示す応答本文のフィールド
+ */
 const GROK_RESET_FIELDS = [
 	"retry_after",
 	"retry_after_seconds",
@@ -14,13 +16,11 @@ const GROK_RESET_FIELDS = [
  *
  * 参照するのは応答本文のみ
  *
- * xAI は OpenAI 互換の `x-ratelimit-reset-*` ヘッダー群を返すが、
- * 各値はバケットの切り替わりまでの時間（`6m0s` など）であり、全応答にバケットごとに付く
+ * xAI は OpenAI 互換の `x-ratelimit-reset-*` ヘッダー群を返すが、各値はバケットの切り替わりまでの時間（`6m0s` など）であり、全応答にバケットごとに付く
  * 429 の場合でも、通常、最短の値はまだ余裕があるバケットのものになる
  * （たとえばトークン枠を使い切ってもリクエスト枠は `0s`）
  *
- * それに従って待つと再試行回数を数秒で
- * 使い切りかねない
+ * それに従って待つと再試行回数を数秒で使い切りかねない
  *
  * これらのヘッダーは、代わりに `rateLimitDiagnostics` を通じて運用者に知らせる
  *

@@ -1,21 +1,16 @@
 /**
- * 検出したモデルカタログを `~/.dsh/plugins/subscriptions/models.json` に保存する、
- * 各プロバイダーの {@link ModelCatalogCache} の永続化部分
+ * 検出したモデルカタログを `~/.dsh/plugins/subscriptions/models.json` に保存する、各プロバイダーの {@link ModelCatalogCache} の永続化部分
  *
- * プロバイダーごとに 1 件、
- * 最後に取得できたカタログを取得時刻とともに保存する
+ * プロバイダーごとに 1 件、最後に取得できたカタログを取得時刻とともに保存する
  *
- * これにより、再起動やネットワーク障害が
- * あっても、能力のメタデータ（推論の努力度）が残る
+ * これにより、再起動やネットワーク障害があっても、能力のメタデータ（推論の努力度）が残る
  *
- * 認証ストアと違ってこのファイルはキャッシュなので、欠落・破損・形式不正は通知せず、
- * ファイルがないものとして扱う
+ * 認証ストアと違ってこのファイルはキャッシュなので、欠落・破損・形式不正は通知せず、ファイルがないものとして扱う
  *
  * 次にモデル検出に成功したときに書き直せるためである
  * 読み込み時は厳密に検証する
  *
- * 不正な項目を `resolveModel` 経由で返すと、ハーネスの
- * メタデータ検証が呼び出しのたびに例外を送出し、代替情報がない場合よりも状況が悪くなる
+ * 不正な項目を `resolveModel` 経由で返すと、ハーネスのメタデータ検証が呼び出しのたびに例外を送出し、代替情報がない場合よりも状況が悪くなる
  */
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -41,8 +36,7 @@ export function modelsFilePath(): string {
 /**
  * ファイル上の未検証の構造
  *
- * プロバイダーごとに既定アカウントのスナップショットを 1 件持ち、
- * それ以外のアカウントは `accounts[provider][account]` に格納する
+ * プロバイダーごとに既定アカウントのスナップショットを 1 件持ち、それ以外のアカウントは `accounts[provider][account]` に格納する
  */
 type CatalogFile = Partial<Record<ProviderId, unknown>> & {
 	accounts?: unknown;
@@ -152,12 +146,16 @@ function absentOr(value: unknown, check: (value: unknown) => boolean): boolean {
 	return value === undefined || check(value);
 }
 
-/** 値が正の整数かどうかを判定する */
+/**
+ * 値が正の整数かどうかを判定する
+ */
 function isPositiveInteger(value: unknown): boolean {
 	return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
-/** 値が正の安全な整数かどうかを判定する */
+/**
+ * 値が正の安全な整数かどうかを判定する
+ */
 function isPositiveSafeInteger(value: unknown): boolean {
 	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
@@ -326,8 +324,7 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 /**
  * 永続化したスナップショット 1 件を厳密に検証する
  *
- * 不正なフィールドが 1 つでもあれば、
- * 修復せずにスナップショット全体を破棄する
+ * 不正なフィールドが 1 つでもあれば、修復せずにスナップショット全体を破棄する
  *
  * 次にモデル検出に成功したときに項目を書き直せるためである
  *
@@ -386,7 +383,9 @@ async function readCatalogFile(path: string): Promise<CatalogFile> {
 	}
 }
 
-/** 一時ファイルをリネームして、ファイル全体をアトミックに保存する */
+/**
+ * 一時ファイルをリネームして、ファイル全体をアトミックに保存する
+ */
 async function writeCatalogFile(
 	store: CatalogFile,
 	path: string,
@@ -402,7 +401,9 @@ async function writeCatalogFile(
 	}
 }
 
-/** 複数アカウントで同時にモデルを検出しても他のアカウントの結果を消さないよう、スナップショットの更新を直列化する */
+/**
+ * 複数アカウントで同時にモデルを検出しても他のアカウントの結果を消さないよう、スナップショットの更新を直列化する
+ */
 const catalogWrites = new Map<string, Promise<void>>();
 
 function updateCatalogFile(
@@ -466,8 +467,7 @@ export function catalogStore(
 /**
  * 既定ではない 1 アカウントのカタログキャッシュを永続化する
  *
- * プロバイダーの項目は
- * 既定アカウント用であり、それ以外のアカウントのスナップショットは `accounts[provider][account]` に個別に保存する
+ * プロバイダーの項目は既定アカウント用であり、それ以外のアカウントのスナップショットは `accounts[provider][account]` に個別に保存する
  * そのため、既定のログインが使えなくても、有効な別アカウントのカタログは再起動やネットワーク障害で失われない
  *
  * @param provider - プロバイダールート

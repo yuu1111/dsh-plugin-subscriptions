@@ -156,7 +156,9 @@ function getKeychainAccountName(): string | undefined {
 	}
 }
 
-/** 既存の未加工データに新しいトークンを反映し、トークンと無関係なフィールドは変更しない */
+/**
+ * 既存の未加工データに新しいトークンを反映し、トークンと無関係なフィールドは変更しない
+ */
 function mergeIntoBlob(
 	existingRaw: string,
 	next: ClaudeSession,

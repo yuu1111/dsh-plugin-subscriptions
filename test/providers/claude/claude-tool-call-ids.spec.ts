@@ -1,17 +1,14 @@
 /**
  * Claude に送るツール呼び出し ID の検証
  *
- * セッションの途中でプロバイダーを切り替えると、
- * 別の経路で生成した呼び出しが Claude のリクエストに含まれる
+ * セッションの途中でプロバイダーを切り替えると、別の経路で生成した呼び出しが Claude のリクエストに含まれる
  *
  * OpenAI Codex が記録する
  * `call_…|fc_…` 形式の ID は Messages API に拒否される
  * （HTTP 400、"tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'"）
- * リクエストを組み立てる際は、受理可能な形式に直して ID の衝突を避け、
- * `tool_result` と `tool_use` の対応を保つ
+ * リクエストを組み立てる際は、受理可能な形式に直して ID の衝突を避け、`tool_result` と `tool_use` の対応を保つ
  *
- * 有効な ID は変更せず、変換した ID も
- * 毎回同じ形式で送信し、キャッシュ済みの接頭部と Claude の思考ブロックの再送を維持する
+ * 有効な ID は変更せず、変換した ID も毎回同じ形式で送信し、キャッシュ済みの接頭部と Claude の思考ブロックの再送を維持する
  * ネットワークは使わない
  */
 
@@ -33,7 +30,9 @@ import type {
 	TranslatableMessage,
 } from "../../../src/translate/resolved.js";
 
-/** Messages API の 400 応答が示す、`tool_use.id` と `tool_result.tool_use_id` に使える形式 */
+/**
+ * Messages API の 400 応答が示す、`tool_use.id` と `tool_result.tool_use_id` に使える形式
+ */
 const ACCEPTED_ID = /^[a-zA-Z0-9_-]+$/;
 const MODEL = "claude-opus-5-5";
 const ADAPTIVE = { type: "adaptive", display: "summarized" };
@@ -104,7 +103,9 @@ function options(): GenerateOptions {
 	};
 }
 
-/** この会話履歴を Claude（サブスクリプション）に送るリクエストと、思考ブロックの対応情報 */
+/**
+ * この会話履歴を Claude（サブスクリプション）に送るリクエストと、思考ブロックの対応情報
+ */
 function claude(messages: readonly TranslatableMessage[]) {
 	return claudeRequest(options(), messages, 32_000, ADAPTIVE);
 }
@@ -113,7 +114,9 @@ function wire(body: Record<string, unknown>): AnthropicMessage[] {
 	return body.messages as AnthropicMessage[];
 }
 
-/** リクエストの `tool_use` ID と `tool_result` の参照を送信順に並べた一覧 */
+/**
+ * リクエストの `tool_use` ID と `tool_result` の参照を送信順に並べた一覧
+ */
 function toolIds(messages: readonly AnthropicMessage[]): {
 	uses: string[];
 	results: string[];
@@ -186,7 +189,9 @@ function withoutCacheMarks(
 	}));
 }
 
-/** Claude の応答 1 件（署名付きの思考ブロックに続くツール呼び出し）をストリームで処理し、Harness と同じ方法で保存する */
+/**
+ * Claude の応答 1 件（署名付きの思考ブロックに続くツール呼び出し）をストリームで処理し、Harness と同じ方法で保存する
+ */
 function claudeAnswer(
 	binding: ThinkingBinding,
 	callId: string,

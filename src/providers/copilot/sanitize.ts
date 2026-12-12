@@ -59,8 +59,7 @@ function createCopilotCallIdNormalizer(
  * Chat Completions のツール呼び出しの `function.arguments` を、JSON オブジェクトを表す有効な文字列にする
  * 有効な文字列はプロンプトキャッシュのバイト列を保つため、そのまま返す
  *
- * 空、空白のみ、形式が不正、
- * またはオブジェクトを表さない場合は `'{}'` に置き換え、Copilot の Gemini/Claude ブリッジで JSON の解析に失敗しないようにする
+ * 空、空白のみ、形式が不正、またはオブジェクトを表さない場合は `'{}'` に置き換え、Copilot の Gemini/Claude ブリッジで JSON の解析に失敗しないようにする
  */
 function normalizeChatToolArguments(raw: unknown): string {
 	if (typeof raw !== "string") {
@@ -85,7 +84,9 @@ function normalizeChatToolArguments(raw: unknown): string {
 	return "{}";
 }
 
-/** コンテンツ部品の配列を変更せず、空または空白のみのテキスト部品を除外する */
+/**
+ * コンテンツ部品の配列を変更せず、空または空白のみのテキスト部品を除外する
+ */
 function filterNonEmptyContentParts(parts: readonly unknown[]): unknown[] {
 	return parts.filter((part) => {
 		if (!isRecord(part)) {
@@ -305,8 +306,7 @@ function regroupToolMessages(
  * Copilot `/chat/completions` のメッセージをリクエスト単位で補正し、呼び出しと結果の対応を整える
  * 保存済みの履歴と、副作用のない `toChatMessages` の変換は変更しない
  *
- * 送信直前に補正することで、
- * プロバイダーをまたいだ履歴（Codex → Copilot Gemini/Claude など）を Copilot ゲートウェイの要件に合わせる
+ * 送信直前に補正することで、プロバイダーをまたいだ履歴（Codex → Copilot Gemini/Claude など）を Copilot ゲートウェイの要件に合わせる
  * 1. 空のテキストしか含まない `assistant`（`tool_calls` なし）および `user` メッセージを除外する
  *    （Responses 由来の無出力を示す `{ type: 'text', text: '' }` ブロックなど）
  * 2. `developer` メッセージを `user` に置き換える
@@ -372,8 +372,7 @@ function collectResponsesCallIds(items: ResponsesRequestInput["input"]): {
 /**
  * 各呼び出しに出力が 1 つだけ対応するようにする
  *
- * 呼び出し元がないか重複している出力を除外し、
- * 出力がない呼び出しの直後には結果不明の出力を挿入する
+ * 呼び出し元がないか重複している出力を除外し、出力がない呼び出しの直後には結果不明の出力を挿入する
  *
  * @param items - 正規化済みの Responses 入力項目
  * @param calls - 呼び出しの ID
@@ -422,8 +421,7 @@ function balanceResponsesItems(
  * `call_id` を `^[a-zA-Z0-9_-]+$` に一致する 64 文字以下の値に補正する
  *
  * 既存の割り当ては変えず、重複も起こさない
- * 出力がない `function_call` の直後に結果不明の `function_call_output` を挿入し、
- * 呼び出し元がないか重複している `function_call_output` を除外する
+ * 出力がない `function_call` の直後に結果不明の `function_call_output` を挿入し、呼び出し元がないか重複している `function_call_output` を除外する
  *
  * @param input - 通信形式に変換した Responses の入力項目
  * @returns 補正し、呼び出しと出力の対応を整えた Responses の入力項目

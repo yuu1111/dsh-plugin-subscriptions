@@ -36,7 +36,9 @@ export const claudeFlow: FlowSpec = {
 	},
 };
 
-/** トークンエンドポイントの応答形式（使用する部分のみ） */
+/**
+ * トークンエンドポイントの応答形式（使用する部分のみ）
+ */
 interface ClaudeTokenResponse {
 	access_token?: string;
 	refresh_token?: string;
@@ -44,7 +46,9 @@ interface ClaudeTokenResponse {
 	scope?: string;
 }
 
-/** 想定した型で返されたトークンのフィールドだけを残す */
+/**
+ * 想定した型で返されたトークンのフィールドだけを残す
+ */
 function parseTokenResponse(value: unknown): ClaudeTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -105,7 +109,9 @@ async function fetchClaudeProfile(
 	}
 }
 
-/** トークン応答からセッションを組み立てる */
+/**
+ * トークン応答からセッションを組み立てる
+ */
 async function claudeSession(
 	tokens: ClaudeTokenResponse,
 	fallbackRefreshToken: string | undefined,

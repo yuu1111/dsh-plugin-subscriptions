@@ -27,7 +27,9 @@ export function codexClientVersion(value = CODEX_CLIENT_VERSION): string {
 	return value;
 }
 
-/** このプラグインが参照する Codex `/models` のエントリー形式（codex-rs の `ModelInfo` の一部） */
+/**
+ * このプラグインが参照する Codex `/models` のエントリー形式（codex-rs の `ModelInfo` の一部）
+ */
 interface CodexWireModel {
 	slug?: string;
 	display_name?: string;
@@ -144,8 +146,7 @@ function parseWireModel(value: unknown): CodexWireModel | undefined {
 /**
  * カタログエントリーが高速ティアに対応しているかを判定する
  *
- * codex-rs の `ModelPreset::supports_fast_mode` と同様に、
- * `service_tiers` に高速ティアの送信用の値と一致する ID があるか、旧形式の `additional_speed_tiers` に "fast" があれば対応とみなす
+ * codex-rs の `ModelPreset::supports_fast_mode` と同様に、`service_tiers` に高速ティアの送信用の値と一致する ID があるか、旧形式の `additional_speed_tiers` に "fast" があれば対応とみなす
  */
 function supportsFastTier(entry: CodexWireModel): boolean {
 	return (

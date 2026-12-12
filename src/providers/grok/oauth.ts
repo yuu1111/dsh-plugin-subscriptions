@@ -109,7 +109,9 @@ export async function grokFlow(): Promise<FlowSpec> {
 	};
 }
 
-/** トークンエンドポイントの応答形式（使用する部分のみ） */
+/**
+ * トークンエンドポイントの応答形式（使用する部分のみ）
+ */
 interface GrokTokenResponse {
 	access_token?: string;
 	refresh_token?: string;
@@ -118,7 +120,9 @@ interface GrokTokenResponse {
 	scope?: string;
 }
 
-/** 想定した型で返されたトークンのフィールドだけを残す */
+/**
+ * 想定した型で返されたトークンのフィールドだけを残す
+ */
 function parseTokenResponse(value: unknown): GrokTokenResponse {
 	if (!isRecord(value)) {
 		return {};
@@ -170,7 +174,9 @@ export function grokTierName(accessToken: string): string | undefined {
 	return GROK_TIER_NAMES[tier] ?? String(tier);
 }
 
-/** ID トークンのクレームから表示用のアカウントを選ぶ */
+/**
+ * ID トークンのクレームから表示用のアカウントを選ぶ
+ */
 function grokAccount(idToken: string | undefined): string | undefined {
 	const payload = idToken === undefined ? undefined : decodeJwtPayload(idToken);
 	const claim =
@@ -181,7 +187,9 @@ function grokAccount(idToken: string | undefined): string | undefined {
 	return typeof claim === "string" && claim.length > 0 ? claim : undefined;
 }
 
-/** トークン応答からセッションを組み立てる */
+/**
+ * トークン応答からセッションを組み立てる
+ */
 function grokSession(
 	tokens: GrokTokenResponse,
 	tokenEndpoint: string,
@@ -217,8 +225,7 @@ function grokSession(
  * xAI のフローに従い、PKCE の検証子に加えて
  * チャレンジも送り返す（グラントはフォームエンコード形式）
  *
- * この処理で 403 が返った場合、
- * X の契約プランに API の OAuth 利用資格がない
+ * この処理で 403 が返った場合、X の契約プランに API の OAuth 利用資格がない
  *
  * @param code - コールバックで受け取った認可コード
  * @param verifier - この認可リクエスト用に生成した PKCE 検証子

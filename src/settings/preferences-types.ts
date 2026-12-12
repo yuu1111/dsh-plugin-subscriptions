@@ -22,7 +22,6 @@ export type SubscriptionTool =
 
 /**
  * クライアントのバンドルで translate からのインポートが不要になるよう、
- * translate/anthropic-cache.ts の `PromptCacheTtl` と同じ設定値をここにも定義する
  */
 
 export const PROMPT_CACHE_TTLS = ["5m", "1h"] as const;

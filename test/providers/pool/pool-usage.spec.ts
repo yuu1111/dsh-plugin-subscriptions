@@ -26,7 +26,9 @@ const OK_USAGE: ProviderUsage = {
 	windows: [{ kind: "session", usedPercent: 10 }],
 };
 
-/** 呼び出しを数え、あらかじめ決めた応答を返す取得関数を 1 つ持つトラッカー */
+/**
+ * 呼び出しを数え、あらかじめ決めた応答を返す取得関数を 1 つ持つトラッカー
+ */
 function trackerOf(
 	fetcher: () => Promise<ProviderUsage>,
 	ttlMs?: number,

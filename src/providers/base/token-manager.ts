@@ -5,7 +5,9 @@
 
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
-/** 更新せずにリクエストに使える、有効期限に余裕のあるセッション */
+/**
+ * 更新せずにリクエストに使える、有効期限に余裕のあるセッション
+ */
 interface TimedSession {
 	accessToken: string;
 	refreshToken: string;
@@ -31,12 +33,10 @@ export interface TokenManagerOptions<S extends TimedSession> {
 /**
  * プロバイダーごとにセッションの有効性を管理する
  *
- * 保存済みのセッションを読み込み、
- * 期限前の更新期間に入った場合は先回りして、401 を受けた場合はその時点で更新する
+ * 保存済みのセッションを読み込み、期限前の更新期間に入った場合は先回りして、401 を受けた場合はその時点で更新する
  * 同時更新では処理中の Promise を共有する
  *
- * 回復不能な更新エラーでは保存済みのセッションを削除し、
- * 再ログインを案内する `INVALID_CREDENTIAL` を返す
+ * 回復不能な更新エラーでは保存済みのセッションを削除し、再ログインを案内する `INVALID_CREDENTIAL` を返す
  *
  * 一時的な失敗では、まだ有効なトークンを使う
  *

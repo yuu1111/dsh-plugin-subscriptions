@@ -55,7 +55,9 @@ interface GoogleTokenResponse {
 	scope?: string;
 }
 
-/** 型が合わないフィールドは取り除き、各呼び出し元で従来どおりフィールド欠落のエラーが発生するようにする */
+/**
+ * 型が合わないフィールドは取り除き、各呼び出し元で従来どおりフィールド欠落のエラーが発生するようにする
+ */
 function parseTokenResponse(value: unknown): GoogleTokenResponse {
 	if (!isRecord(value)) {
 		return {};

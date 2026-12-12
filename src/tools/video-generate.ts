@@ -1,19 +1,3 @@
-/**
- * `video_generate` ツール
- *
- * Grok サブスクリプションの Imagine 動画エンドポイントで動画を生成し、
- * ハーネスのホームディレクトリに MP4 ファイルとして保存する
- * xAI API は非同期で動作する
- *
- * POST `/v1/videos/generations` が `request_id` を返したら、
- * 状態が `pending` でなくなるまで GET `/v1/videos/{request_id}` を繰り返す
- * 生成完了時のレスポンスには有効期限付きの MP4 URL が含まれるため、すぐにダウンロードする
- * 正規の結果は保存先のファイルパス
- *
- * 動画を添付する仕組みがないため、
- * image_generate とは異なり、結果はテキストのみ
- */
-
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
@@ -55,7 +39,10 @@ export const DEFAULT_POLL_INTERVAL_MS = 3_000;
  * 動画生成 1 回の制限時間（送信から完了まで）の既定値
  */
 export const DEFAULT_MAX_WAIT_MS = 10 * 60_000;
-/** xAI が対応する動画の長さの範囲（秒） */
+
+/**
+ * xAI が対応する動画の長さの範囲
+ */
 const DURATION_RANGE = { min: 1, max: 15 } as const;
 
 /**
@@ -83,9 +70,6 @@ export interface VideoGenerateRequestBody {
 
 /**
  * ツール引数からリクエスト本文を組み立てる
- *
- * プロンプトが空でないことと、
- * 動画の長さが範囲内であることは、スキーマ DSL で表現できないためここで検証する
  *
  * @param args - ツール引数
  * @returns リクエストボディ
@@ -128,7 +112,6 @@ export function buildVideoGenerateBody(args: {
 
 /**
  * 送信時のレスポンスからリクエスト ID を取り出す
- * 本文に ID がなければ例外を投げる
  *
  * @param payload - 送信レスポンスの本文
  * @returns リクエスト ID
@@ -169,9 +152,6 @@ function failureDetail(body: Record<string, unknown>): string | undefined {
 
 /**
  * ポーリングレスポンスを 1 件デコードする
- *
- * `done` なのに動画 URL がない場合と、
- * 状態を認識できない場合は、どちらもポーリングを進められないため例外を投げる
  *
  * @param payload - ポーリングレスポンスの本文
  * @returns 解釈済みの状態
@@ -220,18 +200,24 @@ export function videosDirectory(): string {
 	return dshHomePath("plugins", "subscriptions", "videos");
 }
 
-/** 生成動画 1 本に付ける、名前の衝突を避けるためのタイムスタンプ付きファイル名 */
+/**
+ * 生成動画 1 本に付ける、名前の衝突を避けるためのタイムスタンプ付きファイル名
+ */
 function videoFileName(): string {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	return `video-${stamp}-${Math.random().toString(36).slice(2, 8)}.mp4`;
 }
 
-/** ツール呼び出しカードのタイトルに表示するプロンプトの長さを制限する */
+/**
+ * ツール呼び出しカードのタイトルに表示するプロンプトの長さを制限する
+ */
 function truncate(text: string, max = 60): string {
 	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
-/** 中断シグナルに応じて打ち切れる、ポーリング間の待機 */
+/**
+ * 中断シグナルに応じて打ち切れる、ポーリング間の待機
+ */
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	if (ms <= 0) {
 		return Promise.resolve();
@@ -257,14 +243,18 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
-/** 動画生成 1 回が成功したときの正規の出力値 */
+/**
+ * 動画生成 1 回が成功したときの正規の出力値
+ */
 interface VideoGenerateValue {
 	path: string;
 	url: string;
 	duration?: number;
 }
 
-/** 状態を確認するポーリングループへの入力 */
+/**
+ * 状態を確認するポーリングループへの入力
+ */
 interface PollParams {
 	fetchFn: FetchFn;
 	headers: Record<string, string>;

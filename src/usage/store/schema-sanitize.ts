@@ -62,8 +62,7 @@ const END_REASONS: readonly EndReason[] = ["detected", "redemption"];
 /**
  * 許可された集計区分だけを含むモデル別の合計
  *
- * 重複しない 5 区分に加え、
- * Claude に限ってキャッシュ書き込みの保持期間別の 2 区分を含む
+ * 重複しない 5 区分に加え、Claude に限ってキャッシュ書き込みの保持期間別の 2 区分を含む
  *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値

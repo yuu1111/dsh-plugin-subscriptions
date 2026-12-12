@@ -61,8 +61,7 @@ export interface ResponsesUsage {
 /**
  * Responses の使用量を、重複のないハーネスの集計値に変換する
  *
- * キャッシュ済みの入力は
- * `inputTokens` から差し引き、`cacheReadTokens` に計上する
+ * キャッシュ済みの入力は `inputTokens` から差し引き、`cacheReadTokens` に計上する
  *
  * @param usage - `response.completed` で受け取った使用量
  * @returns ハーネス形式のトークン使用量
@@ -86,8 +85,7 @@ export function mapResponsesUsage(usage: ResponsesUsage): TokenUsage {
  * リトライプラグインはリトライ可能なすべてのコードで `providerRetryAfterMs` を使う
  * （`httpLlmError` を参照）
  *
- * この値を渡すと、一律の指数バックオフではなく、
- * 上流が実際に指定した時間だけ待機する
+ * この値を渡すと、一律の指数バックオフではなく、上流が実際に指定した時間だけ待機する
  * @param headers - エラーペイロードに含まれる `headers` メンバー
  *   存在する場合のみ
  * @returns ミリ秒単位の待機時間
@@ -207,8 +205,7 @@ function isStreamResponse(value: unknown): boolean {
  * 失敗ペイロード
  * （`code`、`message`、`error`）は検証しない
  *
- * ゲートウェイが数値の `code` を送っても、
- * 一般的なペイロード形式エラーではなく、実際の失敗を通知する必要がある
+ * ゲートウェイが数値の `code` を送っても、一般的なペイロード形式エラーではなく、実際の失敗を通知する必要がある
  *
  * @param value - パース済みの SSE ペイロード
  * @returns ペイロードが Responses のストリームイベントの型に合致すれば true

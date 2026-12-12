@@ -19,7 +19,9 @@ import type { ProviderId } from "../../core/provider-id.js";
 import type { TokenManagerOptions } from "./token-manager.js";
 import { TokenManager } from "./token-manager.js";
 
-/** トークンマネージャーに必要なセッションの最小構造（`common.ts` と同じ形） */
+/**
+ * トークンマネージャーに必要なセッションの最小構造（`common.ts` と同じ形）
+ */
 interface TimedSession {
 	accessToken: string;
 	refreshToken: string;
@@ -62,7 +64,9 @@ export interface UnionAccountCatalogsOptions {
 	signal?: AbortSignal;
 }
 
-/** プロバイダーが提示した場合に使うカタログの並び順（Codex の `priority`） */
+/**
+ * プロバイダーが提示した場合に使うカタログの並び順（Codex の `priority`）
+ */
 function catalogPriority(model: LlmModelInfo): number {
 	const ranked = model as LlmModelInfo & { priority?: number };
 	return typeof ranked.priority === "number"
@@ -73,8 +77,7 @@ function catalogPriority(model: LlmModelInfo): number {
 /**
  * アカウント別のカタログを統合し、モデル ID ごとに最初の項目を残す
  * 数値の `priority` を持つ項目（Codex のモデル検出結果）は、その値で並べる
- * これにより、2 番目のアカウントにしかない `gpt-5.6-sol` のようなモデルも、
- * 既定アカウントの古いモデルの後ろに追加されず、同世代のモデルと並ぶ
+ * これにより、2 番目のアカウントにしかない `gpt-5.6-sol` のようなモデルも、既定アカウントの古いモデルの後ろに追加されず、同世代のモデルと並ぶ
  *
  * @param accounts - 対象アカウント
  * @param listOne - 1 アカウントのカタログを取得する関数
