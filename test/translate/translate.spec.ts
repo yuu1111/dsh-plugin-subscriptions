@@ -4,10 +4,7 @@ import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
 import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { LlmError, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
-import type {
-	CompatibleContentBlock as ContentBlock,
-	CompatibleMessage as Message,
-} from "../../src/core/compat.js";
+import type { CompatibleMessage } from "../../src/core/compat.js";
 import {
 	CLAUDE_CODE_IDENTITY,
 	cacheControl,
@@ -31,6 +28,7 @@ import type { ResponsesStreamEvent } from "../../src/translate/openai/responses-
 import { ResponsesStreamTranslator } from "../../src/translate/openai/responses-stream.js";
 import {
 	resolveImages,
+	type TranslatableBlock,
 	type TranslatableMessage,
 } from "../../src/translate/resolved.js";
 
@@ -40,10 +38,10 @@ let messageCounter = 0;
  * 凍結されたコンストラクターを使わずに最小限のメッセージを作る
  */
 function message(
-	role: Message["role"],
-	content: ContentBlock[],
+	role: TranslatableMessage["role"],
+	content: TranslatableBlock[],
 	source?: MessageSource,
-): Message {
+): TranslatableMessage {
 	const resolvedSource =
 		source ??
 		(role === "assistant"
@@ -57,7 +55,7 @@ function message(
 	};
 }
 
-function toolCall(id: string, name: string, args: string): ContentBlock {
+function toolCall(id: string, name: string, args: string): TranslatableBlock {
 	return { type: "tool-call", id: ToolCallId(id), name, arguments: args };
 }
 
@@ -65,7 +63,7 @@ function toolResult(
 	callId: string,
 	text: string,
 	isError?: boolean,
-): ContentBlock {
+): TranslatableBlock {
 	return {
 		type: "tool-result",
 		toolCallId: ToolCallId(callId),
@@ -126,16 +124,16 @@ void test("toResponsesInput: text, tool call, and tool result round trip", () =>
 	]);
 });
 
-void test("toResponsesInput: first-class tool-role messages become function outputs", () => {
-	const result: TranslatableMessage = {
+void test("toResponsesInput: first-class tool-role messages become function outputs", async () => {
+	const result: CompatibleMessage = {
 		role: "tool",
 		toolCallId: "call-current",
 		content: [{ type: "text", text: "current result" }],
 	};
-	const messages: TranslatableMessage[] = [
-		message("assistant", [toolCall("call-current", "bash", "{}")]),
-		result,
-	];
+	const messages = await resolveImages(
+		[message("assistant", [toolCall("call-current", "bash", "{}")]), result],
+		undefined,
+	);
 	const { input } = toResponsesInput(messages);
 	assert.deepEqual(input, [
 		{
@@ -167,25 +165,52 @@ void test("toResponsesInput: first-class tool-role messages become function outp
 	});
 });
 
-void test("first-class parallel tool results preserve Claude error flags and call order", () => {
-	const messages: TranslatableMessage[] = [
-		message("assistant", [
-			toolCall("first", "bash", "{}"),
-			toolCall("second", "bash", "{}"),
-		]),
-		{
-			role: "tool",
-			toolCallId: "first",
-			isError: true,
-			content: [{ type: "text", text: "failed" }],
-		},
-		{
-			role: "tool",
-			toolCallId: "second",
-			isError: false,
-			content: [{ type: "text", text: "done" }],
-		},
-	];
+void test("tool results without an association fail instead of dropping their contents", async () => {
+	await assert.rejects(
+		resolveImages(
+			[{ role: "tool", content: [{ type: "text", text: "unpaired" }] }],
+			undefined,
+		),
+		(error: unknown) =>
+			error instanceof LlmError && error.code === "INVALID_REQUEST",
+	);
+	const messages = await resolveImages(
+		[
+			{
+				role: "tool",
+				toolCallId: "",
+				content: [{ type: "text", text: "empty id" }],
+			},
+		],
+		undefined,
+	);
+	assert.deepEqual(toResponsesInput(messages).input, [
+		{ type: "function_call_output", call_id: "", output: "empty id" },
+	]);
+});
+
+void test("first-class parallel tool results preserve Claude error flags and call order", async () => {
+	const messages = await resolveImages(
+		[
+			message("assistant", [
+				toolCall("first", "bash", "{}"),
+				toolCall("second", "bash", "{}"),
+			]),
+			{
+				role: "tool",
+				toolCallId: "first",
+				isError: true,
+				content: [{ type: "text", text: "failed" }],
+			},
+			{
+				role: "tool",
+				toolCallId: "second",
+				isError: false,
+				content: [{ type: "text", text: "done" }],
+			},
+		],
+		undefined,
+	);
 	assert.deepEqual(toAnthropicMessages(messages)[1], {
 		role: "user",
 		content: [
@@ -223,17 +248,30 @@ void test("developer messages from DSH 0.1.7 are not attributed to the assistant
 	]);
 });
 
-void test("toResponsesInput: first-class tool images follow the function output", () => {
-	const input = toResponsesInput([
+void test("toResponsesInput: first-class tool images follow the function output", async () => {
+	const ref: ImageAttachmentRef = {
+		attachmentId: AttachmentId("image-1"),
+		mediaType: "image/png",
+		bytes: 2,
+		width: 1,
+		height: 1,
+	};
+	const resolved = await resolveImages(
+		[
+			{
+				role: "tool",
+				toolCallId: "call-image",
+				content: [
+					{ type: "text", text: "caption" },
+					{ type: "image", attachment: ref },
+				],
+			},
+		],
 		{
-			role: "tool",
-			toolCallId: "call-image",
-			content: [
-				{ type: "text", text: "caption" },
-				{ type: "image", mediaType: "image/png", dataBase64: "aGk=" },
-			],
-		},
-	]).input;
+			readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
+		} as never,
+	);
+	const input = toResponsesInput(resolved).input;
 	assert.deepEqual(
 		input.map((item) => item.type),
 		["function_call_output", "message"],
@@ -243,7 +281,13 @@ void test("toResponsesInput: first-class tool images follow the function output"
 		output && followUp,
 		"output and image follow-up must both be present",
 	);
-	assert.equal(output.output, "caption");
+	assert.equal(output.call_id, "call-image");
+	const prefix =
+		"captionImage reference (for image_generate.referenceImages): ";
+	assert.ok(
+		typeof output.output === "string" && output.output.startsWith(prefix),
+	);
+	assert.deepEqual(JSON.parse(output.output.slice(prefix.length)), ref);
 	assert.equal(
 		(followUp.content as Record<string, unknown>[])[1]?.type,
 		"input_image",
@@ -258,7 +302,7 @@ void test("resolveImages preserves first-class tool call ids", async () => {
 		width: 1,
 		height: 1,
 	};
-	const result: Message = {
+	const result: CompatibleMessage = {
 		role: "tool",
 		toolCallId: "call-image",
 		content: [{ type: "image", attachment: ref }],
@@ -266,7 +310,7 @@ void test("resolveImages preserves first-class tool call ids", async () => {
 	const resolved = await resolveImages([result], {
 		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
 	} as never);
-	assert.equal(resolved[0]?.toolCallId, "call-image");
+	assert.equal(resolved[0]?.content[0]?.type, "tool-result");
 	assert.equal(toResponsesInput(resolved).input[0]?.call_id, "call-image");
 });
 
@@ -515,7 +559,7 @@ void test("imported nested results retain each call's output, errors and attachm
 		width: 1,
 		height: 1,
 	};
-	const history: Message[] = [
+	const history = [
 		message("assistant", [
 			toolCall("outer", "shell", "{}"),
 			toolCall("inner", "read_image", "{}"),
@@ -541,7 +585,7 @@ void test("imported nested results retain each call's output, errors and attachm
 				{ type: "text", text: "after" },
 			],
 		},
-	];
+	] satisfies CompatibleMessage<TranslatableBlock>[];
 	const before = structuredClone(history);
 	const messages = await resolveImages(history, {
 		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
@@ -554,7 +598,9 @@ void test("imported nested results retain each call's output, errors and attachm
 		content: "before inner wrapper after",
 	});
 	assert.equal(results?.[1]?.tool_use_id, "inner");
-	assert.deepEqual((results?.[1]?.content as unknown[])[0], {
+	const inner = results?.[1]?.content;
+	assert.ok(Array.isArray(inner));
+	assert.deepEqual(inner[0], {
 		type: "image",
 		source: { type: "base64", media_type: "image/png", data: "aGk=" },
 	});

@@ -26,10 +26,7 @@ import { claudeRequestBody } from "../../src/providers/claude/request.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { fetchCodexModels } from "../../src/providers/codex/catalog.js";
 import { isCodexPermanentRefreshError } from "../../src/providers/codex/oauth.js";
-import {
-	codexRequestBody,
-	projectCodexMessages,
-} from "../../src/providers/codex/request.js";
+import { codexRequestBody } from "../../src/providers/codex/request.js";
 import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
 import { fetchCopilotModels } from "../../src/providers/copilot/catalog.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
@@ -38,23 +35,30 @@ import { poolKey } from "../../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../src/providers/pool/usage.js";
 import { toResponsesInput } from "../../src/translate/openai/responses.js";
+import {
+	resolveImages,
+	type TranslatableMessage,
+} from "../../src/translate/resolved.js";
 import { requestUrl } from "../support/request-info.js";
 
 const STATIC_CODEX = [{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" }];
 const STATIC_CLAUDE = [{ id: "claude-opus-4-5", name: "Claude Opus 4.5" }];
 const STATIC_GROK = [{ id: "grok-4", name: "Grok 4" }];
 
-void test("Codex projects current harness tool messages into correlated Responses outputs", () => {
-	const messages = projectCodexMessages([
-		{
-			id: MessageId("tool-message"),
-			role: "tool",
-			toolCallId: ToolCallId("call-current"),
-			source: { kind: "tool", callId: ToolCallId("call-current") },
-			content: [{ type: "text", text: "done" }],
-			isError: false,
-		},
-	]);
+void test("Codex projects current harness tool messages into correlated Responses outputs", async () => {
+	const messages = await resolveImages(
+		[
+			{
+				id: MessageId("tool-message"),
+				role: "tool",
+				toolCallId: ToolCallId("call-current"),
+				source: { kind: "tool", callId: ToolCallId("call-current") },
+				content: [{ type: "text", text: "done" }],
+				isError: false,
+			},
+		],
+		undefined,
+	);
 	assert.deepEqual(toResponsesInput(messages).input, [
 		{ type: "function_call_output", call_id: "call-current", output: "done" },
 	]);
@@ -1275,7 +1279,7 @@ function claudeMessage(
 	id: string,
 	role: Exclude<Message["role"], "tool">,
 	text: string,
-): Message {
+): Message & TranslatableMessage {
 	const content = [{ type: "text" as const, text }];
 	if (role === "assistant") {
 		return {
@@ -1297,7 +1301,9 @@ function claudeMessage(
 }
 
 void test("claudeRequestBody ships the cache breakpoints and never exceeds four", () => {
-	const history: Message[] = [claudeMessage("s0", "system", "opening")];
+	const history: (Message & TranslatableMessage)[] = [
+		claudeMessage("s0", "system", "opening"),
+	];
 	for (let turn = 0; turn < 16; turn++) {
 		history.push(claudeMessage(`u${turn}`, "user", `q${turn}`));
 		history.push(claudeMessage(`a${turn}`, "assistant", `r${turn}`));
@@ -1351,8 +1357,10 @@ void test("claudeRequestBody ships the cache breakpoints and never exceeds four"
 /**
  * リクエストにブレークポイントを 4 つすべて配置できる長さの会話履歴
  */
-function claudeHistory(turns: number): Message[] {
-	const history: Message[] = [claudeMessage("s0", "system", "opening")];
+function claudeHistory(turns: number): (Message & TranslatableMessage)[] {
+	const history: (Message & TranslatableMessage)[] = [
+		claudeMessage("s0", "system", "opening"),
+	];
 	for (let turn = 0; turn < turns; turn++) {
 		history.push(claudeMessage(`u${turn}`, "user", `q${turn}`));
 		history.push(claudeMessage(`a${turn}`, "assistant", `r${turn}`));
@@ -1547,7 +1555,9 @@ void test("the plugin Config accepts 5m and 1h for claudePromptCacheTtl, default
 });
 
 void test("claudeRequestBody omits tools, thinking and effort when the request carries none", () => {
-	const history: Message[] = [claudeMessage("u0", "user", "hi")];
+	const history: (Message & TranslatableMessage)[] = [
+		claudeMessage("u0", "user", "hi"),
+	];
 	const body = claudeRequestBody(
 		{ provider: "claude", model: "claude-opus-5", messages: history },
 		history,

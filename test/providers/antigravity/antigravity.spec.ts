@@ -8,10 +8,7 @@ import type {
 import { MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
-import type {
-	CompatibleMessage,
-	CompatibleContentBlock as ContentBlock,
-} from "../../../src/core/compat.js";
+import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";
 import { noop, noopAsync } from "../../../src/core/noop.js";
 import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
@@ -38,7 +35,11 @@ import {
 	streamAntigravity,
 } from "../../../src/translate/antigravity/stream.js";
 import { toAntigravityRequest } from "../../../src/translate/antigravity/translate.js";
-import type { TranslatableMessage } from "../../../src/translate/resolved.js";
+import {
+	resolveImages,
+	type TranslatableBlock,
+	type TranslatableMessage,
+} from "../../../src/translate/resolved.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
@@ -102,10 +103,10 @@ function firstDeclaration(payload: ReturnType<typeof toAntigravityRequest>) {
 }
 
 function message(
-	role: Message["role"],
-	content: ContentBlock[],
+	role: TranslatableMessage["role"],
+	content: TranslatableBlock[],
 	source?: Message["source"],
-): CompatibleMessage {
+): TranslatableMessage {
 	return {
 		id: MessageId(`m-${Math.random().toString(36).slice(2)}`),
 		role,
@@ -398,22 +399,25 @@ void test("request conversion carries system, images, tools, tool results, and s
 	assert.equal(image?.inlineData?.data, "aGVsbG8=");
 });
 
-void test("first-class harness tool messages become correlated function responses", () => {
-	const messages: TranslatableMessage[] = [
-		message("assistant", [
+void test("first-class harness tool messages become correlated function responses", async () => {
+	const messages = await resolveImages(
+		[
+			message("assistant", [
+				{
+					type: "tool-call",
+					id: ToolCallId("current-call"),
+					name: "bash",
+					arguments: "{}",
+				},
+			]),
 			{
-				type: "tool-call",
-				id: ToolCallId("current-call"),
-				name: "bash",
-				arguments: "{}",
+				role: "tool",
+				toolCallId: "current-call",
+				content: [{ type: "text", text: "done" }],
 			},
-		]),
-		{
-			role: "tool",
-			toolCallId: "current-call",
-			content: [{ type: "text", text: "done" }],
-		},
-	];
+		],
+		undefined,
+	);
 	const parts = toAntigravityRequest(
 		options([]),
 		messages,
@@ -426,14 +430,14 @@ void test("first-class harness tool messages become correlated function response
 	});
 });
 
-void test("failed tool results preserve their error flag in current and legacy histories", () => {
+void test("failed tool results preserve their error flag in current and legacy histories", async () => {
 	for (const text of [
 		"permission denied",
 		'{"error":"denied","isError":false}',
 		'["denied"]',
 	]) {
 		const content = [{ type: "text" as const, text }];
-		const results: TranslatableMessage[] = [
+		const results: CompatibleMessage[] = [
 			{ role: "tool", toolCallId: "failed-call", isError: true, content },
 			{
 				role: "user",
@@ -448,7 +452,7 @@ void test("failed tool results preserve their error flag in current and legacy h
 			},
 		];
 		for (const result of results) {
-			const messages = [
+			const history = [
 				message("assistant", [
 					{
 						type: "tool-call",
@@ -459,6 +463,7 @@ void test("failed tool results preserve their error flag in current and legacy h
 				]),
 				result,
 			];
+			const messages = await resolveImages(history, undefined);
 			const parts = toAntigravityRequest(
 				options([]),
 				messages,

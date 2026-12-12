@@ -47,7 +47,7 @@ import type {
 	AnthropicMessage,
 	ThinkingBinding,
 } from "../../../src/translate/anthropic/types.js";
-import type { TranslatableMessage } from "../../../src/translate/resolved.js";
+import { resolveImages } from "../../../src/translate/resolved.js";
 
 const MODEL = "claude-opus-5-5";
 const ADAPTIVE = { type: "adaptive", display: "summarized" };
@@ -87,10 +87,14 @@ function options(messages: Message[], shape: Shape = {}): GenerateOptions {
 /**
  * この会話履歴からプラグインが送るリクエストと、その対応情報
  */
-function build(messages: Message[], shape: Shape = {}, replayThinking = true) {
+async function build(
+	messages: Message[],
+	shape: Shape = {},
+	replayThinking = true,
+) {
 	return claudeRequest(
 		options(messages, shape),
-		messages as TranslatableMessage[],
+		await resolveImages(messages, undefined),
 		32_000,
 		ADAPTIVE,
 		undefined,
@@ -266,10 +270,10 @@ function sentThinking(body: Record<string, unknown>): string[] {
  * 会話履歴に追記するツールループで実際のリクエスト組み立て処理を使い、各ステップの応答をそのリクエストとの対応情報付きで生成する
  * @returns 会話履歴、各ステップの署名、最後のリクエスト
  */
-function toolLoop(steps: number, shape: Shape = {}) {
+async function toolLoop(steps: number, shape: Shape = {}) {
 	const history: Message[] = [user("fix the failing test")];
 	const signatures: string[][] = [];
-	let request = build(history, shape);
+	let request = await build(history, shape);
 	for (let step = 0; step < steps; step++) {
 		const { events, signatures: produced } = responseEvents({
 			thinking: [`step ${step}: I will run check ${step}`],
@@ -281,7 +285,7 @@ function toolLoop(steps: number, shape: Shape = {}) {
 			respond(request.binding, events, shape.model ?? MODEL),
 			toolResult(`toolu_${step}`, `ok ${step}`),
 		);
-		request = build(history, shape);
+		request = await build(history, shape);
 	}
 	return { history, signatures, request };
 }
@@ -373,8 +377,8 @@ void test("translator: a thinking block closed by message_stop still records its
 	);
 });
 
-void test("append-only tool loop: every step replays the whole unbroken run of signed thinking, in place", () => {
-	const { signatures, request, history } = toolLoop(4);
+void test("append-only tool loop: every step replays the whole unbroken run of signed thinking, in place", async () => {
+	const { signatures, request, history } = await toolLoop(4);
 	assert.deepEqual(sentThinking(request.body), signatures.flat());
 	assert.equal(request.replayedThinking, 4);
 	const assistant = defined(
@@ -391,14 +395,17 @@ void test("append-only tool loop: every step replays the whole unbroken run of s
 		signature: signatures[0]?.[0],
 	});
 	history.push(user("now also update the docs"));
-	assert.deepEqual(sentThinking(build(history).body), signatures.flat());
+	assert.deepEqual(
+		sentThinking((await build(history)).body),
+		signatures.flat(),
+	);
 });
 
-void test("cache marks never change what is replayed (they are not part of the prefix)", () => {
-	const { history, signatures } = toolLoop(3);
+void test("cache marks never change what is replayed (they are not part of the prefix)", async () => {
+	const { history, signatures } = await toolLoop(3);
 	const fiveMinutes = claudeRequest(
 		options(history),
-		history as TranslatableMessage[],
+		await resolveImages(history, undefined),
 		32_000,
 		ADAPTIVE,
 		undefined,
@@ -406,7 +413,7 @@ void test("cache marks never change what is replayed (they are not part of the p
 	);
 	const oneHour = claudeRequest(
 		options(history),
-		history as TranslatableMessage[],
+		await resolveImages(history, undefined),
 		32_000,
 		ADAPTIVE,
 		undefined,
@@ -416,17 +423,19 @@ void test("cache marks never change what is replayed (they are not part of the p
 	assert.deepEqual(sentThinking(oneHour.body), signatures.flat());
 });
 
-void test("reordering tools does not invalidate thinking (the API compares tools as a set)", () => {
-	const { history, signatures } = toolLoop(2);
+void test("reordering tools does not invalidate thinking (the API compares tools as a set)", async () => {
+	const { history, signatures } = await toolLoop(2);
 	assert.deepEqual(
-		sentThinking(build(history, { tools: [...TOOLS].reverse() }).body),
+		sentThinking((await build(history, { tools: [...TOOLS].reverse() })).body),
 		signatures.flat(),
 	);
 });
 
-void test("a changed system prompt drops all replayed thinking but keeps the history", () => {
-	const { history } = toolLoop(3);
-	const request = build(history, { system: "You are a careful coding agent." });
+void test("a changed system prompt drops all replayed thinking but keeps the history", async () => {
+	const { history } = await toolLoop(3);
+	const request = await build(history, {
+		system: "You are a careful coding agent.",
+	});
 	assert.deepEqual(sentThinking(request.body), []);
 	assert.equal(request.replayedThinking, 0);
 	const blocks = wireOf(request.body).flatMap((message) => message.content);
@@ -442,8 +451,8 @@ void test("a changed system prompt drops all replayed thinking but keeps the his
 	);
 });
 
-void test("adding, removing or editing a tool drops all replayed thinking", () => {
-	const { history } = toolLoop(2);
+void test("adding, removing or editing a tool drops all replayed thinking", async () => {
+	const { history } = await toolLoop(2);
 	const added = [
 		...TOOLS,
 		{
@@ -469,19 +478,19 @@ void test("adding, removing or editing a tool drops all replayed thinking", () =
 			: tool,
 	);
 	for (const tools of [added, TOOLS.slice(1), edited, schema]) {
-		assert.deepEqual(sentThinking(build(history, { tools }).body), []);
+		assert.deepEqual(sentThinking((await build(history, { tools })).body), []);
 	}
 });
 
-void test("replacing an earlier user message drops every thinking block after it", () => {
-	const { history } = toolLoop(3);
+void test("replacing an earlier user message drops every thinking block after it", async () => {
+	const { history } = await toolLoop(3);
 	const changed = structuredClone(history);
 	changed[0] = user("replacement summary");
-	assert.deepEqual(sentThinking(build(changed).body), []);
+	assert.deepEqual(sentThinking((await build(changed)).body), []);
 });
 
-void test("the reviewer reproduction: an edited first message no longer carries the old signature", () => {
-	const first = build([user("original prompt")]);
+void test("the reviewer reproduction: an edited first message no longer carries the old signature", async () => {
+	const first = await build([user("original prompt")]);
 	const assistant = respond(
 		first.binding,
 		responseEvents({ thinking: ["summary"], text: "answer" }).events,
@@ -489,7 +498,7 @@ void test("the reviewer reproduction: an edited first message no longer carries 
 	const history = [user("original prompt"), assistant];
 	const body = claudeRequestBody(
 		options(history),
-		history as TranslatableMessage[],
+		await resolveImages(history, undefined),
 		32_000,
 		ADAPTIVE,
 	);
@@ -500,42 +509,42 @@ void test("the reviewer reproduction: an edited first message no longer carries 
 	(firstChanged.content[0] as { text: string }).text = "replacement summary";
 	const edited = claudeRequestBody(
 		options(changed),
-		changed as TranslatableMessage[],
+		await resolveImages(changed, undefined),
 		32_000,
 		ADAPTIVE,
 	);
 	assert.deepEqual(sentThinking(edited), []);
 });
 
-void test("a shortened earlier tool result (pruning) keeps the thinking before it and drops the thinking after it", () => {
-	const { history, signatures } = toolLoop(4);
+void test("a shortened earlier tool result (pruning) keeps the thinking before it and drops the thinking after it", async () => {
+	const { history, signatures } = await toolLoop(4);
 	const pruned = structuredClone(history);
 	pruned[4] = toolResult("toolu_1", "ok [... tool result middle pruned ...]");
-	assert.deepEqual(sentThinking(build(pruned).body), [
+	assert.deepEqual(sentThinking((await build(pruned)).body), [
 		signatures[0]?.[0],
 		signatures[1]?.[0],
 	]);
 });
 
-void test("compaction: a rewritten head drops the thinking of the retained tail", () => {
-	const { history } = toolLoop(4);
+void test("compaction: a rewritten head drops the thinking of the retained tail", async () => {
+	const { history } = await toolLoop(4);
 	const compacted: Message[] = [
 		user("<compacted-summary>ran checks 0-2</compacted-summary>"),
 		...history.slice(7),
 	];
-	assert.deepEqual(sentThinking(build(compacted).body), []);
-	const request = build(compacted);
+	assert.deepEqual(sentThinking((await build(compacted)).body), []);
+	const request = await build(compacted);
 	const { events, signatures } = responseEvents({
 		thinking: ["after compaction"],
 		text: "Continuing.",
 		tool: { id: "toolu_9", input: "{}" },
 	});
 	compacted.push(respond(request.binding, events), toolResult("toolu_9", "ok"));
-	assert.deepEqual(sentThinking(build(compacted).body), signatures);
+	assert.deepEqual(sentThinking((await build(compacted)).body), signatures);
 });
 
-void test("a stored response whose own content changed is not replayed", () => {
-	const { history, signatures } = toolLoop(3);
+void test("a stored response whose own content changed is not replayed", async () => {
+	const { history, signatures } = await toolLoop(3);
 	const edited = structuredClone(history);
 	const content = edited[5]?.content as { type: string; text?: string }[];
 	const text = defined(
@@ -543,30 +552,30 @@ void test("a stored response whose own content changed is not replayed", () => {
 		"text block is missing",
 	);
 	text.text = "Running something else.";
-	assert.deepEqual(sentThinking(build(edited).body), [
+	assert.deepEqual(sentThinking((await build(edited)).body), [
 		signatures[0]?.[0],
 		signatures[1]?.[0],
 	]);
 });
 
-void test("an unsigned block ends the run: only the blocks after it are replayed", () => {
-	const { history, signatures } = toolLoop(4);
+void test("an unsigned block ends the run: only the blocks after it are replayed", async () => {
+	const { history, signatures } = await toolLoop(4);
 	const gapped = structuredClone(history);
 	const source = gapped[3]?.source as { replayState?: unknown };
 	delete source.replayState;
-	assert.deepEqual(sentThinking(build(gapped).body), [
+	assert.deepEqual(sentThinking((await build(gapped)).body), [
 		signatures[2]?.[0],
 		signatures[3]?.[0],
 	]);
 });
 
-void test("new thinking produced while an old block was left out is never followed by that old block again", () => {
-	const { history, signatures } = toolLoop(2);
+void test("new thinking produced while an old block was left out is never followed by that old block again", async () => {
+	const { history, signatures } = await toolLoop(2);
 	const withoutNewest = structuredClone(history);
 	const kept = withoutNewest[3]?.source as { replayState?: unknown };
 	const savedState = kept.replayState;
 	delete kept.replayState;
-	const request = build(withoutNewest);
+	const request = await build(withoutNewest);
 	assert.deepEqual(sentThinking(request.body), [signatures[0]?.[0]]);
 	const { events, signatures: fresh } = responseEvents({
 		thinking: ["step 2 after a gap"],
@@ -578,7 +587,7 @@ void test("new thinking produced while an old block was left out is never follow
 		toolResult("toolu_2", "ok"),
 	);
 	kept.replayState = savedState;
-	const restored = sentThinking(build(withoutNewest).body);
+	const restored = sentThinking((await build(withoutNewest)).body);
 	assert.deepEqual(
 		restored,
 		[signatures[0]?.[0], fresh[0]],
@@ -586,8 +595,8 @@ void test("new thinking produced while an old block was left out is never follow
 	);
 });
 
-void test("several thinking blocks in one response replay together, in order", () => {
-	const request = build([user("q")]);
+void test("several thinking blocks in one response replay together, in order", async () => {
+	const request = await build([user("q")]);
 	const { events, signatures } = responseEvents({
 		thinking: ["first thought", "second thought"],
 		text: "Done.",
@@ -598,11 +607,11 @@ void test("several thinking blocks in one response replay together, in order", (
 		respond(request.binding, events),
 		toolResult("toolu_1", "ok"),
 	];
-	assert.deepEqual(sentThinking(build(history).body), signatures);
+	assert.deepEqual(sentThinking((await build(history)).body), signatures);
 });
 
-void test("redacted thinking goes back verbatim and takes part in the run", () => {
-	const request = build([user("q")]);
+void test("redacted thinking goes back verbatim and takes part in the run", async () => {
+	const request = await build([user("q")]);
 	const { events } = responseEvents({
 		redacted: "ENCRYPTED",
 		text: "Done.",
@@ -613,24 +622,24 @@ void test("redacted thinking goes back verbatim and takes part in the run", () =
 		respond(request.binding, events),
 		toolResult("toolu_9", "ok"),
 	];
-	const body = build(history).body;
+	const body = (await build(history)).body;
 	assert.deepEqual(wireOf(body)[1]?.content[0], {
 		type: "redacted_thinking",
 		data: "ENCRYPTED",
 	});
 	assert.deepEqual(
-		sentThinking(build(history, { system: "changed" }).body),
+		sentThinking((await build(history, { system: "changed" })).body),
 		[],
 	);
 });
 
-void test("thinking from another model or route is never sent", () => {
-	const { history } = toolLoop(2);
+void test("thinking from another model or route is never sent", async () => {
+	const { history } = await toolLoop(2);
 	for (const shape of [
 		{ model: "claude-sonnet-5-5" },
 		{ provider: "antigravity" },
 	] satisfies Shape[]) {
-		const body = build(history, shape).body;
+		const body = (await build(history, shape)).body;
 		assert.deepEqual(sentThinking(body), [], JSON.stringify(shape));
 		assert.ok(
 			wireOf(body)
@@ -640,7 +649,7 @@ void test("thinking from another model or route is never sent", () => {
 	}
 });
 
-void test("history from earlier builds (no binding) and foreign envelopes replay nothing", () => {
+void test("history from earlier builds (no binding) and foreign envelopes replay nothing", async () => {
 	const legacy: Message = {
 		id: MessageId("legacy"),
 		role: "assistant",
@@ -686,22 +695,22 @@ void test("history from earlier builds (no binding) and foreign envelopes replay
 	};
 	for (const message of [legacy, foreign, misaligned]) {
 		assert.deepEqual(
-			sentThinking(build([user("q"), message, user("more")]).body),
+			sentThinking((await build([user("q"), message, user("more")])).body),
 			[],
 		);
 	}
-	const { history } = toolLoop(1);
+	const { history } = await toolLoop(1);
 	assert.equal(
-		toAnthropicMessages(history as TranslatableMessage[])
+		toAnthropicMessages(await resolveImages(history, undefined))
 			.flatMap((message) => message.content)
 			.some((block) => block.type === "thinking"),
 		false,
 	);
 });
 
-void test("after a refused replay, the response records the reset and older thinking is never resent", () => {
-	const { history, signatures } = toolLoop(3);
-	const fallback = build(history, {}, false);
+void test("after a refused replay, the response records the reset and older thinking is never resent", async () => {
+	const { history, signatures } = await toolLoop(3);
+	const fallback = await build(history, {}, false);
 	assert.deepEqual(sentThinking(fallback.body), []);
 	assert.equal(fallback.binding.reset, true);
 	const { events, signatures: fresh } = responseEvents({
@@ -710,10 +719,10 @@ void test("after a refused replay, the response records the reset and older thin
 		tool: { id: "toolu_7", input: "{}" },
 	});
 	history.push(respond(fallback.binding, events), toolResult("toolu_7", "ok"));
-	assert.deepEqual(sentThinking(build(history).body), fresh);
+	assert.deepEqual(sentThinking((await build(history)).body), fresh);
 	assert.equal(signatures.length, 3);
-	const quiet = toolLoop(2);
-	const quietFallback = build(quiet.history, {}, false);
+	const quiet = await toolLoop(2);
+	const quietFallback = await build(quiet.history, {}, false);
 	quiet.history.push(
 		respond(quietFallback.binding, responseEvents({ text: "plain" }).events),
 	);
@@ -723,7 +732,7 @@ void test("after a refused replay, the response records the reset and older thin
 		quietSource.kind === "model" && quietSource.replayState !== undefined,
 		"the reset is recorded",
 	);
-	assert.deepEqual(sentThinking(build(quiet.history).body), []);
+	assert.deepEqual(sentThinking((await build(quiet.history)).body), []);
 });
 
 void test("isRefusedThinkingError recognises signature and prefix refusals only", () => {
@@ -872,7 +881,7 @@ for (const mode of ["independent", "pool"] as const) {
 			): AsyncIterable<StreamChunk> {
 				const built = claudeRequest(
 					request,
-					request.messages as TranslatableMessage[],
+					await resolveImages(request.messages, undefined),
 					32_000,
 					ADAPTIVE,
 				);
@@ -1027,8 +1036,8 @@ for (const mode of ["independent", "pool"] as const) {
 	});
 }
 
-void test("dropping a thinking-only assistant message omits empty content and keeps role alternation valid", () => {
-	const first = build([user("first question")]);
+void test("dropping a thinking-only assistant message omits empty content and keeps role alternation valid", async () => {
+	const first = await build([user("first question")]);
 	const thinkingOnly = respond(
 		first.binding,
 		responseEvents({ thinking: ["ran out of tokens before answering"] }).events,
@@ -1038,7 +1047,7 @@ void test("dropping a thinking-only assistant message omits empty content and ke
 		thinkingOnly,
 		user("try again"),
 	];
-	const changed = build(history, { system: "changed system prompt" });
+	const changed = await build(history, { system: "changed system prompt" });
 	assert.deepEqual(sentThinking(changed.body), []);
 	const wire = wireOf(changed.body);
 	assert.equal(
@@ -1054,12 +1063,14 @@ void test("dropping a thinking-only assistant message omits empty content and ke
 	});
 	history.push(respond(changed.binding, events), user("follow-up"));
 	assert.deepEqual(
-		sentThinking(build(history, { system: "changed system prompt" }).body),
+		sentThinking(
+			(await build(history, { system: "changed system prompt" })).body,
+		),
 		signatures,
 	);
 });
 
-void test("deferred tools and thinking replay compose cleanly", () => {
+void test("deferred tools and thinking replay compose cleanly", async () => {
 	const deferredTools: ToolSchema[] = [
 		...TOOLS,
 		{
@@ -1070,7 +1081,7 @@ void test("deferred tools and thinking replay compose cleanly", () => {
 	];
 	const first = claudeRequest(
 		options([user("check docs")], { tools: deferredTools }),
-		[user("check docs")] as TranslatableMessage[],
+		await resolveImages([user("check docs")], undefined),
 		32_000,
 		ADAPTIVE,
 		undefined,
@@ -1096,7 +1107,7 @@ void test("deferred tools and thinking replay compose cleanly", () => {
 	];
 	const same = claudeRequest(
 		options(history, { tools: deferredTools }),
-		history as TranslatableMessage[],
+		await resolveImages(history, undefined),
 		32_000,
 		ADAPTIVE,
 		undefined,
@@ -1107,7 +1118,7 @@ void test("deferred tools and thinking replay compose cleanly", () => {
 	assert.deepEqual(sentThinking(same.body), signatures);
 	const changed = claudeRequest(
 		options(history, { tools: deferredTools }),
-		history as TranslatableMessage[],
+		await resolveImages(history, undefined),
 		32_000,
 		ADAPTIVE,
 		undefined,

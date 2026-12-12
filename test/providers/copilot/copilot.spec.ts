@@ -53,6 +53,7 @@ import { toChatMessages } from "../../../src/translate/openai/chat-completions-m
 import type { ReasoningReplayItem } from "../../../src/translate/openai/responses.js";
 import type { ResponsesStreamEvent } from "../../../src/translate/openai/responses-events.js";
 import { streamResponses } from "../../../src/translate/openai/responses-stream.js";
+import { resolveImages } from "../../../src/translate/resolved.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
@@ -1949,73 +1950,76 @@ void test("sanitizeCopilotChatMessages preserves already-valid histories byte-id
 	assert.deepEqual(valid, snapshot, "input history must not be mutated");
 });
 
-void test("sanitizeCopilotChatMessages regroups spliced context injections after contiguous tool results", () => {
-	const messages = toChatMessages([
-		{ role: "user", content: [{ type: "text", text: "check repo" }] },
-		{
-			role: "assistant",
-			content: [
-				{
-					type: "tool-call",
-					id: ToolCallId("call-1"),
-					name: "read",
-					arguments: '{"path":"a"}',
-				},
-				{
-					type: "tool-call",
-					id: ToolCallId("call-2"),
-					name: "read",
-					arguments: '{"path":"b"}',
-				},
-			],
-		},
-		{
-			role: "tool",
-			toolCallId: "call-1",
-			content: [{ type: "text", text: "contents-a" }],
-		},
-		{
-			role: "user",
-			content: [{ type: "text", text: "Context injection goal" }],
-		},
-		{
-			role: "user",
-			content: [
-				{
-					type: "text",
-					text: "Context injection model-selection gemini-4-hydrogen → claude-sonnet-5.5",
-				},
-			],
-		},
-		{
-			role: "tool",
-			toolCallId: "call-2",
-			content: [{ type: "text", text: "contents-b" }],
-		},
-		{
-			role: "assistant",
-			content: [
-				{
-					type: "tool-call",
-					id: ToolCallId("call-3"),
-					name: "bash",
-					arguments: "{}",
-				},
-			],
-		},
-		{
-			role: "user",
-			content: [
-				{ type: "text", text: "spliced notice before legacy tool result" },
-				{
-					type: "tool-result",
-					toolCallId: ToolCallId("call-3"),
-					content: [{ type: "text", text: "ok" }],
-				},
-			],
-		},
-	]);
-	const sanitized = sanitizeCopilotChatMessages(messages);
+void test("sanitizeCopilotChatMessages regroups spliced context injections after contiguous tool results", async () => {
+	const history = await resolveImages(
+		[
+			{ role: "user", content: [{ type: "text", text: "check repo" }] },
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						id: ToolCallId("call-1"),
+						name: "read",
+						arguments: '{"path":"a"}',
+					},
+					{
+						type: "tool-call",
+						id: ToolCallId("call-2"),
+						name: "read",
+						arguments: '{"path":"b"}',
+					},
+				],
+			},
+			{
+				role: "tool",
+				toolCallId: "call-1",
+				content: [{ type: "text", text: "contents-a" }],
+			},
+			{
+				role: "user",
+				content: [{ type: "text", text: "Context injection goal" }],
+			},
+			{
+				role: "user",
+				content: [
+					{
+						type: "text",
+						text: "Context injection model-selection gemini-4-hydrogen → claude-sonnet-5.5",
+					},
+				],
+			},
+			{
+				role: "tool",
+				toolCallId: "call-2",
+				content: [{ type: "text", text: "contents-b" }],
+			},
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						id: ToolCallId("call-3"),
+						name: "bash",
+						arguments: "{}",
+					},
+				],
+			},
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "spliced notice before legacy tool result" },
+					{
+						type: "tool-result",
+						toolCallId: ToolCallId("call-3"),
+						content: [{ type: "text", text: "ok" }],
+					},
+				],
+			},
+		],
+		undefined,
+	);
+	const sanitized = sanitizeCopilotChatMessages(toChatMessages(history));
 	assert.deepEqual(
 		sanitized.map(
 			(entry) =>

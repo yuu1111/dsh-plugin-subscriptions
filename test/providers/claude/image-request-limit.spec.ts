@@ -11,7 +11,10 @@ import {
 	CLAUDE_IMAGE_LIMIT,
 	CLAUDE_REQUEST_IMAGE_BUDGET,
 } from "../../../src/providers/claude/request.js";
-import type { TranslatableMessage } from "../../../src/translate/resolved.js";
+import type {
+	ResolvedImagePart,
+	TranslatableMessage,
+} from "../../../src/translate/resolved.js";
 import {
 	imageRequestTarget,
 	requiredImageOffloadCount,
@@ -475,23 +478,19 @@ void test("Claude turns send images within the 2000px many-image limit (#110)", 
 /**
  * 指定された base64 の長さごとにインライン画像を 1 件含む、解決済みのユーザーターン
  */
-function firstResolvedContent(
-	...lengths: number[]
-): TranslatableMessage["content"] {
-	const [first] = resolvedImages(...lengths);
-	assert.ok(first);
-	return first.content;
+function firstResolvedContent(...lengths: number[]): ResolvedImagePart[] {
+	return lengths.map((length) => ({
+		type: "image",
+		mediaType: "image/png",
+		dataBase64: "A".repeat(length),
+	}));
 }
 
 function resolvedImages(...lengths: number[]): TranslatableMessage[] {
 	return [
 		{
 			role: "user",
-			content: lengths.map((length) => ({
-				type: "image",
-				mediaType: "image/png",
-				dataBase64: "A".repeat(length),
-			})),
+			content: firstResolvedContent(...lengths),
 		},
 	];
 }

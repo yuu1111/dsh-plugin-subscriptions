@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, ToolCallId } from "@deepseek-ai/dsh-llm";
+import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { toAnthropicMessages } from "../../../src/translate/anthropic/messages.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
@@ -10,9 +11,10 @@ import type {
 	AnthropicMessage,
 	ThinkingBinding,
 } from "../../../src/translate/anthropic/types.js";
-import type {
-	TranslatableBlock,
-	TranslatableMessage,
+import {
+	resolveImages,
+	type TranslatableBlock,
+	type TranslatableMessage,
 } from "../../../src/translate/resolved.js";
 
 /**
@@ -64,16 +66,16 @@ function call(id: string, args = '{"cmd":"ls"}'): TranslatableBlock {
 	};
 }
 
-/**
- * 現在の DSH が保存する形式のツール結果
- *
- * ツールロールのメッセージ内の 2 箇所に呼び出し ID を持つ
- */
 function toolMessage(id: string, text: string): TranslatableMessage {
 	return {
-		role: "tool",
-		toolCallId: id,
-		content: [{ type: "text", text }],
+		role: "user",
+		content: [
+			{
+				type: "tool-result",
+				toolCallId: ToolCallId(id),
+				content: [{ type: "text", text }],
+			},
+		],
 		source: { kind: "tool", callId: ToolCallId(id) },
 	};
 }
@@ -274,7 +276,7 @@ void test('switching from OpenAI Codex to Claude: a "|" tool-call id goes out as
 	assert.deepEqual(claude(history).body, claude(history).body);
 });
 
-void test("every tool-result history format answers its normalized tool_use", () => {
+void test("every tool-result history format answers its normalized tool_use", async () => {
 	const ids = [
 		codexCallId(1),
 		codexCallId(2),
@@ -282,10 +284,15 @@ void test("every tool-result history format answers its normalized tool_use", ()
 		codexCallId(4),
 		codexCallId(5),
 	] as const;
-	const history: TranslatableMessage[] = [
+	const history: (CompatibleMessage | TranslatableMessage)[] = [
 		user("go"),
 		codexTurn([call(ids[0]), call(ids[1])]),
-		toolMessage(ids[0], "first"),
+		{
+			role: "tool",
+			toolCallId: ids[0],
+			content: [{ type: "text", text: "first" }],
+			source: { kind: "tool", callId: ToolCallId(ids[1]) },
+		},
 		{
 			role: "tool",
 			tool_call_id: ids[1],
@@ -314,7 +321,8 @@ void test("every tool-result history format answers its normalized tool_use", ()
 		toolMessage(ids[4], "fifth"),
 		user("summarize"),
 	];
-	const messages = withoutCacheMarks(wire(claude(history).body));
+	const resolved = await resolveImages(history, undefined);
+	const messages = withoutCacheMarks(wire(claude(resolved).body));
 	assertAccepted(messages);
 	assertPaired(messages);
 	const { uses, results } = toolIds(messages);

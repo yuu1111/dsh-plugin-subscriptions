@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { LlmError, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
-import type {
-	CompatibleContentBlock as ContentBlock,
-	CompatibleMessage as Message,
-} from "../../src/core/compat.js";
 import type { ChatCompletionsStreamEvent } from "../../src/translate/openai/chat-completions.js";
 import {
 	ChatCompletionsStreamTranslator,
@@ -16,7 +12,10 @@ import {
 	toChatMessages,
 	toChatTools,
 } from "../../src/translate/openai/chat-completions-messages.js";
-import type { TranslatableMessage } from "../../src/translate/resolved.js";
+import type {
+	TranslatableBlock,
+	TranslatableMessage,
+} from "../../src/translate/resolved.js";
 import { drain as drainStream } from "../support/drain.js";
 
 let messageCounter = 0;
@@ -25,10 +24,10 @@ let messageCounter = 0;
  * 凍結されたコンストラクターを使わずに最小限のメッセージを作る
  */
 function message(
-	role: Message["role"],
-	content: ContentBlock[],
+	role: TranslatableMessage["role"],
+	content: TranslatableBlock[],
 	source?: MessageSource,
-): Message {
+): TranslatableMessage {
 	const resolvedSource =
 		source ??
 		(role === "assistant"
@@ -42,11 +41,11 @@ function message(
 	};
 }
 
-function toolCall(id: string, name: string, args: string): ContentBlock {
+function toolCall(id: string, name: string, args: string): TranslatableBlock {
 	return { type: "tool-call", id: ToolCallId(id), name, arguments: args };
 }
 
-function toolResult(callId: string, text: string): ContentBlock {
+function toolResult(callId: string, text: string): TranslatableBlock {
 	return {
 		type: "tool-result",
 		toolCallId: ToolCallId(callId),

@@ -20,6 +20,7 @@ import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
 import { AntigravityStreamTranslator } from "../../../src/translate/antigravity/stream.js";
 import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
+import { resolveImages } from "../../../src/translate/resolved.js";
 
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} routes retain signed replay only for the originating account and model`, async () => {
@@ -51,7 +52,10 @@ for (const mode of ["independent", "pool"] as const) {
 				options: GenerateOptions,
 				account: string,
 			): AsyncIterable<StreamChunk> {
-				wire = toAntigravityContents(options.messages, options.model);
+				wire = toAntigravityContents(
+					await resolveImages(options.messages, undefined),
+					options.model,
+				);
 				const translator = new AntigravityStreamTranslator();
 				yield* await translator.push({
 					response: {

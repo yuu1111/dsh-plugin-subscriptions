@@ -2,13 +2,13 @@ import type {
 	AttachmentStore,
 	ImageAttachmentRef,
 } from "@deepseek-ai/dsh-attachment";
+import type { ContentBlock } from "@deepseek-ai/dsh-llm";
 import {
 	LlmError,
-	ToolCallId,
 	offloadedImageText,
 	resolveImageAttachmentAccess,
+	ToolCallId,
 } from "@deepseek-ai/dsh-llm";
-import type { ContentBlock } from "@deepseek-ai/dsh-llm";
 import type {
 	CompatibleContentBlock,
 	CompatibleMessage,
@@ -107,7 +107,9 @@ export function withToolResultImages(
 		out.push(message);
 		for (const block of message.content) {
 			if (block.type === "tool-result") {
-				images.push(...toolResultImageBlocks(String(block.toolCallId), block.content));
+				images.push(
+					...toolResultImageBlocks(String(block.toolCallId), block.content),
+				);
 			}
 		}
 	}
@@ -121,6 +123,7 @@ export function withToolResultImages(
  * ロールと、画像を解決済みのブロックで構成する
  */
 export interface TranslatableMessage {
+	id?: NonNullable<CompatibleMessage["id"]>;
 	role: Exclude<CompatibleMessage["role"], "tool">;
 	content: readonly TranslatableBlock[];
 	source?: NonNullable<CompatibleMessage["source"]>;
@@ -289,21 +292,21 @@ function offloadedImageAccess(
  * @returns 変換処理向けに画像ブロックを解決した、同じメッセージ
  */
 async function resolveMessageImages(
-	messages: readonly CompatibleMessage[],
+	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
 	signal?: AbortSignal,
 	limit?: ImageRequestLimit,
 	mapHostPath?: HostPathMapper,
 ): Promise<readonly ResolvedHistoryMessage[]> {
-	const hasImage = (block: CompatibleContentBlock): boolean =>
-		block.type === "image" ||
+	const hasImage = (block: ResolvedHistoryBlock): boolean =>
+		(block.type === "image" && !("dataBase64" in block)) ||
 		(block.type === "tool-result" && block.content.some(hasImage));
 	if (!messages.some((message) => message.content.some(hasImage))) {
 		return messages;
 	}
-	const hasRetainedImage = (block: CompatibleContentBlock): boolean =>
+	const hasRetainedImage = (block: ResolvedHistoryBlock): boolean =>
 		block.type === "image"
-			? !("offloaded" in block && block.offloaded === true)
+			? !("dataBase64" in block) && block.offloaded !== true
 			: block.type === "tool-result" && block.content.some(hasRetainedImage);
 	if (
 		attachments === undefined &&
@@ -347,7 +350,7 @@ async function resolveMessageImages(
 		};
 	};
 	const resolveBlock = async (
-		block: CompatibleContentBlock,
+		block: ResolvedHistoryBlock,
 		assistant = false,
 	): Promise<ResolvedHistoryBlock[]> => {
 		if (block.type === "tool-result") {
@@ -360,7 +363,7 @@ async function resolveMessageImages(
 				},
 			];
 		}
-		if (block.type !== "image") {
+		if (block.type !== "image" || "dataBase64" in block) {
 			return [block];
 		}
 		if (block.offloaded === true) {
@@ -421,45 +424,77 @@ async function resolveMessageImages(
 	);
 }
 
-function flattenToolResult(result: LegacyToolResultBlock<TranslatableLeaf>): ResolvedToolResultBlock[] {
-	const results: ResolvedToolResultBlock[] = [];
-	const visit = (
-		block: LegacyToolResultBlock<TranslatableLeaf>,
-		ancestors: Map<string, { content: TranslatableLeaf[]; result: ResolvedToolResultBlock }>,
-	): void => {
+function flattenToolResult(
+	result: LegacyToolResultBlock<TranslatableLeaf>,
+): ResolvedToolResultBlock[] {
+	const results = new Map<
+		string,
+		ResolvedToolResultBlock & { content: TranslatableLeaf[] }
+	>();
+	const visit = (block: LegacyToolResultBlock<TranslatableLeaf>): void => {
 		const id = String(block.toolCallId);
-		const ancestor = ancestors.get(id);
-		const content: TranslatableLeaf[] = ancestor?.content ?? [];
-		const current = ancestor?.result ?? { ...block, content };
-		if (ancestor === undefined) {
-			ancestors.set(id, { content, result: current });
-			results.push(current);
+		let current = results.get(id);
+		if (current === undefined) {
+			current = { ...block, content: [] };
+			results.set(id, current);
 		}
 		if (block.isError === true) {
 			current.isError = true;
 		}
 		for (const part of block.content) {
 			if (part.type === "tool-result") {
-				visit(part, ancestors);
+				visit(part);
 			} else {
-				content.push(part);
+				current.content.push(part);
 			}
 		}
-		if (ancestor === undefined) {
-			ancestors.delete(id);
-		}
 	};
-	visit(result, new Map());
-	return results;
+	visit(result);
+	return [...results.values()];
 }
 
-function normalizeMessage(message: ResolvedHistoryMessage): TranslatableMessage {
+function isTranslatable(
+	message: ResolvedHistoryMessage,
+): message is TranslatableMessage {
+	return (
+		message.role !== "tool" &&
+		message.content.every(
+			(block) =>
+				block.type !== "tool-result" ||
+				block.content.every((part) => part.type !== "tool-result"),
+		)
+	);
+}
+
+function normalizeMessages(
+	messages: readonly ResolvedHistoryMessage[],
+): readonly TranslatableMessage[] {
+	return messages.every(isTranslatable)
+		? messages
+		: messages.map(normalizeMessage);
+}
+
+function normalizeMessage(
+	message: ResolvedHistoryMessage,
+): TranslatableMessage {
 	if (message.role === "tool") {
-		const id = message.toolCallId ?? message.tool_call_id ??
-			(message.source?.kind === "tool" ? String(message.source.callId) : undefined);
+		const id =
+			message.toolCallId ??
+			message.tool_call_id ??
+			(message.source?.kind === "tool"
+				? String(message.source.callId)
+				: undefined);
 		if (id === undefined) {
-			if (message.content.length > 0 && message.content.every((part) => part.type === "tool-result")) {
-				return { ...message, role: "user", content: message.content.flatMap(flattenToolResult) };
+			if (
+				message.isError !== true &&
+				message.content.length > 0 &&
+				message.content.every((part) => part.type === "tool-result")
+			) {
+				return {
+					...message,
+					role: "user",
+					content: message.content.flatMap(flattenToolResult),
+				};
 			}
 			throw new LlmError("tool result has no call id", "INVALID_REQUEST");
 		}
@@ -484,27 +519,41 @@ function normalizeMessage(message: ResolvedHistoryMessage): TranslatableMessage 
 }
 
 export async function resolveImages(
-	messages: readonly CompatibleMessage[],
+	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
 	signal?: AbortSignal,
 	limit?: ImageRequestLimit,
 	mapHostPath?: HostPathMapper,
 ): Promise<readonly TranslatableMessage[]> {
-	const resolved = await resolveMessageImages(messages, attachments, signal, limit, mapHostPath);
-	return resolved.map(normalizeMessage);
+	const resolved = await resolveMessageImages(
+		messages,
+		attachments,
+		signal,
+		limit,
+		mapHostPath,
+	);
+	return normalizeMessages(resolved);
 }
 
 export async function resolveImagesWithOffloadCount(
-	messages: readonly CompatibleMessage[],
+	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
 	signal: AbortSignal | undefined,
 	limit: ImageRequestLimit,
 	mapHostPath: HostPathMapper | undefined,
 	maxBase64Bytes: number,
-): Promise<{ messages: readonly TranslatableMessage[]; offloadImages: number }> {
-	const resolved = await resolveMessageImages(messages, attachments, signal, limit, mapHostPath);
+): Promise<{
+	messages: readonly TranslatableMessage[];
+	offloadImages: number;
+}> {
+	const resolved = await resolveMessageImages(
+		messages,
+		attachments,
+		signal,
+		limit,
+		mapHostPath,
+	);
 	// 結果を平坦化した順序では、ホストが次にオフロードする画像と一致しないことがある。
 	const offloadImages = requiredImageOffloadCount(resolved, maxBase64Bytes);
-	return { messages: resolved.map(normalizeMessage), offloadImages };
+	return { messages: normalizeMessages(resolved), offloadImages };
 }
-
