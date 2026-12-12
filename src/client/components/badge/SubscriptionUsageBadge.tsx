@@ -54,8 +54,6 @@ const PANEL_MARGIN = 12;
 
 /**
  * スロットの描画側から渡されるプロパティ
- *
- * 注入された依存関係とロケール情報を含む
  */
 export type SubscriptionUsageBadgeProps =
 	PropsRuntime<"conversation.composer.dock"> &
@@ -64,10 +62,6 @@ export type SubscriptionUsageBadgeProps =
 
 /**
  * コンポーザーのサブスクリプション使用量バッジ
- *
- * 現在のモデルのプロバイダーについて、`Codex · 13% used / 25% used` のように表示する
- *
- * 開くと全プロバイダーのアカウントとそのウィンドウが並び、テレメトリを取得できないものも表示する
  */
 export function SubscriptionUsageBadge({
 	rpc,

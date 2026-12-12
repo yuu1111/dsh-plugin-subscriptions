@@ -19,8 +19,6 @@ type Translate = (
 
 /**
  * 他のサブスクリプション行と同じ 4px のトラック
- *
- * 塗りつぶしと数値はクォータの表示モードに従う
  */
 function QuotaBar({
 	label,
@@ -91,8 +89,6 @@ function resetDuration(at: number): string {
 
 /**
  * プロバイダーが定める共有上限
- *
- * 使用済み・残量の表示はクォータ全体の設定に従う
  */
 export function AntigravityQuotaSummary({
 	windows,

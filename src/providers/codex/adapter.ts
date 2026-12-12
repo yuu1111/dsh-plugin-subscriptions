@@ -45,7 +45,7 @@ import { codexClientVersion, fetchCodexModels } from "./catalog.js";
 import { CODEX_API_URL } from "./constants.js";
 import { codexRateLimitReset } from "./errors.js";
 import type { CodexAdapterOptions } from "./options.js";
-import { codexRequestBody, projectCodexMessages } from "./request.js";
+import { codexRequestBody } from "./request.js";
 import { deterministicSessionId } from "./session-id.js";
 
 const CODEX_EFFORTS = [
@@ -439,7 +439,7 @@ export class CodexAdapter extends LlmAdapter {
 		signal: AbortSignal,
 	): Promise<Response> {
 		const messages = await resolveImages(
-			projectCodexMessages(options.messages),
+			options.messages,
 			this.options.resolveAttachments?.(),
 			signal,
 		);

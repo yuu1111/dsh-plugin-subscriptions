@@ -33,8 +33,6 @@ export interface AccountRowProps {
 /**
  * ログイン済みアカウント 1 件を表示する
  *
- * 既定を示す星印、名前、プラン、有効期限、ログアウトボタン、使用状況欄を含む
- *
  * @param props - アカウント、使用状況、各操作のコールバック
  * @returns アカウントの行
  */
@@ -86,8 +84,6 @@ export function AccountRow(props: AccountRowProps) {
 
 /**
  * 無効になっているプロバイダーの保存済みアカウントを表示する
- *
- * 操作はログアウトに限る
  *
  * @param props - アカウントの一覧とログアウトのコールバック
  * @returns 案内とアカウントの行

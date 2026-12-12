@@ -12,8 +12,6 @@ import { subscriptionChromeCss } from "../../styles/provider-settings-styles.js"
 
 /**
  * セッション 1 件の速度設定
- *
- * 標準ルーティングか、高速（優先）ティアを選ぶ
  */
 export type SpeedTier = "standard" | "fast";
 
@@ -36,10 +34,6 @@ export interface SpeedSelectState {
 
 /**
  * ui-model-selection のサービス `ctx.modelDirectories` に構造を合わせた最小限の型
- * プラグイン間の正式な連携手段は値のインポートではなく Cordis サービスであり、ToolCallOwnerProps と同じ方法で型を合わせている
- *
- * dsh の両系列で同じ構造を使う
- * rc.2 で使っていた `connection.api.sessions.models` による取得は 0.1.2-alpha で `.api` ごと廃止されたため、このサービスに切り替える
  */
 export interface ModelDirectoriesLike {
 	directoryFor(sessionId: string): {
@@ -57,13 +51,6 @@ export interface SpeedSelectInjected {
 
 /**
  * スロットの描画側が渡すプロパティ
- *
- * フレームワークのセッションキットと InputZone の所有側の共有プロパティは使わない
- *
- * セッションに紐づく情報はすべて注入用
- * インターフェースから受け取る
- *
- * 注入されたコールバックとロケール情報も含む
  */
 export type SpeedSelectProps = PropsRuntime<"conversation.input.right"> &
 	Partial<SpeedSelectInjected> &
@@ -71,21 +58,6 @@ export type SpeedSelectProps = PropsRuntime<"conversation.input.right"> &
 
 /**
  * 注入用インターフェースの `loadSpeed`
- *
- * プラグインが保持する速度設定と、表示可否を決めるホストの現在のモデル選択を取得する
- *
- * モデルの RPC が失敗したときは非表示と答えずに例外を送出する
- *
- * 呼び出し側が最後に取得した状態を保つため、一時的な失敗で切り替えが使えなくなることはない
- *
- * `sessionId` はプレーンな文字列
- *
- * スロットとコマンドのコンテキストは異なる
- * dsh-session でブランド型を付けており、ブランド型が必要なのはサービスとの境界だけである
- *
- * `models` は呼び出しごとに遅延解決する
- *
- * ui-model-selection サービスはこのプラグインの適用後に登録される場合があり、モデル選択スロット自体がないシェルでは切り替えを非表示のままにする
  *
  * @param connection - RPC を持つ接続ハンドル
  * @param models - ホストのモデル選択を遅延解決する関数
@@ -130,8 +102,6 @@ export function createSpeedLoader(
 
 /**
  * 注入用インターフェースの `setSpeed`
- *
- * コンポーネントの処理中状態の制御に使う真偽値を返す
  *
  * @param connection - RPC を持つ接続ハンドル
  * @param sessionId - 対象セッションの ID
@@ -179,21 +149,11 @@ const TIERS: readonly SpeedTier[] = ["standard", "fast"];
 
 /**
  * ホストの状態を読み直す間隔
- *
- * モデルの切り替えは問い合わせたときにだけ分かる
  */
 const POLL_INTERVAL_MS = 3000;
 
 /**
  * コンポーザーの速度切り替え
- *
- * `速度 · 快速` または `速度 · 标准` と表示し、開くと説明付きの標準・高速の 2 項目が並ぶ
- *
- * 現在のティアにはチェック印を付ける
- * ホストはモデル切り替えを通知しないため、長めの間隔でポーリングし、同時に複数の読み込みを行わない
- *
- * 読み込みに失敗しても最後に取得した状態を保つため、一時的な RPC の失敗で切り替えが使えなくなる
- * ことはない（以前はマウント時にしか読み込まず、復旧できなかった）
  */
 export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 	const translate = t ?? fallbackTranslate;

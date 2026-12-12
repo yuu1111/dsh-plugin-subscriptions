@@ -6,8 +6,6 @@ import type { SectionTranslate } from "./translate.js";
 /**
  * プロキシ設定のモーダル
  *
- * 編集中の設定欄と、接続テスト・保存・キャンセルの操作を含む
- *
  * @param props - プロキシ設定の状態とセクション用の翻訳関数
  * @returns モーダルのオーバーレイ
  */

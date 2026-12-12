@@ -507,6 +507,60 @@ void test("resolveImages: passthrough, loud failure without attachments, and res
 	);
 });
 
+void test("imported nested results retain each call's output, errors and attachments", async () => {
+	const ref: ImageAttachmentRef = {
+		attachmentId: AttachmentId("nested-image"),
+		mediaType: "image/png",
+		bytes: 2,
+		width: 1,
+		height: 1,
+	};
+	const history: Message[] = [
+		message("assistant", [
+			toolCall("outer", "shell", "{}"),
+			toolCall("inner", "read_image", "{}"),
+		]),
+		{
+			role: "tool",
+			tool_call_id: "outer",
+			content: [
+				{ type: "text", text: "before " },
+				{
+					type: "tool-result",
+					toolCallId: ToolCallId("outer"),
+					isError: true,
+					content: [
+						{ type: "text", text: "inner wrapper " },
+						{
+							type: "tool-result",
+							toolCallId: ToolCallId("inner"),
+							content: [{ type: "image", attachment: ref }],
+						},
+					],
+				},
+				{ type: "text", text: "after" },
+			],
+		},
+	];
+	const before = structuredClone(history);
+	const messages = await resolveImages(history, {
+		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
+	} as never);
+	const results = toAnthropicMessages(messages)[1]?.content;
+	assert.deepEqual(results?.[0], {
+		type: "tool_result",
+		tool_use_id: "outer",
+		is_error: true,
+		content: "before inner wrapper after",
+	});
+	assert.equal(results?.[1]?.tool_use_id, "inner");
+	assert.deepEqual((results?.[1]?.content as unknown[])[0], {
+		type: "image",
+		source: { type: "base64", media_type: "image/png", data: "aGk=" },
+	});
+	assert.deepEqual(history, before);
+});
+
 void test("tool-result images: resolve attachments and retain parallel results before image follow-up", async () => {
 	const ref = {
 		attachmentId: "tool-image",

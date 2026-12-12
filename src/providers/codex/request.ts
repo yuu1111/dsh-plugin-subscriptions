@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import { LlmError, ToolCallId } from "@deepseek-ai/dsh-llm";
-import type { CompatibleMessage as Message } from "../../core/compat.js";
 import type { ResponsesRequestInput } from "../../translate/openai/responses.js";
 import { toResponsesTools } from "../../translate/openai/responses.js";
 import { CODEX_FAST_SERVICE_TIER } from "./constants.js";
@@ -213,43 +211,3 @@ export function codexRequestBody(
 	};
 }
 
-/**
- * 現行ハーネスで独立したメッセージとして扱うツールメッセージを、Codex への送信前に変換する
- *
- * @param messages - 元のメッセージ列
- * @returns Codex 向けに射影したメッセージ列
- */
-export function projectCodexMessages(messages: readonly Message[]): Message[] {
-	return messages.map((message) => {
-		if (String(message.role) !== "tool") {
-			return message;
-		}
-		const current = message as Message & {
-			toolCallId?: string;
-			isError?: boolean;
-		};
-		const callId =
-			current.toolCallId ??
-			(current.source?.kind === "tool"
-				? String(current.source.callId)
-				: undefined);
-		if (callId === undefined) {
-			throw new LlmError("Codex tool result has no call id", "INVALID_REQUEST");
-		}
-		return {
-			...(message.id === undefined ? {} : { id: message.id }),
-			role: "user",
-			source: { kind: "tool", callId: ToolCallId(callId) },
-			content: [
-				{
-					type: "tool-result",
-					toolCallId: ToolCallId(callId),
-					content: [...message.content],
-					...(current.isError === undefined
-						? {}
-						: { isError: current.isError }),
-				},
-			],
-		};
-	});
-}

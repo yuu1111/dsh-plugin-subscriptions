@@ -1,7 +1,5 @@
 /**
  * サブスクリプションカードを表す装飾アイコン
- *
- * サイズは設定画面のシェルで指定する
  */
 export function SubscriptionNavIcon({
 	size,

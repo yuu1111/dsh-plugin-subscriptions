@@ -28,8 +28,6 @@ function usageWindowKindLabel(t: Translate, kind: UsageWindow["kind"]): string {
 
 /**
  * 使用状況ウィンドウ 1 件の翻訳済みラベル
- *
- * 種別を表示し、対象モデル名があれば併記する
  */
 function usageWindowLabel(t: Translate, window: UsageWindow): string {
 	const base = usageWindowKindLabel(t, window.kind);
@@ -50,8 +48,6 @@ function keyedWindows(items: readonly UsageWindow[]) {
 
 /**
  * アカウントごとにプレビューを表示する
- *
- * プレビューに収まらない表示対象のクォータも確認できる
  */
 export function AccountWindows({
 	windows,
@@ -110,8 +106,6 @@ export function AccountWindows({
 
 /**
  * `dt` と `dd` の 1 組：ウィンドウ名 → `25% · 6d 1h`
- *
- * その下にバーを表示する
  */
 function WindowRow({
 	label,

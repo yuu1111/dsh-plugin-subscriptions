@@ -131,12 +131,6 @@ export function ProviderAccountManager({
 		setChanges((current) => ({ ...current, [key]: next }));
 	}
 
-	/**
-	 * モデルエディターの下書き（表示の有無、推論強度、コンテキスト、ツール）とアカウントの下書きを一度の操作で保存する
-	 *
-	 * 失敗した場合はダイアログを閉じず、編集内容をすべて残す
-	 */
-
 	async function save() {
 		if (saveLock.current) {
 			return;
@@ -277,7 +271,6 @@ export function ProviderAccountManager({
 									catalog.settings.accounts?.[account.key] ??
 									{}
 								}
-								provider={provider}
 								tabIdPrefix={tabIdPrefix}
 								accountDomId={accountId(account.key)}
 								active={activeAccount === account.key}

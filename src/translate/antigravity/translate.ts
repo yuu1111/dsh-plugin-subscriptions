@@ -4,14 +4,15 @@ import type {
 	GenerateOptions,
 	ToolSchema,
 } from "@deepseek-ai/dsh-llm";
-import { LlmError, ToolCallId } from "@deepseek-ai/dsh-llm";
+import { LlmError } from "@deepseek-ai/dsh-llm";
 import { isRecord } from "../../core/is-record.js";
-import type {
-	ResolvedToolResultBlock,
-	TranslatableBlock,
-	TranslatableMessage,
+import {
+	type ResolvedToolResultBlock,
+	toolResultText,
+	type TranslatableBlock,
+	type TranslatableMessage,
+	withToolResultImages,
 } from "../resolved.js";
-import { withToolResultImages } from "../resolved.js";
 import { antigravityToolParameters } from "./schema.js";
 import { antigravityThinking } from "./thinking.js";
 
@@ -81,9 +82,7 @@ export interface AntigravityRequest {
 function toolResultValue(
 	block: ResolvedToolResultBlock,
 ): Record<string, unknown> {
-	const text = block.content
-		.map((part) => (part.type === "text" ? part.text : ""))
-		.join("");
+	const text = toolResultText(block);
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text) as unknown;
@@ -232,40 +231,6 @@ function appendContent(
 }
 
 /**
- * ツール結果メッセージを functionResponse のパーツへ変換する
- *
- * @param message - ツール結果のメッセージ
- * @param callNames - ツール呼び出し ID から名前への対応
- * @returns functionResponse のパーツ
- */
-function toolMessagePart(
-	message: TranslatableMessage,
-	callNames: ReadonlyMap<string, string>,
-): AntigravityPart {
-	const id =
-		message.toolCallId ??
-		message.tool_call_id ??
-		(message.source?.kind === "tool"
-			? String(message.source.callId)
-			: undefined);
-	if (id === undefined) {
-		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-	}
-	return {
-		functionResponse: {
-			id,
-			name: callNames.get(id) ?? "",
-			response: toolResultValue({
-				type: "tool-result",
-				toolCallId: ToolCallId(id),
-				content: message.content,
-				...(message.isError === true ? { isError: true } : {}),
-			}),
-		},
-	};
-}
-
-/**
  * メッセージの各ブロックを変換する間に共有する、メッセージ単位の状態
  */
 interface BlockContext {
@@ -402,10 +367,6 @@ export function toAntigravityContents(
 	const callNames = new Map<string, string>();
 	for (const message of withToolResultImages(messages)) {
 		if (message.role === "system") {
-			continue;
-		}
-		if (message.role === "tool") {
-			appendContent(out, "user", [toolMessagePart(message, callNames)]);
 			continue;
 		}
 		const parts = messageParts(message, callNames, model, wireModel);

@@ -12,7 +12,7 @@ import {
 } from "node:net";
 import { dirname } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
-import { ProxyAgent, fetch as undiciFetch } from "undici";
+import { ProxyAgent } from "undici";
 import { describeFetchError } from "./fetch-error.js";
 import { parseJsonText } from "./json-text.js";
 import { matchesBypass, parseProxyUrl } from "./proxy-bypass.js";
@@ -23,11 +23,6 @@ import type {
 	ProxyInput,
 	ProxyTestResult,
 } from "./proxy-types.js";
-
-/**
- * undici 自身の fetch を DOM の fetch シグネチャーで型付けする
- */
-const dispatchFetch = undiciFetch as typeof fetch;
 
 /**
  * 宛先の指定がない場合に `proxyTest` エンドポイントが接続を試す宛先
@@ -360,11 +355,8 @@ export async function proxiedFetch(
 			dispatcher = agent;
 		}
 	}
-	if (dispatcher === undefined) {
-		return fetch(input, init);
-	}
-	const proxied = { ...init, dispatcher } as RequestInit;
-	return dispatchFetch(input, proxied);
+	const options = dispatcher === undefined ? init : { ...init, dispatcher };
+	return fetch(input, options);
 }
 
 /**
@@ -463,10 +455,7 @@ export async function proxyTestConnection(
 			...(probeAgent === undefined ? {} : { dispatcher: probeAgent }),
 			signal: AbortSignal.timeout(DEFAULT_PROXY_TEST_TIMEOUT_MS),
 		};
-		const response =
-			probeAgent === undefined
-				? await fetch(parsed.url.toString(), init)
-				: await dispatchFetch(parsed.url.toString(), init as RequestInit);
+		const response = await fetch(parsed.url.toString(), init);
 		void response.arrayBuffer().catch(() => undefined);
 		return {
 			ok: true,

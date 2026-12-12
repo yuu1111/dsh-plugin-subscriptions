@@ -26,8 +26,7 @@ import { streamAnthropic } from "../../translate/anthropic/stream.js";
 import { isRefusedThinkingError } from "../../translate/anthropic/thinking.js";
 import type { ThinkingBinding } from "../../translate/anthropic/types.js";
 import {
-	requiredImageOffloadCount,
-	resolveImages,
+	resolveImagesWithOffloadCount,
 } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";
@@ -362,15 +361,12 @@ export class ClaudeAdapter extends LlmAdapter {
 		binding: ThinkingBinding;
 		replayedThinking: number;
 	}> {
-		const messages = await resolveImages(
+		const { messages, offloadImages } = await resolveImagesWithOffloadCount(
 			options.messages,
 			this.options.resolveAttachments?.(),
 			signal,
 			CLAUDE_IMAGE_LIMIT,
 			this.options.resolveHostPathMapper?.(),
-		);
-		const offloadImages = requiredImageOffloadCount(
-			messages,
 			CLAUDE_REQUEST_IMAGE_BUDGET,
 		);
 		if (offloadImages > 0) {

@@ -13,10 +13,6 @@ import {
 	parseAccountModelId,
 } from "../../core/account-model-id.js";
 import {
-	antigravityModelId,
-	antigravitySelectionId,
-} from "../../core/antigravity-model-id.js";
-import {
 	DISCOVERY_TIMEOUT_MS,
 	withAbortSignal,
 	withTimeout,
@@ -34,48 +30,15 @@ import type { PoolAdapter } from "./adapter.js";
  *
  * @param preferences - アカウントの設定
  * @param model - モデル ID
- * @param provider - プロバイダー ID
- * @param models - 発見済みのモデル
  * @returns 参加できれば true
  */
 export function accountAllowsPool(
 	preferences: AccountPreferences | undefined,
 	model: string,
-	provider?: ProviderId,
-	models: readonly { id: string }[] = [],
 ): boolean {
-	if (preferences?.poolEnabled === false) {
-		return false;
-	}
-	const selected = preferences?.poolModels;
-	if (selected === undefined || selected.includes(model)) {
-		return true;
-	}
 	return (
-		provider === "antigravity" &&
-		selected.some((id) => antigravitySelectionId(id, models) === model)
-	);
-}
-
-/**
- * モデル検出前に、旧来のファミリー対応表を適用しても許可リストに一致しないアカウントを除く
- */
-
-function mayAllowPool(
-	preferences: AccountPreferences | undefined,
-	model: string,
-	provider: ProviderId,
-): boolean {
-	if (preferences?.poolEnabled === false) {
-		return false;
-	}
-	const selected = preferences?.poolModels;
-	if (selected === undefined || selected.includes(model)) {
-		return true;
-	}
-	return (
-		provider === "antigravity" &&
-		selected.some((id) => antigravityModelId(id) === model)
+		preferences?.poolEnabled !== false &&
+		(preferences?.poolModels?.includes(model) ?? true)
 	);
 }
 
@@ -175,7 +138,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			!accounts.some((entry) => entry.key === account) ||
 			(independent
 				? preferences?.independentEntry !== true
-				: !mayAllowPool(preferences, model, this.options.provider))
+				: !accountAllowsPool(preferences, model))
 		) {
 			throw new LlmError(
 				`Account route unavailable: ${this.options.provider}/${account}/${model}`,
@@ -187,12 +150,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			!models.some((entry) => entry.id === model) ||
 			(independent
 				? this.preference(account)?.independentEntry !== true
-				: !accountAllowsPool(
-						this.preference(account),
-						model,
-						this.options.provider,
-						models,
-					))
+				: !accountAllowsPool(this.preference(account), model))
 		) {
 			throw new LlmError(
 				`Account route unavailable: ${this.options.provider}/${account}/${model}`,
@@ -325,12 +283,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 				model.id,
 			);
 			if (
-				accountAllowsPool(
-					preferences,
-					model.id,
-					this.options.provider,
-					models,
-				) &&
+				accountAllowsPool(preferences, model.id) &&
 				visible &&
 				!result.has(model.id)
 			) {

@@ -1,10 +1,5 @@
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
-import { LlmError } from "@deepseek-ai/dsh-llm";
-import type {
-	ResolvedToolResultBlock,
-	TranslatableMessage,
-} from "../resolved.js";
-import { withToolResultImages } from "../resolved.js";
+import { toolResultText, type TranslatableMessage, withToolResultImages } from "../resolved.js";
 
 /**
  * 1件の Responses リクエスト向けに組み立てた `instructions` と `input` の組
@@ -33,49 +28,10 @@ export interface ReasoningReplayItem {
 }
 
 /**
- * `function_call_output` 用に、ツール結果の内容をプレーンテキストにまとめる
- */
-function toolResultText(block: ResolvedToolResultBlock): string {
-	return block.content
-		.map((part) => (part.type === "text" ? part.text : ""))
-		.join("");
-}
-
-/**
  * 直近に再送した推論アイテム配列の参照
  */
 interface ReplayState {
 	last: readonly ReasoningReplayItem[] | undefined;
-}
-
-/**
- * Responses 入力の組み立て対象になる 1 メッセージ
- */
-type InputMessage = ReturnType<typeof withToolResultImages>[number];
-
-/**
- * role=tool のメッセージを function_call_output アイテムへ変換する
- *
- * @param message - ツール結果のメッセージ
- * @returns function_call_output アイテム
- */
-function toolMessageOutput(message: InputMessage): Record<string, unknown> {
-	const callId =
-		message.toolCallId ??
-		message.tool_call_id ??
-		(message.source?.kind === "tool"
-			? String(message.source.callId)
-			: undefined);
-	if (callId === undefined) {
-		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-	}
-	return {
-		type: "function_call_output",
-		call_id: callId,
-		output: message.content
-			.map((block) => (block.type === "text" ? block.text : ""))
-			.join(""),
-	};
 }
 
 /**
@@ -115,7 +71,7 @@ function appendReasoningReplay(
  */
 function appendMessageItems(
 	input: Record<string, unknown>[],
-	message: InputMessage,
+	message: TranslatableMessage,
 	reasoningFor:
 		| ((callId: string) => readonly ReasoningReplayItem[] | undefined)
 		| undefined,
@@ -212,10 +168,6 @@ export function toResponsesInput(
 					systemTexts.push(block.text);
 				}
 			}
-			continue;
-		}
-		if (message.role === "tool") {
-			input.push(toolMessageOutput(message));
 			continue;
 		}
 		appendMessageItems(input, message, reasoningFor, replay);

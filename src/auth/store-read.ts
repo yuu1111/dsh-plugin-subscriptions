@@ -3,7 +3,6 @@ import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { isRecord } from "../core/is-record.js";
 import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS } from "../core/provider-id.js";
-import { migrateCodex } from "./account-resolve.js";
 import {
 	isValidSessionShape,
 	type SessionMap,
@@ -48,7 +47,7 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
 }
 
 /**
- * `path` から読み取ったストアの JSON を解析して移行する
+ * 認証ストアの JSON を解析し、保存済みのアカウントキーは変更しない
  *
  * アカウントのエントリーに限り、トークンが空または欠落して形式が不正なら、例外にせずスキップする
  *
@@ -82,9 +81,6 @@ function parseStore(text: string, path: string): SessionMap {
 		if (entry !== undefined) {
 			Object.assign(store, { [provider]: entry });
 		}
-	}
-	if (store.codex !== undefined) {
-		migrateCodex(store.codex);
 	}
 	return store;
 }

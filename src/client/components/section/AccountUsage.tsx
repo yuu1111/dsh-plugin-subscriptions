@@ -27,8 +27,6 @@ import type { SectionTranslate } from "./translate.js";
 /**
  * アカウント 1 件の使用状況ウィンドウを行ごとに表示する
  *
- * 対象が Antigravity の場合はクォータの概要を表示する
- *
  * @param props - 表示対象のウィンドウとクォータの表示状態
  * @returns 使用状況の行
  */
@@ -78,8 +76,6 @@ function UsageWindowRows(props: {
 /**
  * 使用状況欄に表示する状態メッセージ
  *
- * 読み込み中、取得失敗、絞り込み結果なしを示す
- *
  * @param props - 使用状況のスナップショット、エラー、表示対象のウィンドウ数
  * @returns 状態を示す段落
  */
@@ -110,8 +106,6 @@ function UsageStatusLines(props: {
 
 /**
  * アカウント 1 件の使用状況欄
- *
- * 見出し、データの鮮度、ウィンドウ、Codex クレジットを含む
  *
  * @param props - アカウント行のプロパティ
  * @returns 使用状況欄

@@ -12,24 +12,6 @@ export function antigravityModelId(id: string): string {
 }
 
 /**
- * 廃止された effort 付きの選択を、このアカウントのカタログで対応するファミリーに置き換わっている場合に限り、ファミリーへ解決する
- *
- * @param id - 選択中のモデル ID
- * @param models - アカウントのカタログに含まれるモデル
- * @returns カタログ上で有効な選択 ID
- */
-export function antigravitySelectionId(
-	id: string,
-	models: readonly { id: string }[],
-): string {
-	if (models.some((model) => model.id === id)) {
-		return id;
-	}
-	const family = antigravityModelId(id);
-	return models.some((model) => model.id === family) ? family : id;
-}
-
-/**
  * クォータスコープでは上流の具体的な ID を保持し、選択欄ではファミリー ID を使う
  *
  * @param left - 比較するモデル ID

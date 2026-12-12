@@ -1,46 +1,7 @@
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
-import { LlmError } from "@deepseek-ai/dsh-llm";
-import type {
-	ResolvedToolResultBlock,
-	TranslatableMessage,
-} from "../resolved.js";
-import { withToolResultImages } from "../resolved.js";
-
-/**
- * `tool` メッセージ用に、ツール結果の内容をプレーンテキストにまとめる
- */
-function toolResultText(block: ResolvedToolResultBlock): string {
-	return block.content
-		.map((part) => (part.type === "text" ? part.text : ""))
-		.join("");
-}
+import { toolResultText, type TranslatableMessage, withToolResultImages } from "../resolved.js";
 
 type ChatMessage = Record<string, unknown>;
-
-/**
- * ツールロールのメッセージを1件の `tool` ワイヤメッセージに変換する
- *
- * @param message - ツールロールのメッセージ
- * @returns ワイヤメッセージ
- */
-function toolRoleMessage(message: TranslatableMessage): ChatMessage {
-	const callId =
-		message.toolCallId ??
-		message.tool_call_id ??
-		(message.source?.kind === "tool"
-			? String(message.source.callId)
-			: undefined);
-	if (callId === undefined) {
-		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-	}
-	return {
-		role: "tool",
-		tool_call_id: callId,
-		content: message.content
-			.map((block) => (block.type === "text" ? block.text : ""))
-			.join(""),
-	};
-}
 
 /**
  * 開発者ロールのメッセージを `developer` ワイヤメッセージに変換する
@@ -183,9 +144,6 @@ function systemMessageTexts(message: TranslatableMessage): string[] {
  *   0件の場合もある
  */
 function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
-	if (message.role === "tool") {
-		return [toolRoleMessage(message)];
-	}
 	if (message.role === "user") {
 		return userRoleMessages(message);
 	}

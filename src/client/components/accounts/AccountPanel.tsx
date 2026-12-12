@@ -6,7 +6,6 @@ import {
 } from "../../lib/account-preferences.js";
 import type { Translate } from "../../lib/usage-format.js";
 import { dialogLayout } from "../../styles/provider-settings-styles.js";
-import type { SubscriptionProvider } from "../../types.js";
 
 const { border, stack, actions } = dialogLayout;
 
@@ -19,7 +18,6 @@ const { border, stack, actions } = dialogLayout;
 export function AccountPanel(props: {
 	account: AccountCatalogRow;
 	preferences: AccountPreferences;
-	provider: SubscriptionProvider;
 	tabIdPrefix: string;
 	accountDomId: string;
 	active: boolean;
@@ -29,15 +27,14 @@ export function AccountPanel(props: {
 	const {
 		account,
 		preferences,
-		provider,
 		tabIdPrefix,
 		accountDomId,
 		active,
 		edit,
 		t,
 	} = props;
-	const selected = accountPoolSelection(preferences, account.models, provider);
-	const models = accountModelRows(account, preferences, provider).sort(
+	const selected = accountPoolSelection(preferences, account.models);
+	const models = accountModelRows(account, preferences).sort(
 		(a, b) =>
 			b.name.localeCompare(a.name, undefined, {
 				sensitivity: "base",

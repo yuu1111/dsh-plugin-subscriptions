@@ -14,6 +14,8 @@ The current auth store must use an `accounts` map per provider. If it still cont
 
 Usage aggregates in `pre-tracking.json` version 1 are no longer displayed. Back up any version 1 files you want to keep: the plugin can replace them with aggregates rebuilt from available session logs, but it cannot recover usage from deleted logs.
 
+Antigravity model selections must match the current catalog IDs. Re-select any models saved under retired effort-suffixed IDs in the provider visibility and account pool settings.
+
 ## License
 
 [MIT](LICENSE)

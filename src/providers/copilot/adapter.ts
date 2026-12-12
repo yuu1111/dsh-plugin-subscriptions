@@ -26,10 +26,7 @@ import { toChatMessages } from "../../translate/openai/chat-completions-messages
 import type { ReasoningReplayItem } from "../../translate/openai/responses.js";
 import { toResponsesInput } from "../../translate/openai/responses.js";
 import { streamResponses } from "../../translate/openai/responses-stream.js";
-import type {
-	TranslatableBlock,
-	TranslatableMessage,
-} from "../../translate/resolved.js";
+import type { TranslatableMessage } from "../../translate/resolved.js";
 import { resolveImages } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import { unionAccountCatalogs } from "../base/accounts.js";
@@ -80,25 +77,15 @@ function copilotMaxTokens(
 }
 
 /**
- * いずれかのブロックに画像が含まれるか
- *
- * 旧形式の入れ子になった `tool-result` ブロックも調べる
- */
-function hasImageBlock(blocks: readonly TranslatableBlock[]): boolean {
-	return blocks.some(
-		(block) =>
-			block.type === "image" ||
-			(block.type === "tool-result" && hasImageBlock(block.content)),
-	);
-}
-
-/**
  * リクエスト内のいずれかのメッセージに画像入力があるか
  *
  * 直下とツール結果内の両方を調べる
  */
 function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
-	return messages.some((message) => hasImageBlock(message.content));
+	return messages.some((message) => message.content.some((block) =>
+		block.type === "image" ||
+		(block.type === "tool-result" && block.content.some((part) => part.type === "image")),
+	));
 }
 
 /**

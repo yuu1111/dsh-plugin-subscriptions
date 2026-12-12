@@ -116,7 +116,7 @@ void test("Codex keys distinguish workspace users, remain stable and tolerate le
 	);
 });
 
-void test("Codex legacy migration preserves default, references, refresh and workspace siblings", async () => {
+void test("Codex keeps a workspace key until that account is refreshed", async () => {
 	const path = storePath();
 	const alice = codexUser("alice");
 	const bob = codexUser("bob");
@@ -131,8 +131,12 @@ void test("Codex legacy migration preserves default, references, refresh and wor
 			},
 		}),
 	);
-	assert.equal((await loadStore(path)).codex?.default, a);
+	assert.deepEqual(
+		(await listAccounts("codex", path)).map((x) => x.key),
+		[CODEX.accountId],
+	);
 	await saveAccountSession("codex", b, bob, path);
+	assert.equal((await loadStore(path)).codex?.default, CODEX.accountId);
 	await saveAccountSession(
 		"codex",
 		CODEX.accountId,
@@ -333,7 +337,7 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 	assert.deepEqual(await listAccounts("codex", path), []);
 });
 
-void test("Codex migration does not overwrite a colliding canonical entry", async () => {
+void test("reading a Codex store preserves distinct entries even when their identities collide", async () => {
 	const path = storePath();
 	const alice = codexUser("alice");
 	const key = accountKeyOf("codex", alice);

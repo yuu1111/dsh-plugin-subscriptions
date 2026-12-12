@@ -36,8 +36,6 @@ export function AntigravityRiskNotice({ t }: { t: SectionTranslate }) {
 
 /**
  * ルートが提示する CLI バージョンをプロバイダー名の横に表示する
- *
- * バージョンのないルートでは何も表示しない
  */
 export function ClientVersionTag({
 	clientVersion,

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
-import { antigravityModelId } from "../core/antigravity-model-id.js";
 import { parseJsonText } from "../core/json-text.js";
 import { PROVIDER_IDS, type ProviderId } from "../core/provider-id.js";
 import {
@@ -72,17 +71,7 @@ export class ProviderSettingsStore {
 
 	visible(provider: ProviderId, model: string): boolean {
 		const selected = this.current.providers[provider]?.visibleModels;
-		if (selected === undefined) {
-			return true;
-		}
-		if (selected.includes(model)) {
-			return true;
-		}
-		return (
-			provider === "antigravity" &&
-			antigravityModelId(model) === model &&
-			selected.some((id) => antigravityModelId(id) === model)
-		);
+		return selected?.includes(model) ?? true;
 	}
 
 	modelName(provider: ProviderId, model: string, fallback: string): string {

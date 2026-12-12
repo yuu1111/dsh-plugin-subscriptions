@@ -1,10 +1,11 @@
 import type { Hash } from "node:crypto";
-import { LlmError, ToolCallId } from "@deepseek-ai/dsh-llm";
+import { LlmError } from "@deepseek-ai/dsh-llm";
 import { defined } from "../../core/defined.js";
-import type {
-	ResolvedToolResultBlock,
-	TranslatableBlock,
-	TranslatableMessage,
+import {
+	type ResolvedToolResultBlock,
+	toolResultText,
+	type TranslatableBlock,
+	type TranslatableMessage,
 } from "../resolved.js";
 import {
 	CACHE_BLOCK_STRIDE,
@@ -28,7 +29,7 @@ import {
 	selectThinking,
 	type ThinkingReplayContext,
 } from "./thinking.js";
-import { anthropicToolIds, toolMessageCallId } from "./tool-ids.js";
+import { anthropicToolIds } from "./tool-ids.js";
 import type { AnthropicMessage, ThinkingBinding } from "./types.js";
 
 /**
@@ -49,9 +50,7 @@ function toolResultContent(
 	if (
 		!block.content.some((part) => part.type === "image" && "dataBase64" in part)
 	) {
-		return block.content
-			.map((part) => (part.type === "text" ? part.text : ""))
-			.join("");
+		return toolResultText(block);
 	}
 	const content: Record<string, unknown>[] = [];
 	for (const part of block.content) {
@@ -193,33 +192,6 @@ function toWireBlock(
 }
 
 /**
- * ツールロールのメッセージを `tool_result` ワイヤブロックに変換する
- *
- * @param message - ツールロールのメッセージ
- * @param toolId - 保存済みのツール呼び出し ID をワイヤ ID に変換する関数
- * @returns ワイヤブロック
- */
-function toolResultWireBlock(
-	message: TranslatableMessage,
-	toolId: (id: string) => string,
-): Record<string, unknown> {
-	const id = toolMessageCallId(message);
-	if (id === undefined) {
-		throw new LlmError("tool result has no call id", "INVALID_REQUEST");
-	}
-	return {
-		type: "tool_result",
-		tool_use_id: toolId(id),
-		content: toolResultContent({
-			type: "tool-result",
-			toolCallId: ToolCallId(id),
-			content: message.content,
-		}),
-		...(message.isError === true ? { is_error: true } : {}),
-	};
-}
-
-/**
  * ユーザーメッセージではツール結果を先頭に置く
  *
  * ほかのロールは変更しない
@@ -282,10 +254,6 @@ function buildWireMessages(
 		}
 		const role: "user" | "assistant" =
 			message.role === "assistant" ? "assistant" : "user";
-		if (message.role === "tool") {
-			appendWireBlocks(out, "user", [toolResultWireBlock(message, toolId)]);
-			continue;
-		}
 		const ctx = { role, slots: history.slots.get(index), toolId, placeholders };
 		const blocks = message.content
 			.map((block, position) => toWireBlock(message, block, position, ctx))

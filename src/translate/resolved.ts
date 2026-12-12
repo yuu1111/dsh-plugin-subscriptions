@@ -4,13 +4,15 @@ import type {
 } from "@deepseek-ai/dsh-attachment";
 import {
 	LlmError,
+	ToolCallId,
 	offloadedImageText,
 	resolveImageAttachmentAccess,
 } from "@deepseek-ai/dsh-llm";
+import type { ContentBlock } from "@deepseek-ai/dsh-llm";
 import type {
-	CompatibleContentBlock as ContentBlock,
-	CompatibleMessage as Message,
-	LegacyToolResultBlock as ToolResultBlock,
+	CompatibleContentBlock,
+	CompatibleMessage,
+	LegacyToolResultBlock,
 } from "../core/compat.js";
 import { defined } from "../core/defined.js";
 
@@ -28,17 +30,25 @@ export interface ResolvedImagePart {
  *
  * 画像を事前に解決したハーネスのブロック
  */
-export type TranslatableBlock =
-	| Exclude<ContentBlock, ToolResultBlock>
-	| ResolvedImagePart
-	| ResolvedToolResultBlock;
+type TranslatableLeaf = ContentBlock | ResolvedImagePart;
+
+export type TranslatableBlock = TranslatableLeaf | ResolvedToolResultBlock;
 
 /**
  * ツール結果にも、添付サービスに保存された画像が含まれる場合がある
  */
 export interface ResolvedToolResultBlock
-	extends Omit<ToolResultBlock, "content"> {
-	content: readonly TranslatableBlock[];
+	extends Omit<LegacyToolResultBlock, "content"> {
+	content: readonly TranslatableLeaf[];
+}
+
+type ResolvedHistoryMessage = CompatibleMessage<TranslatableLeaf>;
+type ResolvedHistoryBlock = CompatibleContentBlock<TranslatableLeaf>;
+
+export function toolResultText(block: ResolvedToolResultBlock): string {
+	return block.content
+		.map((part) => (part.type === "text" ? part.text : ""))
+		.join("");
 }
 
 /**
@@ -49,8 +59,8 @@ export interface ResolvedToolResultBlock
  * @returns 画像がなければ空配列、あれば見出しと画像のブロック列
  */
 function toolResultImageBlocks(
-	toolCallId: unknown,
-	content: readonly TranslatableBlock[],
+	toolCallId: string,
+	content: readonly TranslatableLeaf[],
 ): TranslatableBlock[] {
 	const parts = content.filter(
 		(part): part is ResolvedImagePart =>
@@ -62,7 +72,7 @@ function toolResultImageBlocks(
 	return [
 		{
 			type: "text",
-			text: `Images from tool result ${String(toolCallId)}:`,
+			text: `Images from tool result ${toolCallId}:`,
 		},
 		...parts,
 	];
@@ -95,14 +105,9 @@ export function withToolResultImages(
 			flush();
 		}
 		out.push(message);
-		if (message.role === "tool") {
-			images.push(
-				...toolResultImageBlocks(message.toolCallId, message.content),
-			);
-		}
 		for (const block of message.content) {
 			if (block.type === "tool-result") {
-				images.push(...toolResultImageBlocks(block.toolCallId, block.content));
+				images.push(...toolResultImageBlocks(String(block.toolCallId), block.content));
 			}
 		}
 	}
@@ -116,12 +121,9 @@ export function withToolResultImages(
  * ロールと、画像を解決済みのブロックで構成する
  */
 export interface TranslatableMessage {
-	role: "system" | "developer" | "user" | "assistant" | "tool";
+	role: Exclude<CompatibleMessage["role"], "tool">;
 	content: readonly TranslatableBlock[];
-	toolCallId?: string;
-	tool_call_id?: string;
-	isError?: boolean;
-	source?: NonNullable<Message["source"]>;
+	source?: NonNullable<CompatibleMessage["source"]>;
 }
 
 /**
@@ -155,11 +157,11 @@ export type HostPathMapper = (hostPath: string) => string | undefined;
  * @returns オフロードが必要な画像の数
  */
 export function requiredImageOffloadCount(
-	messages: readonly TranslatableMessage[],
+	messages: readonly ResolvedHistoryMessage[],
 	maxBase64Bytes: number,
 ): number {
 	const lengths: number[] = [];
-	const visit = (blocks: readonly TranslatableBlock[]): void => {
+	const visit = (blocks: readonly ResolvedHistoryBlock[]): void => {
 		for (const block of blocks) {
 			if (block.type === "image" && "dataBase64" in block) {
 				lengths.push(block.dataBase64.length);
@@ -286,20 +288,20 @@ function offloadedImageAccess(
  *   オフロード用プレースホルダーにモデルが開き直せる読み取り専用コピーのパスを記載する
  * @returns 変換処理向けに画像ブロックを解決した、同じメッセージ
  */
-export async function resolveImages(
-	messages: readonly Message[],
+async function resolveMessageImages(
+	messages: readonly CompatibleMessage[],
 	attachments: AttachmentStore | undefined,
 	signal?: AbortSignal,
 	limit?: ImageRequestLimit,
 	mapHostPath?: HostPathMapper,
-): Promise<readonly TranslatableMessage[]> {
-	const hasImage = (block: ContentBlock): boolean =>
+): Promise<readonly ResolvedHistoryMessage[]> {
+	const hasImage = (block: CompatibleContentBlock): boolean =>
 		block.type === "image" ||
 		(block.type === "tool-result" && block.content.some(hasImage));
 	if (!messages.some((message) => message.content.some(hasImage))) {
 		return messages;
 	}
-	const hasRetainedImage = (block: ContentBlock): boolean =>
+	const hasRetainedImage = (block: CompatibleContentBlock): boolean =>
 		block.type === "image"
 			? !("offloaded" in block && block.offloaded === true)
 			: block.type === "tool-result" && block.content.some(hasRetainedImage);
@@ -345,9 +347,9 @@ export async function resolveImages(
 		};
 	};
 	const resolveBlock = async (
-		block: ContentBlock,
+		block: CompatibleContentBlock,
 		assistant = false,
-	): Promise<TranslatableBlock[]> => {
+	): Promise<ResolvedHistoryBlock[]> => {
 		if (block.type === "tool-result") {
 			return [
 				{
@@ -405,7 +407,7 @@ export async function resolveImages(
 	};
 	return Promise.all(
 		messages.map(
-			async (message): Promise<TranslatableMessage> => ({
+			async (message): Promise<ResolvedHistoryMessage> => ({
 				...message,
 				content: (
 					await Promise.all(
@@ -418,3 +420,91 @@ export async function resolveImages(
 		),
 	);
 }
+
+function flattenToolResult(result: LegacyToolResultBlock<TranslatableLeaf>): ResolvedToolResultBlock[] {
+	const results: ResolvedToolResultBlock[] = [];
+	const visit = (
+		block: LegacyToolResultBlock<TranslatableLeaf>,
+		ancestors: Map<string, { content: TranslatableLeaf[]; result: ResolvedToolResultBlock }>,
+	): void => {
+		const id = String(block.toolCallId);
+		const ancestor = ancestors.get(id);
+		const content: TranslatableLeaf[] = ancestor?.content ?? [];
+		const current = ancestor?.result ?? { ...block, content };
+		if (ancestor === undefined) {
+			ancestors.set(id, { content, result: current });
+			results.push(current);
+		}
+		if (block.isError === true) {
+			current.isError = true;
+		}
+		for (const part of block.content) {
+			if (part.type === "tool-result") {
+				visit(part, ancestors);
+			} else {
+				content.push(part);
+			}
+		}
+		if (ancestor === undefined) {
+			ancestors.delete(id);
+		}
+	};
+	visit(result, new Map());
+	return results;
+}
+
+function normalizeMessage(message: ResolvedHistoryMessage): TranslatableMessage {
+	if (message.role === "tool") {
+		const id = message.toolCallId ?? message.tool_call_id ??
+			(message.source?.kind === "tool" ? String(message.source.callId) : undefined);
+		if (id === undefined) {
+			if (message.content.length > 0 && message.content.every((part) => part.type === "tool-result")) {
+				return { ...message, role: "user", content: message.content.flatMap(flattenToolResult) };
+			}
+			throw new LlmError("tool result has no call id", "INVALID_REQUEST");
+		}
+		return {
+			...message,
+			role: "user",
+			content: flattenToolResult({
+				type: "tool-result",
+				toolCallId: ToolCallId(id),
+				content: message.content,
+				...(message.isError === undefined ? {} : { isError: message.isError }),
+			}),
+		};
+	}
+	return {
+		...message,
+		role: message.role,
+		content: message.content.flatMap((block): TranslatableBlock[] =>
+			block.type === "tool-result" ? flattenToolResult(block) : [block],
+		),
+	};
+}
+
+export async function resolveImages(
+	messages: readonly CompatibleMessage[],
+	attachments: AttachmentStore | undefined,
+	signal?: AbortSignal,
+	limit?: ImageRequestLimit,
+	mapHostPath?: HostPathMapper,
+): Promise<readonly TranslatableMessage[]> {
+	const resolved = await resolveMessageImages(messages, attachments, signal, limit, mapHostPath);
+	return resolved.map(normalizeMessage);
+}
+
+export async function resolveImagesWithOffloadCount(
+	messages: readonly CompatibleMessage[],
+	attachments: AttachmentStore | undefined,
+	signal: AbortSignal | undefined,
+	limit: ImageRequestLimit,
+	mapHostPath: HostPathMapper | undefined,
+	maxBase64Bytes: number,
+): Promise<{ messages: readonly TranslatableMessage[]; offloadImages: number }> {
+	const resolved = await resolveMessageImages(messages, attachments, signal, limit, mapHostPath);
+	// 結果を平坦化した順序では、ホストが次にオフロードする画像と一致しないことがある。
+	const offloadImages = requiredImageOffloadCount(resolved, maxBase64Bytes);
+	return { messages: resolved.map(normalizeMessage), offloadImages };
+}
+

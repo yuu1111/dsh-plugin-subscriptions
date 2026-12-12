@@ -152,9 +152,7 @@ async function accountCatalog(
 	}
 	return {
 		account,
-		models: models.filter((model) =>
-			accountAllowsPool(policy, model.id, provider, models),
-		),
+		models: models.filter((model) => accountAllowsPool(policy, model.id)),
 	};
 }
 

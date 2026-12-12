@@ -6,8 +6,6 @@ import type {
 
 /**
  * 表示専用の警告
- *
- * モデルを利用できるかどうかや、キャッシュにないアカウントについては推定しない
  */
 function accountWindowExhausted(account: AccountUsageDisplay): boolean {
 	return account.windows.some(

@@ -1,5 +1,3 @@
-import { antigravitySelectionId } from "../../core/antigravity-model-id.js";
-import type { ProviderId } from "../../core/provider-id.js";
 import type {
 	AccountPreferences,
 	ProviderPreferences,
@@ -22,20 +20,13 @@ export interface AccountCatalogRow {
  *
  * @param account - アカウントの設定
  * @param models - 発見済みのモデル
- * @param provider - プロバイダー ID
  * @returns プール対象のモデル ID の集合
  */
 export function accountPoolSelection(
 	account: AccountPreferences,
 	models: readonly { id: string }[],
-	provider?: ProviderId,
 ): Set<string> {
-	const selected = account.poolModels ?? models.map((model) => model.id);
-	return new Set(
-		provider === "antigravity"
-			? selected.map((id) => antigravitySelectionId(id, models))
-			: selected,
-	);
+	return new Set(account.poolModels ?? models.map((model) => model.id));
 }
 
 /**
@@ -43,18 +34,16 @@ export function accountPoolSelection(
  *
  * @param account - アカウントのカタログ行
  * @param preferences - アカウントの設定
- * @param provider - プロバイダー ID
  * @returns 表示するモデル行
  */
 export function accountModelRows(
 	account: AccountCatalogRow,
 	preferences: AccountPreferences,
-	provider?: ProviderId,
 ) {
 	const known = new Set(account.models.map((model) => model.id));
 	return [
 		...account.models.map((model) => ({ ...model, unavailable: false })),
-		...[...accountPoolSelection(preferences, account.models, provider)]
+		...[...accountPoolSelection(preferences, account.models)]
 			.filter((id) => !known.has(id))
 			.map((id) => ({ id, name: id, unavailable: true })),
 	];

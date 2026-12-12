@@ -49,8 +49,6 @@ export function formatCreditBalance(value: string): string {
 /**
  * 報告された Codex のクレジット残高が正なら表示用の文字列を返す
  *
- * 残高がないか 0 以下なら undefined
- *
  * @param credits - クレジット残高
  * @param t - 翻訳関数
  * @returns 表示用の文字列

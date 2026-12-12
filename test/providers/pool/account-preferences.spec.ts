@@ -375,105 +375,7 @@ void test("account preferences validate, persist and distinguish absent and empt
 	}
 });
 
-void test("legacy Antigravity pool selections admit their family without widening concrete routes", () => {
-	const preferences = {
-		poolModels: [
-			"claude-sonnet-5-5-low",
-			"gemini-4-hydrogen-xhigh",
-			"gpt-oss-120b-medium",
-		],
-	};
-	const original = structuredClone(preferences);
-	const catalog = [
-		"claude-sonnet-5-5",
-		"gemini-4-hydrogen",
-		"gpt-oss-120b",
-	].map((id) => ({ id }));
-	for (const { id: family } of catalog) {
-		assert.equal(
-			accountAllowsPool(preferences, family, "antigravity", catalog),
-			true,
-		);
-		assert.equal(
-			accountAllowsPool(preferences, family, "codex", catalog),
-			false,
-		);
-		assert.equal(accountAllowsPool(preferences, family), false);
-		assert.equal(
-			accountAllowsPool(preferences, family, "antigravity"),
-			false,
-			"no inferred migration without a catalog",
-		);
-	}
-	assert.equal(
-		accountAllowsPool(preferences, "claude-sonnet-5-5", "antigravity", [
-			...catalog,
-			{ id: "claude-sonnet-5-5-low" },
-		]),
-		false,
-		"a live concrete selection must not permit a separate family route",
-	);
-	assert.equal(
-		accountAllowsPool(preferences, "claude-sonnet-5-5-low", "antigravity"),
-		true,
-		"manual concrete catalogs retain exact matching",
-	);
-	assert.equal(
-		accountAllowsPool(preferences, "claude-sonnet-5-5-high", "antigravity"),
-		false,
-	);
-	assert.equal(
-		accountAllowsPool(
-			{ poolModels: ["claude-sonnet-5-5"] },
-			"claude-sonnet-5-5-high",
-			"antigravity",
-		),
-		false,
-	);
-	assert.equal(
-		accountAllowsPool(
-			{ poolModels: ["gemini-3.8-flash-tiered"] },
-			"gemini-3.8-flash",
-			"antigravity",
-			[{ id: "gemini-3.8-flash" }],
-		),
-		false,
-	);
-	assert.equal(
-		accountAllowsPool(
-			{ poolModels: ["custom-high"] },
-			"custom",
-			"antigravity",
-			[{ id: "custom" }],
-		),
-		false,
-	);
-	assert.equal(
-		accountAllowsPool(
-			{ poolModels: [] },
-			"claude-sonnet-5-5",
-			"antigravity",
-			catalog,
-		),
-		false,
-	);
-	assert.equal(
-		accountAllowsPool(
-			{ ...preferences, poolEnabled: false },
-			"claude-sonnet-5-5",
-			"antigravity",
-			catalog,
-		),
-		false,
-	);
-	assert.equal(
-		accountAllowsPool(undefined, "claude-sonnet-5-5", "antigravity"),
-		true,
-	);
-	assert.deepEqual(preferences, original);
-});
-
-void test("saved Antigravity variant allowlists survive grouped discovery across direct and pool routes", async () => {
+void test("Antigravity routes admit exact family IDs but not saved variant IDs after grouped discovery", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "antigravity-account-groups-"));
 	try {
 		const path = join(dir, "settings.json");
@@ -483,7 +385,7 @@ void test("saved Antigravity variant allowlists survive grouped discovery across
 					accounts: {
 						primary: {
 							independentEntry: true,
-							poolModels: ["claude-sonnet-5-5-low", "claude-sonnet-5-5-high"],
+							poolModels: ["claude-sonnet-5-5"],
 						},
 						excluded: { poolEnabled: false },
 					},
@@ -553,8 +455,6 @@ void test("saved Antigravity variant allowlists survive grouped discovery across
 									accountAllowsPool(
 										settings.get("antigravity").accounts?.[key],
 										model.id,
-										"antigravity",
-										models,
 									),
 								),
 							};
@@ -593,9 +493,13 @@ void test("saved Antigravity variant allowlists survive grouped discovery across
 		const revoked = settings.get("antigravity");
 		const revokedPrimary = revoked.accounts?.primary;
 		assert.ok(revokedPrimary, "the saved primary account exists");
-		revokedPrimary.poolModels = [];
+		revokedPrimary.poolModels = ["claude-sonnet-5-5-high"];
 		await settings.set("antigravity", revoked);
 		pool.invalidate();
+		assert.deepEqual(
+			(await route.listModels("antigravity")).map((model) => model.id),
+			[accountModelId("primary", family)],
+		);
 		await assert.rejects(
 			route.resolveModel("antigravity", family),
 			/No eligible/,
@@ -627,14 +531,14 @@ void test("saved Antigravity variant allowlists survive grouped discovery across
 	}
 });
 
-void test("unrelated Antigravity allowlists are rejected before catalog discovery", async () => {
+void test("non-matching Antigravity allowlists are rejected before catalog discovery", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "antigravity-precheck-"));
 	try {
 		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
 		await settings.set("antigravity", {
 			accounts: {
-				unrelated: { poolModels: ["gemini-4-hydrogen"] },
-				eligible: { poolModels: ["claude-sonnet-5-5-high"] },
+				unrelated: { poolModels: ["claude-sonnet-5-5-high"] },
+				eligible: { poolModels: ["claude-sonnet-5-5"] },
 			},
 		});
 		const raw = new Raw();

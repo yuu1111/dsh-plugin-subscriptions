@@ -37,25 +37,6 @@ const GENERATED_TOOL_ID_MAX_LENGTH = 64;
 const GENERATED_TOOL_ID_DIGEST = 16;
 
 /**
- * tool ロールのメッセージが応答する呼び出し ID を取り出す
- * メッセージ自身の対応付けフィールドを優先し、なければ source が指す呼び出しの ID を使う
- *
- * @param message - tool ロールのメッセージ
- * @returns 呼び出し ID(どちらにも無ければ undefined)
- */
-export function toolMessageCallId(
-	message: TranslatableMessage,
-): string | undefined {
-	return (
-		message.toolCallId ??
-		message.tool_call_id ??
-		(message.source?.kind === "tool"
-			? String(message.source.callId)
-			: undefined)
-	);
-}
-
-/**
  * 拒否される ID の代わりに送る、受理される形式の ID
  *
  * 元の ID に含まれる無効な文字の連続部分をそれぞれ `_` に置き換えて短く切り詰め、元の ID 全体のダイジェストを付ける
@@ -87,11 +68,6 @@ function generatedToolId(id: string, attempt: number): string {
 function storedToolIds(messages: readonly TranslatableMessage[]): Set<string> {
 	const stored = new Set<string>();
 	for (const message of messages) {
-		const answered =
-			message.role === "tool" ? toolMessageCallId(message) : undefined;
-		if (answered !== undefined) {
-			stored.add(answered);
-		}
 		for (const block of message.content) {
 			if (block.type === "tool-call") {
 				stored.add(String(block.id));

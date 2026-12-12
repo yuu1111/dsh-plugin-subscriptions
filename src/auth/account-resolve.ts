@@ -167,65 +167,54 @@ function codexUserKey(session: CodexSession): string | undefined {
 }
 
 /**
- * メールアドレスを代替キーとして使うアカウントが一意に決まる場合に、変更されないユーザーキーへ移行する
+ * 同一と確認できた保存済みキーを、ログイン・更新時に付け替える
  *
  * @param entry - Codex のアカウント一覧
  * @param session - 保存するセッション
- * @returns 更新後のユーザーキー、更新対象がなければ undefined
+ * @returns 付け替え後のキー、付け替えが不要なら undefined
  */
 export function reconcileCodexIdentity(
 	entry: ProviderAccounts<CodexSession>,
 	session: CodexSession,
 ): string | undefined {
-	const userKey = codexUserKey(session);
+	const key = accountKeyOf("codex", session);
 	const email = codexEmail(session);
-	if (userKey === undefined || email === undefined) {
+	const emailKey =
+		codexUserKey(session) !== undefined && email !== undefined
+			? JSON.stringify([session.accountId, "email", email])
+			: undefined;
+	const previousEmail =
+		emailKey === undefined ? undefined : entry.accounts[emailKey];
+	const workspaceKey = session.accountId;
+	const workspace = Object.hasOwn(entry.accounts, workspaceKey)
+		? entry.accounts[workspaceKey]
+		: undefined;
+	const workspaceIdentity = workspace && accountKeyOf("codex", workspace);
+	let previousKey: string | undefined;
+	if (previousEmail !== undefined && codexEmail(previousEmail) === email) {
+		previousKey = emailKey;
+	} else if (
+		workspaceIdentity !== undefined &&
+		workspaceIdentity !== workspaceKey &&
+		!Object.hasOwn(entry.accounts, key) &&
+		(workspaceIdentity === key || workspaceIdentity === emailKey)
+	) {
+		previousKey = workspaceKey;
+	}
+	if (previousKey === undefined) {
 		return undefined;
 	}
-	const emailKey = JSON.stringify([session.accountId, "email", email]);
-	const previous = entry.accounts[emailKey];
-	if (previous === undefined || codexEmail(previous) !== email) {
-		return undefined;
-	}
-	if (!Object.hasOwn(entry.accounts, userKey)) {
-		entry.accounts[userKey] = previous;
-	}
-	delete entry.accounts[emailKey];
-	entry.aliases = { ...entry.aliases, [emailKey]: userKey };
+	delete entry.accounts[previousKey];
+	entry.aliases = { ...entry.aliases, [previousKey]: key };
 	for (const [alias, target] of Object.entries(entry.aliases)) {
-		if (target === emailKey) {
-			entry.aliases[alias] = userKey;
+		if (target === previousKey) {
+			entry.aliases[alias] = key;
 		}
 	}
-	if (entry.default === emailKey) {
-		entry.default = userKey;
+	if (entry.default === previousKey) {
+		entry.default = key;
 	}
-	return userKey;
-}
-
-/**
- * ワークスペースだけで識別するキーを一度だけ移行する
- *
- * キーが衝突する場合は認証情報を破棄せず、元のエントリーを残す
- *
- * @param entry - Codex のアカウント一覧
- */
-export function migrateCodex(entry: ProviderAccounts<CodexSession>): void {
-	for (const [oldKey, session] of Object.entries(entry.accounts)) {
-		if (oldKey !== session.accountId) {
-			continue;
-		}
-		const key = accountKeyOf("codex", session);
-		if (key === oldKey || Object.hasOwn(entry.accounts, key)) {
-			continue;
-		}
-		entry.accounts[key] = session;
-		delete entry.accounts[oldKey];
-		entry.aliases = { ...entry.aliases, [oldKey]: key };
-		if (entry.default === oldKey) {
-			entry.default = key;
-		}
-	}
+	return key;
 }
 
 /**
