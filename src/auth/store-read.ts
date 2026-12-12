@@ -1,7 +1,3 @@
-/**
- * 認証ストアファイルの場所の解決と読み込み・正規化
- */
-
 import { readFile, rm } from "node:fs/promises";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { isRecord } from "../core/is-record.js";

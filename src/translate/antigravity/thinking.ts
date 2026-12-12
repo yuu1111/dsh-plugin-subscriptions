@@ -1,7 +1,3 @@
-/**
- * 実行時のモデルファミリーに応じた Cloud Code Assist の思考トークン予算
- */
-
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 

@@ -1,13 +1,3 @@
-/**
- * Copilot 経由の Gemini `/chat/completions` 向けにツールスキーマを整える処理
- *
- * GitHub Copilot が Gemini モデルを仲介する際に使う Vertex/Gemini Schema の変換処理は、Copilot の別のバックエンド（Claude、GPT）が受け付ける標準の JSON Schema の構文でも拒否し、詳細を示さない HTTP 400 の `invalid_request_body` を返す
- *
- * このモジュールでは、Copilot 経由の Gemini に送る段階でツール定義を正規化する
- *
- * 呼び出し元のスキーマは変更せず、Gemini 以外のモデルにも手を加えない
- */
-
 import { isRecord } from "../../core/is-record.js";
 import type { Schema } from "./schema-common.js";
 import { normalizeNode } from "./schema-normalize.js";

@@ -1,9 +1,3 @@
-/**
- * 完了したリクエスト 1 件の記録
- *
- * アダプターから使用量の追跡処理へ渡す
- */
-
 import type { StreamChunk } from "@deepseek-ai/dsh-llm";
 
 /**

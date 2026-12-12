@@ -1,8 +1,3 @@
-/**
- * プロバイダーごとにセッションの有効性を管理する TokenManager
- * 同じプロバイダーへの同時更新では処理中の Promise を共有するため、ローテーションするリフレッシュトークンを二重に使わない
- */
-
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 /**

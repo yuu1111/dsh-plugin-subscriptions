@@ -1,9 +1,3 @@
-/**
- * Claude のツール遅延読み込み（`claudeDeferTools`）を検証する
- *
- * 送信する `tools` の形式、未設定時にリクエストが変わらないこと、ツール検索を実行した際にエンドポイントが返すストリームを確認する
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../../support/keep-alive.js";

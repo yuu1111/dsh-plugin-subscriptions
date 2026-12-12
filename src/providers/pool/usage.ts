@@ -1,14 +1,3 @@
-/**
- * プールメンバーのクォータを追跡する
- *
- * プロバイダーの使用量エンドポイントから使用量を定期的に取得し、設定画面でも使う正規化済みの `ProviderUsage` のウィンドウをスケジューリング用のスコアに換算する
- *
- * スコアはリセット時刻にクォータをちょうど使い切るために必要な消費率である
- * 1 ミリ秒あたりに消費すべきウィンドウ全体に対する割合（`remaining / timeUntilReset`）で表す
- * サブスクリプションのクォータは繰り越せないため、リセットが近く残量の多いウィンドウを優先して消費する
- * したがって `quota_aware` 戦略は、消費の緊急度が最も高いメンバーを優先し、長期的には各ウィンドウでリセットと同時に残量がゼロになるように振り分ける
- */
-
 import { OAuthEndpointError } from "../../core/oauth-error.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";

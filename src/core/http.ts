@@ -1,19 +1,3 @@
-/**
- * サブスクリプション関連のすべての外向きリクエストのプロキシ経路を設定する
- *
- * プロキシ設定がある場合、{@link proxiedFetch} は undici の {@link ProxyAgent} を fetch の `dispatcher` に指定する
- * これにより、トークン交換、モデル API のストリーム、使用量照会、モデルの検出、`web_search` / `x_search` / `image_generate` / `video_generate` ツールは、呼び出し箇所を変更せずにプロキシを経由する
- *
- * 設定ファイルは認証ストアと同じディレクトリの `~/.dsh/plugins/subscriptions/proxy.json` にある
- *
- * パスワードを含むことがあるため、パーミッションは 0600
- * Web の設定ページでは `proxyGet` / `proxySet` / `proxyTest` RPC エンドポイントを使い、保存した設定は以降のリクエストに直ちに適用される
- *
- * OAuth の認可画面はユーザーのブラウザーで開く
- *
- * ブラウザーまたはシステムのプロキシ設定に従うため、このモジュールの設定は適用されない
- */
-
 import {
 	chmod,
 	mkdir,

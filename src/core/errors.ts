@@ -1,7 +1,3 @@
-/**
- * HTTP レスポンスや fetch の失敗を、ハーネスで使う LlmError に変換する
- */
-
 import type { ProviderRequestId } from "@deepseek-ai/dsh-llm";
 import {
 	CONTEXT_WINDOW_EXCEEDED_CODE,

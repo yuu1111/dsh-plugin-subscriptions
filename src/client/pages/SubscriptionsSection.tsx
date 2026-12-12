@@ -1,22 +1,3 @@
-/**
- * サブスクリプション設定
- *
- * プロバイダーごとにカードを表示し、OAuth のログイン・ログアウトには Node 側の `/subscriptions-auth` RPC チャネルを使う
- * ログイン状態はサーバー側で保持する
- *
- * ページが `status` をポーリングするのはログインの処理中だけで、待機中はポーリングしない
- *
- * 使用状況のスナップショットは、接続単位のメモリーキャッシュをバッジと共有して同期する
- *
- * すべての色に `--dsw-alias-*` デザイントークンを使う
- *
- * ui-theme の design-platform.css の値は `body[data-ds-dark-theme]` で切り替わる
- * ユーザーに表示する文言はすべて、ロケールが設定された
- * 'settings.subscriptions' 名前空間の `t` で取得する
- *
- * ボタンと入力欄はホストの設定画面のスタイルに合わせ、適用範囲を限定した操作状態のスタイルを共用する
- */
-
 import { useId, useState } from "react";
 import { ProviderAccountManager } from "../components/accounts/ProviderAccountManager.js";
 import { UsageBadgeDisplaySetting } from "../components/badge/UsageBadgeDisplaySetting.js";

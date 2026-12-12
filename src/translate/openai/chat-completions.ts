@@ -1,8 +1,3 @@
-/**
- * Copilot プロバイダーが使う OpenAI Chat Completions の SSE ワイヤ形式を変換する
- * Responses の変換処理と同様に、SSE チャンクを StreamChunk に変換するプッシュ型の状態機械（{@link ChatCompletionsStreamTranslator}）なので、テストにストリームは不要
- */
-
 import type {
 	ContentBlock,
 	StreamChunk,

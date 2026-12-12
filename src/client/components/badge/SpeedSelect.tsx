@@ -1,16 +1,3 @@
-/**
- * Codex の速度切り替え
- *
- * コンポーザー右側のツール行
- * （`conversation.input.right`）に配置する小さなコントロールで、Codex デスクトップアプリの Speed メニューと同様に、セッションを標準ルーティングと高速（優先）ティアの間で切り替える
- * 選択はセッションごとに Node 側のメモリーに保持し、このコンポーネントには表示状態だけを保持する
- *
- * 初回の読み込みで、セッションの現在のモデルが Codex で、そのカタログに高速ティアが掲載されていると確認できるまでは、コントロールを描画しない
- *
- * 設定セクションと同様に、すべての色に `--dsw-alias-*` デザイントークンを使う
- * ユーザーに表示する文言はすべて、'settings.subscriptions' 名前空間のロケールに対応した `t` で取得する
- */
-
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type {
 	PropsLocale,

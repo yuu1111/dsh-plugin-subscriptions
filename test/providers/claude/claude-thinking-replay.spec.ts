@@ -1,11 +1,3 @@
-/**
- * Claude の思考ブロックの再送を検証する
- *
- * SSE の変換時に各ブロックの署名や `redacted_thinking` のペイロードと、応答元のリクエストとの対応情報を保持する
- * ブロックより前のシステムプロンプト、ツール、メッセージが変わらず、思考ブロックの連続性が保たれている間だけ、元の経路とモデルに署名付きの `thinking` または `redacted_thinking` ブロックとして再送する
- * ネットワークは使わない
- */
-
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

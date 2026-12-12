@@ -1,18 +1,3 @@
-/**
- * 単一のビルドで、公開済みの dsh の両系列に対応する（issue #53）
- *
- * dsh 0.1.2-alpha では `@deepseek-ai/dsh-llm` の `CallId` が `ToolCallId` に改名された
- * どちらかを名前付きインポートすると、もう一方の系列では ESM のリンク時に失敗する
- *
- * コードを実行する前にモジュールの読み込みが失敗するため、プロファイル全体が起動しない
- * 名前空間インポートならリンクに失敗せず、どちらのコンストラクターも型ブランドだけを付ける（`id as Branded`）ので、実行時に一度名前を解決するだけで両系列に対応できる
- *
- * `RpcResult` のエクスポート元も変わった
- *
- * rc.2 では廃止された `@deepseek-ai/dsh-host-apiproxy/api` が公開し、alpha では `@deepseek-ai/dsh-client-connection` が `ConnectionRpcResult` として公開する
- * 両者の構造は同じなので、同じ型をここで定義し、どちらのパッケージからもインポートしない
- */
-
 import type {
 	ContentBlock,
 	Message as HostMessage,

@@ -1,7 +1,3 @@
-/**
- * Windows の一時的な共有違反に対応するファイルシステム補助関数
- */
-
 import { rename } from "node:fs/promises";
 
 const RENAME_RETRY_CODES: ReadonlySet<string> = new Set([

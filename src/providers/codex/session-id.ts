@@ -1,7 +1,3 @@
-/**
- * DSH のセッション ID から導く、同じプロンプトキャッシュを参照するための安定した ID
- */
-
 import { createHash, randomUUID } from "node:crypto";
 
 /**

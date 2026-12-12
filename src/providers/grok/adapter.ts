@@ -1,8 +1,3 @@
-/**
- * Grok（X Premium / xAI）サブスクリプションのプロバイダー
- * OIDC ディスカバリーで得た auth.x.ai のエンドポイントに Grok CLI のクライアント ID で OAuth 認証し、xAI の Responses 形式のエンドポイントから応答をストリーミングする
- */
-
 import type {
 	GenerateOptions,
 	LlmModelInfo,

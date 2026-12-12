@@ -1,7 +1,3 @@
-/**
- * プールのメンバーストリームを最初の内容チャンクまで開き、呼び出し側へ中継する
- */
-
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
 import { llmErrorFromFailure } from "../../core/errors.js";

@@ -1,21 +1,3 @@
-/**
- * サブスクリプションアダプターで共通のレート制限枠を扱う
- *
- * サブスクリプションプランは、5 時間のセッション枠、週次枠、一部プランではモデル別の週次枠といったレート制限を前提としている
- *
- * 429 を受けても、プロバイダーが通知する時刻になれば制限は解除される
- * このモジュールは通知内容を、任意の `@deepseek-ai/dsh-llm-retry` プラグインが使う待機時間 `providerRetryAfterMs` に変換する
- *
- * また、ルートがターンをどれだけ待機させてよいかを `maxDelayMs` で定めるリトライ方針を確定する
- *
- * 待機の実行はプロバイダーに依存しない
- *
- * アダプターが方針を決め、リトライプラグインが実行する
- * 異なるのはリセット時刻の抽出方法だけなので、各アダプターは、ここで定義する解析関数を使って {@link RateLimitResetReader} を 1 つ実装する
- *
- * @module dsh-plugin-subscriptions/providers/rate-limit
- */
-
 import type { ResolvedRetryPolicy } from "@deepseek-ai/dsh-llm";
 import { resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 

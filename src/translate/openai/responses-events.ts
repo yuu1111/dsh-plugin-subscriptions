@@ -1,7 +1,3 @@
-/**
- * Responses SSE のイベント型、ペイロードの検証、使用量の変換、失敗の分類
- */
-
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
 import {
 	CONTEXT_WINDOW_EXCEEDED_CODE,

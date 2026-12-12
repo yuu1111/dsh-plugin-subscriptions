@@ -1,7 +1,3 @@
-/**
- * 認証ストアファイルの原子的な書き込みと、パスごとの書き込み直列化
- */
-
 import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { SessionMap } from "./session-types.js";

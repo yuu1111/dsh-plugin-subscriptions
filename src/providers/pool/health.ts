@@ -1,14 +1,3 @@
-/**
- * プールメンバーの状態を管理し、失敗後にどの `(provider, account, model)` のメンバーがどれだけの時間クールダウンするかを記録する
- *
- * 再起動後は通常のリクエストで各メンバーを再試行するため、記録はメモリ上だけに保持し、永続化しない
- *
- * アダプターが返す安定した `LlmError` コード（`common.ts` の `httpLlmError` / `mapFetchFailure` を参照）に応じて、対応を 3 つに分ける
- * クールダウンを記録して別メンバーへ切り替えるか、記録せずに切り替えるか、例外を再送出する
- * 一時的な通信障害や空の生成結果だけではアカウントの状態を判断できないため、クールダウンを記録しない
- * リクエスト自体に原因があり、別のアカウントでも同様に失敗する場合は、例外を再送出する
- */
-
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
 import { ACCOUNT_SUSPENDED_CODE } from "../../core/errors.js";
 import type { ProviderId } from "../../core/provider-id.js";

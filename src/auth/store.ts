@@ -1,7 +1,3 @@
-/**
- * 認証ストアの公開 API: アカウントの一覧・取得・保存・削除・既定の設定
- */
-
 import type { ProviderId } from "../core/provider-id.js";
 import {
 	accountKeyOf,

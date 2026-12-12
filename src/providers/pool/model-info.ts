@@ -1,7 +1,3 @@
-/**
- * プールのモデル情報を、メンバーが解決した能力の共通部分から組み立てる
- */
-
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import type { PoolDefinition } from "./family.js";
 

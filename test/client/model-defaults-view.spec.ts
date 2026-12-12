@@ -1,12 +1,3 @@
-/**
- * 推論の既定値を設定する折りたたみセクションの単体テスト
- *
- * 表示するモデル、折りたたみ時の件数表示、名前フィルターの表示条件と検索対象を `deriveModelDefaultsView` で検証する
- *
- * カタログを取得・再取得する条件は `shouldFetchModelDefaults` と `modelDefaultsSignature` で検証する
- * 表示と取得の判断はこれらの関数で完結するため、DOM や React は使わない
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ModelDefaultsFetchInput } from "../../src/client/lib/model-defaults.js";

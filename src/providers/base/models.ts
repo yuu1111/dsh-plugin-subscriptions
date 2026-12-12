@@ -1,7 +1,3 @@
-/**
- * 全プロバイダーで共通のモデルカタログ項目の型と、推論の努力度を統合する処理
- */
-
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 
 /**

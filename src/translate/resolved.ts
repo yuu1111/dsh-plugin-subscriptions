@@ -1,15 +1,3 @@
-/**
- * ワイヤ形式への変換に先立ち、画像の添付参照を解決する
- *
- * ImageBlocks が持つのは添付参照
- * だけで、画像のバイト列は非同期 I/O が必要な添付サービスにある
- *
- * アダプターは純粋かつ同期的な変換処理を呼ぶ前に画像を解決する
- *
- * これにより、変換処理ではインラインの base64
- * データを含む {@link ResolvedImagePart} を扱える
- */
-
 import type {
 	AttachmentStore,
 	ImageAttachmentRef,

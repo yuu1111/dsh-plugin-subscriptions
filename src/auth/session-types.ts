@@ -1,7 +1,3 @@
-/**
- * 保存するサブスクリプションセッションの型と型ガード
- */
-
 import { isRecord } from "../core/is-record.js";
 import type { ProviderId } from "../core/provider-id.js";
 

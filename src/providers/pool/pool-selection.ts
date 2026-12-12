@@ -1,7 +1,3 @@
-/**
- * PoolAdapter の選択層: メンバーの失敗記録・選択・順序付け・枯渇エラー
- */
-
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
 import { llmErrorFromFailure } from "../../core/errors.js";

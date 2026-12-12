@@ -1,7 +1,3 @@
-/**
- * ルートが設定画面に表示する CLI バージョン
- */
-
 import type { CliVersion, NpmCliVersionCache } from "./npm-cli-version.js";
 
 /**

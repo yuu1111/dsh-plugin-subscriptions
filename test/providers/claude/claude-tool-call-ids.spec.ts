@@ -1,17 +1,3 @@
-/**
- * Claude に送るツール呼び出し ID の検証
- *
- * セッションの途中でプロバイダーを切り替えると、別の経路で生成した呼び出しが Claude のリクエストに含まれる
- *
- * OpenAI Codex が記録する
- * `call_…|fc_…` 形式の ID は Messages API に拒否される
- * （HTTP 400、"tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'"）
- * リクエストを組み立てる際は、受理可能な形式に直して ID の衝突を避け、`tool_result` と `tool_use` の対応を保つ
- *
- * 有効な ID は変更せず、変換した ID も毎回同じ形式で送信し、キャッシュ済みの接頭部と Claude の思考ブロックの再送を維持する
- * ネットワークは使わない
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";

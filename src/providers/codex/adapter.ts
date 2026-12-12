@@ -1,9 +1,3 @@
-/**
- * ChatGPT/Codex サブスクリプションのプロバイダー
- *
- * Codex CLI のクライアント ID で auth.openai.com に OAuth 認証し、ChatGPT バックエンドの Responses エンドポイントから応答をストリーミングする
- */
-
 import type {
 	GenerateOptions,
 	LlmModelInfo,

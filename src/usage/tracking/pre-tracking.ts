@@ -1,14 +1,3 @@
-/**
- * `trackingStartedAt` より前の DSH のセッション履歴を一度だけ集計し、プロバイダーごとの `<provider>/pre-tracking.json` に UTC 日別の合計を保存する
- *
- * {@link PreTracking} は、`ctx.sessionQuery` を使ったバックグラウンドでの一度限りのスキャン、アトミックな書き込み、読み取り側で表示するステータスを扱う
- * どの処理もリクエストの処理経路では実行しない
- *
- * ステータスの読み取り時にもセッション履歴にアクセスしない（PRE-ONCE）
- *
- * 副作用のない集計処理は `pre-tracking-fold.ts` にある
- */
-
 import { join } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import { parseJsonText } from "../../core/json-text.js";

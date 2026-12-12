@@ -1,11 +1,3 @@
-/**
- * 使用量ウィンドウのトラッカーにスナップショットを渡すための共通フック
- *
- * Codex プールと共用する設定画面の取得関数テーブルをラップし、プロバイダーからの取得が完了した場合だけ観測する
- *
- * 他のプールの取得関数は個別に報告するため、既存のタイムアウトとアカウントの解決方法はそのまま使える
- */
-
 import { errorMessage } from "../../core/http.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { ProviderUsage } from "../../core/usage-types.js";

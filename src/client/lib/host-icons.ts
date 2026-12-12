@@ -1,12 +1,3 @@
-/**
- * ホスト側のアイコン名が変わっても使えるグリフ
- *
- * DSH 0.1.7 では 16px のグリフの名前が `Icon<Name>16` から `Icon<Name>Regular` に変わった
- *
- * クライアントは実行時にホストモジュールを参照するため、ホストがすでにエクスポートしていない名前をインポートすると `undefined` になり、描画時にスロット全体でエラーが起きる
- * （React エラー #130）
- */
-
 import type { IconProps } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type { ComponentType } from "react";
 

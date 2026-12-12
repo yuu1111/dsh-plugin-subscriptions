@@ -1,9 +1,3 @@
-/**
- * OAuth トークンまたはデバイスコードのエンドポイントで発生したエラー
- *
- * 通知された Retry-After も保持する
- */
-
 import { parseRetryAfterMs } from "./errors.js";
 import { isRecord } from "./is-record.js";
 

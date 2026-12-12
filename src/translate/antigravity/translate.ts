@@ -1,7 +1,3 @@
-/**
- * DeepSeek Harness のメッセージやツールの形式を、Gemini 形式に沿った Antigravity の v1internal リクエストエンベロープに変換する
- */
-
 import { randomUUID } from "node:crypto";
 import type {
 	ContentBlock,

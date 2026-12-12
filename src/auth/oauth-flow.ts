@@ -1,13 +1,3 @@
-/**
- * OAuth 認可コードフローの汎用実装
- *
- * ログイン試行ごとに一時的なループバック HTTP サーバーを 1 つ立てて、プロバイダーからのリダイレクトを受け付け、`state` を検証し、認可 `code` を返す
- * ブラウザーからのリダイレクトに代えて、コールバック URL またはコード単体を貼り付けることもできる（`manual`）
- *
- * ユーザーは試行を中止できる（`cancel`）
- * 同時に実行できる試行はプロバイダーごとに 1 件まで
- */
-
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createPkce, type PkcePair, randomHex, randomToken } from "./pkce.js";

@@ -1,20 +1,3 @@
-/**
- * `video_generate` ツールのキー付き toolview
- *
- * 生成した動画を会話内に表示する
- * 呼び出し行には実行中も完了後もプロンプトを表示する
- *
- * 正常に完了すると、Node 側の `/subscriptions-auth` の `video` エンドポイントにファイル名だけを渡して MP4 データを取得し、Blob URL を作ってブラウザー標準の `<video controls>` 要素で再生する
- *
- * トップレベルの呼び出しでは結果の表示用メタデータからファイル名を取得する
- * ネストされた呼び出し（Code Mode）ではハーネスがメタデータを生成しないため、"Saved video to …" のテキスト行からファイル名を取得する
- * どちらからも取得できなければ結果のテキストを表示する
- * エラーの結果では、最初のエラー行を表示する
- *
- * 'tool.call.toolview' の SlotMap エントリーは、同じパッケージの ImageGenerateToolview.tsx で宣言する（型の拡張ごとに 1 宣言）
- * このファイルでは所有側のプロパティの構造だけを合わせる
- */
-
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";

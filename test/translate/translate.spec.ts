@@ -1,10 +1,3 @@
-/**
- * 通信形式の変換をネットワークなしで検証する
- *
- * リクエストの組み立てでは、Harness のメッセージを Responses の入力や Anthropic のメッセージに変換する
- * SSE の状態機械では、解析したイベントを受け取るたびに `StreamChunk` の列を生成する
- */
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";

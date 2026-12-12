@@ -1,22 +1,3 @@
-/**
- * `image_generate` ツールのキー付き toolview
- *
- * 生成した画像を会話内に表示する
- * 呼び出し行には実行中も完了後もプロンプトを表示する
- *
- * 完了後の結果に画像ブロックがある場合は、このプラグインの ImageGallery で表示する
- * ハーネス rc.8 以降はプラットフォーム版がパッケージから値としてエクスポートされない
- * 画像データは Node 側の `/subscriptions-auth` RPC チャネルから取得する
- * 永続化された ImageAttachmentRef 自体は直接取得に使える URL ではない
- * 完了後の結果がテキストのみなら（機能を縮小した経路）、そのテキストを表示する
- * エラーの結果では、最初のエラー行を表示する
- *
- * 'tool.call.toolview' スロットの契約は ui-tool
- * （packages/client/ui-tool/src/client/contract/slots.ts）が定義する
- *
- * このパッケージでは ui-tool を解決できないため、以下の SlotMap の宣言マージと ToolCallOwnerProps の構造を元の定義に合わせる（platform-modules.d.ts と同じ方法）
- */
-
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives/client";

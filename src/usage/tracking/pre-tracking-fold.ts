@@ -1,9 +1,3 @@
-/**
- * 追跡開始前の集計のうち、入出力以外の処理
- *
- * DSH のセッションログを受け取り、プロバイダーごとに日別・モデル別の合計を返す（{@link PreTrackingFolder}）
- */
-
 import { type TrackedProvider, USAGE_TRACKED_PROVIDERS } from "../constants.js";
 import { modelsOfDays, pruneModels } from "../schema-sums.js";
 import type { DaySums, ModelSums } from "../usage-schema.js";

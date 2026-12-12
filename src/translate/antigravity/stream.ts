@@ -1,7 +1,3 @@
-/**
- * Antigravity のレスポンスや SSE を、ハーネスのストリーミング仕様に沿った形式に変換する
- */
-
 import { randomUUID } from "node:crypto";
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type {

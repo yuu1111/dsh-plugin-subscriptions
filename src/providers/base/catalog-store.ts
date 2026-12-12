@@ -1,18 +1,3 @@
-/**
- * 検出したモデルカタログを `~/.dsh/plugins/subscriptions/models.json` に保存する、各プロバイダーの {@link ModelCatalogCache} の永続化部分
- *
- * プロバイダーごとに 1 件、最後に取得できたカタログを取得時刻とともに保存する
- *
- * これにより、再起動やネットワーク障害があっても、能力のメタデータ（推論の努力度）が残る
- *
- * 認証ストアと違ってこのファイルはキャッシュなので、欠落・破損・形式不正は通知せず、ファイルがないものとして扱う
- *
- * 次にモデル検出に成功したときに書き直せるためである
- * 読み込み時は厳密に検証する
- *
- * 不正な項目を `resolveModel` 経由で返すと、ハーネスのメタデータ検証が呼び出しのたびに例外を送出し、代替情報がない場合よりも状況が悪くなる
- */
-
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { dshHomePath } from "@deepseek-ai/dsh-home-paths";

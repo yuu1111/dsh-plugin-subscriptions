@@ -1,7 +1,3 @@
-/**
- * プールのメンバー表示、失敗の説明、枯渇エラーの報告の組み立て
- */
-
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ConcretePoolMember, PoolMemberRef } from "./family.js";
 import type { PoolHealthRegistry } from "./health.js";

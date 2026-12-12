@@ -1,8 +1,3 @@
-/**
- * Claude Pro/Max サブスクリプションのプロバイダー
- * Claude Code のクライアント ID で claude.ai / platform.claude.com に OAuth 認証し、Claude Code の識別ヘッダーを付けて Anthropic Messages API から応答をストリーミングする
- */
-
 import type {
 	GenerateOptions,
 	LlmModelInfo,

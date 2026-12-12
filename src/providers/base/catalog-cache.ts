@@ -1,9 +1,3 @@
-/**
- * モデルカタログをインメモリで保持するキャッシュ
- *
- * 永続化と、認証失敗時にモデル検出を再試行するラッパーを備える
- */
-
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { OAuthEndpointError } from "../../core/oauth-error.js";
 import type { DiscoveredModel } from "./models.js";

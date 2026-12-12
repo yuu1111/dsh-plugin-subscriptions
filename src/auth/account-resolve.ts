@@ -1,7 +1,3 @@
-/**
- * アカウントキーの算出と、保存済みキー・エイリアス・Codex 参照の解決
- */
-
 import { createHash } from "node:crypto";
 import { isRecord } from "../core/is-record.js";
 import type { ProviderId } from "../core/provider-id.js";

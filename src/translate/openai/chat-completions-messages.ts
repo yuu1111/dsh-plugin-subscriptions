@@ -1,7 +1,3 @@
-/**
- * ハーネスのメッセージとツールスキーマを OpenAI Chat Completions リクエストのワイヤ形式に変換する
- */
-
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type {

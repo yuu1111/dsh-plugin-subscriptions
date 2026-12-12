@@ -1,7 +1,3 @@
-/**
- * PoolAdapter の状態層: セッション固定・警告の重複排除・プールのスナップショット
- */
-
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { LlmAdapter } from "@deepseek-ai/dsh-llm";
 import type { PoolAdapterOptions } from "./adapter-options.js";

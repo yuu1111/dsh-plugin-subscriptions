@@ -1,15 +1,3 @@
-/**
- * 画像生成の toolview で使う、プラグイン内の画像ギャラリー
- *
- * Web アプリ rc.8 以降、`@deepseek-ai/dsh-client-ui-attachment` のブラウザーモジュールは Cordis プラグインのインターフェース（`apply`/`inject`）だけをエクスポートする
- *
- * React
- * コンポーネントはパッケージから値として取得できなくなったため、そこから `ImageGallery` をインポートしても実行時には `undefined` になり、スロットのエラーバウンダリー内で toolview が失敗して呼び出し行全体が消える
- *
- * このモジュールでは toolview に必要な
- * ギャラリーの機能（ローダーによるサムネイル取得、失敗時の再試行、クリックでライトボックスを開く操作）を、プラットフォーム版と同じ寸法ルールで実装し、プラグインがハーネスのコンポーネントのエクスポートに依存しないようにする
- */
-
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

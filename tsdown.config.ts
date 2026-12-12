@@ -1,15 +1,3 @@
-/**
- * 外部プラグインのブラウザークライアントをビルドする tsdown 設定
- *
- * deepseek-harness の packages/client/tsdown.client.ts にある `clientConfig` と同様に、バンドルは `window.__ModuleLoader__.load({id, factory})` を呼び出し、渡された `require` を通じて
- * シェルのモジュールテーブルから外部依存を読み込む
- *
- * 同じ設定で Node.js 側の dist/index.js も生成する
- *
- * `tsc` が生成した型宣言を消さないよう、`clean` は無効にする
- *
- * @packageDocumentation
- */
 import { defineConfig } from "tsdown";
 
 /**
