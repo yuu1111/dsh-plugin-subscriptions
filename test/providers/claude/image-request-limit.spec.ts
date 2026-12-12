@@ -178,7 +178,6 @@ void test("image request targets fit the long edge and carry both host projectio
 	assert.deepEqual(imageRequestTarget(WIDE, LIMIT), {
 		width: 2000,
 		height: 949,
-		maxPixels: 1_898_000,
 		maxBytes: 3_750_000,
 		maxImageBytes: 3_750_000,
 		imageTargetBytes: 3_750_000,
@@ -186,7 +185,6 @@ void test("image request targets fit the long edge and carry both host projectio
 	assert.deepEqual(imageRequestTarget(TALL, LIMIT), {
 		width: 1545,
 		height: 2000,
-		maxPixels: 3_090_000,
 		maxBytes: 3_750_000,
 		maxImageBytes: 3_750_000,
 		imageTargetBytes: 3_750_000,
@@ -204,7 +202,6 @@ void test("a soft byte target re-encodes heavy images at their own size and caps
 	assert.deepEqual(imageRequestTarget(heavy, soft), {
 		width: 800,
 		height: 600,
-		maxPixels: 480_000,
 		maxBytes: 1_000_000,
 		maxImageBytes: 3_750_000,
 		imageTargetBytes: 1_000_000,
@@ -255,7 +252,6 @@ void test("Claude re-encodes lossless screenshots over 1MB within the edge limit
 		{
 			width: 800,
 			height: 600,
-			maxPixels: 480_000,
 			maxBytes: 1_000_000,
 			maxImageBytes: CLAUDE_IMAGE_LIMIT.maxBytes,
 			imageTargetBytes: 1_000_000,

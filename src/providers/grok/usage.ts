@@ -23,30 +23,14 @@ function grokResetsAt(value: unknown): number | undefined {
 }
 
 /**
- * このプラグインが参照する課金ペイロードの項目（新旧両方のクレジット設定形式に対応）
+ * Grok Build のクレジット使用率と現在の集計期間
  */
-interface GrokBillingConfig {
+interface GrokCreditConfig {
 	creditUsagePercent?: number;
 	currentPeriod?: { type?: string; start?: string; end?: string };
-	monthlyLimit?: { val?: number };
-	used?: { val?: number };
-	billingPeriodEnd?: string;
 }
 
-function valField(value: unknown): { val?: number } | undefined {
-	if (!isRecord(value)) {
-		return undefined;
-	}
-	return typeof value.val === "number" ? { val: value.val } : {};
-}
-
-/**
- * 想定した型で返された課金フィールドだけを残す
- */
-function parseBillingConfig(value: unknown): GrokBillingConfig {
-	if (!isRecord(value)) {
-		return {};
-	}
+function parseCreditConfig(value: Record<string, unknown>): GrokCreditConfig {
 	const period = isRecord(value.currentPeriod)
 		? {
 				...stringField(value.currentPeriod, "type"),
@@ -54,42 +38,31 @@ function parseBillingConfig(value: unknown): GrokBillingConfig {
 				...stringField(value.currentPeriod, "end"),
 			}
 		: undefined;
-	const monthlyLimit = valField(value.monthlyLimit);
-	const used = valField(value.used);
 	return {
-		...(typeof value.creditUsagePercent === "number"
+		...(typeof value.creditUsagePercent === "number" &&
+		Number.isFinite(value.creditUsagePercent)
 			? { creditUsagePercent: value.creditUsagePercent }
 			: {}),
 		...(period === undefined ? {} : { currentPeriod: period }),
-		...(monthlyLimit === undefined ? {} : { monthlyLimit }),
-		...(used === undefined ? {} : { used }),
-		...(typeof value.billingPeriodEnd === "string"
-			? { billingPeriodEnd: value.billingPeriodEnd }
-			: {}),
 	};
 }
 
 /**
- * 課金設定の現在期間またはクレジット使用率から使用量の窓を作る
+ * Grok Build のクレジット設定から使用量ウィンドウを作る
  *
- * @param config - 解析済みの課金設定
- * @returns 使用量の窓
+ * @param config - 解析済みのクレジット設定
+ * @returns 使用量ウィンドウ
  */
-function grokCreditWindow(config: GrokBillingConfig): UsageWindow {
+function grokCreditWindow(config: GrokCreditConfig): UsageWindow {
 	const kind: UsageWindow["kind"] =
 		config.currentPeriod?.type === "USAGE_PERIOD_TYPE_WEEKLY"
 			? "weekly"
 			: "other";
 	const resetsAt = grokResetsAt(config.currentPeriod?.end);
-	const usedPercent =
-		typeof config.creditUsagePercent === "number" &&
-		Number.isFinite(config.creditUsagePercent)
-			? config.creditUsagePercent
-			: 0;
 	const start = grokResetsAt(config.currentPeriod?.start);
 	return {
 		kind,
-		usedPercent,
+		usedPercent: config.creditUsagePercent ?? 0,
 		...(start !== undefined && resetsAt !== undefined && resetsAt > start
 			? { durationMs: resetsAt - start }
 			: {}),
@@ -98,49 +71,52 @@ function grokCreditWindow(config: GrokBillingConfig): UsageWindow {
 }
 
 /**
- * 従来形式の月次上限と使用額から使用量の窓を作る
+ * Grok Build の旧月次課金形式を使用量ウィンドウに変換する
  *
- * @param config - 解析済みの課金設定
- * @param monthlyLimit - 月次上限(正の値)
- * @returns 使用量の窓
+ * @param config - Grok の課金応答に含まれる未加工の設定
+ * @returns 月次上限が有効なら使用量ウィンドウ、なければ undefined
  */
-function grokLegacyWindow(
-	config: GrokBillingConfig,
-	monthlyLimit: number,
-): UsageWindow {
-	const used = typeof config.used?.val === "number" ? config.used.val : 0;
+function legacyGrokMonthlyWindow(
+	config: Record<string, unknown>,
+): UsageWindow | undefined {
+	const monthlyLimit = isRecord(config.monthlyLimit)
+		? config.monthlyLimit.val
+		: undefined;
+	if (!(typeof monthlyLimit === "number" && monthlyLimit > 0)) {
+		return undefined;
+	}
+	const used = isRecord(config.used) ? config.used.val : undefined;
 	const resetsAt = grokResetsAt(config.billingPeriodEnd);
 	return {
 		kind: "other",
-		usedPercent: (used / monthlyLimit) * 100,
+		usedPercent: ((typeof used === "number" ? used : 0) / monthlyLimit) * 100,
 		...(resetsAt === undefined ? {} : { resetsAt }),
 	};
 }
 
 /**
- * 課金設定の形式に応じて使用量の窓を作る
+ * Grok Build が旧月次課金形式も返すため、新形式の項目がないときだけ旧形式を読む
  *
- * @param config - 解析済みの課金設定
- * @returns 使用量の窓(情報がなければ空)
+ * @param config - Grok の課金応答に含まれる未加工の設定
+ * @returns 使用量ウィンドウの一覧
  */
-function grokUsageWindows(config: GrokBillingConfig): UsageWindow[] {
-	const hasCreditUsage =
-		typeof config.creditUsagePercent === "number" &&
-		Number.isFinite(config.creditUsagePercent);
-	if (config.currentPeriod || hasCreditUsage) {
-		return [grokCreditWindow(config)];
+function grokUsageWindows(config: unknown): UsageWindow[] {
+	if (!isRecord(config)) {
+		return [];
 	}
-	const monthlyLimit = config.monthlyLimit?.val;
-	if (typeof monthlyLimit === "number" && monthlyLimit > 0) {
-		return [grokLegacyWindow(config, monthlyLimit)];
+	const credits = parseCreditConfig(config);
+	if (
+		credits.currentPeriod !== undefined ||
+		credits.creditUsagePercent !== undefined
+	) {
+		return [grokCreditWindow(credits)];
 	}
-	return [];
+	const legacy = legacyGrokMonthlyWindow(config);
+	return legacy === undefined ? [] : [legacy];
 }
 
 /**
  * Grok Build CLI のチャットプロキシから Grok サブスクリプションの使用量を取得する
- * 新形式のクレジット設定には使用率と現在の期間（通常は週次）が含まれる
- * 旧形式にはセント単位の `monthlyLimit`/`used` が含まれ、そこから使用率を求める
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
  * @param fetchFn - fetch の実装（テストで差し替え可能）
@@ -168,7 +144,7 @@ export async function fetchGrokUsage(
 	if (!isRecord(payload)) {
 		throw new Error("grok billing: unexpected response (not a JSON object)");
 	}
-	const windows = grokUsageWindows(parseBillingConfig(payload.config));
+	const windows = grokUsageWindows(payload.config);
 	const plan =
 		typeof payload.subscriptionTier === "string" &&
 		payload.subscriptionTier.length > 0

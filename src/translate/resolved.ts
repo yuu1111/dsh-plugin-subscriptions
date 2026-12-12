@@ -198,12 +198,11 @@ export function requiredImageOffloadCount(
 }
 
 /**
- * 各世代のホストで使うフィールドをすべて含む、リクエスト画像の変換設定
+ * DSH 0.2.2 系と 0.2.3 系が受け取れるリクエスト画像の変換設定
  */
 export interface ImageRequestProjection {
 	width: number;
 	height: number;
-	maxPixels: number;
 	maxBytes: number;
 	maxImageBytes: number;
 	imageTargetBytes: number;
@@ -217,14 +216,7 @@ export interface ImageRequestProjection {
  *
  * 後者では画像の縦横のサイズを維持して再エンコードだけ行う
  *
- * DSH 0.1.7 より前のホストは画素数の上限（`maxPixels`）を、それ以降は目標の縦横サイズ（`width`/`height`）を読み取る
- *
- * DSH 0.2.3 ではバイト数の設定を厳密な上限（`maxImageBytes`）と目安になる
- * 目標値（`imageTargetBytes`）に分け、これらが欠けた変換設定を拒否する
- *
- * それ以前のホストは単一の `maxBytes` を読み取る
- *
- * 各ホストは自分が使うフィールドだけを検証するので、1つの射影にすべてのフィールドを含める
+ * DSH 0.2.2 系は `maxBytes` を、0.2.3 系は `maxImageBytes` と `imageTargetBytes` を使うため、両方の形式を返す
  *
  * @param ref - 画像参照
  * @param limit - ルートの画像制限
@@ -254,7 +246,6 @@ export function imageRequestTarget(
 		return {
 			width: ref.width,
 			height: ref.height,
-			maxPixels: ref.width * ref.height,
 			...budget,
 		};
 	}
@@ -262,7 +253,7 @@ export function imageRequestTarget(
 		Math.max(1, Math.floor((edge * limit.maxEdge) / longEdge));
 	const width = ref.width >= ref.height ? limit.maxEdge : short(ref.width);
 	const height = ref.width >= ref.height ? short(ref.height) : limit.maxEdge;
-	return { width, height, maxPixels: width * height, ...budget };
+	return { width, height, ...budget };
 }
 
 /**
