@@ -42,7 +42,8 @@ void test("BOM-bearing JSON loads through all five stores; malformed JSON still 
 		await write(auth, "{");
 		await assert.rejects(loadStore(auth));
 
-		const settings = join(dir, "settings.json");
+		const root = join(dir, "plugins", "subscriptions");
+		const settings = join(root, "provider-settings.json");
 		await write(
 			settings,
 			JSON.stringify({
@@ -50,26 +51,19 @@ void test("BOM-bearing JSON loads through all five stores; malformed JSON still 
 				toolHistory: [],
 			}),
 		);
-		assert.equal(
-			new ProviderSettingsStore(settings).get("grok").displayName,
-			"sample",
-		);
+		assert.equal(new ProviderSettingsStore().get("grok").displayName, "sample");
 		await write(settings, "{");
-		assert.throws(() => new ProviderSettingsStore(settings));
+		assert.throws(() => new ProviderSettingsStore());
 
-		const catalog = join(dir, "catalog.json");
+		const catalog = join(root, "models.json");
 		await write(
 			catalog,
 			JSON.stringify({ codex: { at: 1, models: [{ id: "m", name: "M" }] } }),
 		);
-		assert.equal(
-			(await catalogStore("codex", catalog).load())?.models[0]?.id,
-			"m",
-		);
+		assert.equal((await catalogStore("codex").load())?.models[0]?.id, "m");
 		await write(catalog, "{");
-		assert.equal(await catalogStore("codex", catalog).load(), undefined);
+		assert.equal(await catalogStore("codex").load(), undefined);
 
-		const root = join(dir, "plugins", "subscriptions");
 		const defaults = join(root, "model-defaults.json");
 		await write(defaults, JSON.stringify({ codex: { m: "high" } }));
 		assert.equal(await loadModelDefaults(), undefined);

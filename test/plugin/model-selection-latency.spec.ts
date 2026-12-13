@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
@@ -21,7 +18,7 @@ import {
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { AccountPreferencesAdapter } from "../../src/providers/pool/account-preferences.js";
 import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
-import { fixtureAccounts } from "../support/accounts.js";
+import { accountHome, fixtureAccounts } from "../support/accounts.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 
 function memoryStore(at = 1) {
@@ -59,7 +56,6 @@ function accounts() {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 void test("native registry can list and resolve cached account models before a stalled refresh completes", async (t) => {
-	const home = await mkdtemp(join(tmpdir(), "picker-latency-"));
 	let release!: () => void;
 	const gate = new Promise<void>((resolve) => {
 		release = resolve;
@@ -87,7 +83,7 @@ void test("native registry can list and resolve cached account models before a s
 		}) as FetchFn,
 	};
 	const raw = new AntigravityAdapter(options);
-	const settings = new ProviderSettingsStore(join(home, "settings.json"));
+	const settings = new ProviderSettingsStore();
 	const route = new AccountPreferencesAdapter({
 		provider: "antigravity",
 		adapter: raw,
@@ -148,7 +144,6 @@ void test("native registry can list and resolve cached account models before a s
 		release();
 		await selection.catch(() => undefined);
 		await Promise.allSettled(refreshes);
-		await rm(home, { recursive: true, force: true });
 	}
 });
 
@@ -206,40 +201,33 @@ void test("non-default Antigravity catalogs survive restart and explicit refresh
 });
 
 void test("simultaneous provider and secondary-account snapshots survive in the shared catalog file", async () => {
-	const home = await mkdtemp(join(tmpdir(), "catalog-concurrent-"));
-	const path = join(home, "models.json");
+	accountHome();
 	const stores = [
-		catalogStore("codex", path),
-		catalogStore("grok", path),
-		catalogStore("antigravity", path),
-		accountCatalogStore("antigravity", "second", path),
+		catalogStore("codex"),
+		catalogStore("grok"),
+		catalogStore("antigravity"),
+		accountCatalogStore("antigravity", "second"),
 	];
-	try {
-		await Promise.all(
-			stores.map((store, index) =>
-				store.save({ at: 1, models: [{ id: `m${index}`, name: `M${index}` }] }),
-			),
-		);
-		for (const [index, store] of stores.entries()) {
-			assert.equal((await store.load())?.models[0]?.id, `m${index}`);
-		}
-		const [codexStore, , , secondStore] = stores;
-		assert.ok(codexStore && secondStore);
-		await Promise.all([
-			codexStore.clear(),
-			secondStore.save({ at: 2, models: [{ id: "updated", name: "Updated" }] }),
-		]);
-		assert.equal(await codexStore.load(), undefined);
-		assert.equal((await secondStore.load())?.models[0]?.id, "updated");
-	} finally {
-		await rm(home, { recursive: true, force: true });
+	await Promise.all(
+		stores.map((store, index) =>
+			store.save({ at: 1, models: [{ id: `m${index}`, name: `M${index}` }] }),
+		),
+	);
+	for (const [index, store] of stores.entries()) {
+		assert.equal((await store.load())?.models[0]?.id, `m${index}`);
 	}
+	const [codexStore, , , secondStore] = stores;
+	assert.ok(codexStore && secondStore);
+	await Promise.all([
+		codexStore.clear(),
+		secondStore.save({ at: 2, models: [{ id: "updated", name: "Updated" }] }),
+	]);
+	assert.equal(await codexStore.load(), undefined);
+	assert.equal((await secondStore.load())?.models[0]?.id, "updated");
 });
 
 void test("the installed plugin route resolves pooled models without waiting for another provider catalog", async (t) => {
-	const home = await mkdtemp(join(tmpdir(), "pool-picker-latency-"));
-	const previous = process.env.DSH_HOME;
-	process.env.DSH_HOME = home;
+	accountHome();
 	const ctx = new Context();
 	const llm = new LlmRuntime(ctx);
 	const connection = createFakeConnection();
@@ -337,12 +325,6 @@ void test("the installed plugin route resolves pooled models without waiting for
 				Object.defineProperty(prototype, "fetchCatalog", descriptor);
 			}
 		}
-		if (previous === undefined) {
-			delete process.env.DSH_HOME;
-		} else {
-			process.env.DSH_HOME = previous;
-		}
-		await rm(home, { recursive: true, force: true });
 	}
 });
 

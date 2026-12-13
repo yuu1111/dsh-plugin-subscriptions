@@ -48,12 +48,14 @@ export class ModelCatalogCache {
 
 	constructor(
 		private readonly persistence?: CatalogPersistence,
-		private readonly ttlMs = DISCOVERY_TTL_MS,
 		private readonly onChanged?: () => void,
 	) {}
 
 	cached(): readonly DiscoveredModel[] | undefined {
-		if (this.entry === undefined || Date.now() - this.entry.at >= this.ttlMs) {
+		if (
+			this.entry === undefined ||
+			Date.now() - this.entry.at >= DISCOVERY_TTL_MS
+		) {
 			return undefined;
 		}
 		return this.entry.models;

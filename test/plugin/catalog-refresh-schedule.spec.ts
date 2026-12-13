@@ -7,6 +7,7 @@ import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../../src/auth/store.js";
 import * as plugin from "../../src/index.js";
+import { AccountCatalogSet } from "../../src/providers/base/account-catalogs.js";
 import { ModelCatalogCache } from "../../src/providers/base/catalog-cache.js";
 import {
 	CATALOG_REFRESH_INTERVAL_MS,
@@ -265,13 +266,24 @@ void test("registered plugin refreshes at startup and hourly, while menus and di
 	}
 });
 
-void test("background discovery notifies on the first catalog and subsequent changes, but not identical snapshots", async () => {
+void test("background discovery notifies on the first catalog and subsequent changes, but not identical snapshots", async (t) => {
+	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	let notifications = 0;
-	const cache = new ModelCatalogCache(undefined, 0, () => {
-		notifications++;
+	const catalogs = new AccountCatalogSet({
+		defaultAccount: async () => "default",
+		onCatalogChanged: () => {
+			notifications++;
+		},
 	});
+	const cache = await catalogs.catalogFor();
+	let requests = 0;
 	const stop = startCatalogRefresh(() =>
-		cache.get(async () => [{ id: "first", name: "First" }]),
+		cache.get(async () => {
+			requests++;
+			return requests < 3
+				? [{ id: "first", name: "First" }]
+				: [{ id: "second", name: "Second" }];
+		}),
 	);
 	try {
 		await settle();
@@ -280,13 +292,16 @@ void test("background discovery notifies on the first catalog and subsequent cha
 			1,
 			"a previously empty picker must learn about the first successful catalog",
 		);
-		await cache.get(async () => [{ id: "first", name: "First" }]);
+		t.mock.timers.tick(CATALOG_REFRESH_INTERVAL_MS);
+		await settle();
+		assert.equal(requests, 2);
 		assert.equal(
 			notifications,
 			1,
 			"timestamp-only refreshes need no picker invalidation",
 		);
-		await cache.get(async () => [{ id: "second", name: "Second" }]);
+		t.mock.timers.tick(CATALOG_REFRESH_INTERVAL_MS);
+		await settle();
 		assert.equal(notifications, 2);
 	} finally {
 		stop();

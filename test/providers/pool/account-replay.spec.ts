@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type {
@@ -21,10 +18,11 @@ import { ProviderSettingsStore } from "../../../src/settings/provider-settings.j
 import { AntigravityStreamTranslator } from "../../../src/translate/antigravity/stream.js";
 import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
+import { accountHome } from "../../support/accounts.js";
 
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} routes retain signed replay only for the originating account and model`, async () => {
-		const dir = await mkdtemp(join(tmpdir(), "account-replay-"));
+		accountHome();
 		const model = "gemini-3-test";
 		let wire: ReturnType<typeof toAntigravityContents> = [];
 
@@ -80,7 +78,7 @@ for (const mode of ["independent", "pool"] as const) {
 		}
 
 		const raw = new Raw();
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
+		const settings = new ProviderSettingsStore();
 		await settings.set("antigravity", {
 			accounts: {
 				a: { independentEntry: true },
@@ -177,7 +175,6 @@ for (const mode of ["independent", "pool"] as const) {
 			assert.deepEqual(history, saved, "durable history stays unchanged");
 		} finally {
 			dispose();
-			await rm(dir, { recursive: true, force: true });
 		}
 	});
 }

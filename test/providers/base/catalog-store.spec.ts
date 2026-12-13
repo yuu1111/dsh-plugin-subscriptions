@@ -1,26 +1,32 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import {
 	accountCatalogStore,
 	catalogStore,
-	sanitizeSnapshot,
 } from "../../../src/providers/base/catalog-store.js";
+import { accountHome } from "../../support/accounts.js";
 
-async function tempStorePath(): Promise<string> {
-	return join(await mkdtemp(join(tmpdir(), "dsh-models-")), "models.json");
+function catalogPath(): string {
+	return join(accountHome(), "plugins", "subscriptions", "models.json");
+}
+
+async function seedCatalog(text: string): Promise<void> {
+	const path = catalogPath();
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, text);
 }
 
 /**
  * 保存ファイルを読み戻し、このテストが参照する部分の構造だけを検証する
  */
-async function readCatalogFile(
-	path: string,
-): Promise<{ codex: unknown; accounts: { codex: Record<string, unknown> } }> {
-	const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
+async function readCatalogFile(): Promise<{
+	codex: unknown;
+	accounts: { codex: Record<string, unknown> };
+}> {
+	const parsed: unknown = JSON.parse(await readFile(catalogPath(), "utf8"));
 	assert.ok(
 		typeof parsed === "object" &&
 			parsed !== null &&
@@ -40,9 +46,9 @@ async function readCatalogFile(
 }
 
 void test("catalog store round-trips per-provider snapshots in one file", async () => {
-	const path = await tempStorePath();
-	const grok = catalogStore("grok", path);
-	const codex = catalogStore("codex", path);
+	accountHome();
+	const grok = catalogStore("grok");
+	const codex = catalogStore("codex");
 	await grok.save({
 		at: 123,
 		models: [
@@ -83,11 +89,11 @@ void test("catalog store round-trips per-provider snapshots in one file", async 
 	await grok.clear();
 	assert.equal(await grok.load(), undefined);
 	assert.equal((await codex.load())?.at, 456);
-	JSON.parse(await readFile(path, "utf8"));
+	JSON.parse(await readFile(catalogPath(), "utf8"));
 });
 
 void test("catalog store round-trips output token limits", async () => {
-	const path = await tempStorePath();
+	accountHome();
 	const snapshot = {
 		at: 123,
 		models: [
@@ -96,19 +102,21 @@ void test("catalog store round-trips output token limits", async () => {
 			{ id: "max", name: "Maximum", maxOutputTokens: Number.MAX_SAFE_INTEGER },
 		],
 	};
-	await catalogStore("grok", path).save(snapshot);
-	assert.deepEqual(JSON.parse(await readFile(path, "utf8")).grok, snapshot);
-	assert.deepEqual(await catalogStore("grok", path).load(), snapshot);
+	await catalogStore("grok").save(snapshot);
+	assert.deepEqual(
+		JSON.parse(await readFile(catalogPath(), "utf8")).grok,
+		snapshot,
+	);
+	assert.deepEqual(await catalogStore("grok").load(), snapshot);
 });
 
 void test("catalog store accepts old caches without output token limits", async () => {
-	const path = await tempStorePath();
 	const snapshot = {
 		at: 123,
 		models: [{ id: "g", name: "G", contextWindow: 500_000 }],
 	};
-	await writeFile(path, JSON.stringify({ grok: snapshot }));
-	const loaded = await catalogStore("grok", path).load();
+	await seedCatalog(JSON.stringify({ grok: snapshot }));
+	const loaded = await catalogStore("grok").load();
 	assert.deepEqual(loaded, snapshot);
 	assert.ok(loaded);
 	const [loadedModel] = loaded.models;
@@ -116,7 +124,7 @@ void test("catalog store accepts old caches without output token limits", async 
 	assert.equal(Object.hasOwn(loadedModel, "maxOutputTokens"), false);
 });
 
-void test("sanitizeSnapshot rejects invalid output token limits", () => {
+void test("catalog store rejects invalid output token limits", async () => {
 	for (const maxOutputTokens of [
 		0,
 		-1,
@@ -124,94 +132,77 @@ void test("sanitizeSnapshot rejects invalid output token limits", () => {
 		"32768",
 		null,
 		Number.MAX_SAFE_INTEGER + 1,
-		NaN,
-		Infinity,
-		-Infinity,
 		true,
 		{},
 		[],
 	]) {
-		assert.equal(
-			sanitizeSnapshot({
-				at: 123,
-				models: [
-					{ id: "valid", name: "Valid" },
-					{ id: "invalid", name: "Invalid", maxOutputTokens },
-				],
+		await seedCatalog(
+			JSON.stringify({
+				grok: {
+					at: 123,
+					models: [
+						{ id: "valid", name: "Valid" },
+						{ id: "invalid", name: "Invalid", maxOutputTokens },
+					],
+				},
 			}),
+		);
+		assert.equal(
+			await catalogStore("grok").load(),
 			undefined,
 			`Invalid maxOutputTokens: ${JSON.stringify(maxOutputTokens)}`,
 		);
 	}
+	for (const limit of ["1e999", "-1e999"]) {
+		await seedCatalog(
+			`{"grok":{"at":123,"models":[{"id":"g","name":"G","maxOutputTokens":${limit}}]}}`,
+		);
+		assert.equal(await catalogStore("grok").load(), undefined, limit);
+	}
 });
 
 void test("catalog store tolerates missing and corrupt files", async () => {
-	const path = await tempStorePath();
-	const store = catalogStore("grok", path);
+	accountHome();
+	const store = catalogStore("grok");
 	assert.equal(await store.load(), undefined);
 	await store.clear();
-	await writeFile(path, "not json");
+	await seedCatalog("not json");
 	assert.equal(await store.load(), undefined);
 	await store.save({ at: 2, models: [{ id: "g", name: "G" }] });
 	assert.equal((await store.load())?.at, 2);
 });
 
-void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
+void test("catalog store drops malformed snapshots wholesale", async () => {
 	const model = { id: "g", name: "G" };
 	const efforts = [{ id: "high", name: "High" }];
-	assert.notEqual(sanitizeSnapshot({ at: 1, models: [model] }), undefined);
-	assert.notEqual(
-		sanitizeSnapshot({
-			at: 1,
-			models: [{ ...model, reasoning: { efforts, defaultEffort: "high" } }],
-		}),
-		undefined,
-	);
-	assert.equal(
-		sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: true }] })
-			?.models[0]?.fastTier,
-		true,
-	);
-	assert.equal(
-		sanitizeSnapshot({ at: 1, models: [{ ...model, fastTier: "yes" }] }),
-		undefined,
-	);
-	assert.deepEqual(
-		sanitizeSnapshot({
-			at: 1,
-			models: [{ ...model, inputModalities: ["text", "image"] }],
-		})?.models[0]?.inputModalities,
-		["text", "image"],
-	);
-	assert.equal(
-		sanitizeSnapshot({ at: 1, models: [{ ...model, inputModalities: [] }] }),
-		undefined,
-	);
-	assert.equal(
-		sanitizeSnapshot({
-			at: 1,
-			models: [{ ...model, inputModalities: ["video"] }],
-		}),
-		undefined,
-	);
-	const copilot = sanitizeSnapshot({
+	const snapshot = {
 		at: 1,
-		models: [{ ...model, copilotWire: "responses", copilotResponses: true }],
-	})?.models[0];
-	assert.equal(copilot?.copilotWire, "responses");
-	assert.equal(copilot?.copilotResponses, true);
-	assert.equal(
-		sanitizeSnapshot({ at: 1, models: [{ ...model, copilotWire: "grpc" }] }),
-		undefined,
-	);
-	assert.equal(
-		sanitizeSnapshot({
-			at: 1,
-			models: [{ ...model, copilotResponses: "yes" }],
-		}),
-		undefined,
-	);
+		models: [
+			model,
+			{ id: "fast", name: "Fast", fastTier: true },
+			{ id: "vision", name: "Vision", inputModalities: ["text", "image"] },
+			{ id: "wire", name: "Wire", copilotWire: "responses" },
+			{ id: "responses", name: "Responses", copilotResponses: true },
+			{
+				id: "full",
+				name: "Full",
+				reasoning: { efforts, defaultEffort: "high" },
+				fastTier: true,
+				inputModalities: ["text", "image"],
+				copilotWire: "responses",
+				copilotResponses: true,
+			},
+		],
+	};
+	await seedCatalog(JSON.stringify({ grok: snapshot }));
+	const store = catalogStore("grok");
+	assert.deepEqual(await store.load(), snapshot);
 	for (const malformed of [
+		{ at: 1, models: [{ ...model, fastTier: "yes" }] },
+		{ at: 1, models: [{ ...model, inputModalities: [] }] },
+		{ at: 1, models: [{ ...model, inputModalities: ["video"] }] },
+		{ at: 1, models: [{ ...model, copilotWire: "grpc" }] },
+		{ at: 1, models: [{ ...model, copilotResponses: "yes" }] },
 		undefined,
 		null,
 		"text",
@@ -244,20 +235,17 @@ void test("sanitizeSnapshot drops malformed snapshots wholesale", () => {
 			models: [{ ...model, reasoning: { efforts: [...efforts, ...efforts] } }],
 		},
 	]) {
-		assert.equal(
-			sanitizeSnapshot(malformed),
-			undefined,
-			JSON.stringify(malformed),
-		);
+		await seedCatalog(JSON.stringify({ grok: malformed }));
+		assert.equal(await store.load(), undefined, JSON.stringify(malformed));
 	}
 });
 
 void test("account catalog store keeps per-account snapshots apart from the provider entry", async () => {
-	const path = await tempStorePath();
-	const provider = catalogStore("codex", path);
+	accountHome();
+	const provider = catalogStore("codex");
 	const key = '["379d","user","user-m09"]';
-	const account = accountCatalogStore("codex", key, path);
-	const other = accountCatalogStore("codex", "other", path);
+	const account = accountCatalogStore("codex", key);
+	const other = accountCatalogStore("codex", "other");
 	await provider.save({ at: 1, models: [{ id: "gpt-5.1", name: "GPT-5.1" }] });
 	await account.save({
 		at: 2,
@@ -277,7 +265,7 @@ void test("account catalog store keeps per-account snapshots apart from the prov
 		(await other.load())?.models.map((model) => model.id),
 		["gpt-5.5"],
 	);
-	assert.equal(await accountCatalogStore("grok", key, path).load(), undefined);
+	assert.equal(await accountCatalogStore("grok", key).load(), undefined);
 
 	await account.clear();
 	assert.equal(await account.load(), undefined);
@@ -302,21 +290,19 @@ void test("concurrent provider and account saves on one file never lose a siblin
 	const snapshot = { at: 1, models: [{ id: "gpt-x", name: "GPT X" }] };
 	const accounts = ["acc1", "acc2", "acc3", "acc4", "acc5"];
 	for (let round = 0; round < 10; round++) {
-		const path = await tempStorePath();
-		await writeFile(
-			path,
+		await seedCatalog(
 			JSON.stringify({
 				codex: snapshot,
 				accounts: { codex: { seed: snapshot } },
 			}),
 		);
 		await Promise.all([
-			catalogStore("codex", path).save(snapshot),
+			catalogStore("codex").save(snapshot),
 			...accounts.map((account) =>
-				accountCatalogStore("codex", account, path).save(snapshot),
+				accountCatalogStore("codex", account).save(snapshot),
 			),
 		]);
-		const file = await readCatalogFile(path);
+		const file = await readCatalogFile();
 		assert.notEqual(file.codex, undefined);
 		assert.deepEqual(
 			Object.keys(file.accounts.codex).sort(),
@@ -327,19 +313,17 @@ void test("concurrent provider and account saves on one file never lose a siblin
 });
 
 void test("account catalog store treats a malformed accounts section as absent", async () => {
-	const path = await tempStorePath();
-	await writeFile(
-		path,
+	await seedCatalog(
 		JSON.stringify({
 			codex: { at: 1, models: [{ id: "a", name: "A" }] },
 			accounts: [],
 		}),
 	);
-	const account = accountCatalogStore("codex", "x", path);
+	const account = accountCatalogStore("codex", "x");
 	assert.equal(await account.load(), undefined);
 	await account.clear();
 	await account.save({ at: 2, models: [{ id: "b", name: "B" }] });
-	const file = await readCatalogFile(path);
+	const file = await readCatalogFile();
 	assert.deepEqual(Object.keys(file.accounts.codex), ["x"]);
 	assert.notEqual(
 		file.codex,
@@ -349,8 +333,8 @@ void test("account catalog store treats a malformed accounts section as absent",
 });
 
 void test("Antigravity roster metadata survives disk and rejects malformed variant profiles", async () => {
-	const path = await tempStorePath();
-	const store = catalogStore("antigravity", path);
+	accountHome();
+	const store = catalogStore("antigravity");
 	const model = {
 		id: "gemini-4-argon-low",
 		name: "Argon Low",
@@ -370,16 +354,18 @@ void test("Antigravity roster metadata survives disk and rejects malformed varia
 		{ visible: true, thinkingBudget: -2 },
 		{ visible: true, thinkingBudget: 1.5 },
 	]) {
-		assert.equal(
-			sanitizeSnapshot({ at: 1, models: [{ ...model, antigravity }] }),
-			undefined,
+		await seedCatalog(
+			JSON.stringify({
+				antigravity: { at: 1, models: [{ ...model, antigravity }] },
+			}),
 		);
+		assert.equal(await store.load(), undefined);
 	}
 });
 
 void test("Grok contextWindowOptions survive disk and reject malformed tier lists", async () => {
-	const path = await tempStorePath();
-	const store = catalogStore("grok", path);
+	accountHome();
+	const store = catalogStore("grok");
 	const model = {
 		id: "grok-4.7",
 		name: "Grok 4.7",
@@ -398,11 +384,13 @@ void test("Grok contextWindowOptions survive disk and reject malformed tier list
 		[256_000, Number.MAX_SAFE_INTEGER + 1],
 		500_000,
 	]) {
-		assert.equal(
-			sanitizeSnapshot({
-				at: 1,
-				models: [{ id: "grok-4.7", name: "Grok 4.7", contextWindowOptions }],
+		await seedCatalog(
+			JSON.stringify({
+				grok: { at: 1, models: [{ ...model, contextWindowOptions }] },
 			}),
+		);
+		assert.equal(
+			await store.load(),
 			undefined,
 			`Invalid contextWindowOptions: ${JSON.stringify(contextWindowOptions)}`,
 		);

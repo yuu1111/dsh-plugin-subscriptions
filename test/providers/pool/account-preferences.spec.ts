@@ -1,7 +1,6 @@
 import "../../support/keep-alive.js";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
@@ -29,6 +28,7 @@ import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { validatePreferences } from "../../../src/settings/preferences-validate.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
+import { accountHome } from "../../support/accounts.js";
 
 class Raw extends LlmAdapter {
 	calls: string[] = [];
@@ -89,7 +89,7 @@ async function consume(route: LlmAdapter, id: string) {
 }
 
 void test("registered account routes preserve provider retry policy in the DSH runtime", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-runtime-"));
+	accountHome();
 	const raw = new Raw();
 	const policy = resolveRetryPolicy(
 		{ mode: "normal", maxRetries: 9, backoff: { maxDelayMs: 7200000 } },
@@ -99,7 +99,7 @@ void test("registered account routes preserve provider retry policy in the DSH r
 	const route = new AccountPreferencesAdapter({
 		provider: "codex",
 		adapter: raw,
-		settings: new ProviderSettingsStore(join(dir, "settings.json")),
+		settings: new ProviderSettingsStore(),
 		accounts: async () => [{ key: "a", label: "A" }],
 		pool: () => undefined,
 	});
@@ -109,18 +109,17 @@ void test("registered account routes preserve provider retry policy in the DSH r
 		assert.deepEqual(llm.providerRetryPolicy("codex"), policy);
 	} finally {
 		dispose();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 void test("DSH prepared calls keep the account whose capabilities were resolved", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-prepared-"));
+	accountHome();
 	const raw = new Raw();
 	let order = ["a", "b"];
 	const route = new AccountPreferencesAdapter({
 		provider: "codex",
 		adapter: raw,
-		settings: new ProviderSettingsStore(join(dir, "settings.json")),
+		settings: new ProviderSettingsStore(),
 		accounts: async () => order.map((key) => ({ key, label: key })),
 		pool: () => undefined,
 	});
@@ -146,12 +145,11 @@ void test("DSH prepared calls keep the account whose capabilities were resolved"
 		);
 	} finally {
 		dispose();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 void test("DSH capability preparation promptly settles when cancelled during discovery", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-abort-"));
+	accountHome();
 	const raw = new Raw();
 	let release!: () => void;
 	let enter!: () => void;
@@ -169,7 +167,7 @@ void test("DSH capability preparation promptly settles when cancelled during dis
 	const route = new AccountPreferencesAdapter({
 		provider: "codex",
 		adapter: raw,
-		settings: new ProviderSettingsStore(join(dir, "settings.json")),
+		settings: new ProviderSettingsStore(),
 		accounts: async () => [{ key: "a", label: "A" }],
 		pool: () => undefined,
 	});
@@ -194,14 +192,13 @@ void test("DSH capability preparation promptly settles when cancelled during dis
 	} finally {
 		release();
 		dispose();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 void test("revoking a prepared account refuses dispatch rather than bypassing preferences", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-revoked-"));
+	accountHome();
 	const raw = new Raw();
-	const settings = new ProviderSettingsStore(join(dir, "settings.json"));
+	const settings = new ProviderSettingsStore();
 	const route = new AccountPreferencesAdapter({
 		provider: "codex",
 		adapter: raw,
@@ -238,13 +235,12 @@ void test("revoking a prepared account refuses dispatch rather than bypassing pr
 		);
 	} finally {
 		dispose();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 for (const gateAt of ["accounts", "models"] as const) {
 	void test(`independent-entry revocation during ${gateAt} lookup refuses dispatch`, async () => {
-		const dir = await mkdtemp(join(tmpdir(), "account-independent-revoked-"));
+		accountHome();
 		let release!: () => void;
 		let entered!: () => void;
 		const gate = new Promise<void>((resolve) => {
@@ -254,7 +250,7 @@ for (const gateAt of ["accounts", "models"] as const) {
 			entered = resolve;
 		});
 		try {
-			const settings = new ProviderSettingsStore(join(dir, "settings.json"));
+			const settings = new ProviderSettingsStore();
 			await settings.set("codex", {
 				accounts: { a: { independentEntry: true } },
 			});
@@ -291,437 +287,408 @@ for (const gateAt of ["accounts", "models"] as const) {
 			assert.deepEqual(raw.calls, []);
 		} finally {
 			release();
-			await rm(dir, { recursive: true, force: true });
 		}
 	});
 }
 
 void test("model display names decorate list and resolution without changing routing or capabilities", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "model-display-names-"));
-	try {
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
-		const raw = new Raw();
-		const route = new AccountPreferencesAdapter({
-			provider: "codex",
-			adapter: raw,
-			settings,
-			accounts: async () => [{ key: "a", label: "A" }],
-			pool: () => undefined,
-		});
-		await settings.set("codex", {
-			modelDisplayNames: { "m:/模型": "主力模型" },
-			accounts: { a: { alias: "主账号", independentEntry: true } },
-		});
-		const id = accountModelId("a", "m:/模型");
-		const models = await route.listModels("codex");
-		assert.equal(models.find((m) => m.id === "m:/模型")?.name, "主力模型");
-		assert.equal(models.find((m) => m.id === id)?.name, "主账号 · 主力模型");
-		const resolved = await route.resolveModel("codex", "m:/模型");
-		assert.equal(resolved.name, "主力模型");
-		assert.equal(resolved.id, "m:/模型");
-		assert.equal(resolved.context?.contextWindow, 100);
-		assert.equal(
-			(await route.resolveModel("codex", id)).name,
-			"主账号 · 主力模型",
-		);
-		await consume(route, id);
-		assert.ok(raw.calls.includes("stream:a:m:/模型"));
-		const [ownModel] = await raw.listOwnModels("codex");
-		assert.ok(ownModel, "the raw adapter lists a model");
-		assert.equal(ownModel.name, "Model");
-		await settings.set("codex", {});
-		const [routedModel] = await route.listModels("codex");
-		assert.ok(routedModel, "the route lists a model");
-		assert.equal(routedModel.name, "Model");
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
+	accountHome();
+	const settings = new ProviderSettingsStore();
+	const raw = new Raw();
+	const route = new AccountPreferencesAdapter({
+		provider: "codex",
+		adapter: raw,
+		settings,
+		accounts: async () => [{ key: "a", label: "A" }],
+		pool: () => undefined,
+	});
+	await settings.set("codex", {
+		modelDisplayNames: { "m:/模型": "主力模型" },
+		accounts: { a: { alias: "主账号", independentEntry: true } },
+	});
+	const id = accountModelId("a", "m:/模型");
+	const models = await route.listModels("codex");
+	assert.equal(models.find((m) => m.id === "m:/模型")?.name, "主力模型");
+	assert.equal(models.find((m) => m.id === id)?.name, "主账号 · 主力模型");
+	const resolved = await route.resolveModel("codex", "m:/模型");
+	assert.equal(resolved.name, "主力模型");
+	assert.equal(resolved.id, "m:/模型");
+	assert.equal(resolved.context?.contextWindow, 100);
+	assert.equal(
+		(await route.resolveModel("codex", id)).name,
+		"主账号 · 主力模型",
+	);
+	await consume(route, id);
+	assert.ok(raw.calls.includes("stream:a:m:/模型"));
+	const [ownModel] = await raw.listOwnModels("codex");
+	assert.ok(ownModel, "the raw adapter lists a model");
+	assert.equal(ownModel.name, "Model");
+	await settings.set("codex", {});
+	const [routedModel] = await route.listModels("codex");
+	assert.ok(routedModel, "the route lists a model");
+	assert.equal(routedModel.name, "Model");
 });
 
 void test("account preferences validate, persist and distinguish absent and empty allowlists", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-preferences-"));
-	try {
-		const store = new ProviderSettingsStore(join(dir, "settings.json"));
-		await store.set("codex", {
-			accounts: JSON.parse(
-				'{"__proto__":{"alias":"  Work  ","poolEnabled":false,"independentEntry":true,"poolModels":[]},"b":{}}',
-			),
-		});
-		const prefs = defined(
-			new ProviderSettingsStore(store.path).get("codex").accounts,
-			"codex accounts are missing",
+	accountHome();
+	const store = new ProviderSettingsStore();
+	await store.set("codex", {
+		accounts: JSON.parse(
+			'{"__proto__":{"alias":"  Work  ","poolEnabled":false,"independentEntry":true,"poolModels":[]},"b":{}}',
+		),
+	});
+	const prefs = defined(
+		new ProviderSettingsStore().get("codex").accounts,
+		"codex accounts are missing",
+	);
+	const protoPrefs = Object.getOwnPropertyDescriptor(prefs, "__proto__")
+		?.value as (typeof prefs)[string] | undefined;
+	assert.ok(protoPrefs, "an own __proto__ key survives the round trip");
+	assert.equal(protoPrefs.alias, "Work");
+	assert.equal(accountAllowsPool(protoPrefs, "m"), false);
+	assert.equal(accountAllowsPool(prefs.b, "m"), true);
+	assert.equal(accountAllowsPool({ poolModels: [] }, "m"), false);
+	assert.equal(accountAllowsPool({ poolModels: ["m"] }, "m"), true);
+	for (const account of [
+		{ poolEnabled: "true" },
+		{ independentEntry: 1 },
+		{ poolModels: [null] },
+		{ alias: 3 },
+		[],
+	]) {
+		assert.throws(() =>
+			validatePreferences("codex", { accounts: { a: account } }),
 		);
-		const protoPrefs = Object.getOwnPropertyDescriptor(prefs, "__proto__")
-			?.value as (typeof prefs)[string] | undefined;
-		assert.ok(protoPrefs, "an own __proto__ key survives the round trip");
-		assert.equal(protoPrefs.alias, "Work");
-		assert.equal(accountAllowsPool(protoPrefs, "m"), false);
-		assert.equal(accountAllowsPool(prefs.b, "m"), true);
-		assert.equal(accountAllowsPool({ poolModels: [] }, "m"), false);
-		assert.equal(accountAllowsPool({ poolModels: ["m"] }, "m"), true);
-		for (const account of [
-			{ poolEnabled: "true" },
-			{ independentEntry: 1 },
-			{ poolModels: [null] },
-			{ alias: 3 },
-			[],
-		]) {
-			assert.throws(() =>
-				validatePreferences("codex", { accounts: { a: account } }),
-			);
-		}
-	} finally {
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 void test("Antigravity routes admit exact family IDs but not saved variant IDs after grouped discovery", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "antigravity-account-groups-"));
-	try {
-		const path = join(dir, "settings.json");
-		const saved = JSON.stringify({
-			providers: {
-				antigravity: {
-					accounts: {
-						primary: {
-							independentEntry: true,
-							poolModels: ["claude-sonnet-5-5"],
-						},
-						excluded: { poolEnabled: false },
+	const dir = join(accountHome(), "plugins", "subscriptions");
+	await mkdir(dir, { recursive: true });
+	const path = join(dir, "provider-settings.json");
+	const saved = JSON.stringify({
+		providers: {
+			antigravity: {
+				accounts: {
+					primary: {
+						independentEntry: true,
+						poolModels: ["claude-sonnet-5-5"],
 					},
+					excluded: { poolEnabled: false },
 				},
 			},
-			toolHistory: [],
+		},
+		toolHistory: [],
+	});
+	await writeFile(path, saved);
+	const settings = new ProviderSettingsStore();
+	const raw = new Raw();
+	const family = "claude-sonnet-5-5";
+	raw.listOwnModels = async (provider) =>
+		groupAntigravityModels([
+			{
+				id: `${family}-low`,
+				name: "Sonnet (Low)",
+				antigravity: { visible: true },
+			},
+			{
+				id: `${family}-high`,
+				name: "Sonnet (High)",
+				antigravity: { visible: true },
+			},
+		]).map((model) => ({ provider, id: model.id, name: model.name }));
+	const accounts = ["primary", "excluded"].map((key) => ({
+		key,
+		label: key,
+	}));
+	let pool: PoolAdapter | undefined;
+	const route = new AccountPreferencesAdapter({
+		provider: "antigravity",
+		adapter: raw,
+		settings,
+		accounts: async () => accounts,
+		pool: () => pool,
+	});
+	const request: GenerateOptions = {
+		provider: "antigravity",
+		model: family,
+		messages: [],
+	};
+	assert.deepEqual(
+		(await route.listModels("antigravity")).map((model) => model.id),
+		[family, accountModelId("primary", family)],
+	);
+	const prepared = await route.prepareCall("antigravity", family);
+	for await (const _ of prepared.stream(request)) {
+		/* drain */
+	}
+	for await (const _ of route.stream(request)) {
+		/* drain */
+	}
+	assert.deepEqual(raw.calls, [
+		`resolve:primary:${family}`,
+		`stream:primary:${family}`,
+		`stream:primary:${family}`,
+	]);
+	const families = async () =>
+		buildAccountPools({
+			antigravity: {
+				catalogs: await Promise.all(
+					accounts.map(async ({ key }) => {
+						const models = await raw.listOwnModels("antigravity", key);
+						return {
+							account: key,
+							models: models.filter((model) =>
+								accountAllowsPool(
+									settings.get("antigravity").accounts?.[key],
+									model.id,
+								),
+							),
+						};
+					}),
+				),
+			},
 		});
-		await writeFile(path, saved);
-		const settings = new ProviderSettingsStore(path);
-		const raw = new Raw();
-		const family = "claude-sonnet-5-5";
-		raw.listOwnModels = async (provider) =>
-			groupAntigravityModels([
-				{
-					id: `${family}-low`,
-					name: "Sonnet (Low)",
-					antigravity: { visible: true },
-				},
-				{
-					id: `${family}-high`,
-					name: "Sonnet (High)",
-					antigravity: { visible: true },
-				},
-			]).map((model) => ({ provider, id: model.id, name: model.name }));
-		const accounts = ["primary", "excluded"].map((key) => ({
-			key,
-			label: key,
-		}));
-		let pool: PoolAdapter | undefined;
-		const route = new AccountPreferencesAdapter({
-			provider: "antigravity",
-			adapter: raw,
-			settings,
-			accounts: async () => accounts,
-			pool: () => pool,
-		});
-		const request: GenerateOptions = {
-			provider: "antigravity",
-			model: family,
-			messages: [],
-		};
-		assert.deepEqual(
-			(await route.listModels("antigravity")).map((model) => model.id),
-			[family, accountModelId("primary", family)],
-		);
-		const prepared = await route.prepareCall("antigravity", family);
+	assert.deepEqual((await families()).get(`antigravity/${family}`)?.members, [
+		{ provider: "antigravity", account: "primary", model: family },
+	]);
+	pool = new PoolAdapter({
+		adapters: { antigravity: route.poolMember() },
+		health: new PoolHealthRegistry(),
+		usage: new PoolUsageTracker(() => undefined),
+		strategy: "priority",
+		switchMargin: 2,
+		defaultAccount: async () => "primary",
+		families,
+		tiers: {},
+		onWarn: noop,
+	});
+	const pooled = await route.prepareCall("antigravity", family);
+	for await (const _ of pooled.stream(request)) {
+		/* drain */
+	}
+	assert.equal(raw.calls.at(-1), `stream:primary:${family}`);
+	assert.equal(
+		raw.calls.some((call) => call.includes(":excluded:")),
+		false,
+	);
+	assert.equal(
+		await readFile(path, "utf8"),
+		saved,
+		"routing does not rewrite saved account preferences",
+	);
+	const revoked = settings.get("antigravity");
+	const revokedPrimary = revoked.accounts?.primary;
+	assert.ok(revokedPrimary, "the saved primary account exists");
+	revokedPrimary.poolModels = ["claude-sonnet-5-5-high"];
+	await settings.set("antigravity", revoked);
+	pool.invalidate();
+	assert.deepEqual(
+		(await route.listModels("antigravity")).map((model) => model.id),
+		[accountModelId("primary", family)],
+	);
+	await assert.rejects(
+		route.resolveModel("antigravity", family),
+		/No eligible/,
+	);
+	const callsBeforeRevokedDispatch = raw.calls.length;
+	await assert.rejects(async () => {
 		for await (const _ of prepared.stream(request)) {
 			/* drain */
 		}
-		for await (const _ of route.stream(request)) {
-			/* drain */
-		}
-		assert.deepEqual(raw.calls, [
-			`resolve:primary:${family}`,
-			`stream:primary:${family}`,
-			`stream:primary:${family}`,
-		]);
-		const families = async () =>
-			buildAccountPools({
-				antigravity: {
-					catalogs: await Promise.all(
-						accounts.map(async ({ key }) => {
-							const models = await raw.listOwnModels("antigravity", key);
-							return {
-								account: key,
-								models: models.filter((model) =>
-									accountAllowsPool(
-										settings.get("antigravity").accounts?.[key],
-										model.id,
-									),
-								),
-							};
-						}),
-					),
-				},
-			});
-		assert.deepEqual((await families()).get(`antigravity/${family}`)?.members, [
-			{ provider: "antigravity", account: "primary", model: family },
-		]);
-		pool = new PoolAdapter({
-			adapters: { antigravity: route.poolMember() },
-			health: new PoolHealthRegistry(),
-			usage: new PoolUsageTracker(() => undefined),
-			strategy: "priority",
-			switchMargin: 2,
-			defaultAccount: async () => "primary",
-			families,
-			tiers: {},
-			onWarn: noop,
-		});
-		const pooled = await route.prepareCall("antigravity", family);
-		for await (const _ of pooled.stream(request)) {
-			/* drain */
-		}
-		assert.equal(raw.calls.at(-1), `stream:primary:${family}`);
-		assert.equal(
-			raw.calls.some((call) => call.includes(":excluded:")),
-			false,
-		);
-		assert.equal(
-			await readFile(path, "utf8"),
-			saved,
-			"routing does not rewrite saved account preferences",
-		);
-		const revoked = settings.get("antigravity");
-		const revokedPrimary = revoked.accounts?.primary;
-		assert.ok(revokedPrimary, "the saved primary account exists");
-		revokedPrimary.poolModels = ["claude-sonnet-5-5-high"];
-		await settings.set("antigravity", revoked);
-		pool.invalidate();
-		assert.deepEqual(
-			(await route.listModels("antigravity")).map((model) => model.id),
-			[accountModelId("primary", family)],
-		);
-		await assert.rejects(
-			route.resolveModel("antigravity", family),
-			/No eligible/,
-		);
-		const callsBeforeRevokedDispatch = raw.calls.length;
-		await assert.rejects(async () => {
-			for await (const _ of prepared.stream(request)) {
-				/* drain */
-			}
-		}, /unavailable/);
-		assert.equal(raw.calls.length, callsBeforeRevokedDispatch);
-		const independent = await route.prepareCall(
-			"antigravity",
-			accountModelId("primary", family),
-		);
-		for await (const _ of independent.stream({
-			...request,
-			model: accountModelId("primary", family),
-		})) {
-			/* drain */
-		}
-		assert.equal(
-			raw.calls.at(-1),
-			`stream:primary:${family}`,
-			"pool exclusion does not change independent-entry policy",
-		);
-	} finally {
-		await rm(dir, { recursive: true, force: true });
+	}, /unavailable/);
+	assert.equal(raw.calls.length, callsBeforeRevokedDispatch);
+	const independent = await route.prepareCall(
+		"antigravity",
+		accountModelId("primary", family),
+	);
+	for await (const _ of independent.stream({
+		...request,
+		model: accountModelId("primary", family),
+	})) {
+		/* drain */
 	}
+	assert.equal(
+		raw.calls.at(-1),
+		`stream:primary:${family}`,
+		"pool exclusion does not change independent-entry policy",
+	);
 });
 
 void test("non-matching Antigravity allowlists are rejected before catalog discovery", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "antigravity-precheck-"));
-	try {
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
-		await settings.set("antigravity", {
-			accounts: {
-				unrelated: { poolModels: ["claude-sonnet-5-5-high"] },
-				eligible: { poolModels: ["claude-sonnet-5-5"] },
-			},
-		});
-		const raw = new Raw();
-		const probed: string[] = [];
-		raw.listOwnModels = async (provider, account) => {
-			probed.push(account ?? "");
-			if (account === "unrelated") {
-				throw new Error("should not discover excluded account");
-			}
-			return [{ provider, id: "claude-sonnet-5-5", name: "Sonnet" }];
-		};
-		const route = new AccountPreferencesAdapter({
-			provider: "antigravity",
-			adapter: raw,
-			settings,
-			accounts: async () => [
-				{ key: "unrelated", label: "Unrelated" },
-				{ key: "eligible", label: "Eligible" },
-			],
-			pool: () => undefined,
-		});
-		const prepared = await route.prepareCall(
-			"antigravity",
-			"claude-sonnet-5-5",
-		);
-		for await (const _ of prepared.stream({
-			provider: "antigravity",
-			model: "claude-sonnet-5-5",
-			messages: [],
-		})) {
-			/* drain */
+	accountHome();
+	const settings = new ProviderSettingsStore();
+	await settings.set("antigravity", {
+		accounts: {
+			unrelated: { poolModels: ["claude-sonnet-5-5-high"] },
+			eligible: { poolModels: ["claude-sonnet-5-5"] },
+		},
+	});
+	const raw = new Raw();
+	const probed: string[] = [];
+	raw.listOwnModels = async (provider, account) => {
+		probed.push(account ?? "");
+		if (account === "unrelated") {
+			throw new Error("should not discover excluded account");
 		}
-		assert.deepEqual(probed, ["eligible", "eligible"]);
-		assert.deepEqual(raw.calls, [
-			"resolve:eligible:claude-sonnet-5-5",
-			"stream:eligible:claude-sonnet-5-5",
-		]);
-	} finally {
-		await rm(dir, { recursive: true, force: true });
+		return [{ provider, id: "claude-sonnet-5-5", name: "Sonnet" }];
+	};
+	const route = new AccountPreferencesAdapter({
+		provider: "antigravity",
+		adapter: raw,
+		settings,
+		accounts: async () => [
+			{ key: "unrelated", label: "Unrelated" },
+			{ key: "eligible", label: "Eligible" },
+		],
+		pool: () => undefined,
+	});
+	const prepared = await route.prepareCall("antigravity", "claude-sonnet-5-5");
+	for await (const _ of prepared.stream({
+		provider: "antigravity",
+		model: "claude-sonnet-5-5",
+		messages: [],
+	})) {
+		/* drain */
 	}
+	assert.deepEqual(probed, ["eligible", "eligible"]);
+	assert.deepEqual(raw.calls, [
+		"resolve:eligible:claude-sonnet-5-5",
+		"stream:eligible:claude-sonnet-5-5",
+	]);
 });
 
 void test("independent entries use stable IDs, raw account capabilities and no default fallback", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-route-"));
-	try {
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
-		const raw = new Raw();
-		let accounts = [
-			{ key: "a:/账户", label: "Original" },
-			{ key: "b", label: "Other" },
-		];
-		const route = new AccountPreferencesAdapter({
-			provider: "codex",
-			adapter: raw,
-			settings,
-			accounts: async () => accounts,
-			pool: () => undefined,
-		});
-		const id = accountModelId("a:/账户", "m:/模型");
-		assert.deepEqual(parseAccountModelId(id), {
-			account: "a:/账户",
-			model: "m:/模型",
-		});
-		await settings.set("codex", {
-			accounts: {
-				"a:/账户": {
-					alias: "Work",
-					independentEntry: true,
-					poolEnabled: false,
-					poolModels: [],
-				},
+	accountHome();
+	const settings = new ProviderSettingsStore();
+	const raw = new Raw();
+	let accounts = [
+		{ key: "a:/账户", label: "Original" },
+		{ key: "b", label: "Other" },
+	];
+	const route = new AccountPreferencesAdapter({
+		provider: "codex",
+		adapter: raw,
+		settings,
+		accounts: async () => accounts,
+		pool: () => undefined,
+	});
+	const id = accountModelId("a:/账户", "m:/模型");
+	assert.deepEqual(parseAccountModelId(id), {
+		account: "a:/账户",
+		model: "m:/模型",
+	});
+	await settings.set("codex", {
+		accounts: {
+			"a:/账户": {
+				alias: "Work",
+				independentEntry: true,
+				poolEnabled: false,
+				poolModels: [],
 			},
-		});
-		assert.equal(
-			(await route.listModels("codex")).find((model) => model.id === id)?.name,
-			"Work · Model",
-		);
-		assert.equal(
-			(await route.resolveModel("codex", id)).context?.contextWindow,
-			100,
-		);
-		await consume(route, id);
-		assert.ok(raw.calls.includes("stream:a:/账户:m:/模型"));
-		raw.failAccount = "a:/账户";
-		const beforeFailure = raw.calls.length;
-		await assert.rejects(consume(route, id), /quota exhausted/);
-		assert.deepEqual(raw.calls.slice(beforeFailure), [
-			"stream:a:/账户:m:/模型",
-		]);
-		delete raw.failAccount;
-		await consume(route, "m:/模型");
-		assert.ok(raw.calls.includes("stream:b:m:/模型"));
-		await settings.set("codex", {
-			accounts: {
-				"a:/账户": { independentEntry: false },
-				b: { poolModels: [] },
-			},
-		});
-		await assert.rejects(consume(route, id), /unavailable/);
-		await assert.rejects(route.resolveModel("codex", id), /unavailable/);
-		accounts = [];
-		await assert.rejects(consume(route, id), /unavailable/);
-		await assert.rejects(consume(route, "~account:broken"), /Invalid/);
-		await assert.rejects(consume(route, "~account:%ZZ:m"), /Invalid/);
-		await assert.rejects(consume(route, "m:/模型"), /No eligible/);
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
+		},
+	});
+	assert.equal(
+		(await route.listModels("codex")).find((model) => model.id === id)?.name,
+		"Work · Model",
+	);
+	assert.equal(
+		(await route.resolveModel("codex", id)).context?.contextWindow,
+		100,
+	);
+	await consume(route, id);
+	assert.ok(raw.calls.includes("stream:a:/账户:m:/模型"));
+	raw.failAccount = "a:/账户";
+	const beforeFailure = raw.calls.length;
+	await assert.rejects(consume(route, id), /quota exhausted/);
+	assert.deepEqual(raw.calls.slice(beforeFailure), ["stream:a:/账户:m:/模型"]);
+	delete raw.failAccount;
+	await consume(route, "m:/模型");
+	assert.ok(raw.calls.includes("stream:b:m:/模型"));
+	await settings.set("codex", {
+		accounts: {
+			"a:/账户": { independentEntry: false },
+			b: { poolModels: [] },
+		},
+	});
+	await assert.rejects(consume(route, id), /unavailable/);
+	await assert.rejects(route.resolveModel("codex", id), /unavailable/);
+	accounts = [];
+	await assert.rejects(consume(route, id), /unavailable/);
+	await assert.rejects(consume(route, "~account:broken"), /Invalid/);
+	await assert.rejects(consume(route, "~account:%ZZ:m"), /Invalid/);
+	await assert.rejects(consume(route, "m:/模型"), /No eligible/);
 });
 
 void test("singleton and explicit families/tiers enforce account and model exclusion at pool seams", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "account-pool-"));
-	try {
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
-		const raw = new Raw();
-		let pool: PoolAdapter | undefined;
-		let accounts = [{ key: "a", label: "A" }];
-		const route = new AccountPreferencesAdapter({
-			provider: "codex",
-			adapter: raw,
-			settings,
-			accounts: async () => accounts,
-			pool: () => pool,
-		});
-		await settings.set("codex", { accounts: { a: { poolModels: [] } } });
-		await assert.rejects(consume(route, "m:/模型"), /No eligible/);
-		pool = new PoolAdapter({
-			adapters: { codex: route.poolMember() },
-			health: new PoolHealthRegistry(),
-			usage: new PoolUsageTracker(() => undefined),
-			strategy: "priority",
-			switchMargin: 2,
-			defaultAccount: async () => "a",
-			families: async () =>
-				new Map([
-					[
-						"codex/m:/模型",
-						{
-							members: [{ provider: "codex", account: "a", model: "m:/模型" }],
-						},
-					],
-				]),
-			tiers: { tier: [{ provider: "codex", model: "m:/模型" }] },
-			onWarn: noop,
-		});
-		for (const id of ["m:/模型", "tier"]) {
-			await assert.rejects(consume(route, id));
-			await assert.rejects(route.resolveModel("codex", id), /no usable member/);
-		}
-		assert.equal(raw.calls.length, 0);
-		assert.deepEqual(await route.listModels("codex"), []);
-		await settings.set("codex", {
-			accounts: { a: { poolModels: ["m:/模型"] } },
-		});
-		await consume(route, "tier");
-		assert.ok(raw.calls.includes("stream:a:m:/模型"));
-		accounts = [...accounts, { key: "b", label: "B" }];
-		await settings.set("codex", { accounts: { a: { poolEnabled: false } } });
-		pool = new PoolAdapter({
-			adapters: { codex: route.poolMember() },
-			health: new PoolHealthRegistry(),
-			usage: new PoolUsageTracker(() => undefined),
-			strategy: "priority",
-			switchMargin: 2,
-			defaultAccount: async () => "a",
-			families: async () => new Map(),
-			tiers: {
-				mixed: [
-					{ provider: "codex", account: "a", model: "m:/模型" },
-					{ provider: "codex", account: "b", model: "m:/模型" },
+	accountHome();
+	const settings = new ProviderSettingsStore();
+	const raw = new Raw();
+	let pool: PoolAdapter | undefined;
+	let accounts = [{ key: "a", label: "A" }];
+	const route = new AccountPreferencesAdapter({
+		provider: "codex",
+		adapter: raw,
+		settings,
+		accounts: async () => accounts,
+		pool: () => pool,
+	});
+	await settings.set("codex", { accounts: { a: { poolModels: [] } } });
+	await assert.rejects(consume(route, "m:/模型"), /No eligible/);
+	pool = new PoolAdapter({
+		adapters: { codex: route.poolMember() },
+		health: new PoolHealthRegistry(),
+		usage: new PoolUsageTracker(() => undefined),
+		strategy: "priority",
+		switchMargin: 2,
+		defaultAccount: async () => "a",
+		families: async () =>
+			new Map([
+				[
+					"codex/m:/模型",
+					{
+						members: [{ provider: "codex", account: "a", model: "m:/模型" }],
+					},
 				],
-			},
-			onWarn: noop,
-		});
-		assert.equal(
-			(await route.resolveModel("codex", "mixed")).context?.contextWindow,
-			200,
-		);
-		await consume(route, "mixed");
-		assert.ok(raw.calls.includes("stream:b:m:/模型"));
-	} finally {
-		await rm(dir, { recursive: true, force: true });
+			]),
+		tiers: { tier: [{ provider: "codex", model: "m:/模型" }] },
+		onWarn: noop,
+	});
+	for (const id of ["m:/模型", "tier"]) {
+		await assert.rejects(consume(route, id));
+		await assert.rejects(route.resolveModel("codex", id), /no usable member/);
 	}
+	assert.equal(raw.calls.length, 0);
+	assert.deepEqual(await route.listModels("codex"), []);
+	await settings.set("codex", {
+		accounts: { a: { poolModels: ["m:/模型"] } },
+	});
+	await consume(route, "tier");
+	assert.ok(raw.calls.includes("stream:a:m:/模型"));
+	accounts = [...accounts, { key: "b", label: "B" }];
+	await settings.set("codex", { accounts: { a: { poolEnabled: false } } });
+	pool = new PoolAdapter({
+		adapters: { codex: route.poolMember() },
+		health: new PoolHealthRegistry(),
+		usage: new PoolUsageTracker(() => undefined),
+		strategy: "priority",
+		switchMargin: 2,
+		defaultAccount: async () => "a",
+		families: async () => new Map(),
+		tiers: {
+			mixed: [
+				{ provider: "codex", account: "a", model: "m:/模型" },
+				{ provider: "codex", account: "b", model: "m:/模型" },
+			],
+		},
+		onWarn: noop,
+	});
+	assert.equal(
+		(await route.resolveModel("codex", "mixed")).context?.contextWindow,
+		200,
+	);
+	await consume(route, "mixed");
+	assert.ok(raw.calls.includes("stream:b:m:/模型"));
 });
 
 void test("a timed-out discovery falls back to the account's last known catalog", async (t) => {
@@ -729,51 +696,47 @@ void test("a timed-out discovery falls back to the account's last known catalog"
 	t.mock.method(AbortSignal, "timeout", (ms: number) =>
 		timeout(ms === 10_000 ? 20 : ms),
 	);
-	const dir = await mkdtemp(join(tmpdir(), "account-timeout-"));
-	try {
-		class Hanging extends Raw {
-			known: string[] | undefined = ["m:/模型"];
+	accountHome();
+	class Hanging extends Raw {
+		known: string[] | undefined = ["m:/模型"];
 
-			override listOwnModels(
-				provider: string,
-				account?: string,
-				signal?: AbortSignal,
-			) {
-				if (account === undefined) {
-					return super.listOwnModels(provider, account);
-				}
-				return new Promise<{ provider: string; id: string; name: string }[]>(
-					(_resolve, reject) => {
-						signal?.addEventListener("abort", () => reject(signal.reason), {
-							once: true,
-						});
-					},
-				);
+		override listOwnModels(
+			provider: string,
+			account?: string,
+			signal?: AbortSignal,
+		) {
+			if (account === undefined) {
+				return super.listOwnModels(provider, account);
 			}
-
-			async lastKnownOwnModels(provider: string) {
-				return this.known?.map((id) => ({ provider, id, name: "Model" }));
-			}
+			return new Promise<{ provider: string; id: string; name: string }[]>(
+				(_resolve, reject) => {
+					signal?.addEventListener("abort", () => reject(signal.reason), {
+						once: true,
+					});
+				},
+			);
 		}
 
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
-		const raw = new Hanging();
-		const route = new AccountPreferencesAdapter({
-			provider: "codex",
-			adapter: raw,
-			settings,
-			accounts: async () => [{ key: "a", label: "A" }],
-			pool: () => undefined,
-		});
-		assert.deepEqual(
-			(await route.listModels("codex")).map((model) => model.id),
-			["m:/模型"],
-		);
-		await consume(route, "m:/模型");
-		assert.ok(raw.calls.includes("stream:a:m:/模型"));
-		raw.known = undefined;
-		await assert.rejects(consume(route, "m:/模型"), /No eligible/);
-	} finally {
-		await rm(dir, { recursive: true, force: true });
+		async lastKnownOwnModels(provider: string) {
+			return this.known?.map((id) => ({ provider, id, name: "Model" }));
+		}
 	}
+
+	const settings = new ProviderSettingsStore();
+	const raw = new Hanging();
+	const route = new AccountPreferencesAdapter({
+		provider: "codex",
+		adapter: raw,
+		settings,
+		accounts: async () => [{ key: "a", label: "A" }],
+		pool: () => undefined,
+	});
+	assert.deepEqual(
+		(await route.listModels("codex")).map((model) => model.id),
+		["m:/模型"],
+	);
+	await consume(route, "m:/模型");
+	assert.ok(raw.calls.includes("stream:a:m:/模型"));
+	raw.known = undefined;
+	await assert.rejects(consume(route, "m:/模型"), /No eligible/);
 });

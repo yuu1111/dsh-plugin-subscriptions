@@ -37,20 +37,17 @@ export const DEFAULT_PROXY_TEST_TIMEOUT_MS = 15_000;
 /**
  * Node の Happy Eyeballs（`net.autoSelectFamilyAttemptTimeout`）が各アドレスへの接続試行にかける最短時間
  */
-export const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500;
+const MIN_CONNECT_ATTEMPT_TIMEOUT_MS = 1500;
 
 /**
- * プロセス全体の Happy Eyeballs の接続試行タイムアウトを `minMs` 以上にする
+ * プロセス全体の Happy Eyeballs の接続試行タイムアウトに下限を設ける
  *
- * @param minMs - 設定する下限
  * @returns 呼び出し前に使われていた値
  */
-export function ensureConnectAttemptTimeout(
-	minMs = MIN_CONNECT_ATTEMPT_TIMEOUT_MS,
-): number {
+export function ensureConnectAttemptTimeout(): number {
 	const previous = getDefaultAutoSelectFamilyAttemptTimeout();
-	if (previous < minMs) {
-		setDefaultAutoSelectFamilyAttemptTimeout(minMs);
+	if (previous < MIN_CONNECT_ATTEMPT_TIMEOUT_MS) {
+		setDefaultAutoSelectFamilyAttemptTimeout(MIN_CONNECT_ATTEMPT_TIMEOUT_MS);
 	}
 	return previous;
 }

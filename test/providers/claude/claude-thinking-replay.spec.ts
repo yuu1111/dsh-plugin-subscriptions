@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type {
@@ -47,6 +44,7 @@ import type {
 	ThinkingBinding,
 } from "../../../src/translate/anthropic/types.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
+import { accountHome } from "../../support/accounts.js";
 
 const MODEL = "claude-opus-5-5";
 const ADAPTIVE = { type: "adaptive", display: "summarized" };
@@ -844,7 +842,7 @@ void test("cache marks never land on a thinking block", () => {
 
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} route: signed thinking round-trips to the same account, model and prefix only`, async () => {
-		const dir = await mkdtemp(join(tmpdir(), "claude-thinking-"));
+		accountHome();
 		let wire: AnthropicMessage[] = [];
 		let produced: string[] = [];
 
@@ -889,7 +887,7 @@ for (const mode of ["independent", "pool"] as const) {
 		}
 
 		const raw = new Raw();
-		const settings = new ProviderSettingsStore(join(dir, "settings.json"));
+		const settings = new ProviderSettingsStore();
 		await settings.set("claude", {
 			accounts: {
 				a: { independentEntry: true },
@@ -1020,7 +1018,6 @@ for (const mode of ["independent", "pool"] as const) {
 			);
 		} finally {
 			dispose();
-			await rm(dir, { recursive: true, force: true });
 		}
 	});
 }

@@ -20,14 +20,15 @@ import { validatePreferences } from "./preferences-validate.js";
 export class ProviderSettingsStore {
 	private current: Document = { providers: {}, toolHistory: [] };
 	private writes: Promise<void> = Promise.resolve();
-	readonly path: string;
+	private readonly path = dshHomePath(
+		"plugins",
+		"subscriptions",
+		"provider-settings.json",
+	);
 
-	constructor(
-		path = dshHomePath("plugins", "subscriptions", "provider-settings.json"),
-	) {
-		this.path = path;
+	constructor() {
 		try {
-			const raw = parseJsonText(readFileSync(path, "utf8")) as Document;
+			const raw = parseJsonText(readFileSync(this.path, "utf8")) as Document;
 			if (!raw.providers || !Array.isArray(raw.toolHistory)) {
 				throw new Error("invalid settings document");
 			}
@@ -58,7 +59,7 @@ export class ProviderSettingsStore {
 			if (
 				!(error instanceof Error && "code" in error && error.code === "ENOENT")
 			) {
-				throw new Error(`Cannot read provider settings at ${path}`, {
+				throw new Error(`Cannot read provider settings at ${this.path}`, {
 					cause: error,
 				});
 			}

@@ -14,7 +14,7 @@ import type { DiscoveredModel } from "./models.js";
  *
  * @returns `dshHomePath('plugins', 'subscriptions', 'models.json')`
  */
-export function modelsFilePath(): string {
+function modelsFilePath(): string {
 	return dshHomePath("plugins", "subscriptions", "models.json");
 }
 
@@ -317,7 +317,7 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
  * @returns 検証済みのスナップショット
  *   利用できない場合は `undefined`
  */
-export function sanitizeSnapshot(value: unknown): CatalogSnapshot | undefined {
+function sanitizeSnapshot(value: unknown): CatalogSnapshot | undefined {
 	if (typeof value !== "object" || value === null) {
 		return undefined;
 	}
@@ -419,14 +419,10 @@ function updateCatalogFile(
  * スナップショットの変更は、プロバイダーやアカウントをまたいで直列化する
  *
  * @param provider - ファイル内の項目のキーとなるプロバイダールート
- * @param path - ストアファイルのパス
- *   既定値は {@link modelsFilePath}
  * @returns {@link ModelCatalogCache} の永続化フック
  */
-export function catalogStore(
-	provider: ProviderId,
-	path = modelsFilePath(),
-): CatalogPersistence {
+export function catalogStore(provider: ProviderId): CatalogPersistence {
+	const path = modelsFilePath();
 	return {
 		async load() {
 			return sanitizeSnapshot((await readCatalogFile(path))[provider]);
@@ -457,15 +453,13 @@ export function catalogStore(
  *
  * @param provider - プロバイダールート
  * @param account - 正規のアカウントキー
- * @param path - ストアファイルのパス
- *   既定値は {@link modelsFilePath}
  * @returns {@link ModelCatalogCache} の永続化フック
  */
 export function accountCatalogStore(
 	provider: ProviderId,
 	account: string,
-	path = modelsFilePath(),
 ): CatalogPersistence {
+	const path = modelsFilePath();
 	return {
 		async load() {
 			const section = accountSection(await readCatalogFile(path), provider);

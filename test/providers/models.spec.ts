@@ -1913,8 +1913,9 @@ function settle(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }
 
-void test("ModelCatalogCache keeps last-known metadata until a scheduled or explicit refresh", async () => {
-	const cache = new ModelCatalogCache(undefined, 0);
+void test("ModelCatalogCache keeps last-known metadata until a scheduled or explicit refresh", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"] });
+	const cache = new ModelCatalogCache();
 	const first = await cache.resolve(() =>
 		Promise.resolve([{ id: "a", name: "A" }]),
 	);
@@ -1922,6 +1923,7 @@ void test("ModelCatalogCache keeps last-known metadata until a scheduled or expl
 		first?.map((model) => model.id),
 		["a"],
 	);
+	t.mock.timers.tick(5 * 60_000);
 	let reads = 0;
 	const second = await cache.resolve(async () => {
 		reads++;
@@ -1960,10 +1962,15 @@ void test("ModelCatalogCache resolve on a cold cache without persistence awaits 
 	);
 });
 
-void test("ModelCatalogCache lastKnown ignores TTL", async () => {
-	const cache = new ModelCatalogCache(undefined, 0);
+void test("ModelCatalogCache lastKnown ignores TTL", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"] });
+	const cache = new ModelCatalogCache();
 	assert.equal(cache.lastKnown(), undefined);
-	await cache.get(() => Promise.resolve([{ id: "a", name: "A" }]));
+	const models = [{ id: "a", name: "A" }];
+	await cache.get(async () => models);
+	t.mock.timers.tick(5 * 60_000 - 1);
+	assert.deepEqual(cache.cached(), models);
+	t.mock.timers.tick(1);
 	assert.deepEqual(
 		cache.lastKnown()?.map((model) => model.id),
 		["a"],

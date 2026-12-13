@@ -6,7 +6,6 @@ import {
 import { test } from "node:test";
 import {
 	ensureConnectAttemptTimeout,
-	MIN_CONNECT_ATTEMPT_TIMEOUT_MS,
 	restoreConnectAttemptTimeout,
 } from "../../src/core/http.js";
 
@@ -15,21 +14,10 @@ void test("ensureConnectAttemptTimeout raises a short Happy Eyeballs budget and 
 	try {
 		setDefaultAutoSelectFamilyAttemptTimeout(250);
 		assert.equal(ensureConnectAttemptTimeout(), 250);
-		assert.equal(
-			getDefaultAutoSelectFamilyAttemptTimeout(),
-			MIN_CONNECT_ATTEMPT_TIMEOUT_MS,
-		);
-		setDefaultAutoSelectFamilyAttemptTimeout(
-			MIN_CONNECT_ATTEMPT_TIMEOUT_MS + 1000,
-		);
-		assert.equal(
-			ensureConnectAttemptTimeout(),
-			MIN_CONNECT_ATTEMPT_TIMEOUT_MS + 1000,
-		);
-		assert.equal(
-			getDefaultAutoSelectFamilyAttemptTimeout(),
-			MIN_CONNECT_ATTEMPT_TIMEOUT_MS + 1000,
-		);
+		assert.equal(getDefaultAutoSelectFamilyAttemptTimeout(), 1_500);
+		setDefaultAutoSelectFamilyAttemptTimeout(2_500);
+		assert.equal(ensureConnectAttemptTimeout(), 2_500);
+		assert.equal(getDefaultAutoSelectFamilyAttemptTimeout(), 2_500);
 		restoreConnectAttemptTimeout(250);
 		assert.equal(getDefaultAutoSelectFamilyAttemptTimeout(), 250);
 	} finally {

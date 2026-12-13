@@ -10,17 +10,16 @@ import type { SpeedTier } from "../core/speed-tier.js";
 export class ModelSpeeds {
 	private current = new Map<string, SpeedTier>();
 	private writes: Promise<void> = Promise.resolve();
+	private readonly path = dshHomePath(
+		"plugins",
+		"subscriptions",
+		"model-speeds.json",
+	);
 
-	constructor(
-		private readonly path = dshHomePath(
-			"plugins",
-			"subscriptions",
-			"model-speeds.json",
-		),
-	) {
+	constructor() {
 		try {
 			const raw: unknown = JSON.parse(
-				readFileSync(path, "utf8").replace(/^\uFEFF/, ""),
+				readFileSync(this.path, "utf8").replace(/^\uFEFF/, ""),
 			);
 			if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
 				throw new Error("expected model-to-speed map");
@@ -35,7 +34,7 @@ export class ModelSpeeds {
 			if (
 				!(error instanceof Error && "code" in error && error.code === "ENOENT")
 			) {
-				throw new Error(`Cannot read model speeds at ${path}`, {
+				throw new Error(`Cannot read model speeds at ${this.path}`, {
 					cause: error,
 				});
 			}

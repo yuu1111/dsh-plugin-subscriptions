@@ -2045,7 +2045,7 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 	const { antigravityCatalog } = await import(
 		"../../fixtures/antigravity-catalog.js"
 	);
-	const { sanitizeSnapshot } = await import(
+	const { catalogStore, accountCatalogStore } = await import(
 		"../../../src/providers/base/catalog-store.js"
 	);
 	const { ReasoningEffortId } = await import("@deepseek-ai/dsh-llm");
@@ -2053,12 +2053,12 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 	const raw = await fetchAntigravityModels(session, runtime, async () =>
 		Response.json(antigravityCatalog()),
 	);
-	const snapshot = defined(
-		sanitizeSnapshot(
-			JSON.parse(JSON.stringify({ at: Date.now(), models: raw })),
-		),
-		"snapshot is missing",
-	);
+	const at = Date.now();
+	await catalogStore("antigravity").save({ at, models: raw });
+	await accountCatalogStore("antigravity", "bob").save({
+		at,
+		models: raw.filter((model) => !model.id.endsWith("-low")),
+	});
 	let generated = 0;
 	const adapter = new AntigravityAdapter({
 		tokens,
@@ -2066,19 +2066,9 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 		discovery: true,
 		streamIdleTimeoutMs: 1000,
 		runtime,
-		catalogStore: {
-			load: async () => snapshot,
-			save: noopAsync,
-			clear: noopAsync,
-		},
-		accountCatalogStore: () => ({
-			load: async () => ({
-				...snapshot,
-				models: snapshot.models.filter((model) => !model.id.endsWith("-low")),
-			}),
-			save: noopAsync,
-			clear: noopAsync,
-		}),
+		catalogStore: catalogStore("antigravity"),
+		accountCatalogStore: (account) =>
+			accountCatalogStore("antigravity", account),
 		fetchFn: async () => {
 			generated++;
 			throw new Error("network must not be used");

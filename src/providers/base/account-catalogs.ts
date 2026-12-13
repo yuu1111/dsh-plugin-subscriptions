@@ -27,7 +27,6 @@ export class AccountCatalogSet {
 	constructor(private readonly options: AccountCatalogOptions) {
 		this.catalog = new ModelCatalogCache(
 			options.catalogStore,
-			undefined,
 			options.onCatalogChanged,
 		);
 	}
@@ -79,7 +78,6 @@ export class AccountCatalogSet {
 		if (cache === undefined) {
 			cache = new ModelCatalogCache(
 				this.options.accountCatalogStore?.(key),
-				undefined,
 				this.options.onCatalogChanged,
 			);
 			const invalidated = this.invalidatedAccounts.delete(key);

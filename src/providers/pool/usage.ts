@@ -46,8 +46,6 @@ export interface MemberQuota {
 
 /**
  * 取得に成功したスナップショット
- *
- * `ttlMs`（または項目固有の `cooldownMs`）が経過するまでキャッシュする
  */
 interface SnapshotEntry {
 	snapshot: ProviderUsage;
@@ -99,7 +97,6 @@ export class PoolUsageTracker {
 			provider: ProviderId,
 			account: string,
 		) => (() => Promise<ProviderUsage>) | undefined,
-		private readonly ttlMs = USAGE_TTL_MS,
 	) {}
 
 	async quotaFor(
@@ -137,7 +134,7 @@ export class PoolUsageTracker {
 		fetcher: () => Promise<ProviderUsage>,
 		normalized: boolean,
 	): MemberQuota | undefined {
-		const fresh = Date.now() - entry.at < (entry.cooldownMs ?? this.ttlMs);
+		const fresh = Date.now() - entry.at < (entry.cooldownMs ?? USAGE_TTL_MS);
 		if (entry.snapshot === undefined) {
 			return fresh
 				? this.failedQuota(member, entry.error, entry.lastSnapshot)
@@ -190,7 +187,7 @@ export class PoolUsageTracker {
 		const entry = this.entries.get(key);
 		if (
 			entry !== undefined &&
-			Date.now() - entry.at < (entry.cooldownMs ?? this.ttlMs)
+			Date.now() - entry.at < (entry.cooldownMs ?? USAGE_TTL_MS)
 		) {
 			const cooling = this.coolingSnapshot(entry, force);
 			if (cooling !== undefined) {
@@ -242,9 +239,9 @@ export class PoolUsageTracker {
 			...snapshot,
 			...(fetchedAt === undefined || !Number.isFinite(fetchedAt)
 				? {}
-				: { fetchedAt, staleAt: fetchedAt + this.ttlMs }),
+				: { fetchedAt, staleAt: fetchedAt + USAGE_TTL_MS }),
 			stale:
-				entry.snapshot === undefined || Date.now() - entry.at >= this.ttlMs,
+				entry.snapshot === undefined || Date.now() - entry.at >= USAGE_TTL_MS,
 			refreshFailed: entry.snapshot === undefined,
 			...(entry.snapshot === undefined
 				? { retryAt: entry.at + entry.cooldownMs }
@@ -296,7 +293,7 @@ export class PoolUsageTracker {
 							this.entries.set(key, {
 								error,
 								at: Date.now(),
-								cooldownMs: cooldownFor(error, this.ttlMs),
+								cooldownMs: cooldownFor(error),
 								...(lastSnapshot === undefined ? {} : { lastSnapshot }),
 								...(lastSnapshotAt === undefined ? {} : { lastSnapshotAt }),
 							});
@@ -397,10 +394,10 @@ function degradedQuota(error: unknown): MemberQuota {
  *
  * エンドポイントの `retry-after` があればその値を、なければ既定の TTL を使う
  */
-function cooldownFor(error: unknown, defaultTtlMs: number): number {
+function cooldownFor(error: unknown): number {
 	return error instanceof OAuthEndpointError && error.retryAfterMs !== undefined
 		? error.retryAfterMs
-		: defaultTtlMs;
+		: USAGE_TTL_MS;
 }
 
 /**
