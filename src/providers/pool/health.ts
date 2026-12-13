@@ -202,8 +202,8 @@ export class PoolHealthRegistry {
 		provider: ProviderId,
 		account: string,
 		model: string,
-		now = Date.now(),
 	): boolean {
+		const now = Date.now();
 		return (
 			this.isAvailable(accountKey(provider, account), now) &&
 			this.isAvailable(memberKey(provider, account, model), now)
@@ -222,13 +222,8 @@ export class PoolHealthRegistry {
 		return false;
 	}
 
-	markUnavailable(
-		key: string,
-		cooldownMs: number,
-		reason: string,
-		now = Date.now(),
-	): void {
-		const until = now + cooldownMs;
+	markUnavailable(key: string, cooldownMs: number, reason: string): void {
+		const until = Date.now() + cooldownMs;
 		const existing = this.records.get(key);
 		if (existing !== undefined && existing.unavailableUntil > until) {
 			return;
@@ -236,11 +231,8 @@ export class PoolHealthRegistry {
 		this.records.set(key, { unavailableUntil: until, reason });
 	}
 
-	earliestRecovery(
-		keys: ReadonlySet<string>,
-		now = Date.now(),
-	): number | undefined {
-		return this.earliestRecoveryRecord(keys, now)?.unavailableUntil;
+	earliestRecovery(keys: ReadonlySet<string>): number | undefined {
+		return this.earliestRecoveryRecord(keys)?.unavailableUntil;
 	}
 
 	earliestRecoveryRecord(

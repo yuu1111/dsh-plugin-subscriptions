@@ -165,88 +165,91 @@ void test("classifyPoolFailure: request-fault and unknown failures rethrow", () 
 	});
 });
 
-void test("PoolHealthRegistry: members cool down and recover on expiry", () => {
+void test("PoolHealthRegistry: members cool down and recover on expiry", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 1000 });
 	const registry = new PoolHealthRegistry();
 	const key = memberKey("codex", "a1", "gpt-5.4");
-	assert.equal(registry.isAvailable(key, 1000), true);
-	registry.markUnavailable(key, 5000, "QUOTA", 1000);
-	assert.equal(registry.isAvailable(key, 5999), false);
-	assert.equal(registry.isAvailable(key, 6000), true);
+	assert.equal(registry.isAvailable(key), true);
+	registry.markUnavailable(key, 5000, "QUOTA");
+	t.mock.timers.setTime(5999);
+	assert.equal(registry.isAvailable(key), false);
+	t.mock.timers.setTime(6000);
+	assert.equal(registry.isAvailable(key), true);
 });
 
-void test("PoolHealthRegistry: a longer existing cooldown wins", () => {
+void test("PoolHealthRegistry: a longer existing cooldown wins", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
 	const key = memberKey("claude", "a1", "claude-sonnet-5");
-	registry.markUnavailable(key, 10_000, "QUOTA", 0);
-	registry.markUnavailable(key, 1000, "SERVER", 0);
+	registry.markUnavailable(key, 10_000, "QUOTA");
+	registry.markUnavailable(key, 1000, "SERVER");
 	assert.equal(registry.isAvailable(key, 5000), false);
 	assert.equal(registry.isAvailable(key, 10_000), true);
 });
 
-void test("PoolHealthRegistry: an account-wide record parks every member of the account only", () => {
+void test("PoolHealthRegistry: an account-wide record parks every member of the account only", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
-	registry.markUnavailable(accountKey("codex", "a1"), 60_000, "RATE_LIMIT", 0);
+	registry.markUnavailable(accountKey("codex", "a1"), 60_000, "RATE_LIMIT");
+	t.mock.timers.setTime(1000);
+	assert.equal(registry.isMemberAvailable("codex", "a1", "gpt-5.4"), false);
 	assert.equal(
-		registry.isMemberAvailable("codex", "a1", "gpt-5.4", 1000),
+		registry.isMemberAvailable("codex", "a1", "gpt-5.4-mini"),
 		false,
 	);
+	assert.equal(registry.isMemberAvailable("codex", "a2", "gpt-5.4"), true);
 	assert.equal(
-		registry.isMemberAvailable("codex", "a1", "gpt-5.4-mini", 1000),
-		false,
-	);
-	assert.equal(
-		registry.isMemberAvailable("codex", "a2", "gpt-5.4", 1000),
+		registry.isMemberAvailable("claude", "a1", "claude-sonnet-5"),
 		true,
 	);
-	assert.equal(
-		registry.isMemberAvailable("claude", "a1", "claude-sonnet-5", 1000),
-		true,
-	);
-	assert.equal(
-		registry.isMemberAvailable("codex", "a1", "gpt-5.4", 60_000),
-		true,
-	);
+	t.mock.timers.setTime(60_000);
+	assert.equal(registry.isMemberAvailable("codex", "a1", "gpt-5.4"), true);
 });
 
-void test("PoolHealthRegistry: earliestRecovery reports the soonest expiry among the given keys", () => {
+void test("PoolHealthRegistry: earliestRecovery reports the soonest expiry among the given keys", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
 	const keys = new Set([
 		memberKey("codex", "a1", "a"),
 		memberKey("claude", "a1", "b"),
 	]);
-	assert.equal(registry.earliestRecovery(keys, 0), undefined);
-	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "QUOTA", 0);
-	registry.markUnavailable(memberKey("claude", "a1", "b"), 3000, "QUOTA", 0);
-	assert.equal(registry.earliestRecovery(keys, 0), 3000);
-	assert.equal(registry.earliestRecovery(keys, 5000), 9000);
+	assert.equal(registry.earliestRecovery(keys), undefined);
+	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "QUOTA");
+	registry.markUnavailable(memberKey("claude", "a1", "b"), 3000, "QUOTA");
+	assert.equal(registry.earliestRecovery(keys), 3000);
+	t.mock.timers.setTime(3000);
+	assert.equal(registry.earliestRecovery(keys), 9000);
+	t.mock.timers.setTime(5000);
+	assert.equal(registry.earliestRecovery(keys), 9000);
 });
 
-void test("PoolHealthRegistry: earliestRecovery ignores records outside the given keys", () => {
+void test("PoolHealthRegistry: earliestRecovery ignores records outside the given keys", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
 	registry.markUnavailable(
 		memberKey("grok", "a1", "other-pool-member"),
 		1000,
 		"QUOTA",
-		0,
 	);
-	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "QUOTA", 0);
+	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "QUOTA");
 	const keys = new Set([
 		memberKey("codex", "a1", "a"),
 		accountKey("codex", "a1"),
 	]);
-	assert.equal(registry.earliestRecovery(keys, 0), 9000);
+	assert.equal(registry.earliestRecovery(keys), 9000);
 });
 
-void test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reason that parked it", () => {
+void test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reason that parked it", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
 	const keys = new Set([
 		memberKey("codex", "a1", "a"),
 		accountKey("codex", "a2"),
 	]);
-	assert.equal(registry.earliestRecoveryRecord(keys, 0), undefined);
-	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "SERVER", 0);
-	registry.markUnavailable(accountKey("codex", "a2"), 3000, "AUTH", 0);
-	assert.deepEqual(registry.earliestRecoveryRecord(keys, 0), {
+	assert.equal(registry.earliestRecoveryRecord(keys), undefined);
+	registry.markUnavailable(memberKey("codex", "a1", "a"), 9000, "SERVER");
+	registry.markUnavailable(accountKey("codex", "a2"), 3000, "AUTH");
+	assert.deepEqual(registry.earliestRecoveryRecord(keys), {
 		key: accountKey("codex", "a2"),
 		unavailableUntil: 3000,
 		reason: "AUTH",
@@ -258,16 +261,17 @@ void test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reas
 	});
 });
 
-void test("PoolHealthRegistry: clear drops one account, or the whole provider when no account is given", () => {
+void test("PoolHealthRegistry: clear drops one account, or the whole provider when no account is given", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
-	registry.markUnavailable(memberKey("codex", "a1", "a"), 60_000, "AUTH", 0);
-	registry.markUnavailable(accountKey("codex", "a1"), 60_000, "AUTH", 0);
-	registry.markUnavailable(memberKey("codex", "a2", "a"), 60_000, "AUTH", 0);
-	registry.markUnavailable(memberKey("claude", "a1", "c"), 60_000, "AUTH", 0);
+	registry.markUnavailable(memberKey("codex", "a1", "a"), 60_000, "AUTH");
+	registry.markUnavailable(accountKey("codex", "a1"), 60_000, "AUTH");
+	registry.markUnavailable(memberKey("codex", "a2", "a"), 60_000, "AUTH");
+	registry.markUnavailable(memberKey("claude", "a1", "c"), 60_000, "AUTH");
 	registry.clear("codex", "a1");
-	assert.equal(registry.isMemberAvailable("codex", "a1", "a", 0), true);
-	assert.equal(registry.isMemberAvailable("codex", "a2", "a", 0), false);
+	assert.equal(registry.isMemberAvailable("codex", "a1", "a"), true);
+	assert.equal(registry.isMemberAvailable("codex", "a2", "a"), false);
 	registry.clear("codex");
-	assert.equal(registry.isMemberAvailable("codex", "a2", "a", 0), true);
-	assert.equal(registry.isMemberAvailable("claude", "a1", "c", 0), false);
+	assert.equal(registry.isMemberAvailable("codex", "a2", "a"), true);
+	assert.equal(registry.isMemberAvailable("claude", "a1", "c"), false);
 });

@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
@@ -35,7 +29,9 @@ function readStoreFile(path: string): Record<string, unknown> {
 }
 
 function storePath(): string {
-	return join(mkdtempSync(join(accountHome(), "store-")), "auth.json");
+	const path = join(accountHome(), "plugins", "subscriptions", "auth.json");
+	mkdirSync(dirname(path), { recursive: true });
+	return path;
 }
 
 const CODEX: CodexSession = {
@@ -118,50 +114,42 @@ void test("Codex keeps a workspace key until that account is refreshed", async (
 		}),
 	);
 	assert.deepEqual(
-		(await listAccounts("codex", path)).map((x) => x.key),
+		(await listAccounts("codex")).map((x) => x.key),
 		[CODEX.accountId],
 	);
-	await saveAccountSession("codex", b, bob, path);
-	assert.equal((await loadStore(path)).codex?.default, CODEX.accountId);
-	await saveAccountSession(
-		"codex",
-		CODEX.accountId,
-		{ ...alice, refreshToken: "rotated" },
-		path,
-	);
+	await saveAccountSession("codex", b, bob);
+	assert.equal((await loadStore()).codex?.default, CODEX.accountId);
+	await saveAccountSession("codex", CODEX.accountId, {
+		...alice,
+		refreshToken: "rotated",
+	});
+	assert.equal((await getAccountSession("codex", a))?.refreshToken, "rotated");
 	assert.equal(
-		(await getAccountSession("codex", a, path))?.refreshToken,
-		"rotated",
-	);
-	assert.equal(
-		(await getAccountSession("codex", b, path))?.refreshToken,
+		(await getAccountSession("codex", b))?.refreshToken,
 		bob.refreshToken,
 	);
 	assert.deepEqual(
-		(await listAccounts("codex", path)).map((x) => x.key),
+		(await listAccounts("codex")).map((x) => x.key),
 		[a, b],
 	);
-	await setDefaultAccount("codex", b, path);
-	await setDefaultAccount("codex", CODEX.accountId, path);
-	assert.equal((await loadStore(path)).codex?.default, a);
-	await deleteAccountSession("codex", CODEX.accountId, path);
-	assert.equal(
-		await getAccountSession("codex", CODEX.accountId, path),
-		undefined,
-	);
-	assert.equal((await listAccounts("codex", path))[0]?.key, b);
+	await setDefaultAccount("codex", b);
+	await setDefaultAccount("codex", CODEX.accountId);
+	assert.equal((await loadStore()).codex?.default, a);
+	await deleteAccountSession("codex", CODEX.accountId);
+	assert.equal(await getAccountSession("codex", CODEX.accountId), undefined);
+	assert.equal((await listAccounts("codex"))[0]?.key, b);
 });
 
-void test("Codex email fallback upgrades to user identity on re-login and refresh", async () => {
-	for (const via of ["login", "refresh"] as const) {
-		const path = storePath();
+for (const via of ["login", "refresh"] as const) {
+	void test(`Codex email fallback upgrades to user identity on ${via}`, async () => {
+		accountHome();
 		const emailSession = {
 			...CODEX,
 			emailAddress: " Alice@example.com ",
 			accessToken: "old-expired",
 		};
 		const emailKey = accountKeyOf("codex", emailSession);
-		await saveAccountSession("codex", emailKey, emailSession, path);
+		await saveAccountSession("codex", emailKey, emailSession);
 		const userSession = {
 			...codexUser("alice-user"),
 			emailAddress: "alice@example.com",
@@ -172,21 +160,19 @@ void test("Codex email fallback upgrades to user identity on re-login and refres
 			"codex",
 			via === "refresh" ? emailKey : userKey,
 			userSession,
-			path,
 		);
-		const entry = defined(
-			(await loadStore(path)).codex,
-			"codex entry is missing",
-		);
+		const entry = defined((await loadStore()).codex, "codex entry is missing");
 		assert.deepEqual(Object.keys(entry.accounts), [userKey]);
 		assert.equal(entry.default, userKey);
 		assert.equal(entry.accounts[userKey]?.accessToken, via);
 		assert.equal(
-			(await getAccountSession("codex", emailKey, path))?.accessToken,
+			(await getAccountSession("codex", emailKey))?.accessToken,
 			via,
 		);
-	}
+	});
+}
 
+void test("Codex upgrades a legacy workspace key on email re-login", async () => {
 	const legacyPath = storePath();
 	const legacyEmail = { ...CODEX, emailAddress: "alice@example.com" };
 	writeFileSync(
@@ -206,15 +192,13 @@ void test("Codex email fallback upgrades to user identity on re-login and refres
 			emailAddress: "alice@example.com",
 			accessToken: "upgraded",
 		},
-		legacyPath,
 	);
 	assert.equal(
-		(await getAccountSession("codex", CODEX.accountId, legacyPath))
-			?.accessToken,
+		(await getAccountSession("codex", CODEX.accountId))?.accessToken,
 		"upgraded",
 	);
 	assert.equal(
-		(await loadStore(legacyPath)).codex?.default,
+		(await loadStore()).codex?.default,
 		accountKeyOf("codex", codexUser("alice-user")),
 	);
 });
@@ -325,22 +309,19 @@ void test("reading a Codex store preserves distinct entries even when their iden
 			},
 		}),
 	);
-	const entry = defined(
-		(await loadStore(path)).codex,
-		"codex entry is missing",
-	);
+	const entry = defined((await loadStore()).codex, "codex entry is missing");
 	assert.equal(Object.keys(entry.accounts).length, 2);
 	assert.equal(entry.default, CODEX.accountId);
 	assert.equal(entry.accounts[key]?.refreshToken, "other");
 });
 
 void test("two providers refreshing at once both keep their session", async () => {
-	const path = storePath();
+	accountHome();
 	await Promise.all([
-		saveAccountSession("codex", "acct-1", CODEX, path),
-		saveAccountSession("claude", "alice@example.com", CLAUDE, path),
+		saveAccountSession("codex", "acct-1", CODEX),
+		saveAccountSession("claude", "alice@example.com", CLAUDE),
 	]);
-	const store = await loadStore(path);
+	const store = await loadStore();
 	assert.equal(
 		store.codex?.accounts["acct-1"]?.accessToken,
 		CODEX.accessToken,
@@ -354,13 +335,13 @@ void test("two providers refreshing at once both keep their session", async () =
 });
 
 void test("a logout concurrent with another provider’s save loses neither", async () => {
-	const path = storePath();
-	await saveAccountSession("codex", "acct-1", CODEX, path);
+	accountHome();
+	await saveAccountSession("codex", "acct-1", CODEX);
 	await Promise.all([
-		deleteAccountSession("codex", "acct-1", path),
-		saveAccountSession("claude", "alice@example.com", CLAUDE, path),
+		deleteAccountSession("codex", "acct-1"),
+		saveAccountSession("claude", "alice@example.com", CLAUDE),
 	]);
-	const store = await loadStore(path);
+	const store = await loadStore();
 	assert.equal(store.codex, undefined, "the logout was not undone");
 	assert.equal(
 		store.claude?.accounts["alice@example.com"]?.accessToken,
@@ -370,23 +351,19 @@ void test("a logout concurrent with another provider’s save loses neither", as
 });
 
 void test("two accounts of one provider refreshing at once both survive", async () => {
-	const path = storePath();
-	await saveAccountSession("claude", "alice@example.com", CLAUDE, path);
+	accountHome();
+	await saveAccountSession("claude", "alice@example.com", CLAUDE);
 	await Promise.all([
-		saveAccountSession(
-			"claude",
-			"alice@example.com",
-			{ ...CLAUDE, accessToken: "alice-new" },
-			path,
-		),
-		saveAccountSession(
-			"claude",
-			"bob@example.com",
-			{ ...CLAUDE, emailAddress: "bob@example.com" },
-			path,
-		),
+		saveAccountSession("claude", "alice@example.com", {
+			...CLAUDE,
+			accessToken: "alice-new",
+		}),
+		saveAccountSession("claude", "bob@example.com", {
+			...CLAUDE,
+			emailAddress: "bob@example.com",
+		}),
 	]);
-	const accounts = await listAccounts("claude", path);
+	const accounts = await listAccounts("claude");
 	assert.deepEqual(
 		accounts.map((entry) => entry.key),
 		["alice@example.com", "bob@example.com"],
@@ -394,30 +371,39 @@ void test("two accounts of one provider refreshing at once both survive", async 
 	assert.equal(accounts[0]?.session.accessToken, "alice-new");
 });
 
+void test("queued account updates keep the home selected at call time", async () => {
+	const home = accountHome();
+	await saveAccountSession("codex", CODEX.accountId, CODEX);
+	const update = saveAccountSession("claude", "alice@example.com", CLAUDE);
+	try {
+		process.env.DSH_HOME = join(home, "other");
+		await update;
+		assert.deepEqual(await loadStore(), {});
+	} finally {
+		process.env.DSH_HOME = home;
+	}
+	assert.deepEqual(await getAccountSession("codex"), CODEX);
+	assert.deepEqual(await getAccountSession("claude"), CLAUDE);
+});
+
 void test("writes to one path settle in call order", async () => {
-	const path = storePath();
+	accountHome();
 	const writes = [
-		saveAccountSession(
-			"claude",
-			"alice@example.com",
-			{ ...CLAUDE, accessToken: "first" },
-			path,
-		),
-		saveAccountSession(
-			"claude",
-			"alice@example.com",
-			{ ...CLAUDE, accessToken: "second" },
-			path,
-		),
-		saveAccountSession(
-			"claude",
-			"alice@example.com",
-			{ ...CLAUDE, accessToken: "third" },
-			path,
-		),
+		saveAccountSession("claude", "alice@example.com", {
+			...CLAUDE,
+			accessToken: "first",
+		}),
+		saveAccountSession("claude", "alice@example.com", {
+			...CLAUDE,
+			accessToken: "second",
+		}),
+		saveAccountSession("claude", "alice@example.com", {
+			...CLAUDE,
+			accessToken: "third",
+		}),
 	];
 	await Promise.all(writes);
-	const store = await loadStore(path);
+	const store = await loadStore();
 	assert.equal(
 		store.claude?.accounts["alice@example.com"]?.accessToken,
 		"third",
@@ -426,33 +412,25 @@ void test("writes to one path settle in call order", async () => {
 });
 
 void test("the first account is the default; deleting it shifts the badge", async () => {
-	const path = storePath();
-	await saveAccountSession("claude", "alice@example.com", CLAUDE, path);
-	await saveAccountSession(
-		"claude",
-		"bob@example.com",
-		{ ...CLAUDE, emailAddress: "bob@example.com" },
-		path,
-	);
+	accountHome();
+	await saveAccountSession("claude", "alice@example.com", CLAUDE);
+	await saveAccountSession("claude", "bob@example.com", {
+		...CLAUDE,
+		emailAddress: "bob@example.com",
+	});
+	assert.equal((await listAccounts("claude"))[0]?.key, "alice@example.com");
 	assert.equal(
-		(await listAccounts("claude", path))[0]?.key,
-		"alice@example.com",
-	);
-	assert.equal(
-		(await getAccountSession("claude", undefined, path))?.accessToken,
+		(await getAccountSession("claude"))?.accessToken,
 		CLAUDE.accessToken,
 	);
 
-	await setDefaultAccount("claude", "bob@example.com", path);
-	assert.equal((await listAccounts("claude", path))[0]?.key, "bob@example.com");
+	await setDefaultAccount("claude", "bob@example.com");
+	assert.equal((await listAccounts("claude"))[0]?.key, "bob@example.com");
 
-	await deleteAccountSession("claude", "bob@example.com", path);
-	assert.equal(
-		(await listAccounts("claude", path))[0]?.key,
-		"alice@example.com",
-	);
+	await deleteAccountSession("claude", "bob@example.com");
+	assert.equal((await listAccounts("claude"))[0]?.key, "alice@example.com");
 
-	await setDefaultAccount("claude", "nobody@example.com", path).then(
+	await setDefaultAccount("claude", "nobody@example.com").then(
 		() => assert.fail("setDefault of an unknown account must throw"),
 		(error: unknown) => assert.match(String(error), /no claude account/),
 	);
@@ -487,9 +465,9 @@ void test("a single-account auth entry is rejected without overwriting credentia
 		});
 		writeFileSync(path, saved, { mode: 0o600 });
 
-		await assert.rejects(listAccounts("codex", path), unsupported);
+		await assert.rejects(listAccounts("codex"), unsupported);
 		await assert.rejects(
-			saveAccountSession("codex", account, CODEX, path),
+			saveAccountSession("codex", account, CODEX),
 			unsupported,
 		);
 		assert.equal(readFileSync(path, "utf8"), saved);
@@ -497,15 +475,15 @@ void test("a single-account auth entry is rejected without overwriting credentia
 });
 
 void test("saveAccountSession rejects an empty-token session before it can poison the store", async () => {
-	const path = storePath();
-	await saveAccountSession("codex", "acct-1", CODEX, path);
+	accountHome();
+	await saveAccountSession("codex", "acct-1", CODEX);
 	const corrupt = {
 		...CLAUDE,
 		accessToken: "",
 		refreshToken: "",
 		expiresAt: 0,
 	};
-	await saveAccountSession("claude", "corrupt", corrupt, path).then(
+	await saveAccountSession("claude", "corrupt", corrupt).then(
 		() => assert.fail("saving an empty-token session must throw"),
 		(error: unknown) =>
 			assert.match(
@@ -514,7 +492,7 @@ void test("saveAccountSession rejects an empty-token session before it can poiso
 			),
 	);
 	assert.equal(
-		(await getAccountSession("codex", undefined, path))?.accessToken,
+		(await getAccountSession("codex"))?.accessToken,
 		CODEX.accessToken,
 	);
 });
@@ -534,9 +512,9 @@ void test("one corrupt provider entry does not blind the other providers", async
 		}),
 		{ mode: 0o600 },
 	);
-	assert.equal((await listAccounts("codex", path)).length, 1);
-	assert.equal((await listAccounts("claude", path)).length, 0);
-	await saveAccountSession("codex", "acct-1", CODEX, path);
+	assert.equal((await listAccounts("codex")).length, 1);
+	assert.equal((await listAccounts("claude")).length, 0);
+	await saveAccountSession("codex", "acct-1", CODEX);
 	const onDisk = readStoreFile(path);
 	assert.equal(
 		onDisk.claude,
@@ -560,7 +538,7 @@ void test("a valid account survives alongside a corrupt sibling of the same prov
 		}),
 		{ mode: 0o600 },
 	);
-	const entries = await listAccounts("codex", path);
+	const entries = await listAccounts("codex");
 	assert.deepEqual(
 		entries.map((entry) => entry.key),
 		["acct-1"],
@@ -569,46 +547,46 @@ void test("a valid account survives alongside a corrupt sibling of the same prov
 });
 
 void test("Codex config references resolve by unique email or workspace ID, never ambiguously", async () => {
-	const path = storePath();
+	accountHome();
 	const alice = {
 		...codexUser("alice-user"),
 		emailAddress: "Alice@Example.com",
 	};
 	const aliceKey = accountKeyOf("codex", alice);
-	await saveAccountSession("codex", aliceKey, alice, path);
+	await saveAccountSession("codex", aliceKey, alice);
 	assert.equal(
-		await resolveAccountKey("codex", "alice@example.com", path),
+		await resolveAccountKey("codex", "alice@example.com"),
 		aliceKey,
 		"login email resolves",
 	);
 	assert.equal(
-		await resolveAccountKey("codex", CODEX.accountId, path),
+		await resolveAccountKey("codex", CODEX.accountId),
 		aliceKey,
 		"sole workspace user resolves",
 	);
 	assert.equal(
-		await resolveAccountKey("codex", aliceKey, path),
+		await resolveAccountKey("codex", aliceKey),
 		aliceKey,
 		"a real key is untouched",
 	);
 	assert.equal(
-		await resolveAccountKey("codex", "nobody@example.com", path),
+		await resolveAccountKey("codex", "nobody@example.com"),
 		"nobody@example.com",
 	);
 
 	const bob = { ...codexUser("bob-user"), emailAddress: "bob@example.com" };
-	await saveAccountSession("codex", accountKeyOf("codex", bob), bob, path);
+	await saveAccountSession("codex", accountKeyOf("codex", bob), bob);
 	assert.equal(
-		await resolveAccountKey("codex", CODEX.accountId, path),
+		await resolveAccountKey("codex", CODEX.accountId),
 		CODEX.accountId,
 		"a shared workspace ID is ambiguous and stays unresolved",
 	);
 	assert.equal(
-		await resolveAccountKey("codex", "bob@example.com", path),
+		await resolveAccountKey("codex", "bob@example.com"),
 		accountKeyOf("codex", bob),
 	);
 	assert.equal(
-		await resolveAccountKey("claude", "alice@example.com", path),
+		await resolveAccountKey("claude", "alice@example.com"),
 		"alice@example.com",
 		"other providers unchanged",
 	);

@@ -22,15 +22,13 @@ import { serialize, writeStore } from "./store-write.js";
  *
  * @param provider - 対象のプロバイダー
  * @param account - 永続化されていたアカウントキー
- * @param path - ストアファイルのパス
  * @returns 正規のアカウントキー
  */
 export async function resolveAccountKey(
 	provider: ProviderId,
 	account: string,
-	path = authFilePath(),
 ): Promise<string> {
-	const entry = (await loadStore(path))[provider];
+	const entry = (await loadStore())[provider];
 	if (entry === undefined) {
 		return account;
 	}
@@ -46,15 +44,12 @@ export async function resolveAccountKey(
  *
  * @typeParam K - プロバイダー ID
  * @param provider - プロバイダーのルート
- * @param path - ストアファイルのパス
- *   既定値は {@link authFilePath}
  * @returns 順序が一定のアカウントエントリー一覧（ログアウト済みなら空）
  */
 export async function listAccounts<K extends ProviderId>(
 	provider: K,
-	path = authFilePath(),
 ): Promise<AccountEntry<SessionOf<K>>[]> {
-	const entry = (await loadStore(path))[provider];
+	const entry = (await loadStore())[provider];
 	if (entry === undefined) {
 		return [];
 	}
@@ -75,17 +70,14 @@ export async function listAccounts<K extends ProviderId>(
  * @param provider - プロバイダーのルート
  * @param account - アカウントキー
  *   既定値はプロバイダーの既定アカウント
- * @param path - ストアファイルのパス
- *   既定値は {@link authFilePath}
  * @returns 保存済みセッション
  *   存在しなければ `undefined`
  */
 export async function getAccountSession<K extends ProviderId>(
 	provider: K,
 	account?: string,
-	path = authFilePath(),
 ): Promise<SessionOf<K> | undefined> {
-	const entry = (await loadStore(path))[provider];
+	const entry = (await loadStore())[provider];
 	if (entry === undefined) {
 		return undefined;
 	}
@@ -109,17 +101,15 @@ export async function getAccountSession<K extends ProviderId>(
  * @param provider - プロバイダーのルート
  * @param account - アカウントキー（{@link accountKeyOf} を参照）
  * @param session - ログインまたは更新で取得した新しいセッション
- * @param path - ストアファイルのパス
- *   既定値は {@link authFilePath}
  * @throws セッションに accessToken/refreshToken/expiresAt のいずれかがない場合
  */
 export async function saveAccountSession<K extends ProviderId>(
 	provider: K,
 	account: string,
 	session: SessionOf<K>,
-	path = authFilePath(),
 ): Promise<void> {
 	assertSessionShape(provider, account, session);
+	const path = authFilePath();
 	return serialize(path, async () => {
 		const store = await loadStore(path);
 		const entry = store[provider] as ProviderAccounts<SessionOf<K>> | undefined;
@@ -153,14 +143,12 @@ export async function saveAccountSession<K extends ProviderId>(
  *
  * @param provider - プロバイダーのルート
  * @param account - アカウントキー
- * @param path - ストアファイルのパス
- *   既定値は {@link authFilePath}
  */
 export async function deleteAccountSession(
 	provider: ProviderId,
 	account: string,
-	path = authFilePath(),
 ): Promise<void> {
+	const path = authFilePath();
 	return serialize(path, async () => {
 		const store = await loadStore(path);
 		const entry = store[provider];
@@ -195,14 +183,12 @@ export async function deleteAccountSession(
  *
  * @param provider - プロバイダーのルート
  * @param account - 存在するアカウントのキー
- * @param path - ストアファイルのパス
- *   既定値は {@link authFilePath}
  */
 export async function setDefaultAccount(
 	provider: ProviderId,
 	account: string,
-	path = authFilePath(),
 ): Promise<void> {
+	const path = authFilePath();
 	return serialize(path, async () => {
 		const store = await loadStore(path);
 		const entry = store[provider];

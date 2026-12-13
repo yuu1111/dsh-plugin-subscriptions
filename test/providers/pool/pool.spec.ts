@@ -1504,17 +1504,12 @@ void test("stream: a transport failure on a single-member pool is reported as TR
 	);
 });
 
-void test("stream: a pool whose every member is already cooling reports the cooling reason (issue #139)", async () => {
+void test("stream: a pool whose every member is already cooling reports the cooling reason (issue #139)", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
 	const codex = new FakeAdapter(() => serveOk());
 	const { pool, health } = makePool({ codex });
-	const now = Date.now();
-	health.markUnavailable(memberKey("codex", "a1", "m"), 90_000, "SERVER", now);
-	health.markUnavailable(
-		accountKey("codex", "a2"),
-		24 * 3_600_000,
-		"AUTH",
-		now,
-	);
+	health.markUnavailable(memberKey("codex", "a1", "m"), 90_000, "SERVER");
+	health.markUnavailable(accountKey("codex", "a2"), 24 * 3_600_000, "AUTH");
 	await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
 		assert.ok(error instanceof LlmError);
 		assert.equal(
@@ -1522,13 +1517,10 @@ void test("stream: a pool whose every member is already cooling reports the cool
 			"SERVER",
 			"the earliest-recovering record names the code",
 		);
-		const retryAfter = error.failure.providerRetryAfterMs;
-		assert.ok(
-			retryAfter !== undefined && retryAfter > 0 && retryAfter <= 90_000,
-		);
-		assert.match(
+		assert.equal(error.failure.providerRetryAfterMs, 90_000);
+		assert.equal(
 			error.message,
-			/^pool "m" exhausted: every member is cooling down; codex\/a1\/m \(SERVER\) recovers in 1m\d\ds$/,
+			'pool "m" exhausted: every member is cooling down; codex/a1/m (SERVER) recovers in 1m30s',
 		);
 		return true;
 	});
