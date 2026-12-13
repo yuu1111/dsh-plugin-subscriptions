@@ -1,6 +1,5 @@
 import { attributionHeaders } from "@deepseek-ai/dsh-llm";
 import type { CodexSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -26,16 +25,14 @@ function parseResetDate(value: unknown): number | undefined {
  * このエンドポイントは非公開で、意図的に読み取り専用としている
  *
  * @param session - Codex セッション
- * @param fetchFn - fetch 実装
  * @param signal - 中断シグナル
  * @returns 取得したリセットクレジット情報
  */
 export async function fetchCodexResetCredits(
 	session: CodexSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<NonNullable<ProviderUsage["resetCredits"]>> {
-	const response = await fetchFn(CODEX_RESET_CREDITS_URL, {
+	const response = await proxiedFetch(CODEX_RESET_CREDITS_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"chatgpt-account-id": session.accountId,
@@ -87,17 +84,15 @@ export async function fetchCodexResetCredits(
  * @param session - Codex セッション
  * @param creditId - 消費するクレジットの ID
  * @param requestId - 重複消費を防ぐリクエスト ID
- * @param fetchFn - fetch 実装
  * @param signal - 中断シグナル
  */
 export async function consumeCodexResetCredit(
 	session: CodexSession,
 	creditId: string,
 	requestId: string,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetchFn(`${CODEX_RESET_CREDITS_URL}/consume`, {
+	const response = await proxiedFetch(`${CODEX_RESET_CREDITS_URL}/consume`, {
 		method: "POST",
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
@@ -286,16 +281,14 @@ function codexUsageWindow(
  * この照会自体はレート制限の枠を消費しない
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
  * @returns 変換後の使用量スナップショット
  */
 export async function fetchCodexUsage(
 	session: CodexSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<ProviderUsage> {
-	const response = await fetchFn(CODEX_USAGE_URL, {
+	const response = await proxiedFetch(CODEX_USAGE_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"chatgpt-account-id": session.accountId,

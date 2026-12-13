@@ -1,6 +1,5 @@
 import { attributionHeaders } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -119,16 +118,14 @@ function grokUsageWindows(config: unknown): UsageWindow[] {
  * Grok Build CLI のチャットプロキシから Grok サブスクリプションの使用量を取得する
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
  * @returns 変換後の使用量スナップショット
  */
 export async function fetchGrokUsage(
 	session: GrokSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<ProviderUsage> {
-	const response = await fetchFn(GROK_BILLING_URL, {
+	const response = await proxiedFetch(GROK_BILLING_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"x-xai-token-auth": "xai-grok-cli",

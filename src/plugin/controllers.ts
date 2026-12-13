@@ -10,7 +10,6 @@ import {
 	accountModelId,
 	parseAccountModelId,
 } from "../core/account-model-id.js";
-import { proxiedFetch } from "../core/http.js";
 import type { ProviderId } from "../core/provider-id.js";
 import { PROVIDER_IDS } from "../core/provider-id.js";
 import type { SpeedTier } from "../core/speed-tier.js";
@@ -267,7 +266,6 @@ export function createResetRedemption(
 				await runtime.codexTokens.session(account),
 				creditId,
 				requestId,
-				proxiedFetch,
 				signal,
 			);
 		},

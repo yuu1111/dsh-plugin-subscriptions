@@ -1,6 +1,5 @@
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { ClaudeSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import type { RateLimitWait } from "../../core/rate-limit.js";
 import type { PromptCacheTtl } from "../../translate/anthropic/cache.js";
 import type { HostPathMapper } from "../../translate/resolved.js";
@@ -18,7 +17,6 @@ export interface ClaudeAdapterOptions {
 	tokens: AccountTokenManager<ClaudeSession>;
 	pool?: () => PoolAdapter | undefined;
 	discovery: boolean;
-	fetchFn?: FetchFn;
 	onWarn?: (message: string) => void;
 	rateLimit?: RateLimitWait;
 	resolveAttachments?: () => AttachmentStore | undefined;

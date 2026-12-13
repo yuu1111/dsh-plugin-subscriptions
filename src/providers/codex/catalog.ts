@@ -1,6 +1,5 @@
 import { attributionHeaders, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { CodexSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -253,7 +252,6 @@ function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
  * セッションの認証ヘッダーを使って最新の Codex モデルカタログを取得する
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
  * @param clientVersion - カタログの互換バージョン
  *   プラグインのバージョンではない
@@ -261,13 +259,12 @@ function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
  */
 export async function fetchCodexModels(
 	session: CodexSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 	clientVersion = CODEX_CLIENT_VERSION,
 ): Promise<DiscoveredModel[]> {
 	const version = codexClientVersion(clientVersion);
 	const url = `${CODEX_MODELS_URL}?client_version=${encodeURIComponent(version)}`;
-	const response = await fetchFn(url, {
+	const response = await proxiedFetch(url, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"chatgpt-account-id": session.accountId,

@@ -90,7 +90,6 @@ function rawUsageFetcher(
 				(tokens) => async () =>
 					fetchClaudeUsage(
 						await tokens.session(account),
-						proxiedFetch,
 						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
 						() => runtime.claudeVersion.resolve(),
 					),
@@ -101,7 +100,6 @@ function rawUsageFetcher(
 				(tokens) => async () =>
 					fetchGrokUsage(
 						await tokens.session(account),
-						proxiedFetch,
 						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
 					),
 			);

@@ -1,5 +1,4 @@
 import type { ClaudeSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -142,7 +141,6 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
  * Claude の OAuth エンドポイントからサブスクリプションの使用量を取得する
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
  * @param cliVersion - 提示する Claude Code のバージョンを解決する関数
  *   省略時はローカルで決まる最低バージョンを使う
@@ -150,12 +148,11 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
  */
 export async function fetchClaudeUsage(
 	session: ClaudeSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 	cliVersion: () => Promise<string> = localClaudeCliVersion,
 ): Promise<ProviderUsage> {
 	const userAgent = claudeCliUserAgent(await cliVersion());
-	const response = await fetchFn(CLAUDE_USAGE_URL, {
+	const response = await proxiedFetch(CLAUDE_USAGE_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"anthropic-beta": "oauth-2025-04-20",

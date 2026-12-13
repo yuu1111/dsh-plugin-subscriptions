@@ -83,7 +83,6 @@ export class ClaudeAdapter extends LlmAdapter {
 	): Promise<DiscoveredModel[]> {
 		return fetchClaudeModels(
 			await this.options.tokens.session(account),
-			this.options.fetchFn,
 			signal,
 			this.options.resolveCliVersion,
 		);

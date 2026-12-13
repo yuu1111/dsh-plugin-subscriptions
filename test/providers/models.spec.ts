@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import "../support/keep-alive.js";
 import type { Message } from "@deepseek-ai/dsh-llm";
 import { MessageId, ReasoningEffortId, ToolCallId } from "@deepseek-ai/dsh-llm";
@@ -28,6 +28,7 @@ import { isCodexPermanentRefreshError } from "../../src/providers/codex/oauth.js
 import { codexRequestBody } from "../../src/providers/codex/request.js";
 import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
 import { fetchCopilotModels } from "../../src/providers/copilot/catalog.js";
+import { VSCODE_RELEASES_URL } from "../../src/providers/copilot/constants.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { PoolAdapter } from "../../src/providers/pool/adapter.js";
 import { poolKey } from "../../src/providers/pool/family.js";
@@ -64,7 +65,7 @@ void test("Codex projects current harness tool messages into correlated Response
 	]);
 });
 
-void test("Codex context overrides clamp per account, restore defaults, and distrust missing maxima", async () => {
+void test("Codex context overrides clamp per account, restore defaults, and distrust missing maxima", async (t) => {
 	let requested: number | undefined = 512_000;
 	const sessions = {
 		pro: {
@@ -80,13 +81,10 @@ void test("Codex context overrides clamp per account, restore defaults, and dist
 			expiresAt: Date.now() + 3600000,
 		},
 	};
-	const adapter = new CodexAdapter({
-		models: [],
-		discovery: true,
-		tokens: fixtureAccounts("codex", sessions),
-		streamIdleTimeoutMs: 1000,
-		contextWindowOf: () => requested,
-		fetchFn: (async (_url, init) =>
+	t.mock.method(
+		globalThis,
+		"fetch",
+		(async (_url, init) =>
 			new Response(
 				JSON.stringify({
 					models: [
@@ -102,6 +100,13 @@ void test("Codex context overrides clamp per account, restore defaults, and dist
 					],
 				}),
 			)) as FetchFn,
+	);
+	const adapter = new CodexAdapter({
+		models: [],
+		discovery: true,
+		tokens: fixtureAccounts("codex", sessions),
+		streamIdleTimeoutMs: 1000,
+		contextWindowOf: () => requested,
 	});
 	assert.equal(
 		(await adapter.resolveOwnModel("codex", "m", "pro")).context?.contextWindow,
@@ -129,7 +134,7 @@ void test("Codex context overrides clamp per account, restore defaults, and dist
 	);
 });
 
-void test("Codex provider budgets preserve saved context and static output overrides without disabling discovery", async () => {
+void test("Codex provider budgets preserve saved context and static output overrides without disabling discovery", async (t) => {
 	let globalWindow: number | undefined = 350000;
 	let globalOutput: number | undefined = 32768;
 	let perModel: number | undefined;
@@ -139,15 +144,10 @@ void test("Codex provider budgets preserve saved context and static output overr
 		accountId: "p",
 		expiresAt: Date.now() + 3600000,
 	};
-	const adapter = new CodexAdapter({
-		models: [{ id: "static", contextWindow: 230000, maxTokens: 8192 }],
-		discovery: true,
-		tokens: fixtureAccounts("codex", { p: session }),
-		streamIdleTimeoutMs: 1000,
-		defaultContextWindow: () => globalWindow,
-		defaultMaxTokens: () => globalOutput,
-		contextWindowOf: (model) => (model === "static" ? perModel : undefined),
-		fetchFn: (async () =>
+	t.mock.method(
+		globalThis,
+		"fetch",
+		(async () =>
 			new Response(
 				JSON.stringify({
 					models: [
@@ -161,6 +161,15 @@ void test("Codex provider budgets preserve saved context and static output overr
 					],
 				}),
 			)) as FetchFn,
+	);
+	const adapter = new CodexAdapter({
+		models: [{ id: "static", contextWindow: 230000, maxTokens: 8192 }],
+		discovery: true,
+		tokens: fixtureAccounts("codex", { p: session }),
+		streamIdleTimeoutMs: 1000,
+		defaultContextWindow: () => globalWindow,
+		defaultMaxTokens: () => globalOutput,
+		contextWindowOf: (model) => (model === "static" ? perModel : undefined),
 	});
 	assert.deepEqual(
 		(await adapter.listOwnModels("codex", "p")).map((row) => row.id),
@@ -209,7 +218,7 @@ void test("Codex provider budgets preserve saved context and static output overr
 	);
 });
 
-void test("Codex pool budgets intersect per-account limits and mixed-provider members", async () => {
+void test("Codex pool budgets intersect per-account limits and mixed-provider members", async (t) => {
 	const session = {
 		accessToken: "token",
 		refreshToken: "r",
@@ -217,17 +226,10 @@ void test("Codex pool budgets intersect per-account limits and mixed-provider me
 		expiresAt: Date.now() + 3600000,
 	};
 	let globalWindow = 500000;
-	const codex = new CodexAdapter({
-		models: [],
-		discovery: true,
-		tokens: fixtureAccounts("codex", {
-			pro: session,
-			plus: { ...session, accountId: "plus" },
-		}),
-		streamIdleTimeoutMs: 1000,
-		defaultContextWindow: () => globalWindow,
-		defaultMaxTokens: () => 32000,
-		fetchFn: (async (_url, init) =>
+	t.mock.method(
+		globalThis,
+		"fetch",
+		(async (_url, init) =>
 			new Response(
 				JSON.stringify({
 					models: [
@@ -242,6 +244,17 @@ void test("Codex pool budgets intersect per-account limits and mixed-provider me
 					],
 				}),
 			)) as FetchFn,
+	);
+	const codex = new CodexAdapter({
+		models: [],
+		discovery: true,
+		tokens: fixtureAccounts("codex", {
+			pro: session,
+			plus: { ...session, accountId: "plus" },
+		}),
+		streamIdleTimeoutMs: 1000,
+		defaultContextWindow: () => globalWindow,
+		defaultMaxTokens: () => 32000,
 	});
 	const claude = new ClaudeAdapter({
 		models: [{ id: "other", contextWindow: 250000, maxTokens: 16000 }],
@@ -318,25 +331,17 @@ const copilotSession: CopilotSession = {
 	expiresAt: Date.now() + 3_600_000,
 };
 
-/**
- * 指定された JSON を返し、実行回数を記録する fetch の実装
- */
-function fakeFetch(
-	payload: unknown,
-	status = 200,
-): { fetchFn: FetchFn; calls: () => number } {
-	let calls = 0;
-	const fetchFn: FetchFn = (() => {
-		calls += 1;
-		return Promise.resolve(new Response(JSON.stringify(payload), { status }));
-	}) as FetchFn;
-	return { fetchFn, calls: () => calls };
+function mockJson(t: TestContext, payload: unknown, status = 200) {
+	return t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+		requestUrl(input) === VSCODE_RELEASES_URL
+			? Response.json(["1.100.0"])
+			: Response.json(payload, { status }),
+	);
 }
 
 function codexAdapter(overrides: {
 	session?: CodexSession;
 	discovery?: boolean;
-	fetchFn?: FetchFn;
 	warnings?: string[];
 	defaultEffortOf?: (model: string) => string | undefined;
 }): CodexAdapter {
@@ -348,7 +353,6 @@ function codexAdapter(overrides: {
 			overrides.session ? { acct: overrides.session } : {},
 		),
 		discovery: overrides.discovery ?? true,
-		...(overrides.fetchFn === undefined ? {} : { fetchFn: overrides.fetchFn }),
 		...(overrides.warnings === undefined
 			? {}
 			: {
@@ -394,7 +398,7 @@ const CODEX_MODELS_PAYLOAD = {
 	],
 };
 
-void test("listModels returns [] when logged out (codex, claude, grok)", async () => {
+void test("listModels returns [] when logged out (codex, claude, grok)", async (t) => {
 	const codex = codexAdapter({});
 	assert.deepEqual(await codex.listModels("codex"), []);
 	const claude = new ClaudeAdapter({
@@ -404,17 +408,17 @@ void test("listModels returns [] when logged out (codex, claude, grok)", async (
 		discovery: false,
 	});
 	assert.deepEqual(await claude.listModels("claude"), []);
+	mockJson(t, { data: [{ id: "grok-9" }] });
 	const grok = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts<GrokSession>("grok", {}),
 		discovery: true,
-		fetchFn: fakeFetch({ data: [{ id: "grok-9" }] }).fetchFn,
 	});
 	assert.deepEqual(await grok.listModels("grok"), []);
 });
 
-void test("codex catalog version gates GPT-6 and supports an explicit compatibility override", async () => {
+void test("codex catalog version gates GPT-6 and supports an explicit compatibility override", async (t) => {
 	const seen: string[] = [];
 	const fetchFn: FetchFn = async (input) => {
 		const version =
@@ -436,27 +440,40 @@ void test("codex catalog version gates GPT-6 and supports an explicit compatibil
 			}),
 		);
 	};
+	t.mock.method(globalThis, "fetch", fetchFn);
 	assert.deepEqual(
-		(await fetchCodexModels(codexSession, fetchFn)).map((model) => model.id),
+		(await fetchCodexModels(codexSession)).map((model) => model.id),
 		["gpt-6-astra"],
 	);
 	assert.deepEqual(
-		(await fetchCodexModels(codexSession, fetchFn, undefined, "0.147.0")).map(
+		(await fetchCodexModels(codexSession, undefined, "0.147.0")).map(
 			(model) => model.id,
 		),
 		["gpt-5.6-sol"],
 	);
 	assert.deepEqual(seen, ["0.153.4", "0.147.0"]);
 	await assert.rejects(
-		() => fetchCodexModels(codexSession, fetchFn, undefined, "0.153.4&bad=1"),
+		() => fetchCodexModels(codexSession, undefined, "0.153.4&bad=1"),
 		/codexClientVersion/,
 	);
 	assert.equal(seen.length, 2, "invalid versions must not reach the network");
 });
 
-void test("codex catalog refresh invalidates all accounts and preserves configured version", async () => {
+void test("codex catalog refresh invalidates all accounts and preserves configured version", async (t) => {
 	let fresh = false;
 	const calls: string[] = [];
+	t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+		assert.equal(
+			new URL(requestUrl(input)).searchParams.get("client_version"),
+			"0.154.0-alpha.3",
+		);
+		calls.push(requestUrl(input));
+		return new Response(
+			JSON.stringify({
+				models: [{ slug: fresh ? "gpt-6-astra" : "gpt-5.6-sol" }],
+			}),
+		);
+	});
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
@@ -469,18 +486,6 @@ void test("codex catalog refresh invalidates all accounts and preserves configur
 			first: codexSession,
 			second: { ...codexSession, accountId: "second" },
 		}),
-		fetchFn: async (input) => {
-			assert.equal(
-				new URL(requestUrl(input)).searchParams.get("client_version"),
-				"0.154.0-alpha.3",
-			);
-			calls.push(requestUrl(input));
-			return new Response(
-				JSON.stringify({
-					models: [{ slug: fresh ? "gpt-6-astra" : "gpt-5.6-sol" }],
-				}),
-			);
-		},
 	});
 	assert.deepEqual(
 		(await adapter.listModels("codex")).map((model) => model.id),
@@ -504,8 +509,15 @@ void test("codex catalog refresh invalidates all accounts and preserves configur
 	);
 });
 
-void test("codex adapter uses the automatic compatibility version for catalog requests", async () => {
+void test("codex adapter uses the automatic compatibility version for catalog requests", async (t) => {
 	let lookups = 0;
+	t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+		assert.equal(
+			new URL(requestUrl(input)).searchParams.get("client_version"),
+			"0.155.0",
+		);
+		return Response.json({ models: [{ slug: "gpt-6-astra" }] });
+	});
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
@@ -514,13 +526,6 @@ void test("codex adapter uses the automatic compatibility version for catalog re
 		resolveClientVersion: async () => {
 			lookups++;
 			return "0.155.0";
-		},
-		fetchFn: async (input) => {
-			assert.equal(
-				new URL(requestUrl(input)).searchParams.get("client_version"),
-				"0.155.0",
-			);
-			return Response.json({ models: [{ slug: "gpt-6-astra" }] });
 		},
 	});
 	assert.deepEqual(
@@ -531,9 +536,9 @@ void test("codex adapter uses the automatic compatibility version for catalog re
 	assert.equal(lookups, 1, "a cached model list needs no version lookup");
 });
 
-void test("codex discovery maps, filters hidden entries, and sorts by priority", async () => {
-	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
-	const adapter = codexAdapter({ session: codexSession, fetchFn });
+void test("codex discovery maps, filters hidden entries, and sorts by priority", async (t) => {
+	const wire = mockJson(t, CODEX_MODELS_PAYLOAD);
+	const adapter = codexAdapter({ session: codexSession });
 	const models = await adapter.listModels("codex");
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -542,12 +547,12 @@ void test("codex discovery maps, filters hidden entries, and sorts by priority",
 	assert.equal(models[1]?.name, "GPT-5.2 Codex");
 	assert.equal(models[1]?.description, "newest");
 	await adapter.listModels("codex");
-	assert.equal(calls(), 1);
+	assert.equal(wire.mock.callCount(), 1);
 });
 
-void test("resolveModel prefers discovered context window and reasoning efforts", async () => {
-	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
-	const adapter = codexAdapter({ session: codexSession, fetchFn });
+void test("resolveModel prefers discovered context window and reasoning efforts", async (t) => {
+	mockJson(t, CODEX_MODELS_PAYLOAD);
+	const adapter = codexAdapter({ session: codexSession });
 	await adapter.listModels("codex");
 	const resolved = await adapter.resolveModel("codex", "gpt-5.2-codex");
 	assert.equal(resolved.context?.contextWindow, 500_000);
@@ -562,11 +567,10 @@ void test("resolveModel prefers discovered context window and reasoning efforts"
 	assert.equal(fallback.reasoning?.efforts.length, 5);
 });
 
-void test("a configured default effort wins over the discovered one (codex)", async () => {
-	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
+void test("a configured default effort wins over the discovered one (codex)", async (t) => {
+	mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
-		fetchFn,
 		defaultEffortOf: (model) => (model === "gpt-5.2-codex" ? "low" : undefined),
 	});
 	await adapter.listModels("codex");
@@ -580,11 +584,10 @@ void test("a configured default effort wins over the discovered one (codex)", as
 	assert.equal(other.reasoning?.defaultEffort, "high");
 });
 
-void test("a configured default the discovered catalog dropped does not reach the wire (codex)", async () => {
-	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
+void test("a configured default the discovered catalog dropped does not reach the wire (codex)", async (t) => {
+	mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
-		fetchFn,
 		defaultEffortOf: () => "max",
 	});
 	await adapter.listModels("codex");
@@ -601,10 +604,10 @@ void test("a configured default the discovered catalog dropped does not reach th
 	);
 });
 
-void test("a configured default extends only the built-in fallback list (codex)", async () => {
+void test("a configured default extends only the built-in fallback list (codex)", async (t) => {
+	mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
-		fetchFn: fakeFetch(CODEX_MODELS_PAYLOAD).fetchFn,
 		discovery: false,
 		defaultEffortOf: () => "ultra",
 	});
@@ -644,10 +647,10 @@ void test("a configured default cannot invent a reasoning block for claude", asy
 	);
 });
 
-void test("codex discovery failure falls back to the static catalog with a warning", async () => {
+void test("codex discovery failure falls back to the static catalog with a warning", async (t) => {
 	const warnings: string[] = [];
-	const { fetchFn } = fakeFetch({ error: "boom" }, 500);
-	const adapter = codexAdapter({ session: codexSession, fetchFn, warnings });
+	mockJson(t, { error: "boom" }, 500);
+	const adapter = codexAdapter({ session: codexSession, warnings });
 	const models = await adapter.listModels("codex");
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -659,11 +662,10 @@ void test("codex discovery failure falls back to the static catalog with a warni
 	assert.match(warning, /codex model discovery failed/);
 });
 
-void test("codex config override wins over discovery entirely", async () => {
-	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
+void test("codex config override wins over discovery entirely", async (t) => {
+	const wire = mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
-		fetchFn,
 		discovery: false,
 	});
 	const models = await adapter.listModels("codex");
@@ -671,11 +673,11 @@ void test("codex config override wins over discovery entirely", async () => {
 		models.map((model) => model.id),
 		["gpt-5.1-codex"],
 	);
-	assert.equal(calls(), 0);
+	assert.equal(wire.mock.callCount(), 0);
 });
 
-void test("grok discovery maps the data array", async () => {
-	const { fetchFn } = fakeFetch({
+void test("grok discovery maps the data array", async (t) => {
+	mockJson(t, {
 		data: [{ id: "grok-4-1" }, { id: "grok-code-2" }, { nope: true }],
 	});
 	const adapter = new GrokAdapter({
@@ -683,7 +685,6 @@ void test("grok discovery maps the data array", async () => {
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn,
 	});
 	const models = await adapter.listModels("grok");
 	assert.deepEqual(
@@ -692,7 +693,7 @@ void test("grok discovery maps the data array", async () => {
 	);
 });
 
-void test("grok discovery exposes catalog context tiers and clamps the requested window", async () => {
+void test("grok discovery exposes catalog context tiers and clamps the requested window", async (t) => {
 	const payload = {
 		data: [
 			{
@@ -711,12 +712,12 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 		],
 	};
 	let requested: number | undefined = 872_000;
+	mockJson(t, payload);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: fakeFetch(payload).fetchFn,
 		contextWindowOf: () => requested,
 	});
 	const models = await adapter.listModels("grok");
@@ -763,7 +764,7 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 	);
 });
 
-void test("grok contextLimits and resolveOwnModel scope lookups to the named account", async () => {
+void test("grok contextLimits and resolveOwnModel scope lookups to the named account", async (t) => {
 	const tokens = fixtureAccounts<GrokSession>("grok", {
 		alice: {
 			...grokSession,
@@ -791,12 +792,12 @@ void test("grok contextLimits and resolveOwnModel scope lookups to the named acc
 			headers: { "content-type": "application/json" },
 		});
 	};
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens,
 		discovery: true,
-		fetchFn,
 		contextWindowOf: () => 500_000,
 	});
 	assert.deepEqual(await adapter.contextLimits("grok-4.7", "alice"), {
@@ -861,11 +862,9 @@ const CLAUDE_MODELS_PAYLOAD = {
 	],
 };
 
-void test("fetchClaudeModels carries the advertised context window and output cap", async () => {
-	const models = await fetchClaudeModels(
-		claudeSession,
-		fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
-	);
+void test("fetchClaudeModels carries the advertised context window and output cap", async (t) => {
+	mockJson(t, CLAUDE_MODELS_PAYLOAD);
+	const models = await fetchClaudeModels(claudeSession);
 	assert.deepEqual(models, [
 		{
 			id: "claude-opus-5-5",
@@ -884,13 +883,13 @@ void test("fetchClaudeModels carries the advertised context window and output ca
 	]);
 });
 
-void test("claude resolveModel serves discovered limits for models newer than the bundled catalog", async () => {
+void test("claude resolveModel serves discovered limits for models newer than the bundled catalog", async (t) => {
+	mockJson(t, CLAUDE_MODELS_PAYLOAD);
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: true,
-		fetchFn: fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
 	});
 	const fresh = await claude.resolveModel("claude", "claude-opus-5-5");
 	assert.equal(fresh.context?.contextWindow, 1_000_000);
@@ -903,7 +902,7 @@ void test("claude resolveModel serves discovered limits for models newer than th
 	assert.equal(unknown.defaultMaxTokens, 32_000);
 });
 
-void test("claude configured output cap may lower but never exceed the discovered ceiling", async () => {
+void test("claude configured output cap may lower but never exceed the discovered ceiling", async (t) => {
 	const configured = [
 		{ id: "claude-opus-4-5", name: "Claude Opus 4.5", maxTokens: 16_000 },
 		{
@@ -913,12 +912,12 @@ void test("claude configured output cap may lower but never exceed the discovere
 			contextWindow: 400_000,
 		},
 	];
+	mockJson(t, CLAUDE_MODELS_PAYLOAD);
 	const claude = new ClaudeAdapter({
 		models: configured,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: true,
-		fetchFn: fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
 	});
 	assert.equal(
 		(await claude.resolveModel("claude", "claude-opus-4-5")).defaultMaxTokens,
@@ -933,43 +932,39 @@ void test("claude configured output cap may lower but never exceed the discovere
 	);
 });
 
-void test("fetchCodexModels tolerates entries without visibility or priority", async () => {
-	const models = await fetchCodexModels(
-		codexSession,
-		fakeFetch({
-			models: [{ slug: "bare", display_name: "Bare" }],
-		}).fetchFn,
-	);
+void test("fetchCodexModels tolerates entries without visibility or priority", async (t) => {
+	mockJson(t, {
+		models: [{ slug: "bare", display_name: "Bare" }],
+	});
+	const models = await fetchCodexModels(codexSession);
 	assert.deepEqual(models, [{ id: "bare", name: "Bare" }]);
 });
 
-void test("codex discovery flags models whose catalog advertises a fast service tier", async () => {
-	const models = await fetchCodexModels(
-		codexSession,
-		fakeFetch({
-			models: [
-				{
-					slug: "gpt-5.2-codex",
-					display_name: "GPT-5.2 Codex",
-					service_tiers: [
-						{
-							id: "priority",
-							name: "Fast",
-							description: "Priority processing.",
-						},
-					],
-					priority: 1,
-				},
-				{
-					slug: "gpt-5.2-codex-spark",
-					display_name: "Spark",
-					additional_speed_tiers: ["fast"],
-					priority: 2,
-				},
-				{ slug: "gpt-5.1-codex", display_name: "GPT-5.1 Codex", priority: 3 },
-			],
-		}).fetchFn,
-	);
+void test("codex discovery flags models whose catalog advertises a fast service tier", async (t) => {
+	mockJson(t, {
+		models: [
+			{
+				slug: "gpt-5.2-codex",
+				display_name: "GPT-5.2 Codex",
+				service_tiers: [
+					{
+						id: "priority",
+						name: "Fast",
+						description: "Priority processing.",
+					},
+				],
+				priority: 1,
+			},
+			{
+				slug: "gpt-5.2-codex-spark",
+				display_name: "Spark",
+				additional_speed_tiers: ["fast"],
+				priority: 2,
+			},
+			{ slug: "gpt-5.1-codex", display_name: "GPT-5.1 Codex", priority: 3 },
+		],
+	});
+	const models = await fetchCodexModels(codexSession);
 	assert.deepEqual(
 		models.map((model) => model.id),
 		["gpt-5.2-codex", "gpt-5.2-codex-spark", "gpt-5.1-codex"],
@@ -979,7 +974,7 @@ void test("codex discovery flags models whose catalog advertises a fast service 
 		[true, true, false],
 	);
 
-	const { fetchFn } = fakeFetch({
+	mockJson(t, {
 		models: [
 			{
 				slug: "gpt-5.2-codex",
@@ -989,7 +984,7 @@ void test("codex discovery flags models whose catalog advertises a fast service 
 			{ slug: "gpt-5.1-codex", priority: 2 },
 		],
 	});
-	const adapter = codexAdapter({ session: codexSession, fetchFn });
+	const adapter = codexAdapter({ session: codexSession });
 	assert.deepEqual(await adapter.fastCapableModels(), ["gpt-5.2-codex"]);
 	assert.equal(await adapter.supportsFastTier("gpt-5.2-codex"), true);
 	assert.equal(await adapter.supportsFastTier("gpt-5.1-codex"), false);
@@ -999,7 +994,7 @@ void test("codex discovery flags models whose catalog advertises a fast service 
 	});
 	assert.deepEqual(await staticAdapter.fastCapableModels(), []);
 	assert.equal(await staticAdapter.supportsFastTier("gpt-5.1-codex"), false);
-	const loggedOut = codexAdapter({ fetchFn });
+	const loggedOut = codexAdapter({});
 	assert.deepEqual(await loggedOut.fastCapableModels(), []);
 });
 
@@ -1556,8 +1551,8 @@ void test("modalities: config entry inputModalities win over the provider defaul
 	);
 });
 
-void test("grok discovery drops generation and embedding models", async () => {
-	const { fetchFn } = fakeFetch({
+void test("grok discovery drops generation and embedding models", async (t) => {
+	mockJson(t, {
 		data: [
 			{ id: "grok-4.6" },
 			{ id: "grok-build-0.1" },
@@ -1572,7 +1567,6 @@ void test("grok discovery drops generation and embedding models", async () => {
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn,
 	});
 	const models = await adapter.listModels("grok");
 	assert.deepEqual(
@@ -1647,13 +1641,13 @@ function grokDualFetch(
 	}) as FetchFn;
 }
 
-void test("grok discovery merges CLI-catalog reasoning metadata by model id", async () => {
+void test("grok discovery merges CLI-catalog reasoning metadata by model id", async (t) => {
+	t.mock.method(globalThis, "fetch", grokDualFetch());
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch(),
 	});
 	const models = await adapter.listModels("grok");
 	assert.deepEqual(
@@ -1683,13 +1677,11 @@ void test("grok discovery merges CLI-catalog reasoning metadata by model id", as
 	assert.equal(build.context?.contextWindow, 256_000);
 });
 
-void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids last", async () => {
-	const adapter = new GrokAdapter({
-		models: STATIC_GROK,
-		streamIdleTimeoutMs: 1000,
-		tokens: fixtureAccounts("grok", { acct: grokSession }),
-		discovery: true,
-		fetchFn: grokDualFetch({
+void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids last", async (t) => {
+	t.mock.method(
+		globalThis,
+		"fetch",
+		grokDualFetch({
 			data: [
 				{
 					id: "grok-4.6",
@@ -1708,6 +1700,12 @@ void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids
 				},
 			],
 		}),
+	);
+	const adapter = new GrokAdapter({
+		models: STATIC_GROK,
+		streamIdleTimeoutMs: 1000,
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
+		discovery: true,
 	});
 	await adapter.listModels("grok");
 	const g46 = await adapter.resolveModel("grok", "grok-4.6");
@@ -1727,14 +1725,14 @@ void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids
 	assert.equal(g46.reasoning?.defaultEffort, "high");
 });
 
-void test("grok discovery survives a CLI catalog failure with a warning", async () => {
+void test("grok discovery survives a CLI catalog failure with a warning", async (t) => {
 	const warnings: string[] = [];
+	t.mock.method(globalThis, "fetch", grokDualFetch({ error: "boom" }, 500));
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch({ error: "boom" }, 500),
 		onWarn: (message) => warnings.push(message),
 	});
 	const models = await adapter.listModels("grok");
@@ -1752,7 +1750,7 @@ void test("grok discovery survives a CLI catalog failure with a warning", async 
 	);
 });
 
-void test("grok discovery keeps last-known reasoning when the CLI catalog fails", async () => {
+void test("grok discovery keeps last-known reasoning when the CLI catalog fails", async (t) => {
 	const warnings: string[] = [];
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
@@ -1771,12 +1769,12 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog fails"
 			},
 		],
 	});
+	t.mock.method(globalThis, "fetch", grokDualFetch({ error: "boom" }, 500));
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch({ error: "boom" }, 500),
 		onWarn: (message) => warnings.push(message),
 		catalogStore: store,
 	});
@@ -1799,7 +1797,7 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog fails"
 	);
 });
 
-void test("grok discovery keeps last-known reasoning when the CLI catalog omits a model", async () => {
+void test("grok discovery keeps last-known reasoning when the CLI catalog omits a model", async (t) => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -1816,14 +1814,18 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog omits 
 			},
 		],
 	});
+	t.mock.method(
+		globalThis,
+		"fetch",
+		grokDualFetch({
+			data: GROK_CLI_PAYLOAD.data.filter((entry) => entry.id === "grok-4.5"),
+		}),
+	);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch({
-			data: GROK_CLI_PAYLOAD.data.filter((entry) => entry.id === "grok-4.5"),
-		}),
 		catalogStore: store,
 	});
 	await adapter.listOwnModels("grok");
@@ -1839,7 +1841,7 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog omits 
 	);
 });
 
-void test("grok entries without reasoning support expose no efforts", async () => {
+void test("grok entries without reasoning support expose no efforts", async (t) => {
 	const cliPayload = {
 		data: [
 			{ id: "grok-4.6", supports_reasoning_effort: false },
@@ -1850,12 +1852,12 @@ void test("grok entries without reasoning support expose no efforts", async () =
 			},
 		],
 	};
+	t.mock.method(globalThis, "fetch", grokDualFetch(cliPayload));
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch(cliPayload),
 	});
 	await adapter.listModels("grok");
 	assert.equal(
@@ -1868,10 +1870,10 @@ void test("grok entries without reasoning support expose no efforts", async () =
 	);
 });
 
-void test("empty discovery payload falls back to the static catalog with a warning", async () => {
+void test("empty discovery payload falls back to the static catalog with a warning", async (t) => {
 	const warnings: string[] = [];
-	const { fetchFn } = fakeFetch({ models: [] });
-	const adapter = codexAdapter({ session: codexSession, fetchFn, warnings });
+	mockJson(t, { models: [] });
+	const adapter = codexAdapter({ session: codexSession, warnings });
 	const models = await adapter.listModels("codex");
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -1998,13 +2000,13 @@ void test("ModelCatalogCache invalidate drops in-flight work so it cannot write 
 	);
 });
 
-void test("grok resolveModel on a cold cache fetches the catalog itself", async () => {
+void test("grok resolveModel on a cold cache fetches the catalog itself", async (t) => {
+	t.mock.method(globalThis, "fetch", grokDualFetch());
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch(),
 	});
 	const resolved = await adapter.resolveModel("grok", "grok-4.6");
 	assert.deepEqual(
@@ -2014,7 +2016,7 @@ void test("grok resolveModel on a cold cache fetches the catalog itself", async 
 	assert.equal(resolved.reasoning?.defaultEffort, "high");
 });
 
-void test("grok resolveModel falls back to the persisted catalog when discovery fails", async () => {
+void test("grok resolveModel falls back to the persisted catalog when discovery fails", async (t) => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -2033,12 +2035,12 @@ void test("grok resolveModel falls back to the persisted catalog when discovery 
 		],
 	});
 	const failing: FetchFn = () => Promise.reject(new Error("offline"));
+	t.mock.method(globalThis, "fetch", failing);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: failing,
 		catalogStore: store,
 	});
 	const resolved = await adapter.resolveModel("grok", "grok-4.6");
@@ -2049,28 +2051,28 @@ void test("grok resolveModel falls back to the persisted catalog when discovery 
 	assert.equal(resolved.context?.contextWindow, 500_000);
 });
 
-void test("grok resolveModel survives discovery failure with no persisted catalog", async () => {
+void test("grok resolveModel survives discovery failure with no persisted catalog", async (t) => {
 	const failing: FetchFn = () => Promise.reject(new Error("offline"));
+	t.mock.method(globalThis, "fetch", failing);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: failing,
 	});
 	const resolved = await adapter.resolveModel("grok", "grok-4.6");
 	assert.equal(resolved.reasoning, undefined);
 	assert.equal(resolved.context?.contextWindow, 256_000);
 });
 
-void test("grok discovery writes the fetched catalog through to the store", async () => {
+void test("grok discovery writes the fetched catalog through to the store", async (t) => {
 	const store = memoryCatalogStore();
+	t.mock.method(globalThis, "fetch", grokDualFetch());
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn: grokDualFetch(),
 		catalogStore: store,
 	});
 	await adapter.listModels("grok");
@@ -2081,7 +2083,7 @@ void test("grok discovery writes the fetched catalog through to the store", asyn
 	assert.equal(g46?.reasoning?.defaultEffort, "high");
 });
 
-void test("grok scheduled discovery retries a 401 after a forced refresh before invalidating", async () => {
+void test("grok scheduled discovery retries a 401 after a forced refresh before invalidating", async (t) => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -2111,12 +2113,12 @@ void test("grok scheduled discovery retries a 401 after a forced refresh before 
 			new Response(JSON.stringify(GROK_API_PAYLOAD), { status: 200 }),
 		);
 	}) as FetchFn;
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn,
 		catalogStore: store,
 	});
 	const models = await adapter.listOwnModels("grok");
@@ -2133,7 +2135,7 @@ void test("grok scheduled discovery retries a 401 after a forced refresh before 
 	);
 });
 
-void test("grok scheduled discovery invalidates the catalog after a 401 that survives forced refresh", async () => {
+void test("grok scheduled discovery invalidates the catalog after a 401 that survives forced refresh", async (t) => {
 	const store = memoryCatalogStore({
 		at: Date.now() - 3_600_000,
 		models: [
@@ -2155,12 +2157,12 @@ void test("grok scheduled discovery invalidates the catalog after a 401 that sur
 			}),
 		);
 	}) as FetchFn;
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
-		fetchFn,
 		catalogStore: store,
 	});
 	const models = await adapter.listOwnModels("grok");
@@ -2172,9 +2174,9 @@ void test("grok scheduled discovery invalidates the catalog after a 401 that sur
 	assert.equal(store.saved(), undefined);
 });
 
-void test("codex resolveModel on a cold cache fetches the catalog itself", async () => {
-	const { fetchFn } = fakeFetch(CODEX_MODELS_PAYLOAD);
-	const adapter = codexAdapter({ session: codexSession, fetchFn });
+void test("codex resolveModel on a cold cache fetches the catalog itself", async (t) => {
+	mockJson(t, CODEX_MODELS_PAYLOAD);
+	const adapter = codexAdapter({ session: codexSession });
 	const resolved = await adapter.resolveModel("codex", "gpt-5.2-codex");
 	assert.deepEqual(
 		resolved.reasoning?.efforts.map((effort) => effort.id),
@@ -2194,7 +2196,6 @@ const STATIC_COPILOT = [
 function copilotAdapter(overrides: {
 	session?: CopilotSession;
 	discovery?: boolean;
-	fetchFn?: FetchFn;
 	warnings?: string[];
 }): CopilotAdapter {
 	return new CopilotAdapter({
@@ -2205,7 +2206,6 @@ function copilotAdapter(overrides: {
 			overrides.session ? { acct: overrides.session } : {},
 		),
 		discovery: overrides.discovery ?? true,
-		...(overrides.fetchFn === undefined ? {} : { fetchFn: overrides.fetchFn }),
 		...(overrides.warnings === undefined
 			? {}
 			: {
@@ -2280,9 +2280,9 @@ void test("copilot listModels returns [] when logged out", async () => {
 	assert.deepEqual(await adapter.listModels("copilot"), []);
 });
 
-void test("copilot listModels maps the discovered catalog and filters unusable entries", async () => {
-	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
-	const adapter = copilotAdapter({ session: copilotSession, fetchFn });
+void test("copilot listModels maps the discovered catalog and filters unusable entries", async (t) => {
+	mockJson(t, COPILOT_MODELS_PAYLOAD);
+	const adapter = copilotAdapter({ session: copilotSession });
 	const models = await adapter.listModels("copilot");
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -2294,9 +2294,9 @@ void test("copilot listModels maps the discovered catalog and filters unusable e
 	assert.equal(models[0]?.name, "GPT-4.1");
 });
 
-void test("copilot discovery records the wire protocol per model", async () => {
-	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
-	const discovered = await fetchCopilotModels(copilotSession, fetchFn);
+void test("copilot discovery records the wire protocol per model", async (t) => {
+	mockJson(t, COPILOT_MODELS_PAYLOAD);
+	const discovered = await fetchCopilotModels(copilotSession);
 	assert.deepEqual(
 		discovered.map((model) => [
 			model.id,
@@ -2314,9 +2314,9 @@ void test("copilot discovery records the wire protocol per model", async () => {
 	assert.equal(discovered[2]?.contextWindow, 1_050_000);
 });
 
-void test("copilot discovery maps the supports.reasoning_effort array into efforts", async () => {
-	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
-	const discovered = await fetchCopilotModels(copilotSession, fetchFn);
+void test("copilot discovery maps the supports.reasoning_effort array into efforts", async (t) => {
+	mockJson(t, COPILOT_MODELS_PAYLOAD);
+	const discovered = await fetchCopilotModels(copilotSession);
 	assert.equal(discovered[0]?.reasoning, undefined);
 	const o4 = discovered[1]?.reasoning;
 	assert.deepEqual(
@@ -2332,32 +2332,30 @@ void test("copilot discovery maps the supports.reasoning_effort array into effor
 	assert.equal(sol?.efforts[3]?.name, "Extra High");
 });
 
-void test("copilot discovery tolerates duplicate, empty, and null effort entries", async () => {
-	const models = await fetchCopilotModels(
-		copilotSession,
-		fakeFetch({
-			data: [
-				{
-					id: "gpt-5.1",
-					name: "GPT-5.1",
-					model_picker_enabled: true,
-					policy: { state: "enabled" },
-					supported_endpoints: ["/chat/completions"],
-					capabilities: {
-						supports: { reasoning_effort: ["high", "high", "", "max"] },
-					},
+void test("copilot discovery tolerates duplicate, empty, and null effort entries", async (t) => {
+	mockJson(t, {
+		data: [
+			{
+				id: "gpt-5.1",
+				name: "GPT-5.1",
+				model_picker_enabled: true,
+				policy: { state: "enabled" },
+				supported_endpoints: ["/chat/completions"],
+				capabilities: {
+					supports: { reasoning_effort: ["high", "high", "", "max"] },
 				},
-				{
-					id: "claude-opus-4-5",
-					name: "Claude Opus 4.5",
-					model_picker_enabled: true,
-					policy: { state: "enabled" },
-					supported_endpoints: ["/chat/completions"],
-					capabilities: { supports: { reasoning_effort: null } },
-				},
-			],
-		}).fetchFn,
-	);
+			},
+			{
+				id: "claude-opus-4-5",
+				name: "Claude Opus 4.5",
+				model_picker_enabled: true,
+				policy: { state: "enabled" },
+				supported_endpoints: ["/chat/completions"],
+				capabilities: { supports: { reasoning_effort: null } },
+			},
+		],
+	});
+	const models = await fetchCopilotModels(copilotSession);
 	assert.deepEqual(
 		models[0]?.reasoning?.efforts.map((effort) => [effort.id, effort.name]),
 		[
@@ -2368,9 +2366,9 @@ void test("copilot discovery tolerates duplicate, empty, and null effort entries
 	assert.equal(models[1]?.reasoning, undefined);
 });
 
-void test("copilot resolveModel serves discovered reasoning efforts", async () => {
-	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
-	const adapter = copilotAdapter({ session: copilotSession, fetchFn });
+void test("copilot resolveModel serves discovered reasoning efforts", async (t) => {
+	mockJson(t, COPILOT_MODELS_PAYLOAD);
+	const adapter = copilotAdapter({ session: copilotSession });
 	await adapter.listModels("copilot");
 	const resolved = await adapter.resolveModel("copilot", "o4-mini");
 	assert.deepEqual(
@@ -2392,9 +2390,9 @@ void test("copilot resolveModel serves discovered reasoning efforts", async () =
 	);
 });
 
-void test("copilot resolveModel serves discovered context windows and modalities", async () => {
-	const { fetchFn } = fakeFetch(COPILOT_MODELS_PAYLOAD);
-	const adapter = copilotAdapter({ session: copilotSession, fetchFn });
+void test("copilot resolveModel serves discovered context windows and modalities", async (t) => {
+	mockJson(t, COPILOT_MODELS_PAYLOAD);
+	const adapter = copilotAdapter({ session: copilotSession });
 	const resolved = await adapter.resolveModel("copilot", "gpt-4.1");
 	assert.equal(resolved.context?.contextWindow, 1_000_000);
 	assert.deepEqual(resolved.inputModalities, ["text", "image"]);
@@ -2405,7 +2403,7 @@ void test("copilot resolveModel serves discovered context windows and modalities
 	assert.equal(missing.defaultMaxTokens, 16_000);
 });
 
-void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens", async () => {
+void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens", async (t) => {
 	const payload = {
 		data: [
 			{
@@ -2448,10 +2446,8 @@ void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens
 			},
 		],
 	};
-	const discovered = await fetchCopilotModels(
-		copilotSession,
-		fakeFetch(payload).fetchFn,
-	);
+	mockJson(t, payload);
+	const discovered = await fetchCopilotModels(copilotSession);
 	assert.equal(discovered[0]?.maxOutputTokens, 8_192);
 	assert.equal(discovered[1]?.maxOutputTokens, 64_000);
 	assert.equal(discovered[2]?.maxOutputTokens, undefined);
@@ -2464,7 +2460,6 @@ void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 		discovery: true,
-		fetchFn: fakeFetch(payload).fetchFn,
 	});
 	assert.equal(
 		(await adapter.resolveModel("copilot", "gemini-4-hydrogen"))
@@ -2485,12 +2480,11 @@ void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens
 	);
 });
 
-void test("copilot listModels falls back to the static catalog on discovery failure", async () => {
-	const { fetchFn } = fakeFetch({ message: "boom" }, 500);
+void test("copilot listModels falls back to the static catalog on discovery failure", async (t) => {
+	mockJson(t, { message: "boom" }, 500);
 	const warnings: string[] = [];
 	const adapter = copilotAdapter({
 		session: copilotSession,
-		fetchFn,
 		warnings,
 	});
 	const models = await adapter.listModels("copilot");
@@ -2502,12 +2496,11 @@ void test("copilot listModels falls back to the static catalog on discovery fail
 	assert.equal(warnings.length, 1);
 });
 
-void test("copilot listModels treats an empty discovered catalog as a failure", async () => {
-	const { fetchFn } = fakeFetch({ data: [] });
+void test("copilot listModels treats an empty discovered catalog as a failure", async (t) => {
+	mockJson(t, { data: [] });
 	const warnings: string[] = [];
 	const adapter = copilotAdapter({
 		session: copilotSession,
-		fetchFn,
 		warnings,
 	});
 	const models = await adapter.listModels("copilot");
@@ -2579,37 +2572,27 @@ void test("a member adapter keeps catalog rows and delegates pooled / extra ids"
 	assert.deepEqual(delegated, ["resolve:gpt-5.1-codex", "stream:smart"]);
 });
 
-/**
- * `init.signal` が中止されるまで保留し、中止時に失敗する fetch
- */
-function abortableHang(): { fetchFn: FetchFn; signals: AbortSignal[] } {
-	const signals: AbortSignal[] = [];
-	const fetchFn = ((_url: string, init?: RequestInit) => {
-		const signal = init?.signal ?? undefined;
-		if (signal !== undefined) {
-			signals.push(signal);
-		}
-		return new Promise<Response>((_resolve, reject) => {
-			if (signal === undefined) {
-				return;
-			}
-			if (signal.aborted) {
-				reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-				return;
-			}
-			signal.addEventListener(
-				"abort",
-				() => {
-					reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-				},
-				{ once: true },
-			);
-		});
-	}) as FetchFn;
-	return { fetchFn, signals };
+function mockHangingFetch(t: TestContext) {
+	const started = Promise.withResolvers<AbortSignal | null | undefined>();
+	const wire = t.mock.method(
+		globalThis,
+		"fetch",
+		async (_url: RequestInfo | URL, init?: RequestInit) => {
+			const signal = init?.signal;
+			started.resolve(signal);
+			assert.ok(signal);
+			signal.throwIfAborted();
+			return new Promise<Response>((_resolve, reject) => {
+				signal.addEventListener("abort", () => reject(signal.reason), {
+					once: true,
+				});
+			});
+		},
+	);
+	return { wire, started: started.promise };
 }
 
-void test("listModels keeps a healthy account catalog when the default account is expired", async () => {
+void test("listModels keeps a healthy account catalog when the default account is expired", async (t) => {
 	const expired = {
 		...codexSession,
 		accountId: "expired",
@@ -2635,12 +2618,12 @@ void test("listModels keeps a healthy account catalog when the default account i
 			new Response(JSON.stringify(solPayload), { status: 200 }),
 		);
 	}) as FetchFn;
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { expired, good }),
 		discovery: true,
-		fetchFn,
 	});
 	const models = await adapter.listModels("codex");
 	assert.ok(
@@ -2649,7 +2632,7 @@ void test("listModels keeps a healthy account catalog when the default account i
 	);
 });
 
-void test("listModels orders the account union by catalog priority", async () => {
+void test("listModels orders the account union by catalog priority", async (t) => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const pro = { ...codexSession, accountId: "pro" };
 	const plusPayload = {
@@ -2709,12 +2692,12 @@ void test("listModels orders the account union by catalog priority", async () =>
 			new Response(JSON.stringify(payload), { status: 200 }),
 		);
 	}) as FetchFn;
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { plus, pro }),
 		discovery: true,
-		fetchFn,
 	});
 	const models = await adapter.listModels("codex");
 	assert.deepEqual(
@@ -2730,7 +2713,7 @@ void test("listModels orders the account union by catalog priority", async () =>
 	);
 });
 
-void test("resolveModel and Speed use a non-default account catalog for a model only that account lists", async () => {
+void test("resolveModel and Speed use a non-default account catalog for a model only that account lists", async (t) => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const pro = { ...codexSession, accountId: "pro" };
 	const plusPayload = {
@@ -2771,12 +2754,12 @@ void test("resolveModel and Speed use a non-default account catalog for a model 
 			new Response(JSON.stringify(payload), { status: 200 }),
 		);
 	}) as FetchFn;
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { plus, pro }),
 		discovery: true,
-		fetchFn,
 	});
 	const resolved = await adapter.resolveModel("codex", "gpt-5.6-sol");
 	assert.deepEqual(
@@ -2821,12 +2804,12 @@ void test("listModels sits out a hanging non-default account instead of blocking
 			new Response(JSON.stringify(CODEX_MODELS_PAYLOAD), { status: 200 }),
 		);
 	}) as FetchFn;
+	t.mock.method(globalThis, "fetch", fetchFn);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { plus, max }),
 		discovery: true,
-		fetchFn,
 	});
 	const started = Date.now();
 	const models = await adapter.listModels("codex");
@@ -2837,16 +2820,15 @@ void test("listModels sits out a hanging non-default account instead of blocking
 	assert.ok(Date.now() - started < 500);
 });
 
-void test("clearAccountCatalog drops a non-default account cache so the next list refetches", async () => {
+void test("clearAccountCatalog drops a non-default account cache so the next list refetches", async (t) => {
 	const plus = { ...codexSession, accountId: "plus" };
 	const max = { ...codexSession, accountId: "max" };
-	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
+	const wire = mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { plus, max }),
 		discovery: true,
-		fetchFn,
 	});
 	const first = await adapter.listOwnModels("codex", "max");
 	assert.deepEqual(
@@ -2854,37 +2836,39 @@ void test("clearAccountCatalog drops a non-default account cache so the next lis
 		["gpt-5.1-codex", "gpt-5.2-codex"],
 	);
 	await adapter.listOwnModels("codex", "max");
-	assert.equal(calls(), 1);
+	assert.equal(wire.mock.callCount(), 1);
 	adapter.clearAccountCatalog("max");
 	await adapter.listOwnModels("codex", "max");
-	assert.equal(calls(), 2);
+	assert.equal(wire.mock.callCount(), 2);
 });
 
-void test("clearAccountCatalog invalidates the default persisted catalog", async () => {
-	const { fetchFn, calls } = fakeFetch(CODEX_MODELS_PAYLOAD);
-	const adapter = codexAdapter({ session: codexSession, fetchFn });
+void test("clearAccountCatalog invalidates the default persisted catalog", async (t) => {
+	const wire = mockJson(t, CODEX_MODELS_PAYLOAD);
+	const adapter = codexAdapter({ session: codexSession });
 	await adapter.listOwnModels("codex", "acct");
 	await adapter.listOwnModels("codex", "acct");
-	assert.equal(calls(), 1);
+	assert.equal(wire.mock.callCount(), 1);
 	adapter.clearAccountCatalog("acct");
 	await adapter.listOwnModels("codex", "acct");
-	assert.equal(calls(), 2);
+	assert.equal(wire.mock.callCount(), 2);
 });
 
-void test("fetchCodexModels forwards the abort signal and rejects when it fires", async () => {
-	const { fetchFn, signals } = abortableHang();
+void test("fetchCodexModels forwards the abort signal and rejects when it fires", async (t) => {
+	const { wire, started } = mockHangingFetch(t);
 	const controller = new AbortController();
-	const pending = fetchCodexModels(codexSession, fetchFn, controller.signal);
+	const pending = fetchCodexModels(codexSession, controller.signal);
+	const signal = await started;
+	assert.equal(signal, controller.signal);
 	controller.abort();
-	await assert.rejects(pending);
-	assert.equal(signals.length, 1);
-	assert.equal(signals[0]?.aborted, true);
+	await assert.rejects(pending, { name: "AbortError" });
+	assert.equal(wire.mock.callCount(), 1);
+	assert.equal(signal?.aborted, true);
 });
 
-void test("listOwnModels rethrows abort instead of falling back to the static catalog", async () => {
+void test("listOwnModels rethrows abort instead of falling back to the static catalog", async (t) => {
 	const warnings: string[] = [];
-	const { fetchFn } = abortableHang();
-	const adapter = codexAdapter({ session: codexSession, fetchFn, warnings });
+	mockHangingFetch(t);
+	const adapter = codexAdapter({ session: codexSession, warnings });
 	const controller = new AbortController();
 	const pending = adapter.listOwnModels("codex", "acct", controller.signal);
 	controller.abort();
@@ -2892,16 +2876,24 @@ void test("listOwnModels rethrows abort instead of falling back to the static ca
 	assert.deepEqual(warnings, []);
 });
 
-void test("withTimeout returns undefined and aborts a hanging catalog fetch", async () => {
-	const { fetchFn, signals } = abortableHang();
-	const adapter = codexAdapter({ session: codexSession, fetchFn });
-	const models = await withTimeout(
+void test("withTimeout returns undefined and aborts a hanging catalog fetch", async (t) => {
+	const { wire, started } = mockHangingFetch(t);
+	const adapter = codexAdapter({ session: codexSession });
+	const deadline = new AbortController();
+	t.mock.method(AbortSignal, "timeout", (ms: number) => {
+		assert.equal(ms, 20);
+		return deadline.signal;
+	});
+	const pending = withTimeout(
 		(signal) => adapter.listOwnModels("codex", "acct", signal),
 		20,
 	);
-	assert.equal(models, undefined);
-	assert.equal(signals.length, 1);
-	assert.equal(signals[0]?.aborted, true);
+	const signal = await started;
+	assert.equal(signal?.aborted, false);
+	deadline.abort();
+	assert.equal(await pending, undefined);
+	assert.equal(wire.mock.callCount(), 1);
+	assert.equal(signal?.aborted, true);
 });
 
 void test("withTimeout still settles when work ignores the abort signal", async () => {
@@ -2925,15 +2917,14 @@ const STALE_CODEX_SNAPSHOT: CatalogSnapshot = {
 	],
 };
 
-void test("codex discovery failure serves the last discovered catalog instead of the built-in one", async () => {
+void test("codex discovery failure serves the last discovered catalog instead of the built-in one", async (t) => {
 	const warnings: string[] = [];
-	const { fetchFn } = fakeFetch({ error: "boom" }, 500);
+	mockJson(t, { error: "boom" }, 500);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: true,
-		fetchFn,
 		catalogStore: memoryCatalogStore(STALE_CODEX_SNAPSHOT),
 		onWarn: (message) => {
 			warnings.push(message);
@@ -2956,26 +2947,26 @@ void test("codex discovery failure serves the last discovered catalog instead of
 	);
 });
 
-void test("codex hides an account whose token is rejected again after a forced refresh", async () => {
+void test("codex hides an account whose token is rejected again after a forced refresh", async (t) => {
 	const warnings: string[] = [];
-	const { fetchFn, calls } = fakeFetch(
-		{ error: { code: "token_revoked" } },
-		401,
-	);
+	const wire = mockJson(t, { error: { code: "token_revoked" } }, 401);
 	const store = memoryCatalogStore(STALE_CODEX_SNAPSHOT);
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: true,
-		fetchFn,
 		catalogStore: store,
 		onWarn: (message) => {
 			warnings.push(message);
 		},
 	});
 	assert.deepEqual(await adapter.listOwnModels("codex", "acct"), []);
-	assert.equal(calls(), 2, "one attempt, one retry after the forced refresh");
+	assert.equal(
+		wire.mock.callCount(),
+		2,
+		"one attempt, one retry after the forced refresh",
+	);
 	assert.equal(warnings.length, 1);
 	const [warning] = warnings;
 	assert.ok(warning);
@@ -2988,7 +2979,7 @@ void test("codex hides an account whose token is rejected again after a forced r
 	assert.equal(await adapter.lastKnownOwnModels("codex", "acct"), undefined);
 });
 
-void test("codex persists a non-default account catalog and reads it back when discovery fails", async () => {
+void test("codex persists a non-default account catalog and reads it back when discovery fails", async (t) => {
 	const stores = new Map<string, ReturnType<typeof memoryCatalogStore>>();
 	const storeFor = (account: string): ReturnType<typeof memoryCatalogStore> => {
 		const existing = stores.get(account);
@@ -3004,15 +2995,19 @@ void test("codex persists a non-default account catalog and reads it back when d
 		other: { ...codexSession, accountId: "other", accessToken: "other-token" },
 	};
 	let sent: Headers | undefined;
+	const wire = t.mock.method(
+		globalThis,
+		"fetch",
+		async (_url: RequestInfo | URL, init?: RequestInit) => {
+			sent = new Headers(init?.headers);
+			return Response.json(CODEX_MODELS_PAYLOAD);
+		},
+	);
 	const live = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", accounts),
 		discovery: true,
-		fetchFn: async (_url, init) => {
-			sent = new Headers(init?.headers);
-			return Response.json(CODEX_MODELS_PAYLOAD);
-		},
 		catalogStore: memoryCatalogStore(),
 		accountCatalogStore: storeFor,
 	});
@@ -3039,12 +3034,14 @@ void test("codex persists a non-default account catalog and reads it back when d
 	const otherSnapshot = otherStore.saved();
 	assert.ok(otherSnapshot);
 	await otherStore.save({ ...otherSnapshot, at: 1 });
+	wire.mock.mockImplementation(async () =>
+		Response.json({ error: "boom" }, { status: 500 }),
+	);
 	const restarted = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("codex", accounts),
 		discovery: true,
-		fetchFn: fakeFetch({ error: "boom" }, 500).fetchFn,
 		catalogStore: memoryCatalogStore(),
 		accountCatalogStore: storeFor,
 		onWarn: (message) => {
@@ -3064,19 +3061,17 @@ void test("codex persists a non-default account catalog and reads it back when d
 	assert.equal(stores.get("other")?.saved(), undefined);
 });
 
-void test("codex lastKnownOwnModels is empty before any discovery and after logout", async () => {
+void test("codex lastKnownOwnModels is empty before any discovery and after logout", async (t) => {
+	mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({
 		session: codexSession,
-		fetchFn: fakeFetch(CODEX_MODELS_PAYLOAD).fetchFn,
 	});
 	assert.equal(await adapter.lastKnownOwnModels("codex", "acct"), undefined);
 	await adapter.listOwnModels("codex", "acct");
 	const known = await adapter.lastKnownOwnModels("codex", "acct");
 	assert.ok(known);
 	assert.ok(known.length > 0);
-	const loggedOut = codexAdapter({
-		fetchFn: fakeFetch(CODEX_MODELS_PAYLOAD).fetchFn,
-	});
+	const loggedOut = codexAdapter({});
 	assert.equal(await loggedOut.lastKnownOwnModels("codex", "acct"), undefined);
 });
 

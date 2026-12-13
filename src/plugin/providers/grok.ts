@@ -1,5 +1,4 @@
 import type { GrokSession, StoredSession } from "../../auth/session-types.js";
-import { proxiedFetch } from "../../core/http.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {
 	accountCatalogStore,
@@ -49,7 +48,7 @@ export function createGrokProvider(runtime: Runtime): void {
 	runtime.grokTokens = tokens;
 	accountTokens.set("grok", tokens as AccountTokenManager<StoredSession>);
 	usageFetchers.grok = async (account, signal) =>
-		fetchGrokUsage(await tokens.session(account), proxiedFetch, signal);
+		fetchGrokUsage(await tokens.session(account), signal);
 	const adapter = new GrokAdapter({
 		models: resolved.catalog.grok,
 		streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,

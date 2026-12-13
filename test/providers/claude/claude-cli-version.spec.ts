@@ -5,7 +5,6 @@ import { type TestContext, test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
-import type { FetchFn } from "../../../src/core/async.js";
 import { noop } from "../../../src/core/noop.js";
 import { presentedVersion } from "../../../src/providers/base/presented-version.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
@@ -21,6 +20,7 @@ import {
 } from "../../../src/providers/claude/cli-version.js";
 import { fetchClaudeUsage } from "../../../src/providers/claude/usage.js";
 import { fixtureAccounts } from "../../support/accounts.js";
+import { requestUrl } from "../../support/request-info.js";
 
 const OLD_LOCAL = "2.1.1";
 const NEWER = "9.0.0";
@@ -111,25 +111,32 @@ void test("Claude Code version lookup reads npm latest without credentials and n
 	});
 });
 
-void test("Claude catalog and usage requests present the resolved Claude Code version", async () => {
-	const agents: string[] = [];
-	const fetchFn =
-		(payload: unknown): FetchFn =>
-		async (_url, init) => {
-			agents.push(String(new Headers(init?.headers).get("user-agent")));
-			return Response.json(payload);
-		};
-	const version = async () => "2.1.999";
-	await fetchClaudeModels(
-		session,
-		fetchFn({ data: [{ id: "claude-x" }] }),
-		undefined,
-		version,
+void test("Claude catalog and usage requests present the resolved Claude Code version", async (t) => {
+	const models = "https://api.anthropic.com/v1/models?beta=true";
+	const usage = "https://api.anthropic.com/api/oauth/usage";
+	const requests: { url: string; agent: string | null }[] = [];
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = requestUrl(input);
+			requests.push({
+				url,
+				agent: new Headers(init?.headers).get("user-agent"),
+			});
+			if (url === models) {
+				return Response.json({ data: [{ id: "claude-x" }] });
+			}
+			assert.equal(url, usage);
+			return Response.json({});
+		},
 	);
-	await fetchClaudeUsage(session, fetchFn({}), undefined, version);
-	assert.deepEqual(agents, [
-		claudeCliUserAgent("2.1.999"),
-		claudeCliUserAgent("2.1.999"),
+	const version = async () => "2.1.999";
+	await fetchClaudeModels(session, undefined, version);
+	await fetchClaudeUsage(session, undefined, version);
+	assert.deepEqual(requests, [
+		{ url: models, agent: claudeCliUserAgent("2.1.999") },
+		{ url: usage, agent: claudeCliUserAgent("2.1.999") },
 	]);
 });
 

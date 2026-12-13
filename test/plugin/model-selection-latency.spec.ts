@@ -66,7 +66,7 @@ void test("native registry can list and resolve cached account models before a s
 	});
 	const stores = { a: memoryStore(), b: memoryStore() };
 	const tokens = accounts();
-	let fetches = 0;
+	const requests: (string | null)[] = [];
 	let changed = 0;
 	const options = {
 		models: [],
@@ -78,8 +78,8 @@ void test("native registry can list and resolve cached account models before a s
 		onCatalogChanged: () => {
 			changed++;
 		},
-		fetchFn: (async () => {
-			fetches++;
+		fetchFn: (async (_url, init) => {
+			requests.push(new Headers(init?.headers).get("authorization"));
 			await gate;
 			return Response.json({
 				models: { "gemini-new": { displayName: "New", inputTokenLimit: 2000 } },
@@ -121,7 +121,8 @@ void test("native registry can list and resolve cached account models before a s
 			"cached selection must finish while the catalog network request is still blocked",
 		);
 		assert.equal(result.context?.contextWindow, 1000);
-		assert.equal(fetches, 2, "one coalesced refresh per account");
+		await t.waitFor(() => assert.ok(requests.length >= 2), { timeout: 500 });
+		assert.deepEqual(new Set(requests), new Set(["Bearer a", "Bearer b"]));
 		release();
 		for (let i = 0; i < 100 && changed < 2; i++) {
 			await pause(5);
@@ -131,6 +132,7 @@ void test("native registry can list and resolve cached account models before a s
 			2,
 			"changed background catalogs notify the registered menu",
 		);
+		assert.equal(requests.length, 2, "one coalesced refresh per account");
 		assert.deepEqual(
 			(await route.listModels("antigravity")).map((model) => model.id),
 			["gemini-new"],

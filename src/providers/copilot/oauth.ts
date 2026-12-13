@@ -1,6 +1,5 @@
 import type { DeviceFlowSpec } from "../../auth/device-flow.js";
 import type { CopilotSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import {
@@ -55,18 +54,16 @@ interface CopilotTokenPair {
  * 一時的な失敗ではないため、再ログインが必要になる
  *
  * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @returns Copilot API トークンとその有効期限
  */
 export async function exchangeCopilotToken(
 	githubToken: string,
-	fetchFn: FetchFn = proxiedFetch,
 ): Promise<CopilotTokenPair> {
-	const response = await fetchFn(COPILOT_TOKEN_URL, {
+	const response = await proxiedFetch(COPILOT_TOKEN_URL, {
 		headers: {
 			authorization: `Bearer ${githubToken}`,
 			accept: "application/json",
-			...copilotHeaders(false, await latestVsCodeVersion(fetchFn)),
+			...copilotHeaders(false, await latestVsCodeVersion()),
 		},
 	});
 	if (!response.ok) {
@@ -98,17 +95,15 @@ export async function exchangeCopilotToken(
  * ステータス表示に使う GitHub ログイン名も取得する
  *
  * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @returns 保存するセッション
  */
 export async function completeCopilotLogin(
 	githubToken: string,
-	fetchFn: FetchFn = proxiedFetch,
 ): Promise<CopilotSession> {
-	const pair = await exchangeCopilotToken(githubToken, fetchFn);
+	const pair = await exchangeCopilotToken(githubToken);
 	let account: string | undefined;
 	try {
-		const response = await fetchFn(GITHUB_USER_URL, {
+		const response = await proxiedFetch(GITHUB_USER_URL, {
 			headers: {
 				authorization: `Bearer ${githubToken}`,
 				accept: "application/json",
@@ -140,14 +135,12 @@ export async function completeCopilotLogin(
  * 有効期間の長い GitHub トークンを再交換し、新しい Copilot API トークンでセッションを更新する
  *
  * @param session - 保存済みのセッション
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @returns 保存する更新後のセッション
  */
 export async function refreshCopilot(
 	session: CopilotSession,
-	fetchFn: FetchFn = proxiedFetch,
 ): Promise<CopilotSession> {
-	const pair = await exchangeCopilotToken(session.refreshToken, fetchFn);
+	const pair = await exchangeCopilotToken(session.refreshToken);
 	return {
 		accessToken: pair.accessToken,
 		refreshToken: session.refreshToken,

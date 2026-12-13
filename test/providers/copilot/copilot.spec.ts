@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import {
 	LlmError,
@@ -9,7 +9,6 @@ import {
 } from "@deepseek-ai/dsh-llm";
 import type { CopilotSession } from "../../../src/auth/session-types.js";
 import { saveAccountSession } from "../../../src/auth/store.js";
-import type { FetchFn } from "../../../src/core/async.js";
 import { defined } from "../../../src/core/defined.js";
 import { isRecord } from "../../../src/core/is-record.js";
 import { OAuthEndpointError } from "../../../src/core/oauth-error.js";
@@ -54,7 +53,7 @@ import type { ReasoningReplayItem } from "../../../src/translate/openai/response
 import type { ResponsesStreamEvent } from "../../../src/translate/openai/responses-events.js";
 import { streamResponses } from "../../../src/translate/openai/responses-stream.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
-import { fixtureAccounts } from "../../support/accounts.js";
+import { accountHome, fixtureAccounts } from "../../support/accounts.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
@@ -95,64 +94,71 @@ function toolCallIds(message: Record<string, unknown> | undefined): string[] {
  * URL ごとに用意した応答を返し、リクエストのヘッダーを記録する fetch の実装
  */
 function fakeFetch(
+	t: TestContext,
 	routes: Record<string, { payload: unknown; status?: number } | Error>,
 ): {
-	fetchFn: FetchFn;
 	headers: (url: string) => Record<string, string>[];
 } {
 	const seen = new Map<string, Record<string, string>[]>();
-	const fetchFn: FetchFn = ((input: RequestInfo | URL, init?: RequestInit) => {
-		const url = requestUrl(input);
-		const route = routes[url];
-		if (route === undefined) {
-			return Promise.reject(new Error(`unexpected fetch to ${url}`));
-		}
-		const list = seen.get(url) ?? [];
-		list.push((init?.headers ?? {}) as Record<string, string>);
-		seen.set(url, list);
-		if (route instanceof Error) {
-			return Promise.reject(route);
-		}
-		return Promise.resolve(
-			new Response(JSON.stringify(route.payload), {
-				status: route.status ?? 200,
-			}),
-		);
-	}) as FetchFn;
-	return { fetchFn, headers: (url) => seen.get(url) ?? [] };
+	accountHome();
+	t.mock.method(
+		globalThis,
+		"fetch",
+		(input: RequestInfo | URL, init?: RequestInit) => {
+			const url = requestUrl(input);
+			const route = routes[url];
+			if (route === undefined) {
+				return Promise.reject(new Error(`unexpected fetch to ${url}`));
+			}
+			const list = seen.get(url) ?? [];
+			list.push((init?.headers ?? {}) as Record<string, string>);
+			seen.set(url, list);
+			if (route instanceof Error) {
+				return Promise.reject(route);
+			}
+			return Promise.resolve(
+				new Response(JSON.stringify(route.payload), {
+					status: route.status ?? 200,
+				}),
+			);
+		},
+	);
+	return { headers: (url) => seen.get(url) ?? [] };
 }
 
-void test("latestVsCodeVersion falls back to the pinned version when the feed fails (empty cache)", async () => {
-	const failing: FetchFn = () => Promise.reject(new Error("offline"));
-	assert.equal(
-		await latestVsCodeVersion(failing, true),
-		FALLBACK_VSCODE_VERSION,
-	);
+void test("latestVsCodeVersion falls back to the pinned version when the feed fails (empty cache)", async (t) => {
+	fakeFetch(t, { [VSCODE_RELEASES_URL]: new Error("offline") });
+	assert.equal(await latestVsCodeVersion(true), FALLBACK_VSCODE_VERSION);
 });
 
-void test("latestVsCodeVersion serves the latest stable from the feed, then the cache", async () => {
-	const { fetchFn } = fakeFetch({
+void test("latestVsCodeVersion serves the latest stable from the feed, then the cache", async (t) => {
+	const { headers } = fakeFetch(t, {
 		[VSCODE_RELEASES_URL]: { payload: ["3.1.4", "3.1.3"] },
 	});
-	assert.equal(await latestVsCodeVersion(fetchFn, true), "3.1.4");
-	const offline: FetchFn = () =>
-		Promise.reject(new Error("must not be called"));
-	assert.equal(await latestVsCodeVersion(offline), "3.1.4");
+	assert.equal(await latestVsCodeVersion(true), "3.1.4");
+	assert.equal(await latestVsCodeVersion(), "3.1.4");
+	assert.equal(headers(VSCODE_RELEASES_URL).length, 1);
 });
 
-void test("latestVsCodeVersion serves the stale cache when a forced refresh fails", async () => {
-	const offline: FetchFn = () => Promise.reject(new Error("offline"));
-	assert.equal(await latestVsCodeVersion(offline, true), "3.1.4");
+void test("latestVsCodeVersion serves the stale cache when a forced refresh fails", async (t) => {
+	fakeFetch(t, { [VSCODE_RELEASES_URL]: { payload: ["3.1.4"] } });
+	assert.equal(await latestVsCodeVersion(true), "3.1.4");
+	t.mock.restoreAll();
+	const { headers } = fakeFetch(t, {
+		[VSCODE_RELEASES_URL]: new Error("offline"),
+	});
+	assert.equal(await latestVsCodeVersion(true), "3.1.4");
+	assert.equal(headers(VSCODE_RELEASES_URL).length, 1);
 });
 
-void test("exchangeCopilotToken maps the wire response and presents the editor identity", async () => {
-	const { fetchFn, headers } = fakeFetch({
+void test("exchangeCopilotToken maps the wire response and presents the editor identity", async (t) => {
+	const { headers } = fakeFetch(t, {
 		[VSCODE_RELEASES_URL]: { payload: ["1.2.3"] },
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
 		},
 	});
-	const pair = await exchangeCopilotToken("gh-token", fetchFn);
+	const pair = await exchangeCopilotToken("gh-token");
 	assert.equal(pair.accessToken, "copilot-token");
 	assert.equal(pair.expiresAt, 2_000_000_000_000);
 	const [sent] = headers(COPILOT_TOKEN_URL);
@@ -164,38 +170,38 @@ void test("exchangeCopilotToken maps the wire response and presents the editor i
 	assert.equal(sent["copilot-integration-id"], "vscode-chat");
 });
 
-void test("exchangeCopilotToken falls back to ~25 minutes when expires_at is absent", async () => {
-	const { fetchFn } = fakeFetch({
+void test("exchangeCopilotToken falls back to ~25 minutes when expires_at is absent", async (t) => {
+	fakeFetch(t, {
 		[COPILOT_TOKEN_URL]: { payload: { token: "copilot-token" } },
 	});
 	const before = Date.now();
-	const pair = await exchangeCopilotToken("gh-token", fetchFn);
+	const pair = await exchangeCopilotToken("gh-token");
 	assert.ok(
 		pair.expiresAt >= before + 24 * 60_000 &&
 			pair.expiresAt <= Date.now() + 25 * 60_000,
 	);
 });
 
-void test("exchangeCopilotToken: a 401 is a permanent login loss", async () => {
-	const { fetchFn } = fakeFetch({
+void test("exchangeCopilotToken: a 401 is a permanent login loss", async (t) => {
+	fakeFetch(t, {
 		[COPILOT_TOKEN_URL]: { payload: { error: "unauthorized" }, status: 401 },
 	});
 	await assert.rejects(
-		exchangeCopilotToken("gh-token", fetchFn),
+		exchangeCopilotToken("gh-token"),
 		(error: unknown) =>
 			error instanceof OAuthEndpointError &&
 			isCopilotPermanentRefreshError(error),
 	);
 });
 
-void test("completeCopilotLogin stores the GitHub token as the refresh token and reads the account", async () => {
-	const { fetchFn } = fakeFetch({
+void test("completeCopilotLogin stores the GitHub token as the refresh token and reads the account", async (t) => {
+	fakeFetch(t, {
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
 		},
 		[GITHUB_USER_URL]: { payload: { login: "octocat" } },
 	});
-	const session = await completeCopilotLogin("gh-token", fetchFn);
+	const session = await completeCopilotLogin("gh-token");
 	assert.deepEqual(session, {
 		accessToken: "copilot-token",
 		refreshToken: "gh-token",
@@ -204,31 +210,31 @@ void test("completeCopilotLogin stores the GitHub token as the refresh token and
 	});
 });
 
-void test("completeCopilotLogin tolerates a profile lookup failure", async () => {
-	const { fetchFn } = fakeFetch({
+void test("completeCopilotLogin tolerates a profile lookup failure", async (t) => {
+	fakeFetch(t, {
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
 		},
 		[GITHUB_USER_URL]: new Error("offline"),
 	});
-	const session = await completeCopilotLogin("gh-token", fetchFn);
+	const session = await completeCopilotLogin("gh-token");
 	assert.equal(session.account, undefined);
 	assert.equal(session.accessToken, "copilot-token");
 });
 
-void test("refreshCopilot re-exchanges and preserves the account", async () => {
+void test("refreshCopilot re-exchanges and preserves the account", async (t) => {
 	const stored: CopilotSession = {
 		accessToken: "old",
 		refreshToken: "gh-token",
 		expiresAt: Date.now() - 1000,
 		account: "octocat",
 	};
-	const { fetchFn, headers } = fakeFetch({
+	const { headers } = fakeFetch(t, {
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "fresh-token", expires_at: 2_000_000_000 },
 		},
 	});
-	const next = await refreshCopilot(stored, fetchFn);
+	const next = await refreshCopilot(stored);
 	assert.deepEqual(next, {
 		accessToken: "fresh-token",
 		refreshToken: "gh-token",
@@ -730,43 +736,8 @@ const copilotSession: CopilotSession = {
 	expiresAt: Date.now() + 3_600_000,
 };
 
-/**
- * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
- *
- * アダプターはプロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのはモデル検出だけである
- *
- * ストリームのテストではグローバルを差し替え、`finally` で元に戻す
- *
- * `node:test` は同じファイル内のテストを順番に実行するため、差し替え中に別のテストと競合しない
- *
- * 各リクエストには SSE をキューの順に 1 件ずつ返し、リクエスト URL と解析済みの本文を記録する
- */
-function recordingSseFetch(queuedResponses: string[]): {
-	calls: { url: string; body: Record<string, unknown> }[];
-	restore: () => void;
-} {
-	const original = globalThis.fetch;
-	const calls: { url: string; body: Record<string, unknown> }[] = [];
-	globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-		const url = requestUrl(input);
-		if (url === VSCODE_RELEASES_URL) {
-			return Promise.resolve(
-				new Response(JSON.stringify(["1.9.9"]), { status: 200 }),
-			);
-		}
-		calls.push({ url, body: parseJsonObject(requestBody(init)) });
-		const payload = queuedResponses.shift();
-		if (payload === undefined) {
-			return Promise.reject(new Error(`unexpected fetch to ${url}`));
-		}
-		return Promise.resolve(new Response(payload));
-	}) as typeof globalThis.fetch;
-	return {
-		calls,
-		restore: () => {
-			globalThis.fetch = original;
-		},
-	};
+function recordingSseFetch(queuedResponses: string[]) {
+	return recordingHeaderFetch(queuedResponses.map((body) => ({ body })));
 }
 
 /**
@@ -833,39 +804,30 @@ void test("a configured wire routes the request even without discovery", async (
 });
 
 void test("a configured wire outranks a discovered chat-wire catalog entry", async () => {
-	const discovery: FetchFn = ((input: RequestInfo | URL) => {
-		const url = requestUrl(input);
-		if (url === VSCODE_RELEASES_URL) {
-			return Promise.resolve(new Response(JSON.stringify(["1.9.9"])));
-		}
-		if (url === COPILOT_MODELS_URL) {
-			return Promise.resolve(
-				new Response(
-					JSON.stringify({
-						data: [
-							{
-								id: "gpt-4.1",
-								name: "GPT-4.1",
-								model_picker_enabled: true,
-								policy: { state: "enabled" },
-								supported_endpoints: ["/chat/completions"],
-							},
-						],
-					}),
-				),
-			);
-		}
-		return Promise.reject(new Error(`unexpected discovery fetch to ${url}`));
-	}) as FetchFn;
-	const { calls, restore } = recordingSseFetch([COMPLETED_SSE]);
+	const models = [
+		{
+			id: "gpt-4.1",
+			name: "GPT-4.1",
+			model_picker_enabled: true,
+			policy: { state: "enabled" },
+			supported_endpoints: ["/chat/completions"],
+		},
+	];
+	const { calls, restore } = recordingHeaderFetch(
+		[{ body: COMPLETED_SSE }],
+		models,
+	);
 	try {
 		const adapter = new CopilotAdapter({
 			models: [{ id: "gpt-4.1", wire: "responses" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: true,
-			fetchFn: discovery,
 		});
+		assert.equal(
+			(await adapter.resolveOwnModel("copilot", "gpt-4.1")).name,
+			"GPT-4.1",
+		);
 		await drainStream(
 			adapter.stream({
 				...STREAM_OPTIONS,
@@ -1803,6 +1765,7 @@ function recordingHeaderFetch(
 		status?: number;
 		headers?: Record<string, string>;
 	}>,
+	models?: readonly unknown[],
 ): {
 	calls: {
 		url: string;
@@ -1823,6 +1786,9 @@ function recordingHeaderFetch(
 			return Promise.resolve(
 				new Response(JSON.stringify(["1.9.9"]), { status: 200 }),
 			);
+		}
+		if (url === COPILOT_MODELS_URL && models !== undefined) {
+			return Promise.resolve(Response.json({ data: models }));
 		}
 		const headers: Record<string, string> = {};
 		new Headers(init?.headers).forEach((value, key) => {
@@ -2254,51 +2220,36 @@ void test("sanitizeCopilotResponsesInput reconciles orphaned tool calls and norm
 });
 
 void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot switched sessions for gemini-4-hydrogen and claude-sonnet-5.5", async () => {
-	const discovery: FetchFn = ((input: RequestInfo | URL) => {
-		const url = requestUrl(input);
-		if (url === VSCODE_RELEASES_URL) {
-			return Promise.resolve(new Response(JSON.stringify(["1.9.9"])));
-		}
-		if (url === COPILOT_MODELS_URL) {
-			return Promise.resolve(
-				new Response(
-					JSON.stringify({
-						data: [
-							{
-								id: "gemini-4-hydrogen",
-								name: "Gemini 4 Hydrogen",
-								model_picker_enabled: true,
-								policy: { state: "enabled" },
-								supported_endpoints: ["/chat/completions"],
-								capabilities: {
-									supports: { vision: true, tool_calls: true },
-									limits: {
-										max_context_window_tokens: 1_000_000,
-										max_output_tokens: 8_192,
-									},
-								},
-							},
-							{
-								id: "claude-sonnet-5.5",
-								name: "Claude Sonnet 5.5",
-								model_picker_enabled: true,
-								policy: { state: "enabled" },
-								supported_endpoints: ["/chat/completions"],
-								capabilities: {
-									supports: { vision: true, tool_calls: true },
-									limits: {
-										max_context_window_tokens: 200_000,
-										max_output_tokens: 16_384,
-									},
-								},
-							},
-						],
-					}),
-				),
-			);
-		}
-		return Promise.reject(new Error(`unexpected discovery fetch to ${url}`));
-	}) as FetchFn;
+	const models = [
+		{
+			id: "gemini-4-hydrogen",
+			name: "Gemini 4 Hydrogen",
+			model_picker_enabled: true,
+			policy: { state: "enabled" },
+			supported_endpoints: ["/chat/completions"],
+			capabilities: {
+				supports: { vision: true, tool_calls: true },
+				limits: {
+					max_context_window_tokens: 1_000_000,
+					max_output_tokens: 8_192,
+				},
+			},
+		},
+		{
+			id: "claude-sonnet-5.5",
+			name: "Claude Sonnet 5.5",
+			model_picker_enabled: true,
+			policy: { state: "enabled" },
+			supported_endpoints: ["/chat/completions"],
+			capabilities: {
+				supports: { vision: true, tool_calls: true },
+				limits: {
+					max_context_window_tokens: 200_000,
+					max_output_tokens: 16_384,
+				},
+			},
+		},
+	];
 
 	const longCodexId = `call_${"a".repeat(48)}`;
 	const history: GenerateOptions["messages"] = [
@@ -2379,17 +2330,16 @@ void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot s
 		{ name: "ping", description: "ping", parameters: {} },
 	];
 
-	const { calls, restore } = recordingHeaderFetch([
-		{ body: chatSseBody("gemini ok") },
-		{ body: chatSseBody("claude ok") },
-	]);
+	const { calls, restore } = recordingHeaderFetch(
+		[{ body: chatSseBody("gemini ok") }, { body: chatSseBody("claude ok") }],
+		models,
+	);
 	try {
 		const adapter = new CopilotAdapter({
 			models: [],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: true,
-			fetchFn: discovery,
 		});
 
 		for (const [callIndex, model, expectedCap] of [

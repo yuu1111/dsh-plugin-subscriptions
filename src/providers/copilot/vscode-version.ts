@@ -1,4 +1,3 @@
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { FALLBACK_VSCODE_VERSION, VSCODE_RELEASES_URL } from "./constants.js";
 
@@ -16,12 +15,10 @@ let vscodeVersionInflight: Promise<string> | undefined;
  *
  * 並行する解決処理は 1 回の取得にまとめる
  *
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param forceRefresh - キャッシュを使わずに取得する（401 `IDE token expired` 後の再試行用）
  * @returns `major.minor.patch` 形式のバージョン文字列
  */
 export async function latestVsCodeVersion(
-	fetchFn: FetchFn = proxiedFetch,
 	forceRefresh = false,
 ): Promise<string> {
 	if (
@@ -33,7 +30,7 @@ export async function latestVsCodeVersion(
 	}
 	vscodeVersionInflight ??= (async () => {
 		try {
-			const response = await fetchFn(VSCODE_RELEASES_URL, {
+			const response = await proxiedFetch(VSCODE_RELEASES_URL, {
 				headers: { accept: "application/json" },
 			});
 			if (!response.ok) {

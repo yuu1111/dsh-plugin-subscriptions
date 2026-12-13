@@ -129,48 +129,42 @@ void test("in-flight redemption blocks another confirmation and invalidates usag
 	assert.equal(invalidations, 1);
 });
 
-void test("unexpected consume responses are not silently accepted or retried", async () => {
-	let calls = 0;
+const session = {
+	accessToken: "fake",
+	refreshToken: "fake",
+	accountId: "a",
+	expiresAt: 0,
+};
+
+void test("unexpected consume responses are not silently accepted or retried", async (t) => {
+	const consume = t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ code: "unknown" }),
+	);
 	await assert.rejects(
-		consumeCodexResetCredit(
-			{
-				accessToken: "fake",
-				refreshToken: "fake",
-				accountId: "a",
-				expiresAt: 0,
-			},
-			"credit",
-			"request",
-			async () => {
-				calls++;
-				return new Response(JSON.stringify({ code: "unknown" }), {
-					status: 200,
-				});
-			},
-			signal,
-		),
+		consumeCodexResetCredit(session, "credit", "request", signal),
 		/not confirmed/,
 	);
-	assert.equal(calls, 1);
+	assert.equal(consume.mock.callCount(), 1);
 });
 
-void test("consume request is single POST with explicit credit and request IDs", async () => {
-	let calls = 0;
-	await consumeCodexResetCredit(
-		{ accessToken: "fake", refreshToken: "fake", accountId: "a", expiresAt: 0 },
-		"credit",
-		"request",
-		async (url, init) => {
-			calls++;
-			assert.ok(requestUrl(url).endsWith("/rate-limit-reset-credits/consume"));
-			assert.equal(init?.method, "POST");
-			assert.deepEqual(JSON.parse(requestBody(init)), {
-				credit_id: "credit",
-				redeem_request_id: "request",
-			});
-			return new Response(JSON.stringify({ code: "reset" }), { status: 200 });
-		},
-		signal,
+void test("consume request is single POST with explicit credit and request IDs", async (t) => {
+	const consume = t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ code: "reset" }),
 	);
-	assert.equal(calls, 1);
+	await consumeCodexResetCredit(session, "credit", "request", signal);
+	assert.equal(consume.mock.callCount(), 1);
+	const [call] = consume.mock.calls;
+	assert.ok(call);
+	const [url, init] = call.arguments;
+	assert.ok(url);
+	assert.equal(
+		requestUrl(url),
+		"https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume",
+	);
+	assert.equal(init?.method, "POST");
+	assert.equal(init?.signal, signal);
+	assert.deepEqual(JSON.parse(requestBody(init)), {
+		credit_id: "credit",
+		redeem_request_id: "request",
+	});
 });

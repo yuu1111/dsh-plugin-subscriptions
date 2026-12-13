@@ -1,6 +1,5 @@
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { httpLlmError } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
@@ -78,19 +77,17 @@ function positiveTokenCount(value: unknown): number | undefined {
  * `cliVersion` は提示する Claude Code のバージョンを解決し、省略時はローカルで決まる最低バージョンを使う
  *
  * @param session - Claude のセッション
- * @param fetchFn - 差し替え可能な fetch
  * @param signal - リクエストの中断用シグナル
  * @param cliVersion - 提示する CLI バージョンの解決関数
  * @returns 発見したモデル一覧
  */
 export async function fetchClaudeModels(
 	session: ClaudeSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 	cliVersion: () => Promise<string> = localClaudeCliVersion,
 ): Promise<DiscoveredModel[]> {
 	const userAgent = claudeCliUserAgent(await cliVersion());
-	const response = await fetchFn(CLAUDE_MODELS_URL, {
+	const response = await proxiedFetch(CLAUDE_MODELS_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"anthropic-version": "2023-06-01",

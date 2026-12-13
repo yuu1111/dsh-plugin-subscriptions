@@ -1,6 +1,5 @@
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { CopilotSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -207,20 +206,18 @@ function toDiscoveredCopilotModel(
  * エンドポイントは既定値を公開しないため、こちらでも指定しない
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
  * @returns エンドポイントの応答順に並べた検出済みチャットモデル
  */
 export async function fetchCopilotModels(
 	session: CopilotSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<DiscoveredModel[]> {
-	const response = await fetchFn(COPILOT_MODELS_URL, {
+	const response = await proxiedFetch(COPILOT_MODELS_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			accept: "application/json",
-			...copilotHeaders(false, await latestVsCodeVersion(fetchFn)),
+			...copilotHeaders(false, await latestVsCodeVersion()),
 		},
 		...(signal === undefined ? {} : { signal }),
 	});

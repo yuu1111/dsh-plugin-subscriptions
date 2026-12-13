@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
 import type {
@@ -10,7 +10,6 @@ import type {
 	CodexSession,
 	GrokSession,
 } from "../../src/auth/session-types.js";
-import type { FetchFn } from "../../src/core/async.js";
 import { noop } from "../../src/core/noop.js";
 import { OAuthEndpointError } from "../../src/core/oauth-error.js";
 import type { ProviderUsage } from "../../src/core/usage-types.js";
@@ -54,33 +53,35 @@ const grokSession: GrokSession = {
 	tokenEndpoint: "https://auth.x.ai/token",
 };
 
-/**
- * 指定された JSON を返し、リクエストを記録する fetch の実装
- */
-function fakeFetch(
-	payload: unknown,
-	status = 200,
-): {
-	fetchFn: FetchFn;
-	requests: { url: string; headers: Record<string, string> }[];
-} {
-	const requests: { url: string; headers: Record<string, string> }[] = [];
-	const fetchFn: FetchFn = ((
-		url: string | URL | Request,
-		init?: RequestInit,
-	) => {
-		const headers: Record<string, string> = {};
-		new Headers(init?.headers).forEach((value, key) => {
-			headers[key] = value;
-		});
-		requests.push({ url: requestUrl(url), headers });
-		return Promise.resolve(new Response(JSON.stringify(payload), { status }));
-	}) as FetchFn;
-	return { fetchFn, requests };
+function mockUsage(t: TestContext, payload: unknown, init?: ResponseInit) {
+	const requests: {
+		url: string;
+		headers: Headers;
+		signal: RequestInit["signal"];
+	}[] = [];
+	let response = Response.json(payload, init);
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (url: RequestInfo | URL, options?: RequestInit) => {
+			requests.push({
+				url: requestUrl(url),
+				headers: new Headers(options?.headers),
+				signal: options?.signal,
+			});
+			return response;
+		},
+	);
+	return {
+		requests,
+		respond: (body: unknown, status = 200) => {
+			response = Response.json(body, { status });
+		},
+	};
 }
 
-void test("fetchCodexUsage maps purchased credits separately from reset cards", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchCodexUsage maps purchased credits separately from reset cards", async (t) => {
+	mockUsage(t, {
 		plan_type: "pro",
 		rate_limit: {
 			primary_window: {
@@ -96,7 +97,7 @@ void test("fetchCodexUsage maps purchased credits separately from reset cards", 
 			overage_limit_reached: false,
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession, fetchFn);
+	const usage = await fetchCodexUsage(codexSession);
 	assert.deepEqual(usage.credits, {
 		hasCredits: true,
 		unlimited: false,
@@ -105,29 +106,23 @@ void test("fetchCodexUsage maps purchased credits separately from reset cards", 
 	assert.equal(usage.windows?.[0]?.usedPercent, 100);
 });
 
-void test("fetchCodexUsage keeps a missing or unusable credits object undisclosed", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchCodexUsage keeps a missing or unusable credits object undisclosed", async (t) => {
+	const { respond } = mockUsage(t, {
 		plan_type: "plus",
 		credits: { balance: "not-a-number" },
 	});
-	assert.equal(
-		(await fetchCodexUsage(codexSession, fetchFn)).credits,
-		undefined,
-	);
-	const { fetchFn: absent } = fakeFetch({ plan_type: "plus" });
-	assert.equal(
-		(await fetchCodexUsage(codexSession, absent)).credits,
-		undefined,
-	);
-	const { fetchFn: unlimited } = fakeFetch({ credits: { unlimited: true } });
-	assert.deepEqual((await fetchCodexUsage(codexSession, unlimited)).credits, {
+	assert.equal((await fetchCodexUsage(codexSession)).credits, undefined);
+	respond({ plan_type: "plus" });
+	assert.equal((await fetchCodexUsage(codexSession)).credits, undefined);
+	respond({ credits: { unlimited: true } });
+	assert.deepEqual((await fetchCodexUsage(codexSession)).credits, {
 		hasCredits: true,
 		unlimited: true,
 	});
 });
 
-void test("fetchCodexUsage maps windows, plan, and reset timestamps", async () => {
-	const { fetchFn, requests } = fakeFetch({
+void test("fetchCodexUsage maps windows, plan, and reset timestamps", async (t) => {
+	const { requests } = mockUsage(t, {
 		plan_type: "plus",
 		rate_limit: {
 			primary_window: {
@@ -142,7 +137,8 @@ void test("fetchCodexUsage maps windows, plan, and reset timestamps", async () =
 			},
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession, fetchFn);
+	const { signal } = new AbortController();
+	const usage = await fetchCodexUsage(codexSession, signal);
 	assert.deepEqual(usage, {
 		supported: true,
 		plan: "plus",
@@ -164,13 +160,14 @@ void test("fetchCodexUsage maps windows, plan, and reset timestamps", async () =
 	assert.equal(requests.length, 1);
 	const [usageRequest] = requests;
 	assert.ok(usageRequest);
-	assert.match(usageRequest.url, /backend-api\/wham\/usage/);
-	assert.equal(usageRequest.headers["chatgpt-account-id"], "acct-1");
-	assert.equal(usageRequest.headers.authorization, "Bearer at");
+	assert.equal(usageRequest.signal, signal);
+	assert.equal(usageRequest.url, "https://chatgpt.com/backend-api/wham/usage");
+	assert.equal(usageRequest.headers.get("chatgpt-account-id"), "acct-1");
+	assert.equal(usageRequest.headers.get("authorization"), "Bearer at");
 });
 
-void test("fetchCodexResetCredits maps only available Codex reset credits", async () => {
-	const { fetchFn, requests } = fakeFetch({
+void test("fetchCodexResetCredits maps only available Codex reset credits", async (t) => {
+	const { requests } = mockUsage(t, {
 		credits: [
 			{
 				id: "credit-1",
@@ -189,7 +186,8 @@ void test("fetchCodexResetCredits maps only available Codex reset credits", asyn
 			},
 		],
 	});
-	const credits = await fetchCodexResetCredits(codexSession, fetchFn);
+	const { signal } = new AbortController();
+	const credits = await fetchCodexResetCredits(codexSession, signal);
 	assert.deepEqual(credits, [
 		{
 			id: "credit-1",
@@ -201,28 +199,32 @@ void test("fetchCodexResetCredits maps only available Codex reset credits", asyn
 	assert.equal(requests.length, 1);
 	const [creditsRequest] = requests;
 	assert.ok(creditsRequest);
-	assert.ok(creditsRequest.url.includes("/rate-limit-reset-credits"));
-	assert.equal(creditsRequest.headers.authorization, "Bearer at");
-	assert.equal(creditsRequest.headers["chatgpt-account-id"], "acct-1");
+	assert.equal(creditsRequest.signal, signal);
+	assert.equal(
+		creditsRequest.url,
+		"https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+	);
+	assert.equal(creditsRequest.headers.get("authorization"), "Bearer at");
+	assert.equal(creditsRequest.headers.get("chatgpt-account-id"), "acct-1");
 });
 
-void test("fetchCodexResetCredits reports malformed payloads and endpoint errors", async () => {
-	const { fetchFn } = fakeFetch({ available_count: 0 });
+void test("fetchCodexResetCredits reports malformed payloads and endpoint errors", async (t) => {
+	const { respond } = mockUsage(t, { available_count: 0 });
 	await assert.rejects(
-		fetchCodexResetCredits(codexSession, fetchFn),
+		fetchCodexResetCredits(codexSession),
 		/missing credits array/,
 	);
-	const { fetchFn: empty } = fakeFetch({ credits: [] });
-	assert.deepEqual(await fetchCodexResetCredits(codexSession, empty), []);
-	const { fetchFn: failing } = fakeFetch({ error: "nope" }, 500);
+	respond({ credits: [] });
+	assert.deepEqual(await fetchCodexResetCredits(codexSession), []);
+	respond({ error: "nope" }, 500);
 	await assert.rejects(
-		fetchCodexResetCredits(codexSession, failing),
+		fetchCodexResetCredits(codexSession),
 		/codex reset credits/,
 	);
 });
 
-void test("fetchCodexUsage classifies a weekly primary window by duration", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchCodexUsage classifies a weekly primary window by duration", async (t) => {
+	mockUsage(t, {
 		plan_type: "plus",
 		rate_limit: {
 			primary_window: {
@@ -232,7 +234,7 @@ void test("fetchCodexUsage classifies a weekly primary window by duration", asyn
 			},
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession, fetchFn);
+	const usage = await fetchCodexUsage(codexSession);
 	assert.deepEqual(usage.windows, [
 		{
 			kind: "weekly",
@@ -243,42 +245,42 @@ void test("fetchCodexUsage classifies a weekly primary window by duration", asyn
 	]);
 });
 
-void test("fetchCodexUsage maps unrecognized durations to other, not a fixed label", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchCodexUsage maps unrecognized durations to other, not a fixed label", async (t) => {
+	mockUsage(t, {
 		rate_limit: {
 			primary_window: { used_percent: 10, limit_window_seconds: 18000 },
 			secondary_window: { used_percent: 5, limit_window_seconds: 10800 },
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession, fetchFn);
+	const usage = await fetchCodexUsage(codexSession);
 	assert.deepEqual(usage.windows, [
 		{ kind: "session", usedPercent: 10, durationMs: 18000000 },
 		{ kind: "other", usedPercent: 5, durationMs: 10800000 },
 	]);
 });
 
-void test("fetchCodexUsage falls back to slot-based kind when duration is absent", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchCodexUsage falls back to slot-based kind when duration is absent", async (t) => {
+	mockUsage(t, {
 		rate_limit: {
 			primary_window: { used_percent: 10 },
 			secondary_window: { used_percent: 4 },
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession, fetchFn);
+	const usage = await fetchCodexUsage(codexSession);
 	assert.deepEqual(usage.windows, [
 		{ kind: "session", usedPercent: 10 },
 		{ kind: "weekly", usedPercent: 4 },
 	]);
 });
 
-void test("fetchCodexUsage falls back to reset_after_seconds and tolerates missing windows", async () => {
+void test("fetchCodexUsage falls back to reset_after_seconds and tolerates missing windows", async (t) => {
 	const before = Date.now();
-	const { fetchFn } = fakeFetch({
+	mockUsage(t, {
 		rate_limit: {
 			primary_window: { used_percent: 10, reset_after_seconds: 100 },
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession, fetchFn);
+	const usage = await fetchCodexUsage(codexSession);
 	assert.equal(usage.supported, true);
 	assert.equal(usage.plan, undefined);
 	assert.equal(usage.windows?.length, 1);
@@ -291,19 +293,20 @@ void test("fetchCodexUsage falls back to reset_after_seconds and tolerates missi
 	);
 });
 
-void test("fetchCodexUsage: non-2xx response throws", async () => {
-	const { fetchFn } = fakeFetch({ error: "nope" }, 500);
-	await assert.rejects(fetchCodexUsage(codexSession, fetchFn), /codex usage/);
+void test("fetchCodexUsage: non-2xx response throws", async (t) => {
+	mockUsage(t, { error: "nope" }, { status: 500 });
+	await assert.rejects(fetchCodexUsage(codexSession), /codex usage/);
 });
 
-void test("fetchClaudeUsage maps legacy buckets and skips null ones", async () => {
-	const { fetchFn, requests } = fakeFetch({
+void test("fetchClaudeUsage maps legacy buckets and skips null ones", async (t) => {
+	const { requests } = mockUsage(t, {
 		five_hour: { utilization: 6, resets_at: "2026-04-08T18:59:59Z" },
 		seven_day: { utilization: 35, resets_at: "2026-04-14T16:59:59Z" },
 		seven_day_opus: null,
 		seven_day_sonnet: { utilization: 21, resets_at: null },
 	});
-	const usage = await fetchClaudeUsage(claudeSession, fetchFn);
+	const { signal } = new AbortController();
+	const usage = await fetchClaudeUsage(claudeSession, signal);
 	assert.deepEqual(usage, {
 		supported: true,
 		windows: [
@@ -329,34 +332,24 @@ void test("fetchClaudeUsage maps legacy buckets and skips null ones", async () =
 	});
 	const [claudeRequest] = requests;
 	assert.ok(claudeRequest);
-	assert.equal(claudeRequest.headers["anthropic-beta"], "oauth-2025-04-20");
-	assert.equal(claudeRequest.headers.authorization, "Bearer at");
+	assert.equal(claudeRequest.signal, signal);
+	assert.equal(claudeRequest.url, "https://api.anthropic.com/api/oauth/usage");
+	assert.equal(claudeRequest.headers.get("anthropic-beta"), "oauth-2025-04-20");
+	assert.equal(claudeRequest.headers.get("authorization"), "Bearer at");
 });
 
-void test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)", async () => {
-	const fetchFn: FetchFn = ((
-		_url: string | URL | Request,
-		_init?: RequestInit,
-	) =>
-		Promise.resolve(
-			new Response(JSON.stringify({}), {
-				status: 429,
-				headers: { "retry-after": "462" },
-			}),
-		)) as FetchFn;
-	await assert.rejects(
-		fetchClaudeUsage(claudeSession, fetchFn),
-		(error: unknown) => {
-			assert.ok(error instanceof OAuthEndpointError);
-			assert.equal(error.status, 429);
-			assert.equal(error.retryAfterMs, 462_000);
-			return true;
-		},
-	);
+void test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)", async (t) => {
+	mockUsage(t, {}, { status: 429, headers: { "retry-after": "462" } });
+	await assert.rejects(fetchClaudeUsage(claudeSession), (error: unknown) => {
+		assert.ok(error instanceof OAuthEndpointError);
+		assert.equal(error.status, 429);
+		assert.equal(error.retryAfterMs, 462_000);
+		return true;
+	});
 });
 
-void test("fetchClaudeUsage prefers the modern limits array when present", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchClaudeUsage prefers the modern limits array when present", async (t) => {
+	mockUsage(t, {
 		five_hour: null,
 		seven_day: null,
 		limits: [
@@ -371,7 +364,7 @@ void test("fetchClaudeUsage prefers the modern limits array when present", async
 			{ kind: "weekly_scoped" },
 		],
 	});
-	const usage = await fetchClaudeUsage(claudeSession, fetchFn);
+	const usage = await fetchClaudeUsage(claudeSession);
 	assert.deepEqual(usage.windows, [
 		{
 			kind: "session",
@@ -394,8 +387,8 @@ void test("fetchClaudeUsage prefers the modern limits array when present", async
 	]);
 });
 
-void test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)", async () => {
-	const { fetchFn, requests } = fakeFetch({
+void test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)", async (t) => {
+	const { requests } = mockUsage(t, {
 		config: {
 			creditUsagePercent: 2,
 			currentPeriod: {
@@ -406,7 +399,8 @@ void test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)
 		},
 		subscriptionTier: "SuperGrok Heavy",
 	});
-	const usage = await fetchGrokUsage(grokSession, fetchFn);
+	const { signal } = new AbortController();
+	const usage = await fetchGrokUsage(grokSession, signal);
 	assert.deepEqual(usage, {
 		supported: true,
 		plan: "SuperGrok Heavy",
@@ -421,23 +415,24 @@ void test("fetchGrokUsage maps the credits-config shape (weekly percent + reset)
 	});
 	const [grokRequest] = requests;
 	assert.ok(grokRequest);
+	assert.equal(grokRequest.signal, signal);
 	assert.match(
 		grokRequest.url,
 		/cli-chat-proxy\.grok\.com\/v1\/billing\?format=credits/,
 	);
-	assert.equal(grokRequest.headers["x-xai-token-auth"], "xai-grok-cli");
-	assert.equal(grokRequest.headers.authorization, "Bearer at");
+	assert.equal(grokRequest.headers.get("x-xai-token-auth"), "xai-grok-cli");
+	assert.equal(grokRequest.headers.get("authorization"), "Bearer at");
 });
 
-void test("fetchGrokUsage derives the percent from the legacy cent-valued shape", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchGrokUsage derives the percent from the legacy cent-valued shape", async (t) => {
+	mockUsage(t, {
 		config: {
 			monthlyLimit: { val: 2000 },
 			used: { val: 500 },
 			billingPeriodEnd: "2026-09-01T00:00:00Z",
 		},
 	});
-	const usage = await fetchGrokUsage(grokSession, fetchFn);
+	const usage = await fetchGrokUsage(grokSession);
 	assert.deepEqual(usage.windows, [
 		{
 			kind: "other",
@@ -467,12 +462,12 @@ void test("grokTierName maps the JWT tier claim to display names", () => {
 	assert.equal(grokTierName("opaque-token"), undefined);
 });
 
-void test("fetchGrokUsage falls back to the access-token tier when billing omits subscriptionTier", async () => {
+void test("fetchGrokUsage falls back to the access-token tier when billing omits subscriptionTier", async (t) => {
 	const session: GrokSession = {
 		...grokSession,
 		accessToken: unsignedJwt({ tier: 5 }),
 	};
-	const { fetchFn } = fakeFetch({
+	mockUsage(t, {
 		config: {
 			creditUsagePercent: 2,
 			currentPeriod: {
@@ -481,20 +476,20 @@ void test("fetchGrokUsage falls back to the access-token tier when billing omits
 			},
 		},
 	});
-	const usage = await fetchGrokUsage(session, fetchFn);
+	const usage = await fetchGrokUsage(session);
 	assert.equal(usage.plan, "SuperGrok Heavy");
 });
 
-void test("fetchGrokUsage tolerates a null config and non-2xx responses", async () => {
-	const { fetchFn } = fakeFetch({ config: null });
-	const usage = await fetchGrokUsage(grokSession, fetchFn);
+void test("fetchGrokUsage tolerates a null config and non-2xx responses", async (t) => {
+	const { respond } = mockUsage(t, { config: null });
+	const usage = await fetchGrokUsage(grokSession);
 	assert.deepEqual(usage, { supported: true, windows: [] });
-	const { fetchFn: failing } = fakeFetch({ error: "nope" }, 403);
-	await assert.rejects(fetchGrokUsage(grokSession, failing), /grok billing/);
+	respond({ error: "nope" }, 403);
+	await assert.rejects(fetchGrokUsage(grokSession), /grok billing/);
 });
 
-void test("fetchGrokUsage extracts reset window when creditUsagePercent is absent but currentPeriod is present", async () => {
-	const { fetchFn } = fakeFetch({
+void test("fetchGrokUsage extracts reset window when creditUsagePercent is absent but currentPeriod is present", async (t) => {
+	mockUsage(t, {
 		config: {
 			currentPeriod: {
 				type: "USAGE_PERIOD_TYPE_WEEKLY",
@@ -502,7 +497,7 @@ void test("fetchGrokUsage extracts reset window when creditUsagePercent is absen
 			},
 		},
 	});
-	const usage = await fetchGrokUsage(grokSession, fetchFn);
+	const usage = await fetchGrokUsage(grokSession);
 	assert.ok(usage.windows);
 	assert.equal(usage.windows.length, 1);
 	assert.equal(usage.windows[0]?.kind, "weekly");

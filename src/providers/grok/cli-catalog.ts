@@ -1,6 +1,5 @@
 import { attributionHeaders, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -204,16 +203,14 @@ function grokCliModelMeta(entry: GrokCliWireModel): GrokCliModelMeta {
  * CLI カタログを取得し、モデル別のメタデータをモデル ID で引けるようにする
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
  * @returns モデル ID → 補足メタデータ
  */
 export async function fetchGrokCliCatalog(
 	session: GrokSession,
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<Map<string, GrokCliModelMeta>> {
-	const response = await fetchFn(GROK_CLI_MODELS_URL, {
+	const response = await proxiedFetch(GROK_CLI_MODELS_URL, {
 		headers: {
 			authorization: `Bearer ${session.accessToken}`,
 			"x-xai-token-auth": "xai-grok-cli",

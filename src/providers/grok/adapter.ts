@@ -98,7 +98,6 @@ export class GrokAdapter extends LlmAdapter {
 		const lastKnown = await this.catalogs.lastKnown(account);
 		return fetchGrokModels(
 			await this.options.tokens.session(account),
-			this.options.fetchFn,
 			this.options.onWarn,
 			lastKnown,
 			signal,

@@ -134,7 +134,6 @@ export class CopilotAdapter extends LlmAdapter {
 	): Promise<DiscoveredModel[]> {
 		return fetchCopilotModels(
 			await this.options.tokens.session(account),
-			this.options.fetchFn,
 			signal,
 		);
 	}
@@ -449,7 +448,7 @@ export class CopilotAdapter extends LlmAdapter {
 				maxOutputTokens,
 			);
 			if (response.status === 401) {
-				await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch, true);
+				await latestVsCodeVersion(true);
 				session = await this.options.tokens.session(account, true);
 				response = await this.request(
 					options,
@@ -536,10 +535,7 @@ export class CopilotAdapter extends LlmAdapter {
 					authorization: `Bearer ${session.accessToken}`,
 					accept: "text/event-stream",
 					"content-type": "application/json",
-					...copilotHeaders(
-						hasVision,
-						await latestVsCodeVersion(this.options.fetchFn ?? proxiedFetch),
-					),
+					...copilotHeaders(hasVision, await latestVsCodeVersion()),
 				},
 				body: JSON.stringify(body),
 				signal,

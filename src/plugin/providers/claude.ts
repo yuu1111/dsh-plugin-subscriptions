@@ -1,6 +1,5 @@
 import { refreshClaudeSynced } from "../../auth/claude-code-creds.js";
 import type { ClaudeSession, StoredSession } from "../../auth/session-types.js";
-import { proxiedFetch } from "../../core/http.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {
 	accountCatalogStore,
@@ -55,7 +54,7 @@ export function createClaudeProvider(runtime: Runtime): void {
 	runtime.claudeTokens = tokens;
 	accountTokens.set("claude", tokens as AccountTokenManager<StoredSession>);
 	usageFetchers.claude = async (account, signal) =>
-		fetchClaudeUsage(await tokens.session(account), proxiedFetch, signal, () =>
+		fetchClaudeUsage(await tokens.session(account), signal, () =>
 			claudeVersion.resolve(),
 		);
 	const adapter = new ClaudeAdapter({

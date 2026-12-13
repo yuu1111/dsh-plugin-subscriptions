@@ -91,7 +91,6 @@ export class CodexAdapter extends LlmAdapter {
 		signal?.throwIfAborted();
 		return fetchCodexModels(
 			await this.options.tokens.session(account),
-			this.options.fetchFn,
 			signal,
 			version,
 		);

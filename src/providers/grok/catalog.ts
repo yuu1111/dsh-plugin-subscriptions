@@ -1,6 +1,5 @@
 import { attributionHeaders, errorChain } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -92,7 +91,6 @@ function discoverChatModels(
  * これにより CLI カタログの一時的な障害で、セッションで選択済みの推論強度が失われることを防ぐ
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param fetchFn - fetch の実装（テストで差し替え可能）
  * @param onWarn - CLI カタログの取得に失敗したときの警告の通知先
  * @param previous - CLI カタログを取得できない場合や該当モデルがない場合に、補足情報の引き継ぎに使う直近のカタログ
  * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
@@ -100,7 +98,6 @@ function discoverChatModels(
  */
 export async function fetchGrokModels(
 	session: GrokSession,
-	fetchFn: FetchFn = proxiedFetch,
 	onWarn?: (message: string) => void,
 	previous?: readonly DiscoveredModel[],
 	signal?: AbortSignal,
@@ -110,7 +107,7 @@ export async function fetchGrokModels(
 			? undefined
 			: new Map(previous.map((model) => [model.id, model]));
 	const [response, cliCatalog] = await Promise.all([
-		fetchFn(GROK_MODELS_URL, {
+		proxiedFetch(GROK_MODELS_URL, {
 			headers: {
 				authorization: `Bearer ${session.accessToken}`,
 				accept: "application/json",
@@ -118,7 +115,7 @@ export async function fetchGrokModels(
 			},
 			...(signal === undefined ? {} : { signal }),
 		}),
-		fetchGrokCliCatalog(session, fetchFn, signal).catch((error: unknown) => {
+		fetchGrokCliCatalog(session, signal).catch((error: unknown) => {
 			if (isDiscoveryAborted(error, signal)) {
 				throw error;
 			}

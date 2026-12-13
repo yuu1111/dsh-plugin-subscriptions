@@ -42,15 +42,6 @@ const COMPLETED_SSE = `${[
 	.map((event) => `data: ${JSON.stringify(event)}\n\n`)
 	.join("")}data: [DONE]\n\n`;
 
-/**
- * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
- *
- * アダプターはプロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのはモデル検出だけである
- *
- * そのためストリームのテストではグローバルを差し替え、`finally` で元に戻す
- *
- * `node:test` は同じファイル内のテストを順番に実行するため、差し替え中に別のテストと競合しない
- */
 function recordingSseFetch(): {
 	calls: { url: string; body: Record<string, unknown> }[];
 	restore: () => void;

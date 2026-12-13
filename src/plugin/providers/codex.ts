@@ -1,5 +1,4 @@
 import type { CodexSession, StoredSession } from "../../auth/session-types.js";
-import { proxiedFetch } from "../../core/http.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {
 	accountCatalogStore,
@@ -56,13 +55,9 @@ export function createCodexProvider(runtime: Runtime): void {
 	accountTokens.set("codex", tokens as AccountTokenManager<StoredSession>);
 	usageFetchers.codex = async (account, signal) => {
 		const session = await tokens.session(account);
-		const usage = await fetchCodexUsage(session, proxiedFetch, signal);
+		const usage = await fetchCodexUsage(session, signal);
 		try {
-			const resetCredits = await fetchCodexResetCredits(
-				session,
-				proxiedFetch,
-				signal,
-			);
+			const resetCredits = await fetchCodexResetCredits(session, signal);
 			return { ...usage, resetCredits };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);

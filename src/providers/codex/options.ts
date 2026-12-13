@@ -1,6 +1,5 @@
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { CodexSession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import type { RateLimitWait } from "../../core/rate-limit.js";
 import type { AccountTokenManager } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
@@ -19,7 +18,6 @@ export interface CodexAdapterOptions {
 	pool?: () => PoolAdapter | undefined;
 	discovery: boolean;
 	onWarn?: (message: string) => void;
-	fetchFn?: FetchFn;
 	resolveAttachments?: () => AttachmentStore | undefined;
 	catalogStore?: CatalogPersistence;
 	onCatalogChanged?: () => void;
