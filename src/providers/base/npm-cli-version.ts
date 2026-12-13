@@ -1,4 +1,3 @@
-import type { FetchFn } from "../../core/async.js";
 import { defined } from "../../core/defined.js";
 import { proxiedFetch } from "../../core/http.js";
 
@@ -47,11 +46,7 @@ export interface CliVersion {
 export interface NpmCliVersionOptions {
 	url: string;
 	label: string;
-
 	floor: () => CliVersion;
-	fetchFn?: FetchFn;
-	now?: () => number;
-	timeoutMs?: number;
 }
 
 /**
@@ -64,15 +59,8 @@ export class NpmCliVersionCache {
 	private settled = false;
 	private expiresAt = 0;
 	private pending: Promise<string> | undefined;
-	private readonly fetchFn: FetchFn;
-	private readonly now: () => number;
-	private readonly timeoutMs: number;
 
-	constructor(private readonly options: NpmCliVersionOptions) {
-		this.fetchFn = options.fetchFn ?? proxiedFetch;
-		this.now = options.now ?? Date.now;
-		this.timeoutMs = options.timeoutMs ?? 5000;
-	}
+	constructor(private readonly options: NpmCliVersionOptions) {}
 
 	invalidate(): void {
 		this.expiresAt = 0;
@@ -82,7 +70,7 @@ export class NpmCliVersionCache {
 		if (this.pending !== undefined) {
 			return this.pending;
 		}
-		if (this.presented !== undefined && this.now() < this.expiresAt) {
+		if (this.presented !== undefined && Date.now() < this.expiresAt) {
 			return Promise.resolve(this.presented.version);
 		}
 		this.pending = this.refresh().finally(() => {
@@ -103,7 +91,7 @@ export class NpmCliVersionCache {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const lookup = async (): Promise<string> => {
-				const response = await this.fetchFn(url, {
+				const response = await proxiedFetch(url, {
 					headers: { accept: "application/json" },
 					redirect: "error",
 					signal: controller.signal,
@@ -125,15 +113,15 @@ export class NpmCliVersionCache {
 				timer = setTimeout(() => {
 					controller.abort();
 					reject(new Error(`${label} version lookup timed out`));
-				}, this.timeoutMs);
+				}, 5_000);
 			});
 			this.presented = {
 				version: await Promise.race([lookup(), timeout]),
 				source: "npm",
 			};
-			this.expiresAt = this.now() + 6 * 60 * 60_000;
+			this.expiresAt = Date.now() + 6 * 60 * 60_000;
 		} catch {
-			this.expiresAt = this.now() + 5 * 60_000;
+			this.expiresAt = Date.now() + 5 * 60_000;
 		} finally {
 			clearTimeout(timer);
 			this.settled = true;

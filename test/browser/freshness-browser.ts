@@ -271,7 +271,6 @@ try {
 			noop,
 			() => undefined,
 			{ codex: fetchUsage },
-			() => undefined,
 			scenario === "no-pool" ? undefined : tracker,
 		);
 		const fake = createFakeConnection();

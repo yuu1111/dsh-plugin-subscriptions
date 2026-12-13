@@ -164,7 +164,6 @@ export function apply(ctx: Context, config: Config): void {
 			authChanged,
 			resolveAttachments,
 			usageFetchers,
-			undefined,
 			runtime.poolUsage,
 			config.antigravity,
 			{

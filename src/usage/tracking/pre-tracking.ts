@@ -16,7 +16,6 @@ import {
 	readOptional,
 	readUsageMeta,
 	sleep,
-	type UsageFileSystem,
 	usageLock,
 	usageLockWaitMs,
 	writeAtomic,
@@ -85,10 +84,7 @@ export type PreTrackingStatus =
 export interface PreTrackingOptions {
 	trackingStartedAt: () => Promise<number | undefined>;
 	dir?: string;
-	fs?: UsageFileSystem;
-	now?: () => number;
 	onWarn?: (message: string) => void;
-	lockStaleMs?: number;
 }
 
 /**
@@ -110,20 +106,14 @@ export interface PreTrackingOptions {
  */
 export class PreTracking {
 	readonly dir: string;
-	private readonly fs: UsageFileSystem;
-	private readonly now: () => number;
 	private readonly warn: (message: string) => void;
-	private readonly lockStaleMs: number;
 	private readonly startedAt: () => Promise<number | undefined>;
 	private attached: AbortController | undefined;
 	private queue: Promise<void> = Promise.resolve();
 
 	constructor(options: PreTrackingOptions) {
 		this.dir = options.dir ?? dshHomePath(...USAGE_DIR_SEGMENTS);
-		this.fs = options.fs ?? nodeUsageFileSystem;
-		this.now = options.now ?? Date.now;
 		this.warn = options.onWarn ?? (() => undefined);
-		this.lockStaleMs = options.lockStaleMs ?? USAGE_LOCK_STALE_MS;
 		this.startedAt = options.trackingStartedAt;
 	}
 
@@ -146,7 +136,7 @@ export class PreTracking {
 				this.attached = undefined;
 			}
 			const bound = sleep(
-				USAGE_SHUTDOWN_LOCK_WAITS * usageLockWaitMs(this.lockStaleMs),
+				USAGE_SHUTDOWN_LOCK_WAITS * usageLockWaitMs(USAGE_LOCK_STALE_MS),
 			);
 			try {
 				const stopped = await Promise.race([
@@ -174,7 +164,9 @@ export class PreTracking {
 	}
 
 	async status(provider: TrackedProvider): Promise<PreTrackingStatus> {
-		const meta = await readUsageMeta(this.fs, this.dir).catch(() => undefined);
+		const meta = await readUsageMeta(nodeUsageFileSystem, this.dir).catch(
+			() => undefined,
+		);
 		if (meta?.clearedAt[provider] !== undefined) {
 			return { state: "cleared" };
 		}
@@ -197,7 +189,7 @@ export class PreTracking {
 	private async readTotal(
 		provider: TrackedProvider,
 	): Promise<PreTrackingTotal | undefined> {
-		const text = await readOptional(this.fs, this.path(provider));
+		const text = await readOptional(nodeUsageFileSystem, this.path(provider));
 		if (text === undefined) {
 			return undefined;
 		}
@@ -230,7 +222,7 @@ export class PreTracking {
 		if (trackingStartedAt === undefined || signal.aborted) {
 			return;
 		}
-		const meta = await readUsageMeta(this.fs, this.dir);
+		const meta = await readUsageMeta(nodeUsageFileSystem, this.dir);
 		if (meta === undefined || meta.trackingStartedAt !== trackingStartedAt) {
 			return;
 		}
@@ -291,19 +283,19 @@ export class PreTracking {
 		total: PreTrackingTotal,
 	): Promise<void> {
 		const release = await usageLock(
-			this.fs,
+			nodeUsageFileSystem,
 			this.dir,
 			provider,
-			this.now,
-			this.lockStaleMs,
-		).acquire(usageLockWaitMs(this.lockStaleMs));
+			Date.now,
+			USAGE_LOCK_STALE_MS,
+		).acquire(usageLockWaitMs(USAGE_LOCK_STALE_MS));
 		if (release === undefined) {
 			throw Object.assign(new Error(`the ${provider} usage lock is held`), {
 				code: FAILURE_REASON.lockHeld,
 			});
 		}
 		try {
-			const meta = await readUsageMeta(this.fs, this.dir);
+			const meta = await readUsageMeta(nodeUsageFileSystem, this.dir);
 			if (
 				meta === undefined ||
 				meta.trackingStartedAt !== total.trackingStartedAt ||
@@ -321,7 +313,7 @@ export class PreTracking {
 				days: total.days,
 			};
 			await writeAtomic(
-				this.fs,
+				nodeUsageFileSystem,
 				this.path(provider),
 				`${JSON.stringify(file, null, 2)}\n`,
 			);

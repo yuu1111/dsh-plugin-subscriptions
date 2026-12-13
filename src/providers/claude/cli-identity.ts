@@ -61,13 +61,10 @@ export function detectClaudeVersion(): string {
  * ローカルに古い CLI があっても、新しいモデルへのアクセスをエンドポイントがすでに拒む
  * バージョンに固定しない
  *
- * @param detect - ローカル CLI の検出関数（テストで差し替え可能）
  * @returns 提示するバージョンとその出どころ
  */
-export function claudeCliVersionFloor(
-	detect: () => string = detectClaudeVersion,
-): CliVersion {
-	const local = detect();
+export function claudeCliVersionFloor(): CliVersion {
+	const local = detectClaudeVersion();
 	return compareVersions(local, CLAUDE_CLI_FALLBACK_VERSION) > 0
 		? { version: local, source: "local" }
 		: { version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" };

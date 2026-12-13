@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, type TestContext, test } from "node:test";
+import { after, mock, type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import { accountKeyOf } from "../../src/auth/account-resolve.js";
@@ -86,29 +88,33 @@ async function inIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
 			authFilePath().startsWith(home),
 			"the session store resolves inside the temp home",
 		);
-		return run();
+		return withEnv("CLAUDE_CONFIG_DIR", home, run);
 	});
 }
 
-/**
- * この環境で macOS のキーチェーンから認証情報を取得できるかを判定する
- * 取得できる場合は `CLAUDE_CONFIG_DIR` のフィクスチャが読まれず、ファイルの解析を検証できないため、そのテストはスキップする
- */
-const keychainAnswers = ((): boolean => {
-	const saved = process.env.CLAUDE_CONFIG_DIR;
-	process.env.CLAUDE_CONFIG_DIR = tempDir("claude-probe-");
-	try {
-		return readClaudeCodeCredentials() !== undefined;
-	} finally {
-		restoreEnv("CLAUDE_CONFIG_DIR", saved);
-	}
-})();
+if (process.platform === "darwin") {
+	const security = mock.method(childProcess, "execFileSync", () => {
+		throw new Error("no keychain entry");
+	});
+	syncBuiltinESMExports();
+	after(() => {
+		security.mock.restore();
+		syncBuiltinESMExports();
+	});
+}
 
-const needsFileStore: { skip?: string } = keychainAnswers
-	? {
-			skip: "a Claude Code Keychain entry shadows the credentials file on this machine",
-		}
-	: {};
+function installCredentials(session: ClaudeSession): void {
+	const dir = defined(
+		process.env.CLAUDE_CONFIG_DIR,
+		"missing temporary Claude config directory",
+	);
+	assert.ok(TEMP_DIRS.includes(dir));
+	writeFileSync(
+		join(dir, ".credentials.json"),
+		JSON.stringify({ claudeAiOauth: session }),
+		{ mode: 0o600 },
+	);
+}
 
 const FAKE_SESSION: ClaudeSession = {
 	accessToken: "test-at",
@@ -129,10 +135,7 @@ const VALID_BLOB = JSON.stringify({
 /**
  * `login` と `status` の呼び出しに必要な、LLM や RPC に接続しないコントローラー
  */
-function makeController(
-	readClaudeCreds: () => ClaudeSession | undefined,
-	flows = new OAuthFlowManager(),
-) {
+function makeController(flows = new OAuthFlowManager()) {
 	class ObservedController extends SubscriptionsAuthController {
 		exchangeResult?: Promise<StoredSession>;
 
@@ -150,8 +153,6 @@ function makeController(
 		new DeviceFlowManager(),
 		noop,
 		() => undefined,
-		{},
-		readClaudeCreds,
 	);
 }
 
@@ -172,7 +173,6 @@ void test("status reports the CLI version a route presents, only where one is wi
 			noop,
 			() => undefined,
 			{},
-			() => undefined,
 			undefined,
 			{},
 			{ codex: async () => ({ version: "0.157.1", source: "npm" }) },
@@ -194,168 +194,140 @@ void test("Claude OAuth parameters match what Claude Code sends", () => {
 	);
 });
 
-void test(
-	"readClaudeCodeCredentials returns session from .credentials.json",
-	needsFileStore,
-	async () => {
-		await withEnv(
-			"CLAUDE_CONFIG_DIR",
-			credentialsDir("claude-creds-", VALID_BLOB),
-			() => {
-				const session = readClaudeCodeCredentials();
-				assert.ok(session !== undefined, "the credentials file is read");
-				assert.equal(session.accessToken, "test-access-token");
-				assert.equal(session.refreshToken, "test-refresh-token");
-				assert.equal(typeof session.expiresAt, "number");
-				return Promise.resolve();
-			},
-		);
-	},
-);
+void test("readClaudeCodeCredentials returns session from .credentials.json", async () => {
+	await withEnv(
+		"CLAUDE_CONFIG_DIR",
+		credentialsDir("claude-creds-", VALID_BLOB),
+		() => {
+			const session = readClaudeCodeCredentials();
+			assert.ok(session !== undefined, "the credentials file is read");
+			assert.equal(session.accessToken, "test-access-token");
+			assert.equal(session.refreshToken, "test-refresh-token");
+			assert.equal(typeof session.expiresAt, "number");
+			return Promise.resolve();
+		},
+	);
+});
 
-void test(
-	"readClaudeCodeCredentials returns undefined when no credentials file",
-	needsFileStore,
-	async () => {
-		await withEnv("CLAUDE_CONFIG_DIR", tempDir("claude-empty-"), () => {
+void test("readClaudeCodeCredentials returns undefined when no credentials file", async () => {
+	await withEnv("CLAUDE_CONFIG_DIR", tempDir("claude-empty-"), () => {
+		assert.equal(readClaudeCodeCredentials(), undefined);
+		return Promise.resolve();
+	});
+});
+
+void test("readClaudeCodeCredentials returns undefined for malformed JSON", async () => {
+	await withEnv(
+		"CLAUDE_CONFIG_DIR",
+		credentialsDir("claude-bad-", "{not valid json!!!"),
+		() => {
 			assert.equal(readClaudeCodeCredentials(), undefined);
 			return Promise.resolve();
-		});
-	},
-);
+		},
+	);
+});
 
-void test(
-	"readClaudeCodeCredentials returns undefined for malformed JSON",
-	needsFileStore,
-	async () => {
-		await withEnv(
-			"CLAUDE_CONFIG_DIR",
-			credentialsDir("claude-bad-", "{not valid json!!!"),
-			() => {
-				assert.equal(readClaudeCodeCredentials(), undefined);
-				return Promise.resolve();
-			},
-		);
-	},
-);
+void test("readClaudeCodeCredentials returns undefined for incomplete credentials", async () => {
+	const blob = JSON.stringify({
+		claudeAiOauth: { accessToken: "only-access" },
+	});
+	await withEnv(
+		"CLAUDE_CONFIG_DIR",
+		credentialsDir("claude-incomplete-", blob),
+		() => {
+			assert.equal(
+				readClaudeCodeCredentials(),
+				undefined,
+				"missing refreshToken/expiresAt = undefined",
+			);
+			return Promise.resolve();
+		},
+	);
+});
 
-void test(
-	"readClaudeCodeCredentials returns undefined for incomplete credentials",
-	needsFileStore,
-	async () => {
-		const blob = JSON.stringify({
-			claudeAiOauth: { accessToken: "only-access" },
-		});
-		await withEnv(
-			"CLAUDE_CONFIG_DIR",
-			credentialsDir("claude-incomplete-", blob),
-			() => {
-				assert.equal(
-					readClaudeCodeCredentials(),
-					undefined,
-					"missing refreshToken/expiresAt = undefined",
-				);
-				return Promise.resolve();
-			},
-		);
-	},
-);
+void test("readClaudeCodeCredentials returns undefined for EMPTY-string credentials", async () => {
+	const blob = JSON.stringify({
+		claudeAiOauth: {
+			accessToken: "",
+			refreshToken: "",
+			expiresAt: 0,
+			scopes: ["user:profile"],
+			subscriptionType: "pro",
+		},
+	});
+	await withEnv(
+		"CLAUDE_CONFIG_DIR",
+		credentialsDir("claude-empty-str-", blob),
+		() => {
+			assert.equal(
+				readClaudeCodeCredentials(),
+				undefined,
+				"empty tokens = undefined",
+			);
+			return Promise.resolve();
+		},
+	);
+});
 
-void test(
-	"readClaudeCodeCredentials returns undefined for EMPTY-string credentials",
-	needsFileStore,
-	async () => {
-		const blob = JSON.stringify({
-			claudeAiOauth: {
-				accessToken: "",
-				refreshToken: "",
-				expiresAt: 0,
-				scopes: ["user:profile"],
-				subscriptionType: "pro",
-			},
-		});
-		await withEnv(
-			"CLAUDE_CONFIG_DIR",
-			credentialsDir("claude-empty-str-", blob),
-			() => {
-				assert.equal(
-					readClaudeCodeCredentials(),
-					undefined,
-					"empty tokens = undefined",
-				);
-				return Promise.resolve();
-			},
-		);
-	},
-);
-
-void test(
-	"readClaudeCodeCredentials reads bare fields (no claudeAiOauth wrapper)",
-	needsFileStore,
-	async () => {
-		const blob = JSON.stringify({
-			accessToken: "bare-at",
-			refreshToken: "bare-rt",
-			expiresAt: Date.now() + 3600_000,
-		});
-		await withEnv(
-			"CLAUDE_CONFIG_DIR",
-			credentialsDir("claude-bare-", blob),
-			() => {
-				const session = readClaudeCodeCredentials();
-				assert.ok(session !== undefined, "bare fields are accepted too");
-				assert.equal(session.accessToken, "bare-at");
-				return Promise.resolve();
-			},
-		);
-	},
-);
+void test("readClaudeCodeCredentials reads bare fields (no claudeAiOauth wrapper)", async () => {
+	const blob = JSON.stringify({
+		accessToken: "bare-at",
+		refreshToken: "bare-rt",
+		expiresAt: Date.now() + 3600_000,
+	});
+	await withEnv(
+		"CLAUDE_CONFIG_DIR",
+		credentialsDir("claude-bare-", blob),
+		() => {
+			const session = readClaudeCodeCredentials();
+			assert.ok(session !== undefined, "bare fields are accepted too");
+			assert.equal(session.accessToken, "bare-at");
+			return Promise.resolve();
+		},
+	);
+});
 
 void test("login(claude): credentials found → instant import, session persisted", async () => {
 	await inIsolatedHome(async () => {
-		const controller = makeController(() => FAKE_SESSION);
+		installCredentials(FAKE_SESSION);
+		const controller = makeController();
 		const { authorizeUrl } = await controller.login("claude");
 		assert.equal(authorizeUrl, "", "the import path opens no browser");
 
-		assert.equal(
-			(await listAccounts("claude"))[0]?.session.accessToken,
-			FAKE_SESSION.accessToken,
-		);
+		const [saved] = await listAccounts("claude");
+		assert.equal(saved?.session.accessToken, FAKE_SESSION.accessToken);
+		assert.equal(saved?.session.keychainBound, true);
 		assert.equal((await controller.status("claude")).accounts.length, 1);
 	});
 });
 
-void test(
-	"login(claude): the shipped controller reads the credential store by default",
-	needsFileStore,
-	async () => {
-		await inIsolatedHome(async () => {
-			const dir = credentialsDir("claude-default-", VALID_BLOB);
-			await withEnv("CLAUDE_CONFIG_DIR", dir, async () => {
-				const controller = new SubscriptionsAuthController(
-					new OAuthFlowManager(),
-					new DeviceFlowManager(),
-					noop,
-					() => undefined,
-				);
-				const { authorizeUrl } = await controller.login("claude");
-				assert.equal(
-					authorizeUrl,
-					"",
-					"the default reader found the credentials file",
-				);
-				assert.equal(
-					(await listAccounts("claude"))[0]?.session.accessToken,
-					"test-access-token",
-				);
-			});
+void test("login(claude): the shipped controller reads the credential store by default", async () => {
+	await inIsolatedHome(async () => {
+		const dir = credentialsDir("claude-default-", VALID_BLOB);
+		await withEnv("CLAUDE_CONFIG_DIR", dir, async () => {
+			const controller = new SubscriptionsAuthController(
+				new OAuthFlowManager(),
+				new DeviceFlowManager(),
+				noop,
+				() => undefined,
+			);
+			const { authorizeUrl } = await controller.login("claude");
+			assert.equal(
+				authorizeUrl,
+				"",
+				"the default reader found the credentials file",
+			);
+			assert.equal(
+				(await listAccounts("claude"))[0]?.session.accessToken,
+				"test-access-token",
+			);
 		});
-	},
-);
+	});
+});
 
 void test("login(claude): credentials absent → OAuth fallback with Claude Code parameters", async () => {
 	await inIsolatedHome(async () => {
-		const controller = makeController(() => undefined);
+		const controller = makeController();
 		try {
 			const { authorizeUrl } = await controller.login("claude");
 			assert.ok(
@@ -427,7 +399,6 @@ void test("login(codex): status stays busy through the token exchange so the Set
 			() => persisted(),
 			() => undefined,
 			{},
-			() => undefined,
 			undefined,
 			{},
 			{
@@ -493,16 +464,15 @@ void test("login(codex): status stays busy through the token exchange so the Set
 
 void test("login(claude): a later import cancels the OAuth attempt left in flight", async () => {
 	await inIsolatedHome(async () => {
-		let credentials: ClaudeSession | undefined;
 		const flows = new OAuthFlowManager();
-		const controller = makeController(() => credentials, flows);
+		const controller = makeController(flows);
 
 		try {
 			const { authorizeUrl } = await controller.login("claude");
 			assert.ok(authorizeUrl.length > 0);
 			assert.equal(flows.isBusy("claude"), true, "an attempt is in flight");
 
-			credentials = FAKE_SESSION;
+			installCredentials(FAKE_SESSION);
 			const second = await controller.login("claude");
 
 			assert.equal(second.authorizeUrl, "", "the second click imports");
@@ -620,9 +590,8 @@ async function deliverCallback(
 
 void test("login(claude): an import beats a token exchange that is still running", async () => {
 	await inIsolatedHome(async () => {
-		let credentials: ClaudeSession | undefined;
 		const flows = new OAuthFlowManager();
-		const controller = makeController(() => credentials, flows);
+		const controller = makeController(flows);
 		const { authorizeUrl } = await controller.login("claude");
 		const held = await deliverCallback(authorizeUrl, "old-oauth");
 		try {
@@ -633,7 +602,7 @@ void test("login(claude): an import beats a token exchange that is still running
 			);
 			assert.equal((await controller.status("claude")).busy, false);
 
-			credentials = { ...FAKE_SESSION, accessToken: "imported-cli" };
+			installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
 			await controller.login("claude");
 			assert.equal(
 				(await listAccounts("claude"))[0]?.session.accessToken,
@@ -659,9 +628,8 @@ void test("login(claude): an import beats a token exchange that is still running
 
 void test("login(claude): an import beats a token exchange that then fails", async () => {
 	await inIsolatedHome(async () => {
-		let credentials: ClaudeSession | undefined;
 		const flows = new OAuthFlowManager();
-		const controller = makeController(() => credentials, flows);
+		const controller = makeController(flows);
 		const { authorizeUrl } = await controller.login("claude");
 		const held = await deliverCallback(
 			authorizeUrl,
@@ -669,7 +637,7 @@ void test("login(claude): an import beats a token exchange that then fails", asy
 			"network-failure",
 		);
 		try {
-			credentials = { ...FAKE_SESSION, accessToken: "imported-cli" };
+			installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
 			await controller.login("claude");
 
 			held.release();
@@ -699,7 +667,7 @@ void test("login(claude): an import beats a token exchange that then fails", asy
 void test("login(claude): a logout beats a token exchange that is still running", async () => {
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
-		const controller = makeController(() => undefined, flows);
+		const controller = makeController(flows);
 		const { authorizeUrl } = await controller.login("claude");
 		const held = await deliverCallback(authorizeUrl, "old-oauth");
 		try {
@@ -728,10 +696,8 @@ void test("login(claude): a logout beats a token exchange that is still running"
 
 void test("claude: an import and a logout fired together settle in call order", async () => {
 	await inIsolatedHome(async () => {
-		const controller = makeController(() => ({
-			...FAKE_SESSION,
-			accessToken: "imported-cli",
-		}));
+		installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
+		const controller = makeController();
 		const importing = controller.login("claude");
 		const loggingOut = controller.logout(
 			"claude",
@@ -846,7 +812,7 @@ void test("login(antigravity): no client configuration opens the Google PKCE aut
 	await inIsolatedHome(() =>
 		withEnv("ANTIGRAVITY_CLIENT_ID", "", () =>
 			withEnv("ANTIGRAVITY_CLIENT_SECRET", "", async () => {
-				const controller = makeController(() => undefined);
+				const controller = makeController();
 				try {
 					const { authorizeUrl } = await controller.login("antigravity");
 					const url = new URL(authorizeUrl);

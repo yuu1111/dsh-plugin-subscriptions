@@ -607,7 +607,6 @@ void test("usage(): delegates to the pool usage cache, which withholds retries t
 		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
-		undefined,
 		poolUsage,
 	);
 	await assert.rejects(
@@ -643,7 +642,6 @@ void test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, 
 		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
-		undefined,
 		poolUsage,
 	);
 	await controller.usage("codex", "a1", new AbortController().signal);
@@ -664,7 +662,6 @@ void test('usage(): a manual (forced) refresh is the "retry now" that clears the
 		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
-		undefined,
 		poolUsage,
 		{},
 		{},
@@ -696,7 +693,6 @@ void test("usage(): pool cache and RPC preserve reset credits and optional error
 		noop,
 		() => undefined,
 		{ codex: unreachableFetcher },
-		undefined,
 		tracker,
 	);
 	const signal = new AbortController().signal;

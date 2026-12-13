@@ -11,12 +11,10 @@ const STATUS_VERSION_WAIT_MS = 1000;
  * 2 回目以降はページ全体が `status` を待つため、更新を短時間だけ待ち、間に合わなければ前回の値を表示する
  *
  * @param cache - CLI バージョンのキャッシュ
- * @param waitMs - 再取得を待つ上限のミリ秒
  * @returns バージョンを返す関数
  */
 export function presentedVersion(
 	cache: Pick<NpmCliVersionCache, "resolve" | "current">,
-	waitMs = STATUS_VERSION_WAIT_MS,
 ): () => Promise<CliVersion | undefined> {
 	return async () => {
 		if (cache.current() === undefined) {
@@ -27,7 +25,7 @@ export function presentedVersion(
 		await Promise.race([
 			cache.resolve(),
 			new Promise<void>((resolve) => {
-				timer = setTimeout(resolve, waitMs);
+				timer = setTimeout(resolve, STATUS_VERSION_WAIT_MS);
 			}),
 		]).finally(() => {
 			clearTimeout(timer);

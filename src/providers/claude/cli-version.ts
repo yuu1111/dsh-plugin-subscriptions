@@ -1,4 +1,3 @@
-import type { FetchFn } from "../../core/async.js";
 import { NpmCliVersionCache } from "../base/npm-cli-version.js";
 import { claudeCliVersionFloor } from "./cli-identity.js";
 
@@ -18,19 +17,11 @@ export const CLAUDE_CLI_VERSION_URL =
  * バージョンはローカル CLI と同梱のフォールバック値のどちらも下回らない
  */
 export class ClaudeCliVersionCache extends NpmCliVersionCache {
-	constructor(
-		fetchFn?: FetchFn,
-		now?: () => number,
-		timeoutMs?: number,
-		detect?: () => string,
-	) {
+	constructor() {
 		super({
 			url: CLAUDE_CLI_VERSION_URL,
 			label: "Claude Code",
-			floor: () => claudeCliVersionFloor(detect),
-			...(fetchFn === undefined ? {} : { fetchFn }),
-			...(now === undefined ? {} : { now }),
-			...(timeoutMs === undefined ? {} : { timeoutMs }),
+			floor: claudeCliVersionFloor,
 		});
 	}
 }

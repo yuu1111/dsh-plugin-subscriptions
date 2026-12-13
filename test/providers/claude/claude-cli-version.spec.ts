@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { type TestContext, test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
@@ -47,36 +49,53 @@ function tokens(): AccountTokenManager<ClaudeSession> {
 	});
 }
 
-void test("Claude Code version floor is the newer of the local CLI and the bundled fallback", () => {
-	assert.deepEqual(
-		claudeCliVersionFloor(() => OLD_LOCAL),
-		{ version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" },
-	);
-	assert.deepEqual(
-		claudeCliVersionFloor(() => NEWER),
-		{ version: NEWER, source: "local" },
-	);
+function localCli(t: TestContext, version: () => string) {
+	const probe = t.mock.method(childProcess, "execFileSync", () => version());
+	syncBuiltinESMExports();
+	t.after(() => {
+		probe.mock.restore();
+		syncBuiltinESMExports();
+	});
+	return probe;
+}
+
+void test("Claude Code version floor is the newer of the local CLI and the bundled fallback", (t) => {
+	let version = OLD_LOCAL;
+	localCli(t, () => version);
+	assert.deepEqual(claudeCliVersionFloor(), {
+		version: CLAUDE_CLI_FALLBACK_VERSION,
+		source: "fallback",
+	});
+	version = NEWER;
+	assert.deepEqual(claudeCliVersionFloor(), {
+		version: NEWER,
+		source: "local",
+	});
 });
 
-void test("Claude Code version lookup reads npm latest without credentials and never goes below the floor", async () => {
-	let probes = 0;
-	const detect = () => {
-		probes++;
-		return OLD_LOCAL;
-	};
-	const cache = new ClaudeCliVersionCache(
-		async (url, init) => {
-			assert.equal(url, CLAUDE_CLI_VERSION_URL);
-			assert.deepEqual(init?.headers, { accept: "application/json" });
-			assert.equal(init?.redirect, "error");
-			return Response.json({ version: "2.1.999" });
-		},
-		undefined,
-		undefined,
-		detect,
+void test("Claude Code falls back when local version probes fail or return no version", (t) => {
+	let missing = true;
+	localCli(t, () => {
+		if (missing) {
+			throw new Error("CLI not installed");
+		}
+		return "unknown";
+	});
+	const fallback = { version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" };
+	assert.deepEqual(claudeCliVersionFloor(), fallback);
+	missing = false;
+	assert.deepEqual(claudeCliVersionFloor(), fallback);
+});
+
+void test("Claude Code version lookup reads npm latest without credentials and never goes below the floor", async (t) => {
+	let version = OLD_LOCAL;
+	const probe = localCli(t, () => version);
+	const registry = t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ version: "2.1.999" }),
 	);
+	const cache = new ClaudeCliVersionCache();
 	assert.equal(
-		probes,
+		probe.mock.callCount(),
 		0,
 		"the local CLI is probed lazily, not at construction",
 	);
@@ -85,24 +104,24 @@ void test("Claude Code version lookup reads npm latest without credentials and n
 		"2.1.999",
 		"2.1.999",
 	]);
-	assert.equal(probes, 1);
+	assert.equal(probe.mock.callCount(), 1);
+	assert.equal(registry.mock.callCount(), 1);
+	const request = registry.mock.calls[0];
+	assert.ok(request);
+	const [url, init] = request.arguments;
+	assert.equal(url, CLAUDE_CLI_VERSION_URL);
+	assert.deepEqual(init?.headers, { accept: "application/json" });
+	assert.equal(init?.redirect, "error");
 	assert.deepEqual(cache.current(), { version: "2.1.999", source: "npm" });
-
-	const local = new ClaudeCliVersionCache(
-		async () => Response.json({ version: "2.1.999" }),
-		undefined,
-		undefined,
-		() => NEWER,
-	);
+	version = NEWER;
+	const local = new ClaudeCliVersionCache();
 	assert.equal(await local.resolve(), NEWER);
 	assert.deepEqual(local.current(), { version: NEWER, source: "local" });
-
-	const offline = new ClaudeCliVersionCache(
+	version = OLD_LOCAL;
+	registry.mock.mockImplementation(
 		async () => new Response("", { status: 503 }),
-		undefined,
-		undefined,
-		detect,
 	);
+	const offline = new ClaudeCliVersionCache();
 	assert.equal(await offline.resolve(), CLAUDE_CLI_FALLBACK_VERSION);
 	assert.deepEqual(offline.current(), {
 		version: CLAUDE_CLI_FALLBACK_VERSION,
@@ -177,42 +196,45 @@ void test("Claude turns present the resolved Claude Code version", async () => {
 	}
 });
 
-void test("Settings waits out the first version lookup, but not a stalled refresh", async () => {
-	let calls = 0;
-	const cache = new ClaudeCliVersionCache(
-		() => {
-			calls++;
-			return calls === 1
-				? new Promise((resolve) =>
-						setTimeout(
-							() => resolve(Response.json({ version: "2.1.999" })),
-							50,
-						),
-					)
-				: new Promise(noop);
-		},
-		undefined,
-		200,
-		() => OLD_LOCAL,
+void test("Settings waits out the first version lookup, but not a stalled refresh", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	localCli(t, () => OLD_LOCAL);
+	const registry = t.mock.method(
+		globalThis,
+		"fetch",
+		() => new Promise<Response>(noop),
 	);
-	assert.deepEqual(await presentedVersion(cache, 5)(), {
-		version: "2.1.999",
-		source: "npm",
-	});
+	registry.mock.mockImplementationOnce(
+		() =>
+			new Promise<Response>((resolve) => {
+				setTimeout(() => resolve(Response.json({ version: "2.1.999" })), 1_500);
+			}),
+	);
+	const cache = new ClaudeCliVersionCache();
+	const read = presentedVersion(cache);
+	const first = read();
+	await t.waitFor(() => assert.equal(registry.mock.callCount(), 1));
+	t.mock.timers.tick(1_000);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	t.mock.timers.tick(500);
+	assert.deepEqual(await first, { version: "2.1.999", source: "npm" });
 	cache.invalidate();
-	const started = Date.now();
-	assert.deepEqual(await presentedVersion(cache, 20)(), {
-		version: "2.1.999",
-		source: "npm",
+	let returned = false;
+	const refresh = read().then((value) => {
+		returned = true;
+		return value;
 	});
-	assert.ok(Date.now() - started < 150);
-	const offline = new ClaudeCliVersionCache(
-		() => new Promise(noop),
-		undefined,
-		30,
-		() => OLD_LOCAL,
-	);
-	assert.deepEqual(await presentedVersion(offline, 5)(), {
+	t.mock.timers.tick(999);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	assert.equal(returned, false);
+	t.mock.timers.tick(1);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	assert.equal(returned, true);
+	assert.deepEqual(await refresh, { version: "2.1.999", source: "npm" });
+	const offline = presentedVersion(new ClaudeCliVersionCache())();
+	await t.waitFor(() => assert.equal(registry.mock.callCount(), 3));
+	t.mock.timers.tick(5_000);
+	assert.deepEqual(await offline, {
 		version: CLAUDE_CLI_FALLBACK_VERSION,
 		source: "fallback",
 	});

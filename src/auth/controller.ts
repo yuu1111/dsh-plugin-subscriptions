@@ -82,9 +82,6 @@ export class SubscriptionsAuthController implements AuthController {
 		) => void,
 		private readonly resolveAttachments: () => AttachmentStore | undefined,
 		private readonly usageFetchers: UsageFetchers = {},
-		private readonly readClaudeCreds: () =>
-			| ClaudeSession
-			| undefined = readClaudeCodeCredentials,
 		private readonly poolUsage?: PoolUsageTracker,
 		private readonly antigravityConfig: Config["antigravity"] = {},
 		private readonly clientVersions: Partial<
@@ -210,7 +207,7 @@ export class SubscriptionsAuthController implements AuthController {
 			);
 		}
 		if (provider === "claude" && method !== "oauth") {
-			const imported = this.readClaudeCreds();
+			const imported = readClaudeCodeCredentials();
 			if (imported !== undefined) {
 				this.claim("claude");
 				this.flows.pending("claude")?.cancel();
