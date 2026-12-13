@@ -3,9 +3,9 @@ import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../../../src/auth/session-types.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { GrokAdapter } from "../../../src/providers/grok/adapter.js";
 import { GROK_API_URL } from "../../../src/providers/grok/constants.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
@@ -15,34 +15,6 @@ const grokSession: GrokSession = {
 	expiresAt: Date.now() + 3_600_000,
 	tokenEndpoint: "https://auth.x.ai/token",
 };
-
-function memoryTokens(initial: GrokSession): AccountTokenManager<GrokSession> {
-	let stored: GrokSession | undefined = initial;
-	return new AccountTokenManager<GrokSession>({
-		provider: "grok",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					stored === undefined ? [] : [{ key: "acct", session: stored }],
-				),
-			get: () => Promise.resolve(stored),
-			save: (_account, session) => {
-				stored = session;
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored = undefined;
-				return Promise.resolve();
-			},
-		},
-	});
-}
 
 /**
  * テキスト項目 1 件と完了イベントだけを含む Responses の SSE ペイロード
@@ -129,7 +101,7 @@ function grokAdapter(): GrokAdapter {
 	return new GrokAdapter({
 		models: [{ id: "grok-4", name: "Grok 4" }],
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: false,
 	});
 }

@@ -12,7 +12,6 @@ import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../../src/auth/session-types.js";
 import { AntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import { poolKey } from "../../../src/providers/pool/family.js";
 import {
@@ -28,7 +27,7 @@ import {
 import type { AntigravityPart } from "../../../src/translate/antigravity/translate.js";
 import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
-import { noopAsync } from "../../support/noop.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { requestUrl } from "../../support/request-info.js";
 
 const PNG =
@@ -162,35 +161,20 @@ function adapter(
 	store: Store | undefined,
 	calls: string[] = [],
 ) {
-	const tokens = new AccountTokenManager<AntigravitySession>({
-		provider: "antigravity",
-		displayName: "fixture",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: async (value) => value,
-			isPermanent: () => false,
-		}),
-		io: {
-			list: async () =>
-				["alice", "bob"].map((key) => ({
-					key,
-					session: {
-						accessToken: key,
-						refreshToken: "fixture",
-						expiresAt: Date.now() + 3600000,
-						projectId: "fixture",
-					},
-				})),
-			get: async (key) => ({
-				accessToken: key ?? "alice",
-				refreshToken: "fixture",
-				expiresAt: Date.now() + 3600000,
-				projectId: "fixture",
-			}),
-			save: noopAsync,
-			remove: noopAsync,
-		},
-	});
+	const tokens = fixtureAccounts<AntigravitySession>(
+		"antigravity",
+		Object.fromEntries(
+			["alice", "bob"].map((key) => [
+				key,
+				{
+					accessToken: key,
+					refreshToken: "fixture",
+					expiresAt: Date.now() + 3600000,
+					projectId: "fixture",
+				},
+			]),
+		),
+	);
 	return new AntigravityAdapter({
 		models: [{ id: OPTIONS.model }],
 		discovery: false,

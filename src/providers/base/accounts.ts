@@ -135,21 +135,6 @@ export async function unionAccountCatalogs(
 }
 
 /**
- * {@link AccountTokenManager} が使うストアの入出力
- *
- * テスト時に差し替えられる
- *
- * @typeParam S - セッションの型
- */
-export interface AccountStoreIo<S> {
-	list(): Promise<AccountEntry<S>[]>;
-	get(account?: string): Promise<S | undefined>;
-	save(account: string, session: S): Promise<void>;
-	remove(account: string): Promise<void>;
-	resolve?(account: string): Promise<string>;
-}
-
-/**
  * アカウント別トークン管理の設定
  *
  * @typeParam S - セッションの型
@@ -164,7 +149,6 @@ export interface AccountTokenManagerOptions<S extends TimedSession> {
 		"load" | "save" | "remove" | "onRemoved" | "displayName"
 	>;
 	onAccountRemoved?: (account: string) => void;
-	io?: AccountStoreIo<S>;
 }
 
 /**
@@ -174,23 +158,11 @@ export interface AccountTokenManagerOptions<S extends TimedSession> {
  */
 export class AccountTokenManager<S extends TimedSession> {
 	private readonly managers = new Map<string, TokenManager<S>>();
-	private readonly io: AccountStoreIo<S>;
 
-	constructor(private readonly options: AccountTokenManagerOptions<S>) {
-		const provider = options.provider;
-		this.io = options.io ?? {
-			list: () => listAccounts(provider) as Promise<AccountEntry<S>[]>,
-			get: (account) =>
-				getAccountSession(provider, account) as Promise<S | undefined>,
-			save: (account, session) =>
-				saveAccountSession(provider, account, session as never),
-			remove: (account) => deleteAccountSession(provider, account),
-			resolve: (account) => resolveAccountKey(provider, account),
-		};
-	}
+	constructor(private readonly options: AccountTokenManagerOptions<S>) {}
 
 	list(): Promise<AccountEntry<S>[]> {
-		return this.io.list();
+		return listAccounts(this.options.provider) as Promise<AccountEntry<S>[]>;
 	}
 
 	async defaultAccount(): Promise<string | undefined> {
@@ -207,13 +179,14 @@ export class AccountTokenManager<S extends TimedSession> {
 	}
 
 	resolveAccount(account: string): Promise<string> {
-		return this.io.resolve?.(account) ?? Promise.resolve(account);
+		return resolveAccountKey(this.options.provider, account);
 	}
 
 	async peek(account?: string): Promise<S | undefined> {
-		return this.io.get(
+		return getAccountSession(
+			this.options.provider,
 			account === undefined ? undefined : await this.resolveAccount(account),
-		);
+		) as Promise<S | undefined>;
 	}
 
 	async hasSession(account?: string): Promise<boolean> {
@@ -223,14 +196,15 @@ export class AccountTokenManager<S extends TimedSession> {
 	tokensFor(account: string): TokenManager<S> {
 		let manager = this.managers.get(account);
 		if (manager === undefined) {
-			const io = this.io;
+			const { provider } = this.options;
 			let boundAccount = account;
 			manager = new TokenManager<S>({
 				displayName: this.options.displayName,
 				...this.options.makeOptions(account),
-				load: () => io.get(boundAccount),
+				load: () =>
+					getAccountSession(provider, boundAccount) as Promise<S | undefined>,
 				save: async (session) => {
-					await io.save(boundAccount, session);
+					await saveAccountSession(provider, boundAccount, session as never);
 					const canonical = await this.resolveAccount(boundAccount);
 					if (canonical !== boundAccount) {
 						this.managers.set(
@@ -243,7 +217,7 @@ export class AccountTokenManager<S extends TimedSession> {
 						boundAccount = canonical;
 					}
 				},
-				remove: () => io.remove(boundAccount),
+				remove: () => deleteAccountSession(provider, boundAccount),
 				onRemoved: () => {
 					this.options.onAccountRemoved?.(boundAccount);
 				},

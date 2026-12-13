@@ -10,7 +10,6 @@ import type {
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import * as plugin from "../../../src/index.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
@@ -23,6 +22,7 @@ import {
 	toAnthropicToolsDeferred,
 } from "../../../src/translate/anthropic/tools.js";
 import { claudeToolSearchStream } from "../../fixtures/claude-tool-search-stream.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { requestBody } from "../../support/request-info.js";
 
 const schema = (name: string, extra: Partial<ToolSchema> = {}): ToolSchema => ({
@@ -180,23 +180,6 @@ const session: ClaudeSession = {
 	scopes: "scope",
 };
 
-const tokens = (): AccountTokenManager<ClaudeSession> =>
-	new AccountTokenManager<ClaudeSession>({
-		provider: "claude",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (s) => Promise.resolve(s),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () => Promise.resolve([{ key: "acct", session }]),
-			get: () => Promise.resolve(session),
-			save: () => Promise.resolve(),
-			remove: () => Promise.resolve(),
-		},
-	});
-
 async function sentTools(
 	deferToolPatterns?: () => readonly string[],
 ): Promise<Record<string, unknown>[]> {
@@ -216,7 +199,7 @@ async function sentTools(
 		const adapter = new ClaudeAdapter({
 			models: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: tokens(),
+			tokens: fixtureAccounts("claude", { acct: session }),
 			discovery: false,
 			resolveCliVersion: async () => "2.1.999",
 			...(deferToolPatterns === undefined ? {} : { deferToolPatterns }),

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
-import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { CODEX_API_URL } from "../../src/providers/codex/constants.js";
 import { codexRequestBody } from "../../src/providers/codex/request.js";
@@ -11,8 +10,8 @@ import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { GROK_API_URL } from "../../src/providers/grok/constants.js";
 import { grokRequestBody } from "../../src/providers/grok/request.js";
 import { toResponsesInput } from "../../src/translate/openai/responses.js";
+import { fixtureAccounts } from "../support/accounts.js";
 import { drain as drainStream } from "../support/drain.js";
-import { noopAsync } from "../support/noop.js";
 import { requestBody, requestUrl } from "../support/request-info.js";
 
 function parseJsonObject(text: string): Record<string, unknown> {
@@ -160,21 +159,7 @@ for (const provider of ["codex", "grok"] as const) {
 			accountId: "synthetic-account",
 			tokenEndpoint: "https://example.invalid/token",
 		};
-		const tokens = new AccountTokenManager({
-			provider,
-			displayName: "Test",
-			makeOptions: () => ({
-				preemptMs: 0,
-				refresh: async () => session,
-				isPermanent: () => false,
-			}),
-			io: {
-				list: async () => [{ key: "acct", session }],
-				get: async () => session,
-				save: noopAsync,
-				remove: noopAsync,
-			},
-		});
+		const tokens = fixtureAccounts(provider, { acct: session });
 		const settings = {
 			models: [{ id: "test-model", name: "Test" }],
 			tokens,

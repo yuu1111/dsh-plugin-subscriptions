@@ -5,7 +5,6 @@ import type { GenerateOptions, Message } from "@deepseek-ai/dsh-llm";
 import { MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import {
 	CLAUDE_IMAGE_LIMIT,
@@ -20,6 +19,7 @@ import {
 	requiredImageOffloadCount,
 	resolveImages,
 } from "../../../src/translate/resolved.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { requestBody } from "../../support/request-info.js";
 
 const LIMIT = { maxEdge: 2000, maxBytes: 3_750_000 };
@@ -392,21 +392,7 @@ function claudeAdapter(
 		expiresAt: Date.now() + 3_600_000,
 		scopes: "scope",
 	};
-	const tokens = new AccountTokenManager<ClaudeSession>({
-		provider: "claude",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (s) => Promise.resolve(s),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () => Promise.resolve([{ key: "acct", session }]),
-			get: () => Promise.resolve(session),
-			save: () => Promise.resolve(),
-			remove: () => Promise.resolve(),
-		},
-	});
+	const tokens = fixtureAccounts("claude", { acct: session });
 	return new ClaudeAdapter({
 		models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
 		streamIdleTimeoutMs: 1000,

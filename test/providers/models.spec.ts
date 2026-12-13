@@ -14,7 +14,6 @@ import { withTimeout } from "../../src/core/async.js";
 import { noop } from "../../src/core/noop.js";
 import { oauthEndpointError } from "../../src/core/oauth-error.js";
 import { Config } from "../../src/index.js";
-import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import type {
 	CatalogPersistence,
 	CatalogSnapshot,
@@ -39,6 +38,7 @@ import {
 	resolveImages,
 	type TranslatableMessage,
 } from "../../src/translate/resolved.js";
+import { fixtureAccounts } from "../support/accounts.js";
 import { requestUrl } from "../support/request-info.js";
 
 const STATIC_CODEX = [{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" }];
@@ -83,7 +83,7 @@ void test("Codex context overrides clamp per account, restore defaults, and dist
 	const adapter = new CodexAdapter({
 		models: [],
 		discovery: true,
-		tokens: memoryAccounts(sessions),
+		tokens: fixtureAccounts("codex", sessions),
 		streamIdleTimeoutMs: 1000,
 		contextWindowOf: () => requested,
 		fetchFn: (async (_url, init) =>
@@ -142,7 +142,7 @@ void test("Codex provider budgets preserve saved context and static output overr
 	const adapter = new CodexAdapter({
 		models: [{ id: "static", contextWindow: 230000, maxTokens: 8192 }],
 		discovery: true,
-		tokens: memoryAccounts({ p: session }),
+		tokens: fixtureAccounts("codex", { p: session }),
 		streamIdleTimeoutMs: 1000,
 		defaultContextWindow: () => globalWindow,
 		defaultMaxTokens: () => globalOutput,
@@ -220,7 +220,7 @@ void test("Codex pool budgets intersect per-account limits and mixed-provider me
 	const codex = new CodexAdapter({
 		models: [],
 		discovery: true,
-		tokens: memoryAccounts({
+		tokens: fixtureAccounts("codex", {
 			pro: session,
 			plus: { ...session, accountId: "plus" },
 		}),
@@ -246,7 +246,7 @@ void test("Codex pool budgets intersect per-account limits and mixed-provider me
 	const claude = new ClaudeAdapter({
 		models: [{ id: "other", contextWindow: 250000, maxTokens: 16000 }],
 		discovery: false,
-		tokens: memoryAccounts({ pro: claudeSession }),
+		tokens: fixtureAccounts("claude", { pro: claudeSession }),
 		streamIdleTimeoutMs: 1000,
 	});
 	const pool = new PoolAdapter({
@@ -319,81 +319,6 @@ const copilotSession: CopilotSession = {
 };
 
 /**
- * 複数のセッションをメモリに保持する `AccountTokenManager`
- *
- * 最初に追加したセッションを既定にする
- */
-function memoryAccounts<
-	S extends { accessToken: string; refreshToken: string; expiresAt: number },
->(accounts: Record<string, S>): AccountTokenManager<S> {
-	const stored = new Map(Object.entries(accounts));
-	return new AccountTokenManager<S>({
-		provider: "codex",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					[...stored.entries()].map(([key, session]) => ({ key, session })),
-				),
-			get: (account) =>
-				Promise.resolve(
-					account === undefined
-						? stored.values().next().value
-						: stored.get(account),
-				),
-			save: (account, session) => {
-				stored.set(account, session);
-				return Promise.resolve();
-			},
-			remove: (account) => {
-				stored.delete(account);
-				return Promise.resolve();
-			},
-		},
-	});
-}
-
-/**
- * メモリ上のセッションを使う `AccountTokenManager`
- *
- * このテストではトークンを更新しない
- */
-function memoryTokens<
-	S extends { accessToken: string; refreshToken: string; expiresAt: number },
->(initial: S | undefined): AccountTokenManager<S> {
-	let stored = initial;
-	return new AccountTokenManager<S>({
-		provider: "codex",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					stored === undefined ? [] : [{ key: "acct", session: stored }],
-				),
-			get: () => Promise.resolve(stored),
-			save: (_account, session) => {
-				stored = session;
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored = undefined;
-				return Promise.resolve();
-			},
-		},
-	});
-}
-
-/**
  * 指定された JSON を返し、実行回数を記録する fetch の実装
  */
 function fakeFetch(
@@ -418,7 +343,10 @@ function codexAdapter(overrides: {
 	return new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(overrides.session),
+		tokens: fixtureAccounts<CodexSession>(
+			"codex",
+			overrides.session ? { acct: overrides.session } : {},
+		),
 		discovery: overrides.discovery ?? true,
 		...(overrides.fetchFn === undefined ? {} : { fetchFn: overrides.fetchFn }),
 		...(overrides.warnings === undefined
@@ -472,14 +400,14 @@ void test("listModels returns [] when logged out (codex, claude, grok)", async (
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens<ClaudeSession>(undefined),
+		tokens: fixtureAccounts<ClaudeSession>("claude", {}),
 		discovery: false,
 	});
 	assert.deepEqual(await claude.listModels("claude"), []);
 	const grok = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens<GrokSession>(undefined),
+		tokens: fixtureAccounts<GrokSession>("grok", {}),
 		discovery: true,
 		fetchFn: fakeFetch({ data: [{ id: "grok-9" }] }).fetchFn,
 	});
@@ -537,7 +465,7 @@ void test("codex catalog refresh invalidates all accounts and preserves configur
 		resolveClientVersion: async () => {
 			throw new Error("explicit version must bypass lookup");
 		},
-		tokens: memoryAccounts({
+		tokens: fixtureAccounts("codex", {
 			first: codexSession,
 			second: { ...codexSession, accountId: "second" },
 		}),
@@ -582,7 +510,7 @@ void test("codex adapter uses the automatic compatibility version for catalog re
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
 		discovery: true,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		resolveClientVersion: async () => {
 			lookups++;
 			return "0.155.0";
@@ -696,7 +624,7 @@ void test("a configured default cannot invent a reasoning block for claude", asy
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: false,
 		defaultEffortOf: () => "high",
 	});
@@ -707,7 +635,7 @@ void test("a configured default cannot invent a reasoning block for claude", asy
 	const plain = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: false,
 	});
 	assert.equal(
@@ -753,7 +681,7 @@ void test("grok discovery maps the data array", async () => {
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn,
 	});
@@ -786,7 +714,7 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: fakeFetch(payload).fetchFn,
 		contextWindowOf: () => requested,
@@ -836,7 +764,7 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 });
 
 void test("grok contextLimits and resolveOwnModel scope lookups to the named account", async () => {
-	const tokens = memoryAccounts<GrokSession>({
+	const tokens = fixtureAccounts<GrokSession>("grok", {
 		alice: {
 			...grokSession,
 			accessToken: "tok-alice",
@@ -896,7 +824,7 @@ void test("claude logged in returns the static catalog", async () => {
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: false,
 	});
 	const models = await claude.listModels("claude");
@@ -960,7 +888,7 @@ void test("claude resolveModel serves discovered limits for models newer than th
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: true,
 		fetchFn: fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
 	});
@@ -988,7 +916,7 @@ void test("claude configured output cap may lower but never exceed the discovere
 	const claude = new ClaudeAdapter({
 		models: configured,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: true,
 		fetchFn: fakeFetch(CLAUDE_MODELS_PAYLOAD).fetchFn,
 	});
@@ -1580,7 +1508,7 @@ void test("modalities: codex and claude declare image input; grok gates text-onl
 	const claude = new ClaudeAdapter({
 		models: STATIC_CLAUDE,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: false,
 	});
 	assert.deepEqual((await claude.listModels("claude"))[0]?.inputModalities, [
@@ -1595,7 +1523,7 @@ void test("modalities: codex and claude declare image input; grok gates text-onl
 			{ id: "grok-embedding-1" },
 		],
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: false,
 	});
 	const grokModels = await grok.listModels("grok");
@@ -1616,7 +1544,7 @@ void test("modalities: config entry inputModalities win over the provider defaul
 	const adapter = new CodexAdapter({
 		models: [{ id: "gpt-5.1-codex", inputModalities: ["text"] }],
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: false,
 	});
 	assert.deepEqual((await adapter.listModels("codex"))[0]?.inputModalities, [
@@ -1642,7 +1570,7 @@ void test("grok discovery drops generation and embedding models", async () => {
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn,
 	});
@@ -1723,7 +1651,7 @@ void test("grok discovery merges CLI-catalog reasoning metadata by model id", as
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch(),
 	});
@@ -1759,7 +1687,7 @@ void test("grok discovery orders CLI efforts weakest-first and keeps unknown ids
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch({
 			data: [
@@ -1804,7 +1732,7 @@ void test("grok discovery survives a CLI catalog failure with a warning", async 
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch({ error: "boom" }, 500),
 		onWarn: (message) => warnings.push(message),
@@ -1846,7 +1774,7 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog fails"
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch({ error: "boom" }, 500),
 		onWarn: (message) => warnings.push(message),
@@ -1891,7 +1819,7 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog omits 
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch({
 			data: GROK_CLI_PAYLOAD.data.filter((entry) => entry.id === "grok-4.5"),
@@ -1925,7 +1853,7 @@ void test("grok entries without reasoning support expose no efforts", async () =
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch(cliPayload),
 	});
@@ -2074,7 +2002,7 @@ void test("grok resolveModel on a cold cache fetches the catalog itself", async 
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch(),
 	});
@@ -2108,7 +2036,7 @@ void test("grok resolveModel falls back to the persisted catalog when discovery 
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: failing,
 		catalogStore: store,
@@ -2126,7 +2054,7 @@ void test("grok resolveModel survives discovery failure with no persisted catalo
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: failing,
 	});
@@ -2140,7 +2068,7 @@ void test("grok discovery writes the fetched catalog through to the store", asyn
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn: grokDualFetch(),
 		catalogStore: store,
@@ -2186,7 +2114,7 @@ void test("grok scheduled discovery retries a 401 after a forced refresh before 
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn,
 		catalogStore: store,
@@ -2230,7 +2158,7 @@ void test("grok scheduled discovery invalidates the catalog after a 401 that sur
 	const adapter = new GrokAdapter({
 		models: STATIC_GROK,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: true,
 		fetchFn,
 		catalogStore: store,
@@ -2272,7 +2200,10 @@ function copilotAdapter(overrides: {
 	return new CopilotAdapter({
 		models: STATIC_COPILOT,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(overrides.session),
+		tokens: fixtureAccounts<CopilotSession>(
+			"copilot",
+			overrides.session ? { acct: overrides.session } : {},
+		),
 		discovery: overrides.discovery ?? true,
 		...(overrides.fetchFn === undefined ? {} : { fetchFn: overrides.fetchFn }),
 		...(overrides.warnings === undefined
@@ -2531,7 +2462,7 @@ void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens
 			{ id: "claude-sonnet-5.5", maxTokens: 12_000 },
 		],
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(copilotSession),
+		tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 		discovery: true,
 		fetchFn: fakeFetch(payload).fetchFn,
 	});
@@ -2625,7 +2556,7 @@ void test("a member adapter keeps catalog rows and delegates pooled / extra ids"
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: false,
 		pool: () => fakePool as never,
 	});
@@ -2707,7 +2638,7 @@ void test("listModels keeps a healthy account catalog when the default account i
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryAccounts({ expired, good }),
+		tokens: fixtureAccounts("codex", { expired, good }),
 		discovery: true,
 		fetchFn,
 	});
@@ -2781,7 +2712,7 @@ void test("listModels orders the account union by catalog priority", async () =>
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryAccounts({ plus, pro }),
+		tokens: fixtureAccounts("codex", { plus, pro }),
 		discovery: true,
 		fetchFn,
 	});
@@ -2843,7 +2774,7 @@ void test("resolveModel and Speed use a non-default account catalog for a model 
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryAccounts({ plus, pro }),
+		tokens: fixtureAccounts("codex", { plus, pro }),
 		discovery: true,
 		fetchFn,
 	});
@@ -2893,7 +2824,7 @@ void test("listModels sits out a hanging non-default account instead of blocking
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryAccounts({ plus, max }),
+		tokens: fixtureAccounts("codex", { plus, max }),
 		discovery: true,
 		fetchFn,
 	});
@@ -2913,7 +2844,7 @@ void test("clearAccountCatalog drops a non-default account cache so the next lis
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryAccounts({ plus, max }),
+		tokens: fixtureAccounts("codex", { plus, max }),
 		discovery: true,
 		fetchFn,
 	});
@@ -3000,7 +2931,7 @@ void test("codex discovery failure serves the last discovered catalog instead of
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: true,
 		fetchFn,
 		catalogStore: memoryCatalogStore(STALE_CODEX_SNAPSHOT),
@@ -3035,7 +2966,7 @@ void test("codex hides an account whose token is rejected again after a forced r
 	const adapter = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: true,
 		fetchFn,
 		catalogStore: store,
@@ -3068,16 +2999,26 @@ void test("codex persists a non-default account catalog and reads it back when d
 		stores.set(account, store);
 		return store;
 	};
+	const accounts = {
+		acct: codexSession,
+		other: { ...codexSession, accountId: "other", accessToken: "other-token" },
+	};
+	let sent: Headers | undefined;
 	const live = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", accounts),
 		discovery: true,
-		fetchFn: fakeFetch(CODEX_MODELS_PAYLOAD).fetchFn,
+		fetchFn: async (_url, init) => {
+			sent = new Headers(init?.headers);
+			return Response.json(CODEX_MODELS_PAYLOAD);
+		},
 		catalogStore: memoryCatalogStore(),
 		accountCatalogStore: storeFor,
 	});
 	const discovered = await live.listOwnModels("codex", "other");
+	assert.equal(sent?.get("chatgpt-account-id"), "other");
+	assert.equal(sent?.get("authorization"), "Bearer other-token");
 	assert.ok(discovered.length > 0);
 	assert.deepEqual(
 		stores
@@ -3101,7 +3042,7 @@ void test("codex persists a non-default account catalog and reads it back when d
 	const restarted = new CodexAdapter({
 		models: STATIC_CODEX,
 		streamIdleTimeoutMs: 1000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", accounts),
 		discovery: true,
 		fetchFn: fakeFetch({ error: "boom" }, 500).fetchFn,
 		catalogStore: memoryCatalogStore(),

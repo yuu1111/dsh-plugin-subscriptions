@@ -4,12 +4,10 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { accountKeyOf } from "../../src/auth/account-resolve.js";
 import type {
@@ -28,6 +26,7 @@ import { authFilePath, loadStore } from "../../src/auth/store-read.js";
 import { defined } from "../../src/core/defined.js";
 import { isRecord } from "../../src/core/is-record.js";
 import { AccountTokenManager } from "../../src/providers/base/accounts.js";
+import { accountHome } from "../support/accounts.js";
 
 function readStoreFile(path: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -35,21 +34,8 @@ function readStoreFile(path: string): Record<string, unknown> {
 	return parsed;
 }
 
-const TEMP_DIRS: string[] = [];
-
-after(() => {
-	for (const dir of TEMP_DIRS) {
-		rmSync(dir, { recursive: true, force: true });
-	}
-});
-
-/**
- * このファイルのテスト終了時に削除する一時ディレクトリ内の保存先
- */
 function storePath(): string {
-	const dir = mkdtempSync(join(tmpdir(), "store-spec-"));
-	TEMP_DIRS.push(dir);
-	return join(dir, "auth.json");
+	return join(mkdtempSync(join(accountHome(), "store-")), "auth.json");
 }
 
 const CODEX: CodexSession = {
@@ -234,7 +220,7 @@ void test("Codex email fallback upgrades to user identity on re-login and refres
 });
 
 void test("rekeyed Codex manager survives last-account logout and canonical re-login", async () => {
-	const path = storePath();
+	accountHome();
 	const emailSession = {
 		...CODEX,
 		emailAddress: "alice@example.com",
@@ -246,11 +232,9 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 		emailAddress: emailSession.emailAddress,
 	};
 	const userKey = accountKeyOf("codex", upgraded);
-	await saveAccountSession("codex", emailKey, emailSession, path);
+	await saveAccountSession("codex", emailKey, emailSession);
 	let refreshes = 0;
 	let revoked = false;
-	const saved: string[] = [];
-	const removed: string[] = [];
 	const notified: string[] = [];
 	const tokens = new AccountTokenManager<CodexSession>({
 		provider: "codex",
@@ -270,44 +254,33 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 		onAccountRemoved: (account) => {
 			notified.push(account);
 		},
-		io: {
-			list: () => listAccounts("codex", path),
-			get: (account) => getAccountSession("codex", account, path),
-			save: async (account, value) => {
-				saved.push(account);
-				await saveAccountSession("codex", account, value, path);
-			},
-			remove: async (account) => {
-				removed.push(account);
-				await deleteAccountSession("codex", account, path);
-			},
-			resolve: (account) => resolveAccountKey("codex", account, path),
-		},
 	});
 	const originalManager = tokens.tokensFor(emailKey);
 	await tokens.session();
+	assert.equal(
+		(await getAccountSession("codex", userKey))?.accessToken,
+		"refreshed-1",
+	);
 	assert.equal(refreshes, 1);
 	assert.equal(
 		tokens.tokensFor(userKey),
 		originalManager,
 		"rekey preserves the manager and its refresh lock",
 	);
-	assert.equal(await resolveAccountKey("codex", emailKey, path), userKey);
+	assert.equal(await resolveAccountKey("codex", emailKey), userKey);
 
-	await deleteAccountSession("codex", userKey, path);
+	await deleteAccountSession("codex", userKey);
 	assert.equal(
-		(await loadStore(path)).codex,
+		(await loadStore()).codex,
 		undefined,
 		"last logout removes provider and aliases",
 	);
-	await saveAccountSession(
-		"codex",
-		userKey,
-		{ ...upgraded, accessToken: "fresh-login" },
-		path,
-	);
-	assert.equal((await listAccounts("codex", path)).length, 1);
-	assert.equal(await getAccountSession("codex", emailKey, path), undefined);
+	await saveAccountSession("codex", userKey, {
+		...upgraded,
+		accessToken: "fresh-login",
+	});
+	assert.equal((await listAccounts("codex")).length, 1);
+	assert.equal(await getAccountSession("codex", emailKey), undefined);
 	assert.equal((await tokens.session()).accessToken, "fresh-login");
 	assert.equal((await originalManager.peek())?.accessToken, "fresh-login");
 
@@ -321,8 +294,8 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 	);
 	assert.equal(refreshes, 2);
 	assert.deepEqual(
-		saved,
-		[emailKey, userKey],
+		await listAccounts("codex"),
+		[{ key: userKey, session: { ...upgraded, accessToken: "refreshed-2" } }],
 		"subsequent saves use the current identity",
 	);
 
@@ -332,9 +305,8 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "INVALID_CREDENTIAL",
 	);
-	assert.deepEqual(removed, [userKey]);
 	assert.deepEqual(notified, [userKey]);
-	assert.deepEqual(await listAccounts("codex", path), []);
+	assert.deepEqual(await listAccounts("codex"), []);
 });
 
 void test("reading a Codex store preserves distinct entries even when their identities collide", async () => {
@@ -487,7 +459,7 @@ void test("the first account is the default; deleting it shifts the badge", asyn
 });
 
 void test("an old router auth file is neither loaded nor moved", async () => {
-	const home = dirname(storePath());
+	const home = accountHome();
 	const oldPath = join(home, "plugins", "router", "auth.json");
 	const currentPath = join(home, "plugins", "subscriptions", "auth.json");
 	const account = accountKeyOf("claude", CLAUDE);
@@ -497,20 +469,10 @@ void test("an old router auth file is neither loaded nor moved", async () => {
 	mkdirSync(dirname(oldPath), { recursive: true });
 	writeFileSync(oldPath, saved, { mode: 0o600 });
 
-	const previousHome = process.env.DSH_HOME;
-	process.env.DSH_HOME = home;
-	try {
-		assert.equal(authFilePath(), currentPath);
-		assert.deepEqual(await listAccounts("claude"), []);
-		assert.equal(readFileSync(oldPath, "utf8"), saved);
-		assert.equal(existsSync(currentPath), false);
-	} finally {
-		if (previousHome === undefined) {
-			delete process.env.DSH_HOME;
-		} else {
-			process.env.DSH_HOME = previousHome;
-		}
-	}
+	assert.equal(authFilePath(), currentPath);
+	assert.deepEqual(await listAccounts("claude"), []);
+	assert.equal(readFileSync(oldPath, "utf8"), saved);
+	assert.equal(existsSync(currentPath), false);
 });
 
 void test("a single-account auth entry is rejected without overwriting credentials", async () => {

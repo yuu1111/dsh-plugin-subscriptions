@@ -6,7 +6,6 @@ import type { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import type { ToolDefinition, ToolExecution } from "@deepseek-ai/dsh-tools";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { CodexSession, GrokSession } from "../auth/session-types.js";
-import type { FetchFn } from "../core/async.js";
 import { proxiedFetch } from "../core/http.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
 import { codexRateLimitReset } from "../providers/codex/errors.js";
@@ -44,8 +43,6 @@ export interface ImageGenerateToolOptions {
 	) => boolean;
 	codexTokens?: AccountTokenManager<CodexSession>;
 	grokTokens?: AccountTokenManager<GrokSession>;
-	fetchFn?: FetchFn;
-	imagesDir?: string;
 	resolveAttachments?: () => AttachmentStore | undefined;
 	resolveLlm?: () => LlmRuntime | undefined;
 }
@@ -128,7 +125,6 @@ interface ImageRequestContext {
 	options: ImageGenerateToolOptions;
 	imagePool: ImageAccountPool;
 	exec: ToolExecution;
-	fetchFn: FetchFn;
 }
 
 /**
@@ -192,7 +188,7 @@ function requestCodexImage(
 	tokens: AccountTokenManager<CodexSession>,
 	context: ImageRequestContext,
 ): Promise<Response> {
-	const { args, references, imagePool, exec, fetchFn } = context;
+	const { args, references, imagePool, exec } = context;
 	return imagePool.request({
 		provider: "codex",
 		tokens,
@@ -200,25 +196,28 @@ function requestCodexImage(
 		owner: exec.agent?.session,
 		rateLimitReset: codexRateLimitReset,
 		send: (session) =>
-			fetchFn(references === undefined ? IMAGE_GENERATE_URL : IMAGE_EDIT_URL, {
-				method: "POST",
-				headers: {
-					authorization: `Bearer ${session.accessToken}`,
-					"chatgpt-account-id": session.accountId,
-					originator: "codex_cli_rs",
-					"content-type": "application/json",
-					accept: "application/json",
+			proxiedFetch(
+				references === undefined ? IMAGE_GENERATE_URL : IMAGE_EDIT_URL,
+				{
+					method: "POST",
+					headers: {
+						authorization: `Bearer ${session.accessToken}`,
+						"chatgpt-account-id": session.accountId,
+						originator: "codex_cli_rs",
+						"content-type": "application/json",
+						accept: "application/json",
+					},
+					body: JSON.stringify({
+						...buildImageGenerateBody(args),
+						...(references === undefined
+							? {}
+							: {
+									images: references.map((image_url) => ({ image_url })),
+								}),
+					}),
+					signal: exec.signal,
 				},
-				body: JSON.stringify({
-					...buildImageGenerateBody(args),
-					...(references === undefined
-						? {}
-						: {
-								images: references.map((image_url) => ({ image_url })),
-							}),
-				}),
-				signal: exec.signal,
-			}),
+			),
 	});
 }
 
@@ -233,7 +232,7 @@ function requestGrokImage(
 	tokens: AccountTokenManager<GrokSession>,
 	context: ImageRequestContext,
 ): Promise<Response> {
-	const { args, references, imagePool, exec, fetchFn } = context;
+	const { args, references, imagePool, exec } = context;
 	return imagePool.request({
 		provider: "grok",
 		tokens,
@@ -241,7 +240,7 @@ function requestGrokImage(
 		owner: exec.agent?.session,
 		rateLimitReset: grokRateLimitReset,
 		send: (session) =>
-			fetchFn(
+			proxiedFetch(
 				references === undefined
 					? GROK_IMAGE_GENERATE_URL
 					: GROK_IMAGE_EDIT_URL,
@@ -290,13 +289,12 @@ async function failWithoutProvider(
  * 生成画像をファイルへ書き出す
  *
  * @param images - 生成画像
- * @param directory - 保存先ディレクトリ
  * @returns 保存したファイルのパスとメディアタイプ
  */
 async function saveGeneratedImages(
 	images: readonly GeneratedImage[],
-	directory: string,
 ): Promise<{ path: string; mediaType: GeneratedImageMediaType }[]> {
+	const directory = imagesDirectory();
 	await mkdir(directory, { recursive: true });
 	const saved: { path: string; mediaType: GeneratedImageMediaType }[] = [];
 	for (const [index, image] of images.entries()) {
@@ -356,7 +354,7 @@ async function attachGeneratedImages(
 /**
  * `image_generate` のツール定義を組み立てる
  *
- * @param options - Codex セッションの取得元、fetch の実装、画像の保存先ディレクトリ
+ * @param options - 画像生成ツールの依存関係
  * @returns `ctx.tools` に登録するツール
  */
 export function createImageGenerateTool(
@@ -485,13 +483,9 @@ export function createImageGenerateTool(
 				options,
 				imagePool,
 				exec,
-				fetchFn: options.fetchFn ?? proxiedFetch,
 			});
 			const images = parseImageGenerateResponse(await response.json());
-			const saved = await saveGeneratedImages(
-				images,
-				options.imagesDir ?? imagesDirectory(),
-			);
+			const saved = await saveGeneratedImages(images);
 			const refs = await attachGeneratedImages(images, saved, options, exec);
 			const revisedPrompt = images.find(
 				(image) => image.revisedPrompt !== undefined,

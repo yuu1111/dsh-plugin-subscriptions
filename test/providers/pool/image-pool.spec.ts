@@ -1,50 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
+import { deleteAccountSession } from "../../../src/auth/store.js";
 import { codexRateLimitReset } from "../../../src/providers/codex/errors.js";
 import { ImageAccountPool } from "../../../src/providers/pool/image.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 
 function fixture() {
-	const entries = ["first", "second"].map((key) => ({
-		key,
-		session: {
-			accessToken: key,
-			refreshToken: key,
-			expiresAt: Date.now() + 3600000,
-		},
-	}));
+	const entries = Object.fromEntries(
+		["first", "second"].map((key) => [
+			key,
+			{
+				accountId: key,
+				accessToken: key,
+				refreshToken: key,
+				expiresAt: Date.now() + 3600000,
+			},
+		]),
+	);
 	let refreshes = 0;
-	const tokens = new AccountTokenManager({
-		provider: "codex",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: async (session) => {
-				refreshes++;
-				return { ...session, accessToken: `${session.accessToken}-fresh` };
-			},
-			isPermanent: () => false,
-		}),
-		io: {
-			list: async () => entries,
-			get: async (key) =>
-				entries.find((e) => e.key === (key ?? entries[0]?.key))?.session,
-			save: async (key, session) => {
-				const entry = entries.find((e) => e.key === key);
-				if (entry) {
-					entry.session = session;
-				}
-			},
-			remove: async (key) => {
-				const index = entries.findIndex((e) => e.key === key);
-				if (index >= 0) {
-					entries.splice(index, 1);
-				}
-			},
-		},
+	const tokens = fixtureAccounts("codex", entries, async (session) => {
+		refreshes++;
+		return { ...session, accessToken: `${session.accessToken}-fresh` };
 	});
-	return { tokens, entries, refreshes: () => refreshes };
+	return { tokens, refreshes: () => refreshes };
 }
 
 const signal = new AbortController().signal;
@@ -201,7 +180,7 @@ void test("image pool: transport failures and cancellation do not switch account
 });
 
 void test("image pool: disabled pooling uses only default; removed sticky accounts are not reused", async () => {
-	const { tokens, entries } = fixture();
+	const { tokens } = fixture();
 	let attempts = 0;
 	await assert.rejects(() =>
 		new ImageAccountPool({ enabled: false }).request({
@@ -231,13 +210,13 @@ void test("image pool: disabled pooling uses only default; removed sticky accoun
 		},
 	};
 	await pool.request(options);
-	entries.shift();
+	await deleteAccountSession("codex", "first");
 	await pool.request(options);
 	assert.deepEqual(tried, ["first", "second"]);
 });
 
 void test("image pool: independent provider cooldowns; empty account list has login hint", async () => {
-	const { tokens, entries } = fixture();
+	const { tokens } = fixture();
 	const pool = new ImageAccountPool();
 	await assert.rejects(() =>
 		pool.request({
@@ -260,7 +239,8 @@ void test("image pool: independent provider cooldowns; empty account list has lo
 		).ok,
 		true,
 	);
-	entries.splice(0);
+	await deleteAccountSession("codex", "first");
+	await deleteAccountSession("codex", "second");
 	await assert.rejects(
 		() =>
 			pool.request({

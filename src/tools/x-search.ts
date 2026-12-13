@@ -1,7 +1,6 @@
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { GrokSession } from "../auth/session-types.js";
-import type { FetchFn } from "../core/async.js";
 import { httpLlmError } from "../core/errors.js";
 import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
@@ -27,7 +26,6 @@ const MAX_HANDLES = 10;
  */
 export interface XSearchToolOptions {
 	tokens: AccountTokenManager<GrokSession>;
-	fetchFn?: FetchFn;
 }
 
 /**
@@ -224,7 +222,7 @@ function truncate(text: string, max = 60): string {
 /**
  * `x_search` のツール定義を組み立てる
  *
- * @param options - Grok セッションの取得元と fetch の実装
+ * @param options - Grok セッションの取得元
  * @returns `ctx.tools` に登録するツール
  */
 export function createXSearchTool(options: XSearchToolOptions): ToolDefinition {
@@ -325,7 +323,7 @@ export function createXSearchTool(options: XSearchToolOptions): ToolDefinition {
 		async execute(args, exec) {
 			const request = buildXSearchRequest(args);
 			const session = await options.tokens.session();
-			const response = await (options.fetchFn ?? proxiedFetch)(X_SEARCH_URL, {
+			const response = await proxiedFetch(X_SEARCH_URL, {
 				method: "POST",
 				headers: {
 					authorization: `Bearer ${session.accessToken}`,

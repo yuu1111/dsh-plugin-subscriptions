@@ -5,9 +5,9 @@ import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import { isRecord } from "../../../src/core/is-record.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import type { PromptCacheTtl } from "../../../src/translate/anthropic/cache.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { requestBody } from "../../support/request-info.js";
 
 const session: ClaudeSession = {
@@ -16,24 +16,6 @@ const session: ClaudeSession = {
 	expiresAt: Date.now() + 3_600_000,
 	scopes: "scope",
 };
-
-function tokens(): AccountTokenManager<ClaudeSession> {
-	return new AccountTokenManager<ClaudeSession>({
-		provider: "claude",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (s) => Promise.resolve(s),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () => Promise.resolve([{ key: "acct", session }]),
-			get: () => Promise.resolve(session),
-			save: () => Promise.resolve(),
-			remove: () => Promise.resolve(),
-		},
-	});
-}
 
 type SentBody = {
 	system: Record<string, unknown>[];
@@ -93,7 +75,7 @@ async function sentBody(
 		const adapter = new ClaudeAdapter({
 			models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: tokens(),
+			tokens: fixtureAccounts("claude", { acct: session }),
 			discovery: false,
 			resolveCliVersion: async () => "2.1.999",
 			...(promptCacheTtl === undefined ? {} : { promptCacheTtl }),

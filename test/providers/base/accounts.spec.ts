@@ -1,95 +1,77 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import type { AccountEntry } from "../../../src/auth/session-types.js";
-import { defined } from "../../../src/core/defined.js";
-import type { ProviderId } from "../../../src/core/provider-id.js";
+import { accountKeyOf } from "../../../src/auth/account-resolve.js";
+import type {
+	ClaudeSession,
+	CodexSession,
+} from "../../../src/auth/session-types.js";
+import {
+	getAccountSession,
+	listAccounts,
+	saveAccountSession,
+} from "../../../src/auth/store.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
+import { accountHome } from "../../support/accounts.js";
 
-interface TestSession {
-	accessToken: string;
-	refreshToken: string;
-	expiresAt: number;
-}
-
-function session(accessToken: string, expiresInMs = 3_600_000): TestSession {
+function session(
+	accountId: string,
+	accessToken: string,
+	expiresInMs = 3_600_000,
+): CodexSession {
 	return {
+		accountId,
 		accessToken,
 		refreshToken: `${accessToken}-rt`,
 		expiresAt: Date.now() + expiresInMs,
 	};
 }
 
-/**
- * 複数アカウントをメモリに保持し、`refresh` の呼び出しをアカウントごとに数えるストア
- */
-function harness(
-	options: {
-		accounts?: Record<string, TestSession>;
-		refresh?: (account: string, session: TestSession) => Promise<TestSession>;
-		permanent?: (account: string, error: unknown) => boolean;
-	} = {},
+async function harness(
+	accounts: CodexSession[] = [],
+	refresh: (current: CodexSession) => Promise<CodexSession> = (current) =>
+		Promise.resolve({
+			...current,
+			accessToken: `${current.accessToken}-new`,
+			expiresAt: Date.now() + 3_600_000,
+		}),
 ) {
-	const stored = new Map<string, TestSession>(
-		Object.entries(options.accounts ?? {}),
-	);
-	const removed: string[] = [];
+	accountHome();
+	for (const account of accounts) {
+		await saveAccountSession("codex", account.accountId, account);
+	}
 	const notified: string[] = [];
 	const refreshes: string[] = [];
-	const tokens = new AccountTokenManager<TestSession>({
-		provider: "codex" as ProviderId,
-		displayName: "Test",
+	const tokens = new AccountTokenManager<CodexSession>({
+		provider: "codex",
+		displayName: "Codex",
 		makeOptions: (account) => ({
 			preemptMs: 60_000,
-			refresh: async (current) => {
+			refresh: (current) => {
 				refreshes.push(account);
-				const next = await (
-					options.refresh ?? (() => Promise.resolve(current))
-				)(account, current);
-				return next;
+				return refresh(current);
 			},
-			isPermanent: (error) => options.permanent?.(account, error) ?? false,
+			isPermanent: (error) =>
+				error instanceof Error && error.message === "invalid_grant",
 		}),
 		onAccountRemoved: (account) => {
 			notified.push(account);
 		},
-		io: {
-			list: () =>
-				Promise.resolve(
-					[...stored.entries()].map(
-						([key, s]) => ({ key, session: s }) as AccountEntry<TestSession>,
-					),
-				),
-			get: (account) =>
-				Promise.resolve(
-					account === undefined
-						? stored.values().next().value
-						: stored.get(account),
-				),
-			save: (account, s) => {
-				stored.set(account, s);
-				return Promise.resolve();
-			},
-			remove: (account) => {
-				stored.delete(account);
-				removed.push(account);
-				return Promise.resolve();
-			},
-		},
 	});
-	return { tokens, stored, removed, notified, refreshes };
+	return { tokens, notified, refreshes };
 }
 
 void test("session() without an account serves the default (first) account", async () => {
-	const { tokens } = harness({
-		accounts: { a1: session("at-1"), a2: session("at-2") },
-	});
+	const { tokens } = await harness([
+		session("a1", "at-1"),
+		session("a2", "at-2"),
+	]);
 	assert.equal((await tokens.session()).accessToken, "at-1");
 	assert.equal((await tokens.session("a2")).accessToken, "at-2");
 });
 
 void test("session() with no accounts throws MISSING_CREDENTIAL", async () => {
-	const { tokens } = harness();
+	const { tokens } = await harness();
 	await assert.rejects(
 		tokens.session(),
 		(error: unknown) =>
@@ -97,151 +79,138 @@ void test("session() with no accounts throws MISSING_CREDENTIAL", async () => {
 	);
 });
 
-void test("concurrent refreshes of one account coalesce; accounts refresh independently", async () => {
-	let calls = 0;
-	const { tokens, refreshes } = harness({
-		accounts: {
-			a1: session("at-1", 1000),
-			a2: session("at-2", 1000),
+void test("concurrent refreshes of one account coalesce; accounts refresh independently", async (t) => {
+	const gate = Promise.withResolvers<void>();
+	const { tokens, refreshes } = await harness(
+		[session("a1", "at-1", 1000), session("a2", "at-2", 1000)],
+		async (current) => {
+			if (current.accountId === "a1") {
+				await gate.promise;
+			}
+			return session(current.accountId, `${current.accessToken}-new`);
 		},
-		refresh: async (_account, current) => {
-			calls += 1;
-			await new Promise((resolve) => setTimeout(resolve, 10));
-			return {
-				...current,
-				accessToken: `${current.accessToken}-new`,
-				expiresAt: Date.now() + 3_600_000,
-			};
-		},
-	});
-	const [s1, s2, s3] = await Promise.all([
-		tokens.session("a1"),
-		tokens.session("a1"),
-		tokens.session("a2"),
-	]);
+	);
+	const calls = t.mock.method(tokens.tokensFor("a1"), "session");
+	const pending = Promise.all([tokens.session("a1"), tokens.session("a1")]);
+	const s3 = await tokens.session("a2");
+	try {
+		await t.waitFor(() => {
+			assert.equal(calls.mock.callCount(), 2);
+			assert.ok(refreshes.includes("a1"));
+		});
+		assert.equal((await tokens.peek("a1"))?.accessToken, "at-1");
+	} finally {
+		gate.resolve();
+	}
+	const [s1, s2] = await pending;
 	assert.equal(s1.accessToken, "at-1-new");
 	assert.equal(s2.accessToken, "at-1-new");
 	assert.equal(s3.accessToken, "at-2-new");
-	assert.equal(calls, 2, "one refresh per account, not per call");
 	assert.deepEqual(refreshes.sort(), ["a1", "a2"]);
+
+	assert.equal(
+		(await getAccountSession("codex", "a1"))?.accessToken,
+		"at-1-new",
+	);
+	assert.equal(
+		(await getAccountSession("codex", "a2"))?.accessToken,
+		"at-2-new",
+	);
 });
 
-void test("legacy and canonical keys share one in-flight refresh", async () => {
-	const expired = session("old", 1000);
-	const stored = new Map<string, TestSession>([["canonical", expired]]);
-	let calls = 0;
-	const tokens = new AccountTokenManager<TestSession>({
-		provider: "codex",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 60_000,
-			refresh: async (current) => {
-				calls += 1;
-				await new Promise((resolve) => setTimeout(resolve, 10));
-				return {
-					...current,
-					accessToken: "new",
-					expiresAt: Date.now() + 3_600_000,
-				};
-			},
-			isPermanent: () => true,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve([
-					{
-						key: "canonical",
-						session: defined(
-							stored.get("canonical"),
-							"stored.get('canonical') is missing",
-						),
-					},
-				]),
-			get: (key) =>
-				Promise.resolve(
-					stored.get(key === "legacy" ? "canonical" : (key ?? "canonical")),
-				),
-			save: (_key, value) => {
-				stored.set("canonical", value);
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored.delete("canonical");
-				return Promise.resolve();
-			},
-			resolve: (key) => Promise.resolve(key === "legacy" ? "canonical" : key),
-		},
+void test("legacy and canonical keys share one in-flight refresh", async (t) => {
+	const expired = {
+		...session("workspace", "old", -1),
+		emailAddress: "alice@example.com",
+	};
+	const canonicalKey = accountKeyOf("codex", expired);
+	const gate = Promise.withResolvers<void>();
+	const { tokens, refreshes } = await harness([expired], async (current) => {
+		await gate.promise;
+		return {
+			...current,
+			accessToken: `${current.accessToken}-new`,
+			expiresAt: Date.now() + 3600000,
+		};
 	});
-	const [legacy, canonical, defaultSession] = await Promise.all([
-		tokens.session("legacy"),
-		tokens.session("canonical"),
+	await saveAccountSession("codex", canonicalKey, expired);
+	const calls = t.mock.method(tokens.tokensFor(canonicalKey), "session");
+	const pending = Promise.all([
+		tokens.session("workspace"),
+		tokens.session(canonicalKey),
 		tokens.session(),
 	]);
-	assert.equal(calls, 1);
+	try {
+		await t.waitFor(() => {
+			assert.equal(calls.mock.callCount(), 3);
+			assert.deepEqual(refreshes, [canonicalKey]);
+		});
+	} finally {
+		gate.resolve();
+	}
+	const [legacy, canonical, defaultSession] = await pending;
+	assert.deepEqual(refreshes, [canonicalKey]);
 	assert.deepEqual(
 		[legacy.accessToken, canonical.accessToken, defaultSession.accessToken],
-		["new", "new", "new"],
+		["old-new", "old-new", "old-new"],
 	);
-	assert.equal(stored.has("canonical"), true);
+	assert.deepEqual(
+		(await listAccounts("codex")).map(({ key }) => key),
+		[canonicalKey],
+	);
 });
 
 void test("a permanent refresh failure removes only that account and notifies once", async () => {
-	const { tokens, stored, removed, notified } = harness({
-		accounts: { a1: session("at-1", 1000), a2: session("at-2") },
-		refresh: () => Promise.reject(new Error("invalid_grant")),
-		permanent: () => true,
-	});
+	const sibling = session("a2", "at-2");
+	const { tokens, notified } = await harness(
+		[session("a1", "at-1", 1000), sibling],
+		() => Promise.reject(new Error("invalid_grant")),
+	);
 	await assert.rejects(
 		tokens.session("a1"),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "INVALID_CREDENTIAL",
 	);
-	assert.deepEqual(removed, ["a1"]);
 	assert.deepEqual(notified, ["a1"]);
-	assert.equal(stored.has("a1"), false);
-	assert.equal(stored.has("a2"), true, "the sibling account is untouched");
+	assert.deepEqual(await listAccounts("codex"), [
+		{ key: "a2", session: sibling },
+	]);
 	assert.equal((await tokens.session("a2")).accessToken, "at-2");
 });
 
-void test("makeOptions receives the account key (per-account refresh wiring)", async () => {
-	const seen: string[] = [];
-	const stored = new Map<string, TestSession>([["a1", session("at-1", 1000)]]);
-	const tokens = new AccountTokenManager<TestSession>({
-		provider: "claude",
-		displayName: "Test",
-		makeOptions: (account) => {
-			seen.push(account);
-			return {
-				preemptMs: 60_000,
-				refresh: (current) =>
-					Promise.resolve({ ...current, expiresAt: Date.now() + 3_600_000 }),
-				isPermanent: () => false,
-			};
-		},
-		io: {
-			list: () =>
-				Promise.resolve(
-					[...stored.entries()].map(([key, s]) => ({ key, session: s })),
-				),
-			get: (account) =>
-				Promise.resolve(
-					account === undefined ? undefined : stored.get(account),
-				),
-			save: (account, s) => {
-				stored.set(account, s);
-				return Promise.resolve();
-			},
-			remove: () => Promise.resolve(),
-		},
+void test("Claude refresh uses the selected account key", async () => {
+	accountHome();
+	const emailAddress = "alice@example.com";
+	await saveAccountSession("claude", emailAddress, {
+		emailAddress,
+		accessToken: "old",
+		refreshToken: "rt",
+		expiresAt: 0,
+		scopes: "user:inference",
 	});
-	await tokens.session("a1");
-	assert.deepEqual(seen, ["a1"]);
+	const tokens = new AccountTokenManager<ClaudeSession>({
+		provider: "claude",
+		displayName: "Claude",
+		makeOptions: (account) => ({
+			preemptMs: 60_000,
+			refresh: (current) =>
+				Promise.resolve({
+					...current,
+					accessToken: `new-${account}`,
+					expiresAt: Date.now() + 3_600_000,
+				}),
+			isPermanent: () => false,
+		}),
+	});
+	await tokens.session(emailAddress);
+	assert.equal(
+		(await getAccountSession("claude", emailAddress))?.accessToken,
+		"new-alice@example.com",
+	);
 });
 
 void test("peek and hasSession read without refreshing", async () => {
-	const { tokens, refreshes } = harness({
-		accounts: { a1: session("at-1", 1000) },
-	});
+	const { tokens, refreshes } = await harness([session("a1", "at-1", 1000)]);
 	assert.equal((await tokens.peek("a1"))?.accessToken, "at-1");
 	assert.equal(await tokens.hasSession("a1"), true);
 	assert.equal(await tokens.hasSession("nobody"), false);
@@ -249,43 +218,28 @@ void test("peek and hasSession read without refreshing", async () => {
 });
 
 void test("a permanent refresh failure keeps a session that a concurrent re-login just saved", async () => {
-	let reject!: (error: Error) => void;
-	const gate = new Promise<TestSession>((_, fail) => {
-		reject = fail;
-	});
-	const { tokens, stored, removed, notified } = harness({
-		accounts: { a1: session("stale", -1) },
-		refresh: () => gate,
-		permanent: (_account, error) =>
-			error instanceof Error && error.message === "invalid_grant",
-	});
-	const pending = tokens.session("a1");
-	await new Promise((resolve) => setTimeout(resolve, 10));
-	stored.set("a1", session("fresh-login"));
-	reject(new Error("invalid_grant"));
-	assert.equal(
-		(await pending).accessToken,
-		"fresh-login",
-		"the re-login is served, not deleted",
+	const login = session("a1", "fresh-login");
+	const { tokens, notified } = await harness(
+		[session("a1", "stale", -1)],
+		async () => {
+			await saveAccountSession("codex", "a1", login);
+			throw new Error("invalid_grant");
+		},
 	);
-	assert.deepEqual(removed, []);
+	assert.deepEqual(await tokens.session("a1"), login);
 	assert.deepEqual(notified, []);
-	assert.equal(stored.get("a1")?.accessToken, "fresh-login");
+	assert.deepEqual(await getAccountSession("codex", "a1"), login);
 });
 
 void test("a permanent refresh failure still removes the account when nothing replaced it", async () => {
-	const { tokens, stored, removed, notified } = harness({
-		accounts: { a1: session("stale", -1) },
-		refresh: () => Promise.reject(new Error("invalid_grant")),
-		permanent: (_account, error) =>
-			error instanceof Error && error.message === "invalid_grant",
-	});
+	const { tokens, notified } = await harness([session("a1", "stale", -1)], () =>
+		Promise.reject(new Error("invalid_grant")),
+	);
 	await assert.rejects(
 		tokens.session("a1"),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "INVALID_CREDENTIAL",
 	);
-	assert.deepEqual(removed, ["a1"]);
 	assert.deepEqual(notified, ["a1"]);
-	assert.equal(stored.has("a1"), false);
+	assert.deepEqual(await listAccounts("codex"), []);
 });

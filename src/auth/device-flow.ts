@@ -36,7 +36,6 @@ export interface DeviceFlowSpec {
 	scope: string;
 	deviceCodeUrl: string;
 	tokenUrl: string;
-	fetchFn?: typeof fetch;
 }
 
 /**
@@ -151,22 +150,15 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * デバイスコードをリクエストし、通信障害の場合は再試行する
+ * リクエストごとに新しいデバイスコードが発行されるため、HTTP エラーを含め応答を受け取った場合は再試行しない
  *
- * デバイスコードのリクエストは、呼び出すたびに新しいコードを発行するため、冪等ではない
- * そのため、安全に再試行できるのは、応答を一切受信せずに通信が失敗し、`fetch` が拒否された場合に限る
- * 成功か HTTP エラーかを問わず、応答を受信した時点で再試行を打ち切り、回線の遅延で発行済みコードが未使用のまま残るのを防ぐ
- * @param fetchFn - fetch の実装（テストが注入する）
  * @param spec - 対象プロバイダーのフロー情報
  * @returns 受信したデバイスコードの応答
  */
-async function requestDeviceCode(
-	fetchFn: typeof fetch,
-	spec: DeviceFlowSpec,
-): Promise<Response> {
+async function requestDeviceCode(spec: DeviceFlowSpec): Promise<Response> {
 	for (let attempt = 1; ; attempt += 1) {
 		try {
-			return await fetchFn(spec.deviceCodeUrl, {
+			return await proxiedFetch(spec.deviceCodeUrl, {
 				method: "POST",
 				headers: {
 					accept: "application/json",
@@ -207,7 +199,6 @@ type PollStep =
 interface PollParams {
 	provider: string;
 	spec: DeviceFlowSpec;
-	fetchFn: typeof fetch;
 	deviceCode: string;
 	intervalSec: number;
 	expiresInSec: number;
@@ -222,8 +213,8 @@ interface PollParams {
  * @returns 解析済みの応答と HTTP ステータス
  */
 async function requestToken(params: PollParams): Promise<PolledToken> {
-	const { spec, fetchFn, deviceCode, signal } = params;
-	const response = await fetchFn(spec.tokenUrl, {
+	const { spec, deviceCode, signal } = params;
+	const response = await proxiedFetch(spec.tokenUrl, {
 		method: "POST",
 		headers: {
 			accept: "application/json",
@@ -330,7 +321,6 @@ async function pollDeviceToken(params: PollParams): Promise<void> {
 
 /**
  * 進行中のデバイスフローの試行をプロバイダー別に管理する
- * 同時に進められる試行はプロバイダーごとに 1 件で、結果が確定した試行は自ら一覧から外れる
  */
 export class DeviceFlowManager {
 	private attempts = new Map<string, DeviceAttempt>();
@@ -347,8 +337,7 @@ export class DeviceFlowManager {
 		if (this.attempts.has(provider)) {
 			throw new Error(`a ${provider} login attempt is already in progress`);
 		}
-		const fetchFn = spec.fetchFn ?? proxiedFetch;
-		const response = await requestDeviceCode(fetchFn, spec);
+		const response = await requestDeviceCode(spec);
 		if (!response.ok) {
 			throw new Error(
 				`${provider} device-code request failed (HTTP ${String(response.status)})`,
@@ -401,7 +390,6 @@ export class DeviceFlowManager {
 			pollDeviceToken({
 				provider,
 				spec,
-				fetchFn,
 				deviceCode: wire.device_code as string,
 				intervalSec,
 				expiresInSec,

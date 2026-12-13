@@ -8,11 +8,11 @@ import {
 	ToolCallId,
 } from "@deepseek-ai/dsh-llm";
 import type { CopilotSession } from "../../../src/auth/session-types.js";
+import { saveAccountSession } from "../../../src/auth/store.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import { defined } from "../../../src/core/defined.js";
 import { isRecord } from "../../../src/core/is-record.js";
 import { OAuthEndpointError } from "../../../src/core/oauth-error.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import type {
 	DiscoveredModel,
 	ModelEntry,
@@ -54,6 +54,7 @@ import type { ReasoningReplayItem } from "../../../src/translate/openai/response
 import type { ResponsesStreamEvent } from "../../../src/translate/openai/responses-events.js";
 import { streamResponses } from "../../../src/translate/openai/responses-stream.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
@@ -730,41 +731,6 @@ const copilotSession: CopilotSession = {
 };
 
 /**
- * メモリ上のセッションを使う `AccountTokenManager`
- *
- * ここではトークンを更新しない
- */
-function memoryTokens(
-	initial: CopilotSession,
-): AccountTokenManager<CopilotSession> {
-	let stored: CopilotSession | undefined = initial;
-	return new AccountTokenManager<CopilotSession>({
-		provider: "copilot",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					stored === undefined ? [] : [{ key: "acct", session: stored }],
-				),
-			get: () => Promise.resolve(stored),
-			save: (_account, session) => {
-				stored = session;
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored = undefined;
-				return Promise.resolve();
-			},
-		},
-	});
-}
-
-/**
  * 生成リクエストを記録し、事前に用意した応答を返す fetch のスタブ
  *
  * アダプターはプロバイダーとの通信にグローバルの fetch を使い、差し替え用の `fetchFn` を受け取るのはモデル検出だけである
@@ -850,7 +816,7 @@ void test("a configured wire routes the request even without discovery", async (
 		const adapter = new CopilotAdapter({
 			models: [{ id: "gpt-5.6-sol", wire: "responses" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: memoryTokens(copilotSession),
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: false,
 		});
 		const chunks: { type: string }[] = [];
@@ -896,7 +862,7 @@ void test("a configured wire outranks a discovered chat-wire catalog entry", asy
 		const adapter = new CopilotAdapter({
 			models: [{ id: "gpt-4.1", wire: "responses" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: memoryTokens(copilotSession),
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: true,
 			fetchFn: discovery,
 		});
@@ -1172,7 +1138,7 @@ function twoRoundHistory(): GenerateOptions["messages"] {
  * 通信形式を Responses に固定し、モデル検出を行わずにグローバルの fetch スタブを使うアダプター
  */
 function responsesAdapter(
-	tokens: AccountTokenManager<CopilotSession> = memoryTokens(copilotSession),
+	tokens = fixtureAccounts<CopilotSession>("copilot", { acct: copilotSession }),
 ): CopilotAdapter {
 	return new CopilotAdapter({
 		models: [{ id: "gpt-5.6-sol", wire: "responses" }],
@@ -1180,46 +1146,6 @@ function responsesAdapter(
 		tokens,
 		discovery: false,
 	});
-}
-
-/**
- * 再ログインを再現するため、テストからセッションを差し替えられる `AccountTokenManager`
- */
-function swappableTokens(initial: CopilotSession): {
-	tokens: AccountTokenManager<CopilotSession>;
-	swap: (next: CopilotSession) => void;
-} {
-	let stored: CopilotSession | undefined = initial;
-	const tokens = new AccountTokenManager<CopilotSession>({
-		provider: "copilot",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					stored === undefined ? [] : [{ key: "acct", session: stored }],
-				),
-			get: () => Promise.resolve(stored),
-			save: (_account, session) => {
-				stored = session;
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored = undefined;
-				return Promise.resolve();
-			},
-		},
-	});
-	return {
-		tokens,
-		swap: (next) => {
-			stored = next;
-		},
-	};
 }
 
 /**
@@ -1568,7 +1494,7 @@ void test("replay state is isolated per model", async () => {
 				{ id: "gpt-5.6-luna", wire: "responses" },
 			],
 			streamIdleTimeoutMs: 1000,
-			tokens: memoryTokens(copilotSession),
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: false,
 		});
 		await drainStream(
@@ -1603,7 +1529,7 @@ void test("replay state never crosses accounts (logout → relogin as another ac
 		...copilotSession,
 		refreshToken: "gh-account-b",
 	};
-	const { tokens, swap } = swappableTokens(accountA);
+	const tokens = fixtureAccounts("copilot", { acct: accountA });
 	const { calls, restore } = recordingSseFetch([
 		reasoningToolCallSse("ENC_ACCOUNT_A", "call-shared"),
 		COMPLETED_SSE,
@@ -1616,7 +1542,7 @@ void test("replay state never crosses accounts (logout → relogin as another ac
 				sessionId: SessionId("sess-1"),
 			}),
 		);
-		swap(accountB);
+		await saveAccountSession("copilot", "acct", accountB);
 		await drainStream(
 			adapter.stream({
 				...STREAM_OPTIONS,
@@ -2461,7 +2387,7 @@ void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot s
 		const adapter = new CopilotAdapter({
 			models: [],
 			streamIdleTimeoutMs: 1000,
-			tokens: memoryTokens(copilotSession),
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: true,
 			fetchFn: discovery,
 		});
@@ -2647,7 +2573,7 @@ void test("CopilotAdapter.stream sets copilot-vision-request header for images n
 		const adapter = new CopilotAdapter({
 			models: [{ id: "gemini-4-hydrogen" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: memoryTokens(copilotSession),
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: false,
 			resolveAttachments: () =>
 				({
@@ -2710,7 +2636,7 @@ void test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for
 		const adapter = new CopilotAdapter({
 			models: [{ id: "gemini-4-hydrogen" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: memoryTokens(copilotSession),
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 			discovery: false,
 		});
 		await assert.rejects(

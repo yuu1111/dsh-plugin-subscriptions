@@ -6,11 +6,13 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../src/auth/session-types.js";
-import { saveAccountSession } from "../../src/auth/store.js";
+import {
+	deleteAccountSession,
+	saveAccountSession,
+} from "../../src/auth/store.js";
 import type { FetchFn } from "../../src/core/async.js";
 import * as plugin from "../../src/index.js";
 import { AntigravityAdapter } from "../../src/providers/antigravity/adapter.js";
-import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import type { CatalogSnapshot } from "../../src/providers/base/catalog-cache.js";
 import {
 	accountCatalogStore,
@@ -19,6 +21,7 @@ import {
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { AccountPreferencesAdapter } from "../../src/providers/pool/account-preferences.js";
 import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
+import { fixtureAccounts } from "../support/accounts.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 
 function memoryStore(at = 1) {
@@ -50,27 +53,7 @@ function accounts() {
 			} satisfies AntigravitySession,
 		]),
 	);
-	const tokens = new AccountTokenManager<AntigravitySession>({
-		provider: "antigravity",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: async (value) => value,
-			isPermanent: () => false,
-		}),
-		io: {
-			list: async () =>
-				[...entries].map(([key, session]) => ({ key, session })),
-			get: async (key) => entries.get(key ?? "a"),
-			save: async (key, value) => {
-				entries.set(key, value);
-			},
-			remove: async (key) => {
-				entries.delete(key);
-			},
-		},
-	});
-	return { entries, tokens };
+	return fixtureAccounts("antigravity", Object.fromEntries(entries));
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,7 +65,7 @@ void test("native registry can list and resolve cached account models before a s
 		release = resolve;
 	});
 	const stores = { a: memoryStore(), b: memoryStore() };
-	const { tokens, entries } = accounts();
+	const tokens = accounts();
 	let fetches = 0;
 	let changed = 0;
 	const options = {
@@ -110,7 +93,7 @@ void test("native registry can list and resolve cached account models before a s
 		adapter: raw,
 		settings,
 		accounts: async () =>
-			[...entries.keys()].map((key) => ({ key, label: key })),
+			(await tokens.list()).map(({ key }) => ({ key, label: key })),
 		pool: () => undefined,
 	});
 	const ctx = new Context();
@@ -152,7 +135,8 @@ void test("native registry can list and resolve cached account models before a s
 			(await route.listModels("antigravity")).map((model) => model.id),
 			["gemini-new"],
 		);
-		entries.clear();
+		await deleteAccountSession("antigravity", "a");
+		await deleteAccountSession("antigravity", "b");
 		assert.deepEqual(
 			await route.listModels("antigravity"),
 			[],
@@ -167,7 +151,7 @@ void test("native registry can list and resolve cached account models before a s
 });
 
 void test("non-default Antigravity catalogs survive restart and explicit refresh still waits for new data", async () => {
-	const { tokens } = accounts();
+	const tokens = accounts();
 	const stores = { a: memoryStore(Date.now()), b: memoryStore(Date.now()) };
 	let release!: () => void;
 	let fetches = 0;
@@ -361,7 +345,7 @@ void test("the installed plugin route resolves pooled models without waiting for
 });
 
 void test("scheduled discovery still retries rejected credentials and clears the old catalog", async () => {
-	const { tokens } = accounts();
+	const tokens = accounts();
 	const store = memoryStore();
 	let calls = 0;
 	const raw = new AntigravityAdapter({

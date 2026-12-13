@@ -4,7 +4,6 @@ import { dshHomePath } from "@deepseek-ai/dsh-home-paths";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import type { GrokSession } from "../auth/session-types.js";
-import type { FetchFn } from "../core/async.js";
 import { httpLlmError } from "../core/errors.js";
 import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
@@ -50,8 +49,6 @@ const DURATION_RANGE = { min: 1, max: 15 } as const;
  */
 export interface VideoGenerateToolOptions {
 	tokens: AccountTokenManager<GrokSession>;
-	fetchFn?: FetchFn;
-	videosDir?: string;
 }
 
 /**
@@ -251,7 +248,6 @@ interface VideoGenerateValue {
  * 状態を確認するポーリングループへの入力
  */
 interface PollParams {
-	fetchFn: FetchFn;
 	headers: Record<string, string>;
 	requestId: string;
 	signal: AbortSignal;
@@ -266,11 +262,11 @@ interface PollParams {
 async function pollUntilDone(
 	params: PollParams,
 ): Promise<{ url: string; duration?: number }> {
-	const { fetchFn, headers, requestId, signal } = params;
+	const { headers, requestId, signal } = params;
 	const deadline = Date.now() + MAX_WAIT_MS;
 	for (;;) {
 		await waitForPoll(signal);
-		const poll = await fetchFn(videoStatusUrl(requestId), {
+		const poll = await proxiedFetch(videoStatusUrl(requestId), {
 			method: "GET",
 			headers,
 			signal,
@@ -299,23 +295,20 @@ async function pollUntilDone(
 /**
  * 生成した MP4 をダウンロードし、新しいファイル名で保存する
  *
- * @param fetchFn - fetch の実装
  * @param url - 有効期限付きの署名済み MP4 URL
  * @param signal - ツール呼び出しの中断シグナル
- * @param directory - 保存先ディレクトリ
  * @returns 保存したファイルのパス
  */
 async function downloadVideo(
-	fetchFn: FetchFn,
 	url: string,
 	signal: AbortSignal,
-	directory: string,
 ): Promise<string> {
-	const download = await fetchFn(url, { method: "GET", signal });
+	const download = await proxiedFetch(url, { method: "GET", signal });
 	if (!download.ok) {
 		throw await httpLlmError(download, "video_generate download");
 	}
 	const data = Buffer.from(await download.arrayBuffer());
+	const directory = videosDirectory();
 	await mkdir(directory, { recursive: true });
 	const path = join(directory, videoFileName());
 	await writeFile(path, data);
@@ -325,7 +318,7 @@ async function downloadVideo(
 /**
  * `video_generate` のツール定義を組み立てる
  *
- * @param options - Grok セッションの取得元、fetch の実装、動画の保存先ディレクトリ
+ * @param options - Grok セッションの取得元
  * @returns `ctx.tools` に登録するツール
  */
 export function createVideoGenerateTool(
@@ -401,12 +394,11 @@ export function createVideoGenerateTool(
 		async execute(args, exec) {
 			const body = buildVideoGenerateBody(args);
 			const session = await options.tokens.session();
-			const fetchFn = options.fetchFn ?? proxiedFetch;
 			const headers = {
 				authorization: `Bearer ${session.accessToken}`,
 				accept: "application/json",
 			};
-			const submit = await fetchFn(VIDEO_GENERATE_URL, {
+			const submit = await proxiedFetch(VIDEO_GENERATE_URL, {
 				method: "POST",
 				headers: { ...headers, "content-type": "application/json" },
 				body: JSON.stringify(body),
@@ -417,17 +409,11 @@ export function createVideoGenerateTool(
 			}
 			const requestId = parseVideoStartResponse(await submit.json());
 			const done = await pollUntilDone({
-				fetchFn,
 				headers,
 				requestId,
 				signal: exec.signal,
 			});
-			const path = await downloadVideo(
-				fetchFn,
-				done.url,
-				exec.signal,
-				options.videosDir ?? videosDirectory(),
-			);
+			const path = await downloadVideo(done.url, exec.signal);
 
 			const value: VideoGenerateValue = {
 				path,

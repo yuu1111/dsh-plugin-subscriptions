@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { type TestContext, test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import type {
 	CodexSession,
 	GrokSession,
 } from "../../src/auth/session-types.js";
-import type { FetchFn } from "../../src/core/async.js";
-
-import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import { codexProfileClaims } from "../../src/providers/codex/oauth.js";
 import { createImageGenerateTool } from "../../src/tools/image-generate.js";
 import {
@@ -33,6 +29,7 @@ import {
 	createXSearchTool,
 	parseXSearchResponse,
 } from "../../src/tools/x-search.js";
+import { accountHome, fixtureAccounts } from "../support/accounts.js";
 import { requestBody, requestUrl } from "../support/request-info.js";
 
 /**
@@ -49,46 +46,44 @@ function fakeExec(): ToolRunContext {
 	return { signal: new AbortController().signal } as ToolRunContext;
 }
 
-function memoryTokens<
-	S extends { accessToken: string; refreshToken: string; expiresAt: number },
->(initial: S | undefined): AccountTokenManager<S> {
-	let stored = initial;
-	return new AccountTokenManager<S>({
-		provider: "codex",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					stored === undefined ? [] : [{ key: "acct", session: stored }],
-				),
-			get: () => Promise.resolve(stored),
-			save: (_account, session) => {
-				stored = session;
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored = undefined;
-				return Promise.resolve();
-			},
-		},
+function imageResponse(data = Buffer.from([1, 2, 3])) {
+	return Response.json({
+		created: 1,
+		data: [{ b64_json: data.toString("base64") }],
 	});
 }
 
-function jsonFetch(
-	payload: unknown,
-	status = 200,
-): { fetchFn: FetchFn; lastBody: () => unknown } {
-	let body: unknown;
-	const fetchFn: FetchFn = ((_url: string, init?: RequestInit) => {
-		body = init?.body === undefined ? undefined : JSON.parse(requestBody(init));
-		return Promise.resolve(new Response(JSON.stringify(payload), { status }));
-	}) as FetchFn;
-	return { fetchFn, lastBody: () => body };
+function sequenceFetch(t: TestContext, responses: Response[]) {
+	const requests: { url: string; body?: unknown }[] = [];
+	const received = responses.map(() => Promise.withResolvers<void>());
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (url: RequestInfo | URL, init?: RequestInit) => {
+			const index = requests.length;
+			requests.push({
+				url: requestUrl(url),
+				...(init?.body === undefined
+					? {}
+					: { body: JSON.parse(requestBody(init)) }),
+			});
+			const response = responses[index];
+			if (!response) {
+				throw new Error("Unexpected request");
+			}
+			received[index]?.resolve();
+			return response;
+		},
+	);
+	return {
+		requests,
+		waitForRequest: async (index: number) => {
+			const request = received[index];
+			assert.ok(request);
+			await request.promise;
+			await new Promise<void>((resolve) => setImmediate(resolve));
+		},
+	};
 }
 
 const codexSession: CodexSession = {
@@ -199,14 +194,16 @@ void test("parseXSearchResponse: answer, citations, inline annotations deduped",
 	]);
 });
 
-void test("x_search execute: success, error status, and logged-out", async () => {
-	const { fetchFn, lastBody } = jsonFetch({
-		output_text: "hello from X",
-		citations: ["https://x.com/a/1"],
-	});
+void test("x_search execute: success, error status, and logged-out", async (t) => {
+	const { requests } = sequenceFetch(t, [
+		Response.json({
+			output_text: "hello from X",
+			citations: ["https://x.com/a/1"],
+		}),
+		Response.json("rate limited", { status: 429 }),
+	]);
 	const tool = createXSearchTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn,
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	const value = (await tool.execute({ query: "OpenAI" }, fakeExec())) as {
 		answer: string;
@@ -216,7 +213,7 @@ void test("x_search execute: success, error status, and logged-out", async () =>
 		answer: "hello from X",
 		citations: ["https://x.com/a/1"],
 	});
-	const body = lastBody() as {
+	const body = requests[0]?.body as {
 		model: string;
 		tools: { type: string }[];
 		store: boolean;
@@ -225,19 +222,14 @@ void test("x_search execute: success, error status, and logged-out", async () =>
 	assert.deepEqual(body.tools, [{ type: "x_search" }]);
 	assert.equal(body.store, false);
 
-	const failing = createXSearchTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn: jsonFetch("rate limited", 429).fetchFn,
-	});
 	await assert.rejects(
-		() => failing.execute({ query: "x" }, fakeExec()),
+		() => tool.execute({ query: "x" }, fakeExec()),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "RATE_LIMIT",
 	);
 
 	const loggedOut = createXSearchTool({
-		tokens: memoryTokens<GrokSession>(undefined),
-		fetchFn,
+		tokens: fixtureAccounts<GrokSession>("grok", {}),
 	});
 	await assert.rejects(
 		() => loggedOut.execute({ query: "x" }, fakeExec()),
@@ -248,8 +240,7 @@ void test("x_search execute: success, error status, and logged-out", async () =>
 
 void test("x_search presentCall/presentResult shapes", async () => {
 	const tool = createXSearchTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn: jsonFetch({}).fetchFn,
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	assert.deepEqual(tool.presentCall?.({ query: "OpenAI" }), {
 		card: "generic",
@@ -344,28 +335,16 @@ void test("sniffImageMediaType: png, jpeg, webp, and the png default", () => {
 	assert.equal(sniffImageMediaType(Buffer.from([1, 2, 3])), "image/png");
 });
 
-void test("image_generate: grok fallback when codex is logged out", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
+void test("image_generate: grok fallback when codex is logged out", async (t) => {
 	const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
-	const requests: { url: string; body: unknown }[] = [];
-	const fetchFn: FetchFn = ((url: string, init?: RequestInit) => {
-		requests.push({
-			url: requestUrl(url),
-			body: JSON.parse(requestBody(init)),
-		});
-		return Promise.resolve(
-			new Response(
-				JSON.stringify({ data: [{ b64_json: jpeg.toString("base64") }] }),
-				{ status: 200 },
-			),
-		);
-	}) as FetchFn;
+	const { requests } = sequenceFetch(
+		t,
+		Array.from({ length: 4 }, () => imageResponse(jpeg)),
+	);
 
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens<CodexSession>(undefined),
-		grokTokens: memoryTokens(grokSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts<CodexSession>("codex", {}),
+		grokTokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	const value = (await tool.execute(
 		{ prompt: "a cat", size: "1536x1024" },
@@ -385,10 +364,8 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 	assert.deepEqual(readFileSync(imagePath), jpeg);
 
 	const codexFirst = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		grokTokens: memoryTokens(grokSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
+		grokTokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	await codexFirst.execute({ prompt: "a cat" }, fakeExec());
 	assert.equal(
@@ -400,10 +377,8 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 	assert.equal(requests[2]?.url, "https://api.x.ai/v1/images/generations");
 
 	const grokPreferred = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		grokTokens: memoryTokens<GrokSession>(undefined),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
+		grokTokens: fixtureAccounts<GrokSession>("grok", {}),
 	});
 	await grokPreferred.execute(
 		{ prompt: "a cat", provider: "grok" },
@@ -415,10 +390,8 @@ void test("image_generate: grok fallback when codex is logged out", async () => 
 	);
 
 	const loggedOut = createImageGenerateTool({
-		codexTokens: memoryTokens<CodexSession>(undefined),
-		grokTokens: memoryTokens<GrokSession>(undefined),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts<CodexSession>("codex", {}),
+		grokTokens: fixtureAccounts<GrokSession>("grok", {}),
 	});
 	await assert.rejects(
 		() => loggedOut.execute({ prompt: "x" }, fakeExec()),
@@ -444,59 +417,36 @@ void test("parseImageGenerateResponse: b64 decode, revised prompt, empty data", 
 	assert.throws(() => parseImageGenerateResponse({}), /no image data/);
 });
 
-void test("image_generate excludes disabled providers from preferred and fallback routing", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "image-policy-"));
-	const urls: string[] = [];
-	const fetchFn = (async (url: string | URL | Request) => {
-		urls.push(requestUrl(url));
-		return new Response(
-			JSON.stringify({
-				data: [
-					{
-						b64_json: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64"),
-					},
-				],
-			}),
-		);
-	}) as FetchFn;
-	try {
-		const tool = createImageGenerateTool({
-			codexTokens: memoryTokens(codexSession),
-			grokTokens: memoryTokens(grokSession),
-			providerEnabled: (provider) => provider === "grok",
-			fetchFn,
-			imagesDir: dir,
-		});
-		await tool.execute({ prompt: "cat", provider: "gpt" }, fakeExec());
-		assert.equal(urls[0], "https://api.x.ai/v1/images/generations");
-		const disabled = createImageGenerateTool({
-			codexTokens: memoryTokens(codexSession),
-			grokTokens: memoryTokens(grokSession),
-			providerEnabled: () => false,
-			fetchFn,
-			imagesDir: dir,
-		});
-		await assert.rejects(
-			disabled.execute({ prompt: "cat" }, fakeExec()),
-			/disabled/,
-		);
-		assert.equal(urls.length, 1);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
+void test("image_generate excludes disabled providers from preferred and fallback routing", async (t) => {
+	const { requests } = sequenceFetch(t, [imageResponse()]);
+	const tool = createImageGenerateTool({
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
+		grokTokens: fixtureAccounts("grok", { acct: grokSession }),
+		providerEnabled: (provider) => provider === "grok",
+	});
+	await tool.execute({ prompt: "cat", provider: "gpt" }, fakeExec());
+	assert.equal(requests[0]?.url, "https://api.x.ai/v1/images/generations");
+	const disabled = createImageGenerateTool({
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
+		grokTokens: fixtureAccounts("grok", { acct: grokSession }),
+		providerEnabled: () => false,
+	});
+	await assert.rejects(
+		disabled.execute({ prompt: "cat" }, fakeExec()),
+		/disabled/,
+	);
+	assert.equal(requests.length, 1);
 });
 
-void test("image_generate execute: writes files, error status, and logged-out", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "subscriptions-images-"));
+void test("image_generate execute: writes files, error status, and logged-out", async (t) => {
+	const dir = join(accountHome(), "plugins", "subscriptions", "images");
 	const png = Buffer.from([1, 2, 3]);
-	const { fetchFn, lastBody } = jsonFetch({
-		created: 1,
-		data: [{ b64_json: png.toString("base64") }],
-	});
+	const { requests } = sequenceFetch(t, [
+		imageResponse(png),
+		Response.json("bad request", { status: 400 }),
+	]);
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 	});
 	const value = (await tool.execute(
 		{ prompt: "a tiny red square", size: "1024x1024", quality: "low" },
@@ -505,30 +455,23 @@ void test("image_generate execute: writes files, error status, and logged-out", 
 	assert.equal(value.paths.length, 1);
 	const [savedPath] = value.paths;
 	assert.ok(savedPath, "an image file must be written");
-	assert.ok(savedPath.startsWith(dir));
+	assert.equal(dirname(savedPath), dir);
 	assert.deepEqual(readFileSync(savedPath), png);
 	assert.equal(readdirSync(dir).length, 1);
-	assert.deepEqual(lastBody(), {
+	assert.deepEqual(requests[0]?.body, {
 		prompt: "a tiny red square",
 		model: "gpt-image-2",
 		size: "1024x1024",
 		quality: "low",
 	});
 
-	const failing = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn: jsonFetch("bad request", 400).fetchFn,
-		imagesDir: dir,
-	});
 	await assert.rejects(
-		() => failing.execute({ prompt: "x" }, fakeExec()),
+		() => tool.execute({ prompt: "x" }, fakeExec()),
 		(error: unknown) => error instanceof LlmError && error.code === "HTTP_400",
 	);
 
 	const loggedOut = createImageGenerateTool({
-		codexTokens: memoryTokens<CodexSession>(undefined),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts<CodexSession>("codex", {}),
 	});
 	await assert.rejects(
 		() => loggedOut.execute({ prompt: "x" }, fakeExec()),
@@ -539,8 +482,7 @@ void test("image_generate execute: writes files, error status, and logged-out", 
 
 void test("image_generate presentCall", () => {
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn: jsonFetch({}).fetchFn,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 	});
 	assert.deepEqual(tool.presentCall?.({ prompt: "a cat" }), {
 		card: "generic",
@@ -606,19 +548,11 @@ function fakeLlm(inputModalities: string[] | undefined) {
 	};
 }
 
-const PNG_BYTES = Buffer.from([1, 2, 3]);
-
-void test("image_generate: image-capable route commits attachments and returns image refs", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
+void test("image_generate: image-capable route commits attachments and returns image refs", async (t) => {
 	const { store, saved } = fakeAttachments();
-	const { fetchFn } = jsonFetch({
-		created: 1,
-		data: [{ b64_json: PNG_BYTES.toString("base64") }],
-	});
+	sequenceFetch(t, [imageResponse()]);
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 		resolveAttachments: () => store as never,
 		resolveLlm: () => fakeLlm(["text", "image"]) as never,
 	});
@@ -635,17 +569,11 @@ void test("image_generate: image-capable route commits attachments and returns i
 	assert.equal(value.images?.[0]?.mediaType, "image/png");
 });
 
-void test("image_generate: text-only route degrades to text without saving attachments", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
+void test("image_generate: text-only route degrades to text without saving attachments", async (t) => {
 	const { store, saved } = fakeAttachments();
-	const { fetchFn } = jsonFetch({
-		created: 1,
-		data: [{ b64_json: PNG_BYTES.toString("base64") }],
-	});
+	sequenceFetch(t, [imageResponse(), imageResponse()]);
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 		resolveAttachments: () => store as never,
 		resolveLlm: () => fakeLlm(["text"]) as never,
 	});
@@ -658,9 +586,7 @@ void test("image_generate: text-only route degrades to text without saving attac
 	assert.equal(saved.length, 0, "no attachment commit on a text-only route");
 
 	const noLlm = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 		resolveAttachments: () => store as never,
 		resolveLlm: () => undefined,
 	});
@@ -673,8 +599,7 @@ void test("image_generate: text-only route degrades to text without saving attac
 
 void test("image_generate render: image blocks when value.images present, text-only otherwise", () => {
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn: jsonFetch({}).fetchFn,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 	});
 	const withImages = tool.output.render({ prompt: "p" }, {
 		paths: ["/tmp/a.png"],
@@ -708,32 +633,6 @@ void test("image_generate render: image blocks when value.images present, text-o
 	assert.equal(textOnly.length, 1);
 	assert.equal(textOnly[0]?.type, "text");
 });
-
-/**
- * 決められた順序で応答し、すべてのリクエストを記録する fetch のスタブ
- */
-function sequenceFetch(responses: Response[]): {
-	fetchFn: FetchFn;
-	requests: { url: string; method: string; body?: unknown }[];
-} {
-	const requests: { url: string; method: string; body?: unknown }[] = [];
-	const queue = [...responses];
-	const fetchFn: FetchFn = ((url: string, init?: RequestInit) => {
-		requests.push({
-			url: String(url),
-			method: init?.method ?? "GET",
-			...(init?.body === undefined
-				? {}
-				: { body: JSON.parse(requestBody(init)) }),
-		});
-		const next = queue.shift();
-		if (next === undefined) {
-			throw new Error("sequenceFetch: no responses left");
-		}
-		return Promise.resolve(next);
-	}) as FetchFn;
-	return { fetchFn, requests };
-}
 
 void test("buildVideoGenerateBody: validation and pass-through", () => {
 	assert.throws(() => buildVideoGenerateBody({ prompt: " " }), /non-empty/);
@@ -808,9 +707,9 @@ void test("parseVideoStartResponse / parseVideoStatusResponse", () => {
 
 void test("video_generate execute: submit, poll to done, download and save", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
-	const dir = mkdtempSync(join(tmpdir(), "subscriptions-videos-"));
+	const dir = join(accountHome(), "plugins", "subscriptions", "videos");
 	const mp4 = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]);
-	const { fetchFn, requests } = sequenceFetch([
+	const { requests, waitForRequest } = sequenceFetch(t, [
 		new Response(JSON.stringify({ request_id: "req-1" }), { status: 200 }),
 		new Response(JSON.stringify({ status: "pending" }), { status: 200 }),
 		new Response(
@@ -823,15 +722,13 @@ void test("video_generate execute: submit, poll to done, download and save", asy
 		new Response(mp4, { status: 200 }),
 	]);
 	const tool = createVideoGenerateTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn,
-		videosDir: dir,
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	const result = tool.execute(
 		{ prompt: "a crashing wave", duration: 8, resolution: "720p" },
 		fakeExec(),
 	);
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForRequest(0);
 	t.mock.timers.tick(2_999);
 	await new Promise<void>((resolve) => setImmediate(resolve));
 	assert.equal(requests.length, 1);
@@ -844,7 +741,7 @@ void test("video_generate execute: submit, poll to done, download and save", asy
 		url: string;
 		duration?: number;
 	};
-	assert.ok(value.path.startsWith(dir));
+	assert.equal(dirname(value.path), dir);
 	assert.ok(value.path.endsWith(".mp4"));
 	assert.equal(value.url, "https://vidgen.x.ai/v.mp4");
 	assert.equal(value.duration, 8);
@@ -866,58 +763,41 @@ void test("video_generate execute: submit, poll to done, download and save", asy
 
 void test("video_generate execute: failed status, poll timeout, error status, logged-out", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
-	const dir = mkdtempSync(join(tmpdir(), "subscriptions-videos-"));
-	const failed = createVideoGenerateTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn: sequenceFetch([
-			new Response(JSON.stringify({ request_id: "req-2" }), { status: 200 }),
-			new Response(
-				JSON.stringify({ status: "failed", error: { message: "moderated" } }),
-				{ status: 200 },
-			),
-		]).fetchFn,
-		videosDir: dir,
+	const { waitForRequest } = sequenceFetch(t, [
+		Response.json({ request_id: "req-2" }),
+		Response.json({ status: "failed", error: { message: "moderated" } }),
+		Response.json({ request_id: "req-3" }),
+		Response.json({ status: "pending" }),
+		Response.json("rate limited", { status: 429 }),
+	]);
+	const tool = createVideoGenerateTool({
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	const failure = assert.rejects(
-		() => failed.execute({ prompt: "x" }, fakeExec()),
+		() => tool.execute({ prompt: "x" }, fakeExec()),
 		/failed \(request req-2\): moderated/,
 	);
 
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForRequest(0);
 	t.mock.timers.tick(3_000);
 	await failure;
 
-	const timedOut = createVideoGenerateTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn: sequenceFetch([
-			new Response(JSON.stringify({ request_id: "req-3" }), { status: 200 }),
-			new Response(JSON.stringify({ status: "pending" }), { status: 200 }),
-		]).fetchFn,
-		videosDir: dir,
-	});
 	const timeout = assert.rejects(
-		() => timedOut.execute({ prompt: "x" }, fakeExec()),
+		() => tool.execute({ prompt: "x" }, fakeExec()),
 		/timed out after 600000ms waiting for request req-3/,
 	);
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForRequest(2);
 	t.mock.timers.tick(600_000);
 	await timeout;
 
-	const rateLimited = createVideoGenerateTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn: jsonFetch("rate limited", 429).fetchFn,
-		videosDir: dir,
-	});
 	await assert.rejects(
-		() => rateLimited.execute({ prompt: "x" }, fakeExec()),
+		() => tool.execute({ prompt: "x" }, fakeExec()),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "RATE_LIMIT",
 	);
 
 	const loggedOut = createVideoGenerateTool({
-		tokens: memoryTokens<GrokSession>(undefined),
-		fetchFn: jsonFetch({}).fetchFn,
-		videosDir: dir,
+		tokens: fixtureAccounts<GrokSession>("grok", {}),
 	});
 	await assert.rejects(
 		() => loggedOut.execute({ prompt: "x" }, fakeExec()),
@@ -928,8 +808,7 @@ void test("video_generate execute: failed status, poll timeout, error status, lo
 
 void test("video_generate presentCall and render", () => {
 	const tool = createVideoGenerateTool({
-		tokens: memoryTokens(grokSession),
-		fetchFn: jsonFetch({}).fetchFn,
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 	});
 	assert.deepEqual(tool.presentCall?.({ prompt: "a crashing wave" }), {
 		card: "generic",
@@ -954,17 +833,11 @@ void test("video_generate presentCall and render", () => {
 	assert.deepEqual(meta, { fileName: "v.mp4", duration: 8 });
 });
 
-void test("image_generate: nested dispatch defers no context (code mode injects image results itself)", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "router-images-"));
+void test("image_generate: nested dispatch defers no context (code mode injects image results itself)", async (t) => {
 	const { store } = fakeAttachments();
-	const { fetchFn } = jsonFetch({
-		created: 1,
-		data: [{ b64_json: PNG_BYTES.toString("base64") }],
-	});
+	sequenceFetch(t, [imageResponse()]);
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		fetchFn,
-		imagesDir: dir,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 		resolveAttachments: () => store as never,
 		resolveLlm: () => fakeLlm(["text", "image"]) as never,
 	});
@@ -1000,8 +873,8 @@ function editFixture() {
 			maxMessageImageBytes: 500,
 		},
 		readImage: async (input: typeof ref, signal: AbortSignal) => {
-			signal.throwIfAborted();
 			reads.push(input.attachmentId);
+			signal.throwIfAborted();
 			if (input.bytes !== 3) {
 				throw new Error("metadata mismatch");
 			}
@@ -1017,108 +890,93 @@ function editFixture() {
 
 for (const provider of ["gpt", "grok"] as const) {
 	for (const count of [1, 5]) {
-		void test(`image editing: ${provider}, ${count} ordered references and reusable output`, async () => {
-			const dir = mkdtempSync(join(tmpdir(), "subscriptions-edit-"));
-			try {
-				const { ref, reads, store } = editFixture();
-				const references = Array.from({ length: count }, (_, i) => ({
-					...ref,
-					attachmentId: `sha256:${String.fromCharCode(97 + i).repeat(64)}`,
-					originalDimensions: { width: 2, height: 2 },
-				}));
-				const wire = sequenceFetch(
-					Array.from(
-						{ length: 2 },
-						() =>
-							new Response(JSON.stringify({ data: [{ b64_json: "b25l" }] })),
-					),
-				);
-				const tool = createImageGenerateTool({
-					codexTokens: memoryTokens(codexSession),
-					grokTokens: memoryTokens(grokSession),
-					fetchFn: wire.fetchFn,
-					imagesDir: dir,
-					resolveAttachments: () => store as never,
-					resolveLlm: () => fakeLlm(["text", "image"]) as never,
-				});
-				const value = (await tool.execute(
-					{
-						prompt: "change background",
-						provider,
-						referenceImages: references,
-					},
-					routedExec("codex", "m"),
-				)) as { paths: string[]; images: (typeof ref)[] };
-				assert.equal(
-					wire.requests[0]?.url,
-					provider === "gpt" ? IMAGE_EDIT_URL : GROK_IMAGE_EDIT_URL,
-				);
-				const body = wire.requests[0]?.body;
-				assert.ok(
-					typeof body === "object" && body !== null,
-					"the request body is a JSON object",
-				);
-				const field = (name: string): unknown =>
-					name in body ? Reflect.get(body, name) : undefined;
-				const urls = references.map(
-					(_, i) =>
-						`data:image/png;base64,${Buffer.from(i === 1 ? "two" : "one").toString("base64")}`,
-				);
-				if (provider === "gpt") {
-					assert.deepEqual(
-						field("images"),
-						urls.map((image_url) => ({ image_url })),
-					);
-				} else if (count === 1) {
-					assert.deepEqual(field("image"), { type: "image_url", url: urls[0] });
-				} else {
-					assert.deepEqual(
-						field("images"),
-						urls.map((url) => ({ type: "image_url", url })),
-					);
-				}
-				assert.equal(field("referenceImages"), undefined);
+		void test(`image editing: ${provider}, ${count} ordered references and reusable output`, async (t) => {
+			const { ref, reads, store } = editFixture();
+			const references = Array.from({ length: count }, (_, i) => ({
+				...ref,
+				attachmentId: `sha256:${String.fromCharCode(97 + i).repeat(64)}`,
+				originalDimensions: { width: 2, height: 2 },
+			}));
+			const wire = sequenceFetch(
+				t,
+				Array.from(
+					{ length: 2 },
+					() => new Response(JSON.stringify({ data: [{ b64_json: "b25l" }] })),
+				),
+			);
+			const tool = createImageGenerateTool({
+				codexTokens: fixtureAccounts("codex", { acct: codexSession }),
+				grokTokens: fixtureAccounts("grok", { acct: grokSession }),
+				resolveAttachments: () => store as never,
+				resolveLlm: () => fakeLlm(["text", "image"]) as never,
+			});
+			const value = (await tool.execute(
+				{
+					prompt: "change background",
+					provider,
+					referenceImages: references,
+				},
+				routedExec("codex", "m"),
+			)) as { paths: string[]; images: (typeof ref)[] };
+			assert.equal(
+				wire.requests[0]?.url,
+				provider === "gpt" ? IMAGE_EDIT_URL : GROK_IMAGE_EDIT_URL,
+			);
+			const body = wire.requests[0]?.body;
+			assert.ok(
+				typeof body === "object" && body !== null,
+				"the request body is a JSON object",
+			);
+			const field = (name: string): unknown =>
+				name in body ? Reflect.get(body, name) : undefined;
+			const urls = references.map(
+				(_, i) =>
+					`data:image/png;base64,${Buffer.from(i === 1 ? "two" : "one").toString("base64")}`,
+			);
+			if (provider === "gpt") {
 				assert.deepEqual(
-					reads,
-					references.map((r) => r.attachmentId),
+					field("images"),
+					urls.map((image_url) => ({ image_url })),
 				);
-				const [editedPath] = value.paths;
-				assert.ok(editedPath, "an edited image file must be written");
-				assert.equal(readFileSync(editedPath, "utf8"), "one");
-				const rendered = tool.output.render(
-					{ prompt: "change background" },
-					value as never,
+			} else if (count === 1) {
+				assert.deepEqual(field("image"), { type: "image_url", url: urls[0] });
+			} else {
+				assert.deepEqual(
+					field("images"),
+					urls.map((url) => ({ type: "image_url", url })),
 				);
-				assert.match(
-					(rendered[0] as { text: string }).text,
-					/Image references/,
-				);
-				await tool.execute(
-					{
-						prompt: "make it brighter",
-						provider,
-						referenceImages: value.images,
-					},
-					routedExec("codex", "m", { parent: Symbol("code") }),
-				);
-				assert.equal(wire.requests.length, 2);
-			} finally {
-				rmSync(dir, { recursive: true, force: true });
 			}
+			assert.equal(field("referenceImages"), undefined);
+			assert.deepEqual(
+				reads,
+				references.map((r) => r.attachmentId),
+			);
+			const [editedPath] = value.paths;
+			assert.ok(editedPath, "an edited image file must be written");
+			assert.equal(readFileSync(editedPath, "utf8"), "one");
+			const rendered = tool.output.render(
+				{ prompt: "change background" },
+				value as never,
+			);
+			assert.match((rendered[0] as { text: string }).text, /Image references/);
+			await tool.execute(
+				{
+					prompt: "make it brighter",
+					provider,
+					referenceImages: value.images,
+				},
+				routedExec("codex", "m", { parent: Symbol("code") }),
+			);
+			assert.equal(wire.requests.length, 2);
 		});
 	}
 }
 
-void test("image editing: invalid references, missing store, limits, cancellation never generate", async () => {
-	const { ref, store } = editFixture();
-	let requests = 0;
-	const fetchFn = (async () => {
-		requests++;
-		throw new Error("must not fetch");
-	}) as FetchFn;
+void test("image editing: invalid references, missing store, limits, cancellation never generate", async (t) => {
+	const { ref, reads, store } = editFixture();
+	const { requests } = sequenceFetch(t, []);
 	const options = {
-		codexTokens: memoryTokens(codexSession),
-		fetchFn,
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
 		resolveAttachments: () => store as never,
 	};
 	const tool = createImageGenerateTool(options);
@@ -1147,21 +1005,24 @@ void test("image editing: invalid references, missing store, limits, cancellatio
 		() => tool.execute({ prompt: "edit", referenceImages: [ref] }, fakeExec()),
 		/limits/,
 	);
+	store.imageLimits.maxMessageImageBytes = ref.bytes;
+	const readsBeforeAbort = reads.length;
 	const exec = { ...fakeExec(), signal: AbortSignal.abort() };
-	await assert.rejects(() =>
-		tool.execute({ prompt: "edit", referenceImages: [ref] }, exec),
+	await assert.rejects(
+		() => tool.execute({ prompt: "edit", referenceImages: [ref] }, exec),
+		{ name: "AbortError" },
 	);
-	assert.equal(requests, 0);
+	assert.equal(reads.length, readsBeforeAbort);
+	assert.equal(requests.length, 0);
 });
 
-void test("image editing: provider policy fallback remains editing; upstream errors do not retry", async () => {
+void test("image editing: provider policy fallback remains editing; upstream errors do not retry", async (t) => {
 	const { ref, store } = editFixture();
-	const wire = sequenceFetch([new Response("bad edit", { status: 400 })]);
+	const wire = sequenceFetch(t, [new Response("bad edit", { status: 400 })]);
 	const tool = createImageGenerateTool({
-		codexTokens: memoryTokens(codexSession),
-		grokTokens: memoryTokens(grokSession),
+		codexTokens: fixtureAccounts("codex", { acct: codexSession }),
+		grokTokens: fixtureAccounts("grok", { acct: grokSession }),
 		providerEnabled: (p) => p === "grok",
-		fetchFn: wire.fetchFn,
 		resolveAttachments: () => store as never,
 	});
 	await assert.rejects(

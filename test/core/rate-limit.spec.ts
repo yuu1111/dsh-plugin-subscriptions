@@ -21,7 +21,6 @@ import {
 	subscriptionRetryPolicy,
 	waitFromReset,
 } from "../../src/core/rate-limit.js";
-import { AccountTokenManager } from "../../src/providers/base/accounts.js";
 import { ClaudeAdapter } from "../../src/providers/claude/adapter.js";
 import { claudeRateLimitReset } from "../../src/providers/claude/errors.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
@@ -29,6 +28,7 @@ import { codexRateLimitReset } from "../../src/providers/codex/errors.js";
 import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { grokRateLimitReset } from "../../src/providers/grok/errors.js";
+import { fixtureAccounts } from "../support/accounts.js";
 
 /**
  * 許容範囲ではなく厳密な値で検証できるよう、時刻を固定する
@@ -44,41 +44,6 @@ function failure(
 	body = "",
 ): Response {
 	return new Response(body, { status, headers });
-}
-
-/**
- * メモリ上のセッションを使う AccountTokenManager
- *
- * このテストではトークンを更新しない
- */
-function memoryTokens<
-	S extends { accessToken: string; refreshToken: string; expiresAt: number },
->(initial: S): AccountTokenManager<S> {
-	let stored: S | undefined = initial;
-	return new AccountTokenManager<S>({
-		provider: "codex",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (session) => Promise.resolve(session),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () =>
-				Promise.resolve(
-					stored === undefined ? [] : [{ key: "acct", session: stored }],
-				),
-			get: () => Promise.resolve(stored),
-			save: (_account, session) => {
-				stored = session;
-				return Promise.resolve();
-			},
-			remove: () => {
-				stored = undefined;
-				return Promise.resolve();
-			},
-		},
-	});
 }
 
 const claudeSession: ClaudeSession = {
@@ -662,28 +627,28 @@ void test("every route reports a policy able to hold the configured wait", () =>
 	const claude = new ClaudeAdapter({
 		models: [{ id: "claude-opus-5" }],
 		streamIdleTimeoutMs: 1_000,
-		tokens: memoryTokens(claudeSession),
+		tokens: fixtureAccounts("claude", { acct: claudeSession }),
 		discovery: false,
 		rateLimit,
 	});
 	const codex = new CodexAdapter({
 		models: [{ id: "gpt-5.1-codex" }],
 		streamIdleTimeoutMs: 1_000,
-		tokens: memoryTokens(codexSession),
+		tokens: fixtureAccounts("codex", { acct: codexSession }),
 		discovery: false,
 		rateLimit,
 	});
 	const grok = new GrokAdapter({
 		models: [{ id: "grok-4" }],
 		streamIdleTimeoutMs: 1_000,
-		tokens: memoryTokens(grokSession),
+		tokens: fixtureAccounts("grok", { acct: grokSession }),
 		discovery: false,
 		rateLimit,
 	});
 	const copilot = new CopilotAdapter({
 		models: [{ id: "gpt-4.1" }],
 		streamIdleTimeoutMs: 1_000,
-		tokens: memoryTokens(copilotSession),
+		tokens: fixtureAccounts("copilot", { acct: copilotSession }),
 		discovery: false,
 		rateLimit,
 	});

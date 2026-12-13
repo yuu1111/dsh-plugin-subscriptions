@@ -7,6 +7,10 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 import { MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../../../src/auth/session-types.js";
+import {
+	deleteAccountSession,
+	saveAccountSession,
+} from "../../../src/auth/store.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { defined } from "../../../src/core/defined.js";
@@ -25,7 +29,6 @@ import {
 } from "../../../src/providers/antigravity/oauth.js";
 import { requestAntigravityContent } from "../../../src/providers/antigravity/request.js";
 import { fetchAntigravityUsage } from "../../../src/providers/antigravity/usage.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import type { CatalogSnapshot } from "../../../src/providers/base/catalog-cache.js";
 import {
 	AntigravityStreamTranslator,
@@ -37,6 +40,7 @@ import {
 	type TranslatableBlock,
 	type TranslatableMessage,
 } from "../../../src/translate/resolved.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { noopAsync } from "../../support/noop.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
@@ -639,7 +643,7 @@ void test("local merge preserves explicit Hub UA for catalog, usage and generati
 });
 
 /**
- * ディスク、OAuth、実際のサブスクリプション API に接続しないテスト用アカウント
+ * OAuth、実際のサブスクリプション API に接続しないテスト用アカウント
  */
 function accountTokens(
 	refresh: (value: AntigravitySession) => Promise<AntigravitySession> = async (
@@ -666,23 +670,7 @@ function accountTokens(
 			},
 		],
 	]);
-	const tokens = new AccountTokenManager<AntigravitySession>({
-		provider: "antigravity",
-		displayName: "Antigravity test",
-		makeOptions: () => ({ preemptMs: 0, refresh, isPermanent: () => false }),
-		io: {
-			list: async () =>
-				[...accounts].map(([key, session]) => ({ key, session })),
-			get: async (key) => accounts.get(key ?? "alice"),
-			save: async (key, value) => {
-				accounts.set(key, value);
-			},
-			remove: async (key) => {
-				accounts.delete(key);
-			},
-		},
-	});
-	return { tokens, accounts };
+	return fixtureAccounts("antigravity", Object.fromEntries(accounts), refresh);
 }
 
 void test("Antigravity discovery retains valid output caps without confusing maxTokens with output tokens", async () => {
@@ -721,7 +709,7 @@ void test("Antigravity discovery retains valid output caps without confusing max
 });
 
 void test("Antigravity resolves per-model output defaults and bounds configured defaults to the catalog", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const limits: Record<string, number> = {
 		"gemini-3.1-pro-low": 65535,
 		"gpt-oss-120b-medium": 32768,
@@ -795,7 +783,7 @@ void test("Antigravity resolves per-model output defaults and bounds configured 
 });
 
 void test("Antigravity output defaults remain account-scoped", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const adapter = new AntigravityAdapter({
 		tokens,
 		models: [],
@@ -827,7 +815,7 @@ void test("Antigravity output defaults remain account-scoped", async () => {
 });
 
 void test("Antigravity uses persisted output limits after restart without a network request", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	let saved: CatalogSnapshot | undefined;
 	const catalogStore = {
 		load: async () => saved,
@@ -888,7 +876,7 @@ void test("Antigravity uses persisted output limits after restart without a netw
 });
 
 void test("Antigravity falls back for legacy caches, absent caps, failed discovery and discovery disabled", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const model = "gemini-3.1-pro-low";
 	for (const mode of [
 		"legacy-cache",
@@ -942,7 +930,7 @@ void test("Antigravity falls back for legacy caches, absent caps, failed discove
 });
 
 void test("Antigravity catalogs stay account-scoped and invalidate after account changes", async () => {
-	const { tokens, accounts } = accountTokens();
+	const tokens = accountTokens();
 	const reads: string[] = [];
 	const adapter = new AntigravityAdapter({
 		tokens,
@@ -980,8 +968,8 @@ void test("Antigravity catalogs stay account-scoped and invalidate after account
 		["alice"],
 	);
 	assert.deepEqual(reads.sort(), ["alice", "bob"]);
-	accounts.set("bob", {
-		...defined(accounts.get("bob"), "accounts.get('bob') is missing"),
+	await saveAccountSession("antigravity", "bob", {
+		...defined(await tokens.peek("bob"), "missing bob"),
 		accessToken: "bob-new",
 	});
 	adapter.clearAccountCatalog("bob");
@@ -989,7 +977,7 @@ void test("Antigravity catalogs stay account-scoped and invalidate after account
 		(await adapter.listModels("antigravity")).map((model) => model.id),
 		["alice", "bob-new"],
 	);
-	accounts.delete("alice");
+	await deleteAccountSession("antigravity", "alice");
 	adapter.clearAccountCatalog("alice");
 	assert.deepEqual(
 		(await adapter.listModels("antigravity")).map((model) => model.id),
@@ -999,7 +987,7 @@ void test("Antigravity catalogs stay account-scoped and invalidate after account
 
 void test("Antigravity retries a 401 with the selected account and refreshed project", async () => {
 	const refreshed: string[] = [];
-	const { tokens, accounts } = accountTokens(async (value) => {
+	const tokens = accountTokens(async (value) => {
 		refreshed.push(defined(value.account, "value.account is missing"));
 		return {
 			...value,
@@ -1038,12 +1026,12 @@ void test("Antigravity retries a 401 with the selected account and refreshed pro
 		{ token: "Bearer bob", project: "project-bob" },
 		{ token: "Bearer bob-refreshed", project: "project-refreshed" },
 	]);
-	assert.equal(accounts.get("alice")?.accessToken, "alice");
+	assert.equal((await tokens.peek("alice"))?.accessToken, "alice");
 	assert.equal(chunks.at(-1)?.type, "finish");
 });
 
 void test("Antigravity discovery propagates cancellation instead of serving a fallback catalog", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const controller = new AbortController();
 	controller.abort();
 	const adapter = new AntigravityAdapter({
@@ -1096,7 +1084,7 @@ void test("Antigravity preserves tool-result images after parallel tool response
 });
 
 void test("Antigravity fails over between accounts through the shared pool before emitting content", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const { PoolAdapter } = await import(
 		"../../../src/providers/pool/adapter.js"
 	);
@@ -1394,7 +1382,7 @@ void test("Antigravity reasoning uses supported runtime budgets and rejects unsu
 			),
 		/does not support/,
 	);
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const adapter = new AntigravityAdapter({
 		tokens,
 		models: [],
@@ -1917,8 +1905,8 @@ void test("Antigravity uses the selectable roster, tier associations and native 
 	const { antigravityCatalog } = await import(
 		"../../fixtures/antigravity-catalog.js"
 	);
-	const { tokens, accounts } = accountTokens();
-	accounts.delete("bob");
+	const tokens = accountTokens();
+	await deleteAccountSession("antigravity", "bob");
 	const adapter = new AntigravityAdapter({
 		tokens,
 		models: [],
@@ -1959,8 +1947,8 @@ void test("group selections send the actual variant and advertised thinking conf
 		"../../fixtures/antigravity-catalog.js"
 	);
 	const { ReasoningEffortId } = await import("@deepseek-ai/dsh-llm");
-	const { tokens, accounts } = accountTokens();
-	accounts.delete("bob");
+	const tokens = accountTokens();
+	await deleteAccountSession("antigravity", "bob");
 	const sent: ReturnType<typeof toAntigravityRequest>[] = [];
 	const event = {
 		response: {
@@ -2061,7 +2049,7 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 		"../../../src/providers/base/catalog-store.js"
 	);
 	const { ReasoningEffortId } = await import("@deepseek-ai/dsh-llm");
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const raw = await fetchAntigravityModels(session, runtime, async () =>
 		Response.json(antigravityCatalog()),
 	);
@@ -2164,7 +2152,7 @@ void test("replay signatures follow the actual variant within a presentation gro
 });
 
 void test("Antigravity has no fabricated picker fallback when discovery has no verified catalog", async () => {
-	const { tokens } = accountTokens();
+	const tokens = accountTokens();
 	const adapter = new AntigravityAdapter({
 		tokens,
 		models: [{ id: "made-up-model" }],
@@ -2180,8 +2168,8 @@ void test("Antigravity has no fabricated picker fallback when discovery has no v
 
 void test("refresh removes unavailable efforts without silently substituting a new selection", async () => {
 	const { ReasoningEffortId } = await import("@deepseek-ai/dsh-llm");
-	const { tokens, accounts } = accountTokens();
-	accounts.delete("bob");
+	const tokens = accountTokens();
+	await deleteAccountSession("antigravity", "bob");
 	let removed = false;
 	let generated = 0;
 	const adapter = new AntigravityAdapter({
@@ -2238,8 +2226,8 @@ void test("refresh removes unavailable efforts without silently substituting a n
 });
 
 void test("failed catalog refresh retains the last verified roster instead of static model entries", async () => {
-	const { tokens, accounts } = accountTokens();
-	accounts.delete("bob");
+	const tokens = accountTokens();
+	await deleteAccountSession("antigravity", "bob");
 	const adapter = new AntigravityAdapter({
 		tokens,
 		models: [{ id: "static-only" }],

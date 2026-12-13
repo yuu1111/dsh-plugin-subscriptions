@@ -7,7 +7,6 @@ import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import type { FetchFn } from "../../../src/core/async.js";
 import { noop } from "../../../src/core/noop.js";
-import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
 import { presentedVersion } from "../../../src/providers/base/presented-version.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import { fetchClaudeModels } from "../../../src/providers/claude/catalog.js";
@@ -21,6 +20,7 @@ import {
 	ClaudeCliVersionCache,
 } from "../../../src/providers/claude/cli-version.js";
 import { fetchClaudeUsage } from "../../../src/providers/claude/usage.js";
+import { fixtureAccounts } from "../../support/accounts.js";
 
 const OLD_LOCAL = "2.1.1";
 const NEWER = "9.0.0";
@@ -30,24 +30,6 @@ const session: ClaudeSession = {
 	expiresAt: Date.now() + 3_600_000,
 	scopes: "scope",
 };
-
-function tokens(): AccountTokenManager<ClaudeSession> {
-	return new AccountTokenManager<ClaudeSession>({
-		provider: "claude",
-		displayName: "Test",
-		makeOptions: () => ({
-			preemptMs: 0,
-			refresh: (s) => Promise.resolve(s),
-			isPermanent: () => false,
-		}),
-		io: {
-			list: () => Promise.resolve([{ key: "acct", session }]),
-			get: () => Promise.resolve(session),
-			save: () => Promise.resolve(),
-			remove: () => Promise.resolve(),
-		},
-	});
-}
 
 function localCli(t: TestContext, version: () => string) {
 	const probe = t.mock.method(childProcess, "execFileSync", () => version());
@@ -168,7 +150,7 @@ void test("Claude turns present the resolved Claude Code version", async () => {
 		const adapter = new ClaudeAdapter({
 			models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
 			streamIdleTimeoutMs: 1000,
-			tokens: tokens(),
+			tokens: fixtureAccounts("claude", { acct: session }),
 			discovery: false,
 			resolveCliVersion: async () => "2.1.999",
 		});
