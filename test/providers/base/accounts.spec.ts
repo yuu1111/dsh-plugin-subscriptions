@@ -12,7 +12,8 @@ import {
 	saveAccountSession,
 } from "../../../src/auth/store.js";
 import { AccountTokenManager } from "../../../src/providers/base/accounts.js";
-import { accountHome } from "../../support/accounts.js";
+import { TokenManager } from "../../../src/providers/base/token-manager.js";
+import { accountHome, fixtureAccounts } from "../../support/accounts.js";
 
 function session(
 	accountId: string,
@@ -45,10 +46,10 @@ async function harness(
 	const tokens = new AccountTokenManager<CodexSession>({
 		provider: "codex",
 		displayName: "Codex",
-		makeOptions: (account) => ({
+		makeOptions: () => ({
 			preemptMs: 60_000,
 			refresh: (current) => {
-				refreshes.push(account);
+				refreshes.push(current.accountId);
 				return refresh(current);
 			},
 			isPermanent: (error) =>
@@ -79,25 +80,24 @@ void test("session() with no accounts throws MISSING_CREDENTIAL", async () => {
 	);
 });
 
-void test("concurrent refreshes of one account coalesce; accounts refresh independently", async (t) => {
+void test("concurrent refreshes of one account coalesce; accounts refresh independently", async () => {
 	const gate = Promise.withResolvers<void>();
+	const started = Promise.withResolvers<void>();
 	const { tokens, refreshes } = await harness(
 		[session("a1", "at-1", 1000), session("a2", "at-2", 1000)],
 		async (current) => {
 			if (current.accountId === "a1") {
+				started.resolve();
 				await gate.promise;
 			}
 			return session(current.accountId, `${current.accessToken}-new`);
 		},
 	);
-	const calls = t.mock.method(tokens.tokensFor("a1"), "session");
 	const pending = Promise.all([tokens.session("a1"), tokens.session("a1")]);
-	const s3 = await tokens.session("a2");
+	await started.promise;
+	let s3: CodexSession;
 	try {
-		await t.waitFor(() => {
-			assert.equal(calls.mock.callCount(), 2);
-			assert.ok(refreshes.includes("a1"));
-		});
+		s3 = await tokens.session("a2");
 		assert.equal((await tokens.peek("a1"))?.accessToken, "at-1");
 	} finally {
 		gate.resolve();
@@ -118,38 +118,50 @@ void test("concurrent refreshes of one account coalesce; accounts refresh indepe
 	);
 });
 
-void test("legacy and canonical keys share one in-flight refresh", async (t) => {
+void test("concurrent forced refreshes share one renewal even for a valid token", async () => {
+	const load = Promise.withResolvers<CodexSession>();
+	const saved: string[] = [];
+	let refreshes = 0;
+	const tokens = new TokenManager<CodexSession>({
+		displayName: "Codex",
+		preemptMs: 0,
+		load: () => load.promise,
+		refresh: async (current) => {
+			refreshes += 1;
+			return session(current.accountId, `new-${refreshes}`);
+		},
+		save: async (current) => {
+			saved.push(current.accessToken);
+		},
+		isPermanent: () => false,
+		remove: async () => assert.fail("unexpected removal"),
+		onRemoved: () => assert.fail("unexpected notification"),
+	});
+	const pending = Promise.all([tokens.session(true), tokens.session(true)]);
+	load.resolve(session("a1", "valid"));
+	const refreshed = await pending;
+	assert.deepEqual(
+		refreshed.map(({ accessToken }) => accessToken),
+		["new-1", "new-1"],
+	);
+	assert.equal(refreshes, 1);
+	assert.deepEqual(saved, ["new-1"]);
+});
+
+void test("legacy and canonical keys share one expired-session refresh", async () => {
 	const expired = {
 		...session("workspace", "old", -1),
 		emailAddress: "alice@example.com",
 	};
 	const canonicalKey = accountKeyOf("codex", expired);
-	const gate = Promise.withResolvers<void>();
-	const { tokens, refreshes } = await harness([expired], async (current) => {
-		await gate.promise;
-		return {
-			...current,
-			accessToken: `${current.accessToken}-new`,
-			expiresAt: Date.now() + 3600000,
-		};
-	});
+	const { tokens, refreshes } = await harness([expired]);
 	await saveAccountSession("codex", canonicalKey, expired);
-	const calls = t.mock.method(tokens.tokensFor(canonicalKey), "session");
-	const pending = Promise.all([
+	const [legacy, canonical, defaultSession] = await Promise.all([
 		tokens.session("workspace"),
 		tokens.session(canonicalKey),
 		tokens.session(),
 	]);
-	try {
-		await t.waitFor(() => {
-			assert.equal(calls.mock.callCount(), 3);
-			assert.deepEqual(refreshes, [canonicalKey]);
-		});
-	} finally {
-		gate.resolve();
-	}
-	const [legacy, canonical, defaultSession] = await pending;
-	assert.deepEqual(refreshes, [canonicalKey]);
+	assert.deepEqual(refreshes, ["workspace"]);
 	assert.deepEqual(
 		[legacy.accessToken, canonical.accessToken, defaultSession.accessToken],
 		["old-new", "old-new", "old-new"],
@@ -179,33 +191,36 @@ void test("a permanent refresh failure removes only that account and notifies on
 });
 
 void test("Claude refresh uses the selected account key", async () => {
-	accountHome();
 	const emailAddress = "alice@example.com";
-	await saveAccountSession("claude", emailAddress, {
-		emailAddress,
-		accessToken: "old",
-		refreshToken: "rt",
+	const sibling = {
+		emailAddress: "bob@example.com",
+		accessToken: "sibling",
+		refreshToken: "other-rt",
 		expiresAt: 0,
 		scopes: "user:inference",
-	});
-	const tokens = new AccountTokenManager<ClaudeSession>({
-		provider: "claude",
-		displayName: "Claude",
-		makeOptions: (account) => ({
-			preemptMs: 60_000,
-			refresh: (current) =>
-				Promise.resolve({
-					...current,
-					accessToken: `new-${account}`,
-					expiresAt: Date.now() + 3_600_000,
-				}),
-			isPermanent: () => false,
+	};
+	const tokens = fixtureAccounts<ClaudeSession>(
+		"claude",
+		{
+			[sibling.emailAddress]: sibling,
+			[emailAddress]: {
+				...sibling,
+				emailAddress,
+				accessToken: "old",
+				refreshToken: "rt",
+			},
+		},
+		async (current) => ({
+			...current,
+			accessToken: `new-${current.refreshToken}`,
+			expiresAt: Date.now() + 3_600_000,
 		}),
-	});
+	);
 	await tokens.session(emailAddress);
+	assert.deepEqual(await getAccountSession("claude"), sibling);
 	assert.equal(
 		(await getAccountSession("claude", emailAddress))?.accessToken,
-		"new-alice@example.com",
+		"new-rt",
 	);
 });
 

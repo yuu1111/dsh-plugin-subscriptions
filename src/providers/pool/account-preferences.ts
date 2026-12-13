@@ -48,8 +48,8 @@ interface Options {
 	settings: ProviderSettingsStore;
 	accounts: () => Promise<readonly { key: string; label: string }[]>;
 	pool: () => PoolAdapter | undefined;
-	onRequestEnd?: RequestEndObserver;
-	enabled?: () => boolean;
+	onRequestEnd: RequestEndObserver;
+	enabled: () => boolean;
 }
 
 /**
@@ -58,10 +58,6 @@ interface Options {
 export class AccountPreferencesAdapter extends LlmAdapter {
 	constructor(private readonly options: Options) {
 		super();
-	}
-
-	private isEnabled(): boolean {
-		return this.options.enabled?.() !== false;
 	}
 
 	private disabledError(): LlmError {
@@ -183,7 +179,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 			model: string,
 			signal?: AbortSignal,
 		): Promise<string> => {
-			if (!this.isEnabled()) {
+			if (!this.options.enabled()) {
 				throw this.disabledError();
 			}
 			if (model.startsWith(ACCOUNT_MODEL_PREFIX)) {
@@ -232,7 +228,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 	override async listModels(
 		provider: string,
 	): Promise<readonly LlmModelInfo[]> {
-		if (!this.isEnabled()) {
+		if (!this.options.enabled()) {
 			return [];
 		}
 		const result = new Map<string, LlmModelInfo>();
@@ -335,7 +331,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 		signal?: AbortSignal,
 	): Promise<PreparedAdapterCall> {
 		signal?.throwIfAborted();
-		if (!this.isEnabled()) {
+		if (!this.options.enabled()) {
 			throw this.disabledError();
 		}
 		const independent = parseAccountModelId(id);
@@ -366,7 +362,6 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 				)?.label ?? account)
 			: undefined;
 		const { options: adapterOptions } = this;
-		const isEnabled = (): boolean => this.isEnabled();
 		const disabledError = (): Error => this.disabledError();
 		const requireAccount = (
 			key: string,
@@ -385,7 +380,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 					}
 				: named,
 			async *stream(options) {
-				if (!isEnabled()) {
+				if (!adapterOptions.enabled()) {
 					throw disabledError();
 				}
 				await requireAccount(
@@ -421,7 +416,7 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		if (!this.isEnabled()) {
+		if (!this.options.enabled()) {
 			throw this.disabledError();
 		}
 		const independent = parseAccountModelId(options.model);

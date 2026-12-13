@@ -69,7 +69,7 @@ export interface VideoGenerateRequestBody {
  * @param args - ツール引数
  * @returns リクエストボディ
  */
-export function buildVideoGenerateBody(args: {
+function buildVideoGenerateBody(args: {
 	prompt: string;
 	duration?: number;
 	aspect_ratio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "3:2" | "2:3";
@@ -111,7 +111,7 @@ export function buildVideoGenerateBody(args: {
  * @param payload - 送信レスポンスの本文
  * @returns リクエスト ID
  */
-export function parseVideoStartResponse(payload: unknown): string {
+function parseVideoStartResponse(payload: unknown): string {
 	const body = isRecord(payload) ? payload : {};
 	if (typeof body.request_id !== "string" || body.request_id.length === 0) {
 		throw new Error("video_generate: the response carried no request_id");
@@ -151,7 +151,7 @@ function failureDetail(body: Record<string, unknown>): string | undefined {
  * @param payload - ポーリングレスポンスの本文
  * @returns 解釈済みの状態
  */
-export function parseVideoStatusResponse(payload: unknown): VideoStatus {
+function parseVideoStatusResponse(payload: unknown): VideoStatus {
 	const body = isRecord(payload) ? payload : {};
 	switch (body.status) {
 		case "pending":

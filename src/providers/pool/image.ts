@@ -100,9 +100,9 @@ export class ImageAccountPool {
 
 	constructor(
 		private readonly options: {
-			enabled?: boolean;
-			onWarn?: (message: string) => void;
-		} = {},
+			enabled: boolean;
+			onWarn: (message: string) => void;
+		},
 	) {}
 
 	clear(provider: ImageProvider, account?: string): void {
@@ -123,7 +123,7 @@ export class ImageAccountPool {
 				"MISSING_CREDENTIAL",
 			);
 		}
-		const pooling = this.options.enabled !== false;
+		const pooling = this.options.enabled;
 		const members = (pooling ? accounts : accounts.slice(0, 1)).map(
 			(entry) => entry.key,
 		);
@@ -143,7 +143,7 @@ export class ImageAccountPool {
 				throw outcome;
 			}
 			this.health.markUnavailable(key, cooldownFor(outcome), outcome.code);
-			this.options.onWarn?.(
+			this.options.onWarn(
 				`image pool ${provider}: account ${members.indexOf(account) + 1}/${members.length} rejected (${outcome.code}); checking remaining accounts`,
 			);
 			lastError = outcome;

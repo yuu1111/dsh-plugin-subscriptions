@@ -2,9 +2,16 @@ import type { ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
-import { parseAntigravityQuotaSummary } from "../../src/providers/antigravity/usage.js";
+import type { UsageWindow } from "../../src/core/usage-types.js";
 import type { ProviderPreferences } from "../../src/settings/preferences-types.js";
-import { antigravityQuotaSummary } from "../fixtures/antigravity-quota-summary.js";
+
+const summaryWindows: UsageWindow[] = [
+	{ kind: "weekly", scope: "Gemini Models", usedPercent: 1 },
+	{ kind: "session", scope: "Gemini Models", usedPercent: 1 },
+	{ kind: "weekly", scope: "Claude and GPT models", usedPercent: 0 },
+	{ kind: "session", scope: "Claude and GPT models", usedPercent: 0 },
+	{ kind: "weekly", scope: "Gemini 4 Argon", usedPercent: 33 },
+];
 
 const summaryMode = location.search.includes("summary=1");
 let settings: ProviderPreferences = summaryMode
@@ -55,7 +62,7 @@ const rpc = {
 					supported: true,
 					plan: "Google AI Pro",
 					windows: summaryMode
-						? parseAntigravityQuotaSummary(antigravityQuotaSummary())
+						? summaryWindows
 						: [
 								{
 									kind: "other",

@@ -19,12 +19,7 @@ import {
 import { accountModelId } from "../../../src/core/account-model-id.js";
 import { defined } from "../../../src/core/defined.js";
 import { isRecord } from "../../../src/core/is-record.js";
-import { noop } from "../../../src/core/noop.js";
-import {
-	checksThinkingPrefix,
-	claudeRequest,
-	withThinkingBinding,
-} from "../../../src/providers/claude/request.js";
+import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { AccountPreferencesAdapter } from "../../../src/providers/pool/account-preferences.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import { poolKey } from "../../../src/providers/pool/family.js";
@@ -32,11 +27,8 @@ import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
 import { REDACTED_THINKING_TEXT } from "../../../src/translate/anthropic/digest.js";
-import {
-	assembleAnthropicMessages,
-	markMessageCache,
-} from "../../../src/translate/anthropic/messages.js";
-import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
+import { markMessageCache } from "../../../src/translate/anthropic/messages.js";
+import { streamAnthropic } from "../../../src/translate/anthropic/stream.js";
 import type { AnthropicStreamEvent } from "../../../src/translate/anthropic/stream-events.js";
 import { isRefusedThinkingError } from "../../../src/translate/anthropic/thinking.js";
 import type {
@@ -45,6 +37,7 @@ import type {
 } from "../../../src/translate/anthropic/types.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { accountHome } from "../../support/accounts.js";
+import { noop } from "../../support/noop.js";
 
 const MODEL = "claude-opus-5-5";
 const ADAPTIVE = { type: "adaptive", display: "summarized" };
@@ -194,20 +187,27 @@ function responseEvents(opts: {
 	return { events, signatures };
 }
 
+function responseStream(
+	events: AnthropicStreamEvent[],
+	binding: ThinkingBinding,
+) {
+	const stream = new Blob(
+		events.map((event) => `data: ${JSON.stringify(event)}\n\n`),
+	).stream();
+	return streamAnthropic(stream, noop, binding);
+}
+
 /**
  * アダプターと同じように応答をストリームで処理し、Harness と同じ方法で保存する
  */
-function respond(
-	binding: ThinkingBinding | undefined,
+async function respond(
+	binding: ThinkingBinding,
 	events: AnthropicStreamEvent[],
 	model = MODEL,
-): Message {
-	const translator = new AnthropicStreamTranslator(binding);
+): Promise<Message> {
 	const assembler = new BlockAssembler();
-	for (const event of events) {
-		for (const chunk of translator.push(event)) {
-			assembler.push(chunk);
-		}
+	for await (const chunk of responseStream(events, binding)) {
+		assembler.push(chunk);
 	}
 	const replayState = assembler.replayState;
 	return {
@@ -279,7 +279,7 @@ async function toolLoop(steps: number, shape: Shape = {}) {
 		});
 		signatures.push(produced);
 		history.push(
-			respond(request.binding, events, shape.model ?? MODEL),
+			await respond(request.binding, events, shape.model ?? MODEL),
 			toolResult(`toolu_${step}`, `ok ${step}`),
 		);
 		request = await build(history, shape);
@@ -287,19 +287,19 @@ async function toolLoop(steps: number, shape: Shape = {}) {
 	return { history, signatures, request };
 }
 
-void test("translator: a signed thinking block keeps its signature and the request binding in the envelope", () => {
+void test("translator: a signed thinking block keeps its signature and the request binding in the envelope", async () => {
 	const binding: ThinkingBinding = { prefix: "p", prev: null };
 	const { events, signatures } = responseEvents({
 		thinking: ["I should list the files first."],
 		text: "Listing.",
 		tool: { id: "toolu_1", input: '{"cmd":"ls"}' },
 	});
-	const chunks = events.flatMap((event) =>
-		new AnthropicStreamTranslator(binding).push(event),
-	);
-	const translator = new AnthropicStreamTranslator(binding);
-	const all = events.flatMap((event) => translator.push(event));
-	assert.ok(chunks.length > 0);
+	const all = await Array.fromAsync(responseStream(events, binding));
+	assert.deepEqual(all[0], {
+		type: "block-start",
+		index: 0,
+		blockType: "reasoning",
+	});
 	assert.equal(
 		all.some(
 			(chunk) =>
@@ -323,20 +323,21 @@ void test("translator: a signed thinking block keeps its signature and the reque
 	assert.equal(typeof response.content, "string");
 });
 
-void test("translator: a response without signed thinking carries no envelope, as before", () => {
-	const translator = new AnthropicStreamTranslator({ prefix: "p", prev: null });
-	const chunks = responseEvents({ text: "hi" }).events.flatMap((event) =>
-		translator.push(event),
+void test("translator: a response without signed thinking carries no envelope, as before", async () => {
+	const chunks = await Array.fromAsync(
+		responseStream(responseEvents({ text: "hi" }).events, {
+			prefix: "p",
+			prev: null,
+		}),
 	);
 	assert.deepEqual(chunks.at(-1), { type: "finish", reason: { kind: "stop" } });
 });
 
-void test("translator: redacted_thinking keeps its payload and shows a placeholder", () => {
-	const translator = new AnthropicStreamTranslator({ prefix: "p", prev: null });
-	const chunks = responseEvents({
-		redacted: "ENCRYPTED",
-		text: "done",
-	}).events.flatMap((event) => translator.push(event));
+void test("translator: redacted_thinking keeps its payload and shows a placeholder", async () => {
+	const { events } = responseEvents({ redacted: "ENCRYPTED", text: "done" });
+	const chunks = await Array.fromAsync(
+		responseStream(events, { prefix: "p", prev: null }),
+	);
 	const reasoning = chunks.find(
 		(chunk) => chunk.type === "block-end" && chunk.block.type === "reasoning",
 	);
@@ -351,7 +352,35 @@ void test("translator: redacted_thinking keeps its payload and shows a placehold
 	);
 });
 
-void test("translator: a thinking block closed by message_stop still records its signature", () => {
+void test("translator: thinking and signature fragments extend the initial block values", async () => {
+	const answer = await respond({ prefix: "p", prev: null }, [
+		{
+			type: "content_block_start",
+			index: 0,
+			content_block: { type: "thinking", thinking: "first", signature: "sig-" },
+		},
+		{
+			type: "content_block_delta",
+			index: 0,
+			delta: { type: "thinking_delta", thinking: " step" },
+		},
+		{
+			type: "content_block_delta",
+			index: 0,
+			delta: { type: "signature_delta", signature: "part" },
+		},
+		{ type: "content_block_stop", index: 0 },
+		{ type: "message_stop" },
+	]);
+	assert.deepEqual(answer.content, [{ type: "reasoning", text: "first step" }]);
+	assert.ok(answer.source?.kind === "model");
+	assert.ok(isRecord(answer.source.replayState));
+	assert.deepEqual(answer.source.replayState.blocks, [
+		{ signature: "sig-part" },
+	]);
+});
+
+void test("translator: a thinking block closed by message_stop still records its signature", async () => {
 	const { events, signatures } = responseEvents({
 		thinking: ["late"],
 		text: "x",
@@ -363,8 +392,11 @@ void test("translator: a thinking block closed by message_stop still records its
 				events[position - 1]?.delta?.type === "signature_delta"
 			),
 	);
-	const translator = new AnthropicStreamTranslator({ prefix: "p", prev: null });
-	const finish = withoutStop.flatMap((event) => translator.push(event)).at(-1);
+	const finish = (
+		await Array.fromAsync(
+			responseStream(withoutStop, { prefix: "p", prev: null }),
+		)
+	).at(-1);
 	const blocks =
 		finish?.type === "finish" ? finish.replayState?.blocks : undefined;
 	assert.ok(
@@ -488,7 +520,7 @@ void test("replacing an earlier user message drops every thinking block after it
 
 void test("the reviewer reproduction: an edited first message no longer carries the old signature", async () => {
 	const first = await build([user("original prompt")]);
-	const assistant = respond(
+	const assistant = await respond(
 		first.binding,
 		responseEvents({ thinking: ["summary"], text: "answer" }).events,
 	);
@@ -526,7 +558,10 @@ void test("compaction: a rewritten head drops the thinking of the retained tail"
 		text: "Continuing.",
 		tool: { id: "toolu_9", input: "{}" },
 	});
-	compacted.push(respond(request.binding, events), toolResult("toolu_9", "ok"));
+	compacted.push(
+		await respond(request.binding, events),
+		toolResult("toolu_9", "ok"),
+	);
 	assert.deepEqual(sentThinking((await build(compacted)).body), signatures);
 });
 
@@ -570,7 +605,7 @@ void test("new thinking produced while an old block was left out is never follow
 		tool: { id: "toolu_2", input: "{}" },
 	});
 	withoutNewest.push(
-		respond(request.binding, events),
+		await respond(request.binding, events),
 		toolResult("toolu_2", "ok"),
 	);
 	kept.replayState = savedState;
@@ -591,7 +626,7 @@ void test("several thinking blocks in one response replay together, in order", a
 	});
 	const history = [
 		user("q"),
-		respond(request.binding, events),
+		await respond(request.binding, events),
 		toolResult("toolu_1", "ok"),
 	];
 	assert.deepEqual(sentThinking((await build(history)).body), signatures);
@@ -606,7 +641,7 @@ void test("redacted thinking goes back verbatim and takes part in the run", asyn
 	});
 	const history = [
 		user("q"),
-		respond(request.binding, events),
+		await respond(request.binding, events),
 		toolResult("toolu_9", "ok"),
 	];
 	const body = (await build(history)).body;
@@ -686,32 +721,34 @@ void test("history from earlier builds (no binding) and foreign envelopes replay
 			[],
 		);
 	}
-	const { history } = await toolLoop(1);
-	assert.equal(
-		assembleAnthropicMessages(await resolveImages(history, undefined))
-			.messages.flatMap((message) => message.content)
-			.some((block) => block.type === "thinking"),
-		false,
-	);
 });
 
 void test("after a refused replay, the response records the reset and older thinking is never resent", async () => {
-	const { history, signatures } = await toolLoop(3);
+	const { history, signatures, request } = await toolLoop(3);
+	assert.deepEqual(sentThinking(request.body), signatures.flat());
 	const fallback = await build(history, {}, false);
 	assert.deepEqual(sentThinking(fallback.body), []);
+	assert.equal(fallback.replayedThinking, 0);
+	assert.equal(fallback.binding.prev, null);
 	assert.equal(fallback.binding.reset, true);
 	const { events, signatures: fresh } = responseEvents({
 		thinking: ["after the refusal"],
 		text: "Next.",
 		tool: { id: "toolu_7", input: "{}" },
 	});
-	history.push(respond(fallback.binding, events), toolResult("toolu_7", "ok"));
+	history.push(
+		await respond(fallback.binding, events),
+		toolResult("toolu_7", "ok"),
+	);
 	assert.deepEqual(sentThinking((await build(history)).body), fresh);
 	assert.equal(signatures.length, 3);
 	const quiet = await toolLoop(2);
 	const quietFallback = await build(quiet.history, {}, false);
 	quiet.history.push(
-		respond(quietFallback.binding, responseEvents({ text: "plain" }).events),
+		await respond(
+			quietFallback.binding,
+			responseEvents({ text: "plain" }).events,
+		),
 	);
 	const quietSource = quiet.history.at(-1)?.source;
 	assert.ok(quietSource);
@@ -763,32 +800,45 @@ void test("isRefusedThinkingError recognises signature and prefix refusals only"
 	);
 });
 
-void test("block_binding drop_block rides only on adaptive thinking for models that run the prefix check", () => {
-	assert.deepEqual(withThinkingBinding("claude-opus-5-5", ADAPTIVE), {
-		...ADAPTIVE,
-		block_binding: { prefix_mismatch_behavior: "drop_block" },
-	});
-	assert.deepEqual(
-		withThinkingBinding("claude-fable-5-1", ADAPTIVE)?.block_binding,
-		{ prefix_mismatch_behavior: "drop_block" },
-	);
+void test("block_binding drop_block rides only on adaptive thinking for models that run the prefix check", async () => {
+	const messages = [user("hello")];
+	for (const model of [MODEL, "claude-fable-5-1", "claude-opus-6"]) {
+		const { body } = await build(messages, { model });
+		assert.deepEqual(
+			body.thinking,
+			{
+				...ADAPTIVE,
+				block_binding: { prefix_mismatch_behavior: "drop_block" },
+			},
+			model,
+		);
+	}
 	for (const model of [
 		"claude-opus-5",
 		"claude-sonnet-5",
+		"claude-opus-5-20251001",
 		"claude-opus-4-8",
 		"claude-sonnet-4-6",
 		"claude-haiku-4-5-20251001",
+		"unknown",
 	]) {
-		assert.equal(checksThinkingPrefix(model), false, model);
-		assert.deepEqual(withThinkingBinding(model, ADAPTIVE), ADAPTIVE);
+		const { body } = await build(messages, { model });
+		assert.deepEqual(body.thinking, ADAPTIVE, model);
 	}
 	const enabled = {
 		type: "enabled",
 		budget_tokens: 2048,
 		display: "summarized",
 	};
-	assert.deepEqual(withThinkingBinding("claude-opus-5-5", enabled), enabled);
-	assert.equal(withThinkingBinding("claude-opus-5-5", undefined), undefined);
+	const resolved = await resolveImages(messages, undefined);
+	assert.deepEqual(
+		claudeRequest(options(messages), resolved, 32_000, enabled).body.thinking,
+		enabled,
+	);
+	assert.equal(
+		"thinking" in claudeRequest(options(messages), resolved, 32_000).body,
+		false,
+	);
 });
 
 void test("cache marks never land on a thinking block", () => {
@@ -879,10 +929,7 @@ for (const mode of ["independent", "pool"] as const) {
 					tool: { id: `toolu_${account}`, input: '{"cmd":"ls"}' },
 				});
 				produced = signatures;
-				const translator = new AnthropicStreamTranslator(built.binding);
-				for (const event of events) {
-					yield* translator.push(event);
-				}
+				yield* responseStream(events, built.binding);
 			}
 		}
 
@@ -896,12 +943,14 @@ for (const mode of ["independent", "pool"] as const) {
 		});
 		let member = "a";
 		const pool = new PoolAdapter({
+			onRequestEnd: noop,
 			adapters: { claude: raw },
 			health: new PoolHealthRegistry(),
 			usage: new PoolUsageTracker(() => undefined),
 			strategy: "priority",
 			switchMargin: 2,
 			defaultAccount: async () => "a",
+			resolveAccount: async (_provider, account) => account,
 			families: async () =>
 				new Map([
 					[
@@ -915,6 +964,8 @@ for (const mode of ["independent", "pool"] as const) {
 			onWarn: noop,
 		});
 		const route = new AccountPreferencesAdapter({
+			onRequestEnd: noop,
+			enabled: () => true,
 			provider: "claude",
 			adapter: raw,
 			settings,
@@ -1024,7 +1075,7 @@ for (const mode of ["independent", "pool"] as const) {
 
 void test("dropping a thinking-only assistant message omits empty content and keeps role alternation valid", async () => {
 	const first = await build([user("first question")]);
-	const thinkingOnly = respond(
+	const thinkingOnly = await respond(
 		first.binding,
 		responseEvents({ thinking: ["ran out of tokens before answering"] }).events,
 	);
@@ -1047,7 +1098,7 @@ void test("dropping a thinking-only assistant message omits empty content and ke
 		thinking: ["fresh reasoning"],
 		text: "Answer.",
 	});
-	history.push(respond(changed.binding, events), user("follow-up"));
+	history.push(await respond(changed.binding, events), user("follow-up"));
 	assert.deepEqual(
 		sentThinking(
 			(await build(history, { system: "changed system prompt" })).body,
@@ -1088,7 +1139,7 @@ void test("deferred tools and thinking replay compose cleanly", async () => {
 	});
 	const history = [
 		user("check docs"),
-		respond(first.binding, events),
+		await respond(first.binding, events),
 		toolResult("toolu_1", "found"),
 	];
 	const same = claudeRequest(

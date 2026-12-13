@@ -1,9 +1,11 @@
+import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { errorMessage } from "../../core/http.js";
 import { parseJsonText } from "../../core/json-text.js";
 import {
 	type TrackedProvider,
 	USAGE_FILES,
+	USAGE_LOCK_WAIT_MS,
 	USAGE_TRACKED_PROVIDERS,
 } from "../constants.js";
 import type { OpenFile, UsageMeta } from "../usage-schema.js";
@@ -40,14 +42,14 @@ import {
  */
 export abstract class StoreRead extends StoreBase {
 	protected readMeta(): Promise<UsageMeta | undefined> {
-		return readUsageMeta(this.fs, this.dir);
+		return readUsageMeta(this.dir);
 	}
 
 	protected async readOpen(
 		provider: TrackedProvider,
 	): Promise<OpenFile & { text?: string; dropped?: number }> {
 		const path = this.openPath(provider);
-		const text = await readOptional(this.fs, path);
+		const text = await readOptional(path);
 		if (text === undefined) {
 			return { v: 1, entries: [], accounts: [] };
 		}
@@ -60,7 +62,7 @@ export abstract class StoreRead extends StoreBase {
 		if (parsed === undefined) {
 			const aside = `${path}${USAGE_FILES.corruptMark}${Date.now()}`;
 			try {
-				await this.fs.rename(path, aside);
+				await rename(path, aside);
 			} catch (error) {
 				if (errorCode(error) !== "ENOENT") {
 					throw error;
@@ -85,7 +87,7 @@ export abstract class StoreRead extends StoreBase {
 			return;
 		}
 		const aside = `${this.openPath(provider)}${USAGE_FILES.corruptMark}${Date.now()}`;
-		await writeAtomic(this.fs, aside, file.text);
+		await writeAtomic(aside, file.text);
 		this.warn(
 			`usage file ${this.openPath(provider)}: the original with its invalid record(s) was copied to ${aside}`,
 		);
@@ -95,7 +97,7 @@ export abstract class StoreRead extends StoreBase {
 		provider: TrackedProvider,
 		path: string,
 	): Promise<ClosedLine[]> {
-		return parseClosed(provider, (await readOptional(this.fs, path)) ?? "");
+		return parseClosed(provider, (await readOptional(path)) ?? "");
 	}
 
 	protected async closedIds(
@@ -198,7 +200,6 @@ export abstract class StoreRead extends StoreBase {
 				clearedAt: {},
 			};
 			await writeAtomic(
-				this.fs,
 				join(this.dir, USAGE_FILES.meta),
 				`${JSON.stringify(created, null, 2)}\n`,
 			);
@@ -210,7 +211,7 @@ export abstract class StoreRead extends StoreBase {
 
 	protected async acquireMetaLock(): Promise<() => Promise<void>> {
 		const release = await this.lock(USAGE_FILES.metaLock).acquire(
-			this.lockWaitMs(),
+			USAGE_LOCK_WAIT_MS,
 		);
 		if (release === undefined) {
 			throw new Error(`the usage ${USAGE_FILES.meta} lock is held`);

@@ -3,7 +3,7 @@ import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 /**
  * このプラグインが提供するツールの名前と、名前が衝突した場合の代替名
  */
-export const TOOL_ALIASES = {
+const TOOL_ALIASES = {
 	x_search: "dsh_subscriptions_x_search",
 	video_generate: "dsh_subscriptions_video_generate",
 	image_generate: "dsh_subscriptions_image_generate",
@@ -21,13 +21,11 @@ export interface ToolRegistry {
  *
  * @param registry - 登録先
  * @param definition - ツール定義
- * @param warn - 警告の出力先
  * @returns 登録結果（登録できなければ undefined）
  */
 export function registerWithAlias(
 	registry: ToolRegistry,
 	definition: ToolDefinition,
-	warn: (message: string) => void = (message) => console.warn(message),
 ): { name: string; dispose: () => void } | undefined {
 	try {
 		return { name: definition.name, dispose: registry.register(definition) };
@@ -42,7 +40,7 @@ export function registerWithAlias(
 				dispose: registry.register({ ...definition, name: alias }),
 			};
 		} catch (aliasError) {
-			warn(
+			console.warn(
 				`dsh-plugin-subscriptions: tool ${JSON.stringify(definition.name)} and alias ${JSON.stringify(alias)} are already registered; skipping (${aliasError instanceof Error ? aliasError.message : String(aliasError)})`,
 			);
 			return undefined;

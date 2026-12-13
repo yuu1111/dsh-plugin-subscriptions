@@ -13,7 +13,7 @@ const MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
  *
  * @returns 現在の表示モード
  */
-export function readUsageBadgeMode(): UsageBadgeMode {
+function readUsageBadgeMode(): UsageBadgeMode {
 	if (typeof window === "undefined") {
 		return "recent";
 	}
@@ -48,7 +48,7 @@ export function setUsageBadgeMode(mode: UsageBadgeMode): void {
  * @param notify - 変更時に呼ぶコールバック
  * @returns 購読を解除する関数
  */
-export function subscribeUsageBadgeMode(notify: () => void): () => void {
+function subscribeUsageBadgeMode(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
 		if (event.key === MODE_KEY || event.key === null) {
 			notify();
@@ -88,7 +88,7 @@ const QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
  *
  * @returns 現在の表示モード
  */
-export function readQuotaDisplayMode(): QuotaDisplayMode {
+function readQuotaDisplayMode(): QuotaDisplayMode {
 	if (typeof window === "undefined") {
 		return "used";
 	}
@@ -123,7 +123,7 @@ export function setQuotaDisplayMode(mode: QuotaDisplayMode): void {
  * @param notify - 変更時に呼ぶコールバック
  * @returns 購読を解除する関数
  */
-export function subscribeQuotaDisplayMode(notify: () => void): () => void {
+function subscribeQuotaDisplayMode(notify: () => void): () => void {
 	const onStorage = (event: StorageEvent): void => {
 		if (event.key === QUOTA_KEY || event.key === null) {
 			notify();

@@ -13,7 +13,7 @@ import { parseSse } from "../sse.js";
 /**
  * この変換処理が読み取る Chat Completions チャンクの型のサブセット
  */
-export interface ChatCompletionsStreamEvent {
+interface ChatCompletionsStreamEvent {
 	choices?: {
 		index?: number;
 		delta?: {
@@ -42,7 +42,7 @@ function isStreamEvent(value: unknown): value is ChatCompletionsStreamEvent {
 /**
  * Chat Completions の `usage` オブジェクトの構造
  */
-export interface ChatCompletionsUsage {
+interface ChatCompletionsUsage {
 	prompt_tokens: number;
 	completion_tokens: number;
 	prompt_tokens_details?: { cached_tokens?: number };
@@ -57,9 +57,7 @@ export interface ChatCompletionsUsage {
  * @param usage - 終端チャンクで受け取った使用量
  * @returns ハーネス形式のトークン使用量
  */
-export function mapChatCompletionsUsage(
-	usage: ChatCompletionsUsage,
-): TokenUsage {
+function mapChatCompletionsUsage(usage: ChatCompletionsUsage): TokenUsage {
 	const cached = usage.prompt_tokens_details?.cached_tokens;
 	const reasoning = usage.completion_tokens_details?.reasoning_tokens;
 	return {
@@ -141,7 +139,7 @@ function reasoningOf(delta: {
  *
  * `flush()` はストリームで `[DONE]`（または EOF）を受け取った時点で残っているものを出力する
  */
-export class ChatCompletionsStreamTranslator {
+class ChatCompletionsStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
 	private order: OpenBlock[] = [];
 	private nextIndex = 0;
@@ -360,7 +358,7 @@ export class ChatCompletionsStreamTranslator {
  */
 export async function* streamChatCompletions(
 	stream: ReadableStream<Uint8Array>,
-	onActivity?: () => void,
+	onActivity: () => void,
 ): AsyncGenerator<StreamChunk> {
 	const translator = new ChatCompletionsStreamTranslator();
 	for await (const sseEvent of parseSse(stream, onActivity)) {

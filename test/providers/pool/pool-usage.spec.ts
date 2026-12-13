@@ -4,10 +4,7 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 import { OAuthEndpointError } from "../../../src/core/oauth-error.js";
 import type { ProviderId } from "../../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../../src/core/usage-types.js";
-import {
-	normalizedWindowUrgency,
-	PoolUsageTracker,
-} from "../../../src/providers/pool/usage.js";
+import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 
 const fiveMinutes = 5 * 60_000;
 const now = 1_800_000_000_000;
@@ -31,6 +28,14 @@ const OK_USAGE: ProviderUsage = {
 /**
  * 呼び出しを数え、あらかじめ決めた応答を返す取得関数を 1 つ持つトラッカー
  */
+const FRESH_SNAPSHOT = {
+	...OK_USAGE,
+	fetchedAt: now,
+	staleAt: now + fiveMinutes,
+	stale: false,
+	refreshFailed: false,
+};
+
 function trackerOf(fetcher: () => Promise<ProviderUsage>): {
 	tracker: PoolUsageTracker;
 	calls: { count: number };
@@ -120,7 +125,7 @@ void test("quotaFor: a stale success still serves cached data while a background
 	);
 });
 
-void test("snapshotFor: a live failure cooldown is never bypassed, even by a forced (manual refresh) call", async () => {
+void test("displaySnapshotFor: a live failure cooldown is never bypassed, even by a forced (manual refresh) call", async () => {
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",
 		429,
@@ -128,8 +133,8 @@ void test("snapshotFor: a live failure cooldown is never bypassed, even by a for
 		60_000,
 	);
 	const { tracker, calls } = trackerOf(() => Promise.reject(error));
-	await assert.rejects(tracker.snapshotFor("claude", "a1"), error);
-	await assert.rejects(tracker.snapshotFor("claude", "a1", true), error);
+	await assert.rejects(tracker.displaySnapshotFor("claude", "a1"), error);
+	await assert.rejects(tracker.displaySnapshotFor("claude", "a1", true), error);
 	assert.equal(
 		calls.count,
 		1,
@@ -137,12 +142,12 @@ void test("snapshotFor: a live failure cooldown is never bypassed, even by a for
 	);
 });
 
-void test("snapshotFor: force bypasses a fresh SUCCESS cache for an honest re-check", async () => {
+void test("displaySnapshotFor: force bypasses a fresh SUCCESS cache for an honest re-check", async () => {
 	const { tracker, calls } = trackerOf(() => Promise.resolve(OK_USAGE));
-	await tracker.snapshotFor("claude", "a1");
-	await tracker.snapshotFor("claude", "a1");
+	await tracker.displaySnapshotFor("claude", "a1");
+	await tracker.displaySnapshotFor("claude", "a1");
 	assert.equal(calls.count, 1, "plain calls reuse the fresh cache");
-	await tracker.snapshotFor("claude", "a1", true);
+	await tracker.displaySnapshotFor("claude", "a1", true);
 	assert.equal(
 		calls.count,
 		2,
@@ -150,13 +155,13 @@ void test("snapshotFor: force bypasses a fresh SUCCESS cache for an honest re-ch
 	);
 });
 
-void test("snapshotFor: a provider without a usage fetcher answers supported:false", async () => {
+void test("displaySnapshotFor: a provider without a usage fetcher answers supported:false", async () => {
 	const tracker = new PoolUsageTracker(() => undefined);
-	const usage = await tracker.snapshotFor("grok", "a1");
+	const usage = await tracker.displaySnapshotFor("grok", "a1");
 	assert.deepEqual(usage, { supported: false });
 });
 
-void test("snapshotFor: a rate limit after a prior success serves the stale snapshot instead of throwing", async (t) => {
+void test("displaySnapshotFor: a rate limit after a prior success serves the stale snapshot instead of throwing", async (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now });
 	let rateLimited = false;
 	const { tracker, calls } = trackerOf(() => {
@@ -173,26 +178,35 @@ void test("snapshotFor: a rate limit after a prior success serves the stale snap
 		return Promise.resolve(OK_USAGE);
 	});
 
-	const first = await tracker.snapshotFor("claude", "a1");
-	assert.deepEqual(first, OK_USAGE);
+	const first = await tracker.displaySnapshotFor("claude", "a1");
+	assert.deepEqual(first, FRESH_SNAPSHOT);
 
 	t.mock.timers.tick(fiveMinutes - 1);
-	assert.deepEqual(await tracker.snapshotFor("claude", "a1"), OK_USAGE);
+	assert.deepEqual(
+		await tracker.displaySnapshotFor("claude", "a1"),
+		FRESH_SNAPSHOT,
+	);
 	assert.equal(calls.count, 1);
 	t.mock.timers.tick(1);
 	rateLimited = true;
-	const second = await tracker.snapshotFor("claude", "a1");
+	const second = await tracker.displaySnapshotFor("claude", "a1");
+	const stale = {
+		...FRESH_SNAPSHOT,
+		stale: true,
+		refreshFailed: true,
+		retryAt: now + fiveMinutes + 60_000,
+	};
 	assert.deepEqual(
 		second,
-		OK_USAGE,
+		stale,
 		"a rate-limited refresh should serve the last-known snapshot, not throw",
 	);
 	assert.equal(calls.count, 2);
 
-	const third = await tracker.snapshotFor("claude", "a1");
-	const forced = await tracker.snapshotFor("claude", "a1", true);
-	assert.deepEqual(third, OK_USAGE);
-	assert.deepEqual(forced, OK_USAGE);
+	const third = await tracker.displaySnapshotFor("claude", "a1");
+	const forced = await tracker.displaySnapshotFor("claude", "a1", true);
+	assert.deepEqual(third, stale);
+	assert.deepEqual(forced, stale);
 	assert.equal(
 		calls.count,
 		2,
@@ -200,7 +214,7 @@ void test("snapshotFor: a rate limit after a prior success serves the stale snap
 	);
 });
 
-void test("snapshotFor: the stale snapshot is carried across consecutive failure cooldowns", async (t) => {
+void test("displaySnapshotFor: the stale snapshot is carried across consecutive failure cooldowns", async (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now });
 	const FRESH_USAGE: ProviderUsage = {
 		supported: true,
@@ -221,33 +235,51 @@ void test("snapshotFor: the stale snapshot is carried across consecutive failure
 		return Promise.resolve(answer);
 	});
 
-	assert.deepEqual(await tracker.snapshotFor("claude", "a1"), OK_USAGE);
+	assert.deepEqual(
+		await tracker.displaySnapshotFor("claude", "a1"),
+		FRESH_SNAPSHOT,
+	);
 	t.mock.timers.tick(fiveMinutes);
 	answer = "rate-limited";
+	const stale = {
+		...FRESH_SNAPSHOT,
+		stale: true,
+		refreshFailed: true,
+		retryAt: now + fiveMinutes + 10,
+	};
 
-	assert.deepEqual(await tracker.snapshotFor("claude", "a1"), OK_USAGE);
+	assert.deepEqual(await tracker.displaySnapshotFor("claude", "a1"), stale);
 	assert.equal(calls.count, 2);
 
 	t.mock.timers.tick(9);
-	assert.deepEqual(await tracker.snapshotFor("claude", "a1", true), OK_USAGE);
+	assert.deepEqual(
+		await tracker.displaySnapshotFor("claude", "a1", true),
+		stale,
+	);
 	assert.equal(calls.count, 2);
 	t.mock.timers.tick(1);
 	assert.deepEqual(
-		await tracker.snapshotFor("claude", "a1"),
-		OK_USAGE,
+		await tracker.displaySnapshotFor("claude", "a1"),
+		{ ...stale, retryAt: now + fiveMinutes + 20 },
 		"a second consecutive failure must not lose the stale snapshot",
 	);
 	assert.equal(calls.count, 3, "the expired cooldown allowed one retry");
 	assert.deepEqual(
-		await tracker.snapshotFor("claude", "a1"),
-		OK_USAGE,
+		await tracker.displaySnapshotFor("claude", "a1"),
+		{ ...stale, retryAt: now + fiveMinutes + 20 },
 		"and the new cooldown keeps serving it",
 	);
 	assert.equal(calls.count, 3);
 
 	t.mock.timers.tick(10);
 	answer = FRESH_USAGE;
-	assert.deepEqual(await tracker.snapshotFor("claude", "a1"), FRESH_USAGE);
+	assert.deepEqual(await tracker.displaySnapshotFor("claude", "a1"), {
+		...FRESH_USAGE,
+		fetchedAt: Date.now(),
+		staleAt: Date.now() + fiveMinutes,
+		stale: false,
+		refreshFailed: false,
+	});
 	assert.equal(calls.count, 4);
 });
 
@@ -362,7 +394,7 @@ void test("quotaFor: exhaustion applies only to the requested model, even after 
 		undefined,
 	);
 	fail = true;
-	await tracker.snapshotFor(MEMBER.provider, MEMBER.account, true);
+	await tracker.displaySnapshotFor(MEMBER.provider, MEMBER.account, true);
 	assert.equal((await tracker.quotaFor(MEMBER)).exhausted, true);
 	assert.equal(
 		(await tracker.quotaFor({ ...MEMBER, model: "claude-sonnet-5" })).exhausted,
@@ -469,7 +501,7 @@ void test("quotaFor: repeated failed recovery attempts retain exhaustion until a
 	assert.equal((await tracker.quotaFor(MEMBER)).exhausted, undefined);
 });
 
-void test("snapshotFor: a rate limit with no prior success still throws (nothing to fall back to)", async () => {
+void test("displaySnapshotFor: a rate limit with no prior success still throws (nothing to fall back to)", async () => {
 	const error = new OAuthEndpointError(
 		"claude usage token endpoint error (HTTP 429)",
 		429,
@@ -477,46 +509,47 @@ void test("snapshotFor: a rate limit with no prior success still throws (nothing
 		60_000,
 	);
 	const { tracker } = trackerOf(() => Promise.reject(error));
-	await assert.rejects(tracker.snapshotFor("claude", "a1"), error);
+	await assert.rejects(tracker.displaySnapshotFor("claude", "a1"), error);
 });
 
-void test("normalized urgency uses total duration, never guesses from time to reset", () => {
-	const hour = 3600000;
-	const score = (duration: number | undefined, left: number, used = 0) =>
-		normalizedWindowUrgency(
-			{
-				kind: "other",
-				usedPercent: used,
-				resetsAt: now + left,
-				...(duration === undefined ? {} : { durationMs: duration }),
-			},
-			now,
-		);
+void test("quotaFor: normalized urgency uses total duration, never guesses from time to reset", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now });
+	const hour = 3_600_000;
+	const score = async (
+		duration: number | undefined,
+		left?: number,
+		used = 0,
+	) => {
+		const { tracker } = trackerOf(async () => ({
+			supported: true,
+			windows: [
+				{
+					kind: "other",
+					usedPercent: used,
+					...(left === undefined ? {} : { resetsAt: now + left }),
+					...(duration === undefined ? {} : { durationMs: duration }),
+				},
+			],
+		}));
+		return (await tracker.quotaFor(MEMBER, true)).urgency;
+	};
 	for (const length of [3, 5, 7 * 24]) {
-		assert.equal(score(length * hour, length * hour), 1);
-		assert.equal(score(length * hour, (length * hour) / 2), 2);
+		assert.equal(await score(length * hour, length * hour), 1);
+		assert.equal(await score(length * hour, (length * hour) / 2), 2);
 	}
-	const scores = [-1, 0, 1].map((ms) => score(24 * hour, 6 * hour + ms));
-	assert.equal(scores[1], 4);
-	const [earlier, exact, later] = scores;
-	assert.ok(
-		earlier !== undefined && exact !== undefined && later !== undefined,
-	);
+	const earlier = await score(24 * hour, 6 * hour - 1);
+	const exact = await score(24 * hour, 6 * hour);
+	const later = await score(24 * hour, 6 * hour + 1);
+	assert.equal(exact, 4);
 	assert.ok(earlier > exact && exact > later && earlier - later < 0.000001);
 	for (const duration of [undefined, 0, NaN, Infinity]) {
 		for (const left of [-1, 6 * hour - 1, 6 * hour + 1]) {
-			assert.equal(score(duration, left, 25), 0.75);
+			assert.equal(await score(duration, left, 25), 0.75);
 		}
 	}
-	assert.equal(
-		normalizedWindowUrgency(
-			{ kind: "other", usedPercent: 25, durationMs: hour },
-			now,
-		),
-		0.75,
-	);
-	assert.equal(score(hour, -1), 1000);
-	assert.equal(score(hour, -1, 100), 0);
+	assert.equal(await score(hour, undefined, 25), 0.75);
+	assert.equal(await score(hour, -1), 1000);
+	assert.equal(await score(hour, -1, 100), 0);
 });
 
 void test("Antigravity grouped pools respect exhausted concrete variant quotas", async () => {
@@ -595,7 +628,8 @@ void test("display snapshots preserve timestamps across failure/expiry and leave
 	assert.equal(first.fetchedAt, now);
 	assert.equal(first.staleAt, now + fiveMinutes);
 	assert.equal((await tracker.quotaFor(MEMBER)).exhausted, true);
-	assert.equal(await tracker.snapshotFor(MEMBER.provider, MEMBER.account), raw);
+	assert.notEqual(first, raw);
+	assert.equal("fetchedAt" in raw, false);
 	t.mock.timers.tick(1);
 	failed = true;
 	tracker.expire(MEMBER.provider, MEMBER.account);

@@ -33,7 +33,7 @@ export interface AntigravityResponsePart
 /**
  * Antigravity の SSE と非ストリーミングレスポンスで使う型のサブセット
  */
-export interface AntigravityResponseEvent {
+interface AntigravityResponseEvent {
 	response?: {
 		candidates?: {
 			content?: { parts?: AntigravityResponsePart[] };
@@ -183,7 +183,7 @@ interface OpenBlock {
 /**
  * パース済みの SSE イベント列と、非ストリーミングレスポンス1件の両方を扱うプッシュ型の変換処理
  */
-export class AntigravityStreamTranslator {
+class AntigravityStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
 	private closed: AntigravityBlockReplay[] = [];
 	private nextIndex = 0;
@@ -295,9 +295,6 @@ export class AntigravityStreamTranslator {
 	}
 
 	async push(event: AntigravityResponseEvent): Promise<StreamChunk[]> {
-		if (this.terminated) {
-			return [];
-		}
 		const chunks: StreamChunk[] = [];
 		const usage = event.response?.usageMetadata;
 		if (usage !== undefined) {
@@ -420,7 +417,7 @@ export class AntigravityStreamTranslator {
  */
 export async function* streamAntigravity(
 	stream: ReadableStream<Uint8Array>,
-	onActivity?: () => void,
+	onActivity: () => void,
 	attachments?: AttachmentStore,
 	signal?: AbortSignal,
 ): AsyncGenerator<StreamChunk> {
@@ -444,12 +441,10 @@ export async function* streamAntigravity(
 			return;
 		}
 	}
-	if (!translator.terminated) {
-		throw new LlmError(
-			"Antigravity SSE stream ended before a finish chunk",
-			"STREAM_CLOSED",
-		);
-	}
+	throw new LlmError(
+		"Antigravity SSE stream ended before a finish chunk",
+		"STREAM_CLOSED",
+	);
 }
 
 /**

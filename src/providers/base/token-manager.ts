@@ -22,7 +22,7 @@ export interface TokenManagerOptions<S extends TimedSession> {
 	remove(): Promise<void>;
 	refresh(session: S): Promise<S>;
 	isPermanent(error: unknown): boolean;
-	onRemoved?(): void;
+	onRemoved(): void;
 }
 
 /**
@@ -42,14 +42,6 @@ export class TokenManager<S extends TimedSession> {
 	private attempted: S | undefined;
 
 	constructor(private readonly options: TokenManagerOptions<S>) {}
-
-	peek(): Promise<S | undefined> {
-		return this.options.load();
-	}
-
-	async hasSession(): Promise<boolean> {
-		return (await this.options.load()) !== undefined;
-	}
 
 	async session(forceRefresh = false): Promise<S> {
 		const session = await this.options.load();
@@ -83,7 +75,7 @@ export class TokenManager<S extends TimedSession> {
 					return stored;
 				}
 				await this.options.remove();
-				this.options.onRemoved?.();
+				this.options.onRemoved();
 				throw new LlmError(
 					`${this.options.displayName} login expired or was revoked; log in again via Settings → Subscriptions`,
 					"INVALID_CREDENTIAL",

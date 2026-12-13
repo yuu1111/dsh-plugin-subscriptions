@@ -5,11 +5,7 @@ import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
 import type { DiscoveredModel } from "../base/models.js";
 import { effortDisplayName } from "../base/models.js";
-import {
-	CODEX_CLIENT_VERSION,
-	CODEX_FAST_SERVICE_TIER,
-	CODEX_MODELS_URL,
-} from "./constants.js";
+import { CODEX_FAST_SERVICE_TIER, CODEX_MODELS_URL } from "./constants.js";
 
 const CODEX_FAST_SPEED_TIER = "fast";
 
@@ -19,7 +15,7 @@ const CODEX_FAST_SPEED_TIER = "fast";
  * @param value - 検証するバージョン文字列
  * @returns 検証済みのバージョン文字列
  */
-export function codexClientVersion(value = CODEX_CLIENT_VERSION): string {
+export function codexClientVersion(value: string): string {
 	if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(value)) {
 		throw new Error("codexClientVersion must be a version such as 0.153.4");
 	}
@@ -252,15 +248,15 @@ function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
  * セッションの認証ヘッダーを使って最新の Codex モデルカタログを取得する
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
- * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
  * @param clientVersion - カタログの互換バージョン
  *   プラグインのバージョンではない
+ * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）
  * @returns 非表示のエントリーを除外し、優先順に並べた検出済みモデル
  */
 export async function fetchCodexModels(
 	session: CodexSession,
+	clientVersion: string,
 	signal?: AbortSignal,
-	clientVersion = CODEX_CLIENT_VERSION,
 ): Promise<DiscoveredModel[]> {
 	const version = codexClientVersion(clientVersion);
 	const url = `${CODEX_MODELS_URL}?client_version=${encodeURIComponent(version)}`;

@@ -54,7 +54,7 @@ function closeBlock(block: OpenBlock): ContentBlock {
  *
  * プロバイダー側の失敗で終了した場合は {@link LlmError} をスローする
  */
-export class ResponsesStreamTranslator {
+class ResponsesStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
 	private order: OpenBlock[] = [];
 	private nextIndex = 0;
@@ -394,7 +394,7 @@ export class ResponsesStreamTranslator {
  */
 export async function* streamResponses(
 	stream: ReadableStream<Uint8Array>,
-	onActivity?: () => void,
+	onActivity: () => void,
 	transform?: (event: ResponsesStreamEvent) => ResponsesStreamEvent,
 ): AsyncGenerator<StreamChunk> {
 	const translator = new ResponsesStreamTranslator();

@@ -13,7 +13,7 @@ import {
 	resolveAccountKey,
 	saveAccountSession,
 } from "../../auth/store.js";
-import { withTimeout } from "../../core/async.js";
+import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../../core/async.js";
 import { defined } from "../../core/defined.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { TokenManagerOptions } from "./token-manager.js";
@@ -57,14 +57,6 @@ export interface AccountAwareAdapter extends LlmAdapter {
 }
 
 /**
- * {@link unionAccountCatalogs} のオプション
- */
-export interface UnionAccountCatalogsOptions {
-	timeoutMs?: number;
-	signal?: AbortSignal;
-}
-
-/**
  * プロバイダーが提示した場合に使うカタログの並び順（Codex の `priority`）
  */
 function catalogPriority(model: LlmModelInfo): number {
@@ -81,25 +73,20 @@ function catalogPriority(model: LlmModelInfo): number {
  *
  * @param accounts - 対象アカウント
  * @param listOne - 1 アカウントのカタログを取得する関数
- * @param options - タイムアウトや中断シグナル
+ * @param caller - 呼び出し元の中断シグナル
  * @returns 統合したモデル一覧
  */
 export async function unionAccountCatalogs(
 	accounts: readonly string[],
 	listOne: (
 		account: string,
-		signal?: AbortSignal,
+		signal: AbortSignal,
 	) => Promise<readonly LlmModelInfo[]>,
-	options?: UnionAccountCatalogsOptions,
+	caller?: AbortSignal,
 ): Promise<LlmModelInfo[]> {
-	const timeoutMs = options?.timeoutMs;
-	const caller = options?.signal;
 	const catalogs = await Promise.all(
 		accounts.map(async (account) => {
 			try {
-				if (timeoutMs === undefined) {
-					return await listOne(account, caller);
-				}
 				const models = await withTimeout(
 					(timeoutSignal) =>
 						listOne(
@@ -108,7 +95,7 @@ export async function unionAccountCatalogs(
 								? timeoutSignal
 								: AbortSignal.any([timeoutSignal, caller]),
 						),
-					timeoutMs,
+					DISCOVERY_TIMEOUT_MS,
 				);
 				return models ?? [];
 			} catch (error: unknown) {
@@ -142,13 +129,11 @@ export async function unionAccountCatalogs(
 export interface AccountTokenManagerOptions<S extends TimedSession> {
 	provider: ProviderId;
 	displayName: string;
-	makeOptions: (
-		account: string,
-	) => Omit<
+	makeOptions: () => Omit<
 		TokenManagerOptions<S>,
 		"load" | "save" | "remove" | "onRemoved" | "displayName"
 	>;
-	onAccountRemoved?: (account: string) => void;
+	onAccountRemoved: (account: string) => void;
 }
 
 /**
@@ -193,14 +178,14 @@ export class AccountTokenManager<S extends TimedSession> {
 		return (await this.peek(account)) !== undefined;
 	}
 
-	tokensFor(account: string): TokenManager<S> {
+	private tokensFor(account: string): TokenManager<S> {
 		let manager = this.managers.get(account);
 		if (manager === undefined) {
 			const { provider } = this.options;
 			let boundAccount = account;
 			manager = new TokenManager<S>({
 				displayName: this.options.displayName,
-				...this.options.makeOptions(account),
+				...this.options.makeOptions(),
 				load: () =>
 					getAccountSession(provider, boundAccount) as Promise<S | undefined>,
 				save: async (session) => {
@@ -219,7 +204,7 @@ export class AccountTokenManager<S extends TimedSession> {
 				},
 				remove: () => deleteAccountSession(provider, boundAccount),
 				onRemoved: () => {
-					this.options.onAccountRemoved?.(boundAccount);
+					this.options.onAccountRemoved(boundAccount);
 				},
 			});
 			this.managers.set(account, manager);

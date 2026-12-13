@@ -10,10 +10,12 @@ import type {
 	CodexSession,
 	GrokSession,
 } from "../../src/auth/session-types.js";
-import { noop } from "../../src/core/noop.js";
 import { OAuthEndpointError } from "../../src/core/oauth-error.js";
+import type { ProviderId } from "../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../src/core/usage-types.js";
+import type { UsageFetchers } from "../../src/usage/tracking/snapshot-hook.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noop } from "../support/noop.js";
 import { requestUrl } from "../support/request-info.js";
 
 process.env.DSH_HOME ??= mkdtempSync(join(tmpdir(), "router-usage-test-"));
@@ -32,6 +34,12 @@ const { SubscriptionsAuthController } = await import(
 );
 const { OAuthFlowManager } = await import("../../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../../src/auth/device-flow.js");
+const { ResetRedemption } = await import(
+	"../../src/providers/codex/reset-redemption.js"
+);
+const { ProviderSettingsStore } = await import(
+	"../../src/settings/provider-settings.js"
+);
 const { PoolUsageTracker } = await import("../../src/providers/pool/usage.js");
 
 const codexSession: CodexSession = {
@@ -306,7 +314,11 @@ void test("fetchClaudeUsage maps legacy buckets and skips null ones", async (t) 
 		seven_day_sonnet: { utilization: 21, resets_at: null },
 	});
 	const { signal } = new AbortController();
-	const usage = await fetchClaudeUsage(claudeSession, signal);
+	const usage = await fetchClaudeUsage(
+		claudeSession,
+		signal,
+		async () => "2.1.99",
+	);
 	assert.deepEqual(usage, {
 		supported: true,
 		windows: [
@@ -340,12 +352,15 @@ void test("fetchClaudeUsage maps legacy buckets and skips null ones", async (t) 
 
 void test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)", async (t) => {
 	mockUsage(t, {}, { status: 429, headers: { "retry-after": "462" } });
-	await assert.rejects(fetchClaudeUsage(claudeSession), (error: unknown) => {
-		assert.ok(error instanceof OAuthEndpointError);
-		assert.equal(error.status, 429);
-		assert.equal(error.retryAfterMs, 462_000);
-		return true;
-	});
+	await assert.rejects(
+		fetchClaudeUsage(claudeSession, undefined, async () => "2.1.99"),
+		(error: unknown) => {
+			assert.ok(error instanceof OAuthEndpointError);
+			assert.equal(error.status, 429);
+			assert.equal(error.retryAfterMs, 462_000);
+			return true;
+		},
+	);
 });
 
 void test("fetchClaudeUsage prefers the modern limits array when present", async (t) => {
@@ -364,7 +379,11 @@ void test("fetchClaudeUsage prefers the modern limits array when present", async
 			{ kind: "weekly_scoped" },
 		],
 	});
-	const usage = await fetchClaudeUsage(claudeSession);
+	const usage = await fetchClaudeUsage(
+		claudeSession,
+		undefined,
+		async () => "2.1.99",
+	);
 	assert.deepEqual(usage.windows, [
 		{
 			kind: "session",
@@ -580,6 +599,32 @@ function unreachableFetcher(): Promise<ProviderUsage> {
 	);
 }
 
+function usageController(
+	fetchers: Required<Pick<UsageFetchers, "codex">>,
+	poolUsage: InstanceType<typeof PoolUsageTracker> | undefined,
+	onUsageForced: (provider: ProviderId, account: string) => void = noop,
+) {
+	const preferences = new ProviderSettingsStore();
+	return new SubscriptionsAuthController(
+		new OAuthFlowManager(),
+		new DeviceFlowManager(),
+		noop,
+		() => undefined,
+		fetchers,
+		poolUsage,
+		undefined,
+		{},
+		new ResetRedemption(
+			fetchers.codex,
+			async () => assert.fail(),
+			(account) => poolUsage?.invalidate("codex", account),
+			noop,
+		),
+		onUsageForced,
+		(provider) => preferences.providerEnabled(provider),
+	);
+}
+
 void test("usage(): delegates to the pool usage cache, which withholds retries through a 429 cooldown", async () => {
 	let calls = 0;
 	const error = new OAuthEndpointError(
@@ -596,14 +641,7 @@ void test("usage(): delegates to the pool usage cache, which withholds retries t
 				}
 			: undefined,
 	);
-	const controller = new SubscriptionsAuthController(
-		new OAuthFlowManager(),
-		new DeviceFlowManager(),
-		noop,
-		() => undefined,
-		{ codex: unreachableFetcher },
-		poolUsage,
-	);
+	const controller = usageController({ codex: unreachableFetcher }, poolUsage);
 	await assert.rejects(
 		controller.usage("codex", "a1", new AbortController().signal),
 		error,
@@ -631,14 +669,7 @@ void test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, 
 				}
 			: undefined,
 	);
-	const controller = new SubscriptionsAuthController(
-		new OAuthFlowManager(),
-		new DeviceFlowManager(),
-		noop,
-		() => undefined,
-		{ codex: unreachableFetcher },
-		poolUsage,
-	);
+	const controller = usageController({ codex: unreachableFetcher }, poolUsage);
 	await controller.usage("codex", "a1", new AbortController().signal);
 	await controller.usage("codex", "a1", new AbortController().signal);
 	assert.equal(calls, 1, "a plain call reuses the fresh cache");
@@ -651,16 +682,9 @@ void test('usage(): a manual (forced) refresh is the "retry now" that clears the
 	const poolUsage = new PoolUsageTracker(
 		() => () => Promise.resolve({ supported: true, windows: [] }),
 	);
-	const controller = new SubscriptionsAuthController(
-		new OAuthFlowManager(),
-		new DeviceFlowManager(),
-		noop,
-		() => undefined,
+	const controller = usageController(
 		{ codex: unreachableFetcher },
 		poolUsage,
-		{},
-		{},
-		undefined,
 		(provider, account) => {
 			recovered.push(`${provider}/${account}`);
 		},
@@ -682,14 +706,7 @@ void test("usage(): pool cache and RPC preserve reset credits and optional error
 		resetCredits: [{ expiresAt: 1791152194306 }],
 	};
 	const tracker = new PoolUsageTracker(() => async () => snapshot);
-	const controller = new SubscriptionsAuthController(
-		new OAuthFlowManager(),
-		new DeviceFlowManager(),
-		noop,
-		() => undefined,
-		{ codex: unreachableFetcher },
-		tracker,
-	);
+	const controller = usageController({ codex: unreachableFetcher }, tracker);
 	const signal = new AbortController().signal;
 	assert.deepEqual(
 		(await controller.usage("codex", "a1", signal)).resetCredits,
@@ -712,17 +729,14 @@ void test("usage(): pool cache and RPC preserve reset credits and optional error
 
 void test("usage(): with no pool tracker (pool disabled), every call hits the raw fetcher directly", async () => {
 	let calls = 0;
-	const controller = new SubscriptionsAuthController(
-		new OAuthFlowManager(),
-		new DeviceFlowManager(),
-		noop,
-		() => undefined,
+	const controller = usageController(
 		{
 			codex: async () => {
 				calls += 1;
 				return { supported: true, windows: [] };
 			},
 		},
+		undefined,
 	);
 	await controller.usage("codex", "a1", new AbortController().signal);
 	await controller.usage("codex", "a1", new AbortController().signal);

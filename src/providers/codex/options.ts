@@ -11,26 +11,26 @@ import type { PoolAdapter } from "../pool/adapter.js";
  */
 export interface CodexAdapterOptions {
 	clientVersion?: string;
-	resolveClientVersion?: () => Promise<string>;
+	resolveClientVersion: () => Promise<string>;
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<CodexSession>;
-	pool?: () => PoolAdapter | undefined;
+	pool: () => PoolAdapter | undefined;
 	discovery: boolean;
-	onWarn?: (message: string) => void;
-	resolveAttachments?: () => AttachmentStore | undefined;
-	catalogStore?: CatalogPersistence;
-	onCatalogChanged?: () => void;
-	accountCatalogStore?: (account: string) => CatalogPersistence;
+	onWarn: (message: string) => void;
+	resolveAttachments: () => AttachmentStore | undefined;
+	catalogStore: CatalogPersistence;
+	onCatalogChanged: () => void;
+	accountCatalogStore: (account: string) => CatalogPersistence;
 
-	rateLimit?: RateLimitWait;
+	rateLimit: RateLimitWait;
 
-	defaultEffortOf?: (model: string) => string | undefined;
-	contextWindowOf?: (model: string) => number | undefined;
-	defaultContextWindow?: () => number | undefined;
-	defaultMaxTokens?: () => number | undefined;
+	defaultEffortOf: (model: string) => string | undefined;
+	contextWindowOf: (model: string) => number | undefined;
+	defaultContextWindow: () => number | undefined;
+	defaultMaxTokens: () => number | undefined;
 
-	speedFor?: (
+	speedFor: (
 		sessionId: string | undefined,
 		model: string,
 	) => Promise<boolean> | boolean;

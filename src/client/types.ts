@@ -84,16 +84,6 @@ export interface ProviderUsage {
 }
 
 /**
- * `modelDefaults` が返す、モデル 1 件の既定の努力度の選択状態
- */
-export interface ModelDefaultView {
-	id: string;
-	name: string;
-	efforts: { id: string; name: string }[];
-	configured?: string;
-}
-
-/**
  * `proxyGet` エンドポイントの応答値
  */
 export interface ProxyConfigView {

@@ -9,6 +9,7 @@ import { deterministicSessionId } from "../../src/providers/codex/session-id.js"
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { GROK_API_URL } from "../../src/providers/grok/constants.js";
 import { fixtureAccounts } from "../support/accounts.js";
+import { adapterDefaults } from "../support/adapter.js";
 import { drain as drainStream } from "../support/drain.js";
 import { requestUrl } from "../support/request-info.js";
 
@@ -49,6 +50,7 @@ for (const provider of ["codex", "grok"] as const) {
 		};
 		const tokens = fixtureAccounts(provider, { acct: session });
 		const settings = {
+			...adapterDefaults,
 			models: [{ id: "test-model", name: "Test" }],
 			tokens,
 			discovery: false,
@@ -56,7 +58,10 @@ for (const provider of ["codex", "grok"] as const) {
 		};
 		const adapter =
 			provider === "codex"
-				? new CodexAdapter(settings)
+				? new CodexAdapter({
+						...settings,
+						resolveClientVersion: async () => "0.153.4",
+					})
 				: new GrokAdapter(settings);
 		const calls: {
 			url: string;

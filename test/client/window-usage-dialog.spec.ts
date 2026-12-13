@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UsageNavIcon } from "../../src/client/components/common/UsageNavIcon.js";
 import { ActiveWindowsPanel } from "../../src/client/components/usage/ActiveWindowsPanel.js";
@@ -17,7 +17,6 @@ import {
 	formatCycleTimeRange,
 	formatPercent,
 	formatRelativeDuration,
-	heatmapLevel,
 	quotaProgressTone,
 } from "../../src/client/lib/usage/usage-format.js";
 import {
@@ -26,9 +25,10 @@ import {
 	initialUsageDashboardState,
 	usageDashboardReducer as reduce,
 } from "../../src/client/state/usage-dashboard-state.js";
-import { noop } from "../../src/core/noop.js";
 import type { UsageDashboardResponse } from "../../src/usage/dashboard/dashboard-types.js";
+import { mount } from "../support/dom.js";
 import { interpolate } from "../support/interpolate.js";
+import { noop } from "../support/noop.js";
 
 const { SubscriptionsPage } = await import(
 	"../../src/client/pages/SubscriptionsPage.js"
@@ -42,6 +42,14 @@ const tEn = (key: SubscriptionsKey, params: Record<string, unknown> = {}) =>
 
 const tZh = (key: SubscriptionsKey, params: Record<string, unknown> = {}) =>
 	interpolate(zh[key], params);
+
+async function clickButton(container: HTMLElement, name: string) {
+	const button = Array.from(container.querySelectorAll("button")).find(
+		(el) => (el.getAttribute("aria-label") ?? el.textContent) === name,
+	);
+	assert.ok(button, name);
+	await act(async () => button.click());
+}
 
 function sampleResponse(
 	overrides: Partial<UsageDashboardResponse> = {},
@@ -376,9 +384,19 @@ void test("formatCompactTokens, formatPercent, computeNiceTicks, and heatmap hel
 	assert.ok(topTick !== undefined && topTick >= 2_500_000);
 	assert.ok(ticks.length >= 4 && ticks.length <= 6);
 
-	assert.equal(heatmapLevel(0, 1_000), 0);
-	assert.equal(heatmapLevel(50, 1_000), 1);
-	assert.equal(heatmapLevel(1_000, 1_000), 4);
+	const [sample] = sampleResponse().heatmap;
+	assert.ok(sample);
+	const levels = buildHeatmapWeeks(
+		[0, 50, 100, 400, 1000].map((totalTokens, i) => ({
+			...sample,
+			date: `2026-11-0${String(i + 1)}`,
+			totalTokens,
+		})),
+	)
+		.weeks.flat()
+		.filter((cell) => cell.bucket)
+		.map((cell) => cell.level);
+	assert.deepEqual(levels, [0, 1, 2, 3, 4]);
 
 	const grid = buildHeatmapWeeks(sampleResponse().heatmap);
 	assert.ok(grid.weeks.length >= 1);
@@ -540,7 +558,7 @@ void test("UsageDashboardView renders empty, cleared, and RPC error states clean
 	assert.match(errHtml, /Retry/);
 });
 
-void test("SubscriptionsPage renders unified top tabs (default usage, switchable to settings without redundant hint)", () => {
+void test("SubscriptionsPage renders unified top tabs (default usage, initial settings without redundant hint)", () => {
 	const fakeRpc = {
 		call: async () => ({ ok: false as const, error: { message: "stub" } }),
 	} as never;
@@ -593,6 +611,16 @@ void test("SubscriptionsPage renders unified top tabs (default usage, switchable
 	assert.match(openableHtml, /打开用量看板/);
 });
 
+void test("SubscriptionsPage switches the visible panel when Settings is clicked", async (ctx) => {
+	const page = await mount(ctx, createElement(SubscriptionsPage, { t: tEn }));
+	await clickButton(page, "Settings");
+	const selected = page.querySelector('[role="tab"][aria-selected="true"]');
+	assert.equal(selected?.textContent, "Settings");
+	const visible = page.querySelectorAll('[role="tabpanel"]:not([hidden])');
+	assert.equal(visible.length, 1);
+	assert.equal(visible[0]?.id, selected?.getAttribute("aria-controls"));
+});
+
 void test("ClearUsageHistoryDialog renders scope selector and Cancel button cleanly", () => {
 	const res = sampleResponse();
 	const html = renderToStaticMarkup(
@@ -612,7 +640,7 @@ void test("ClearUsageHistoryDialog renders scope selector and Cancel button clea
 	assert.match(html, />Clear history<\/button>/);
 });
 
-void test("Quota cycle combo chart renders dual axes, handles missing quota % without plotting 0%, and pins cycle inspector", () => {
+void test("Quota cycle time ranges, axis labels, durations and progress tones", () => {
 	const startSameDay = Date.UTC(2026, 10, 22, 14, 0);
 	const endSameDay = Date.UTC(2026, 10, 22, 19, 0);
 	assert.equal(
@@ -654,44 +682,44 @@ void test("Quota cycle combo chart renders dual axes, handles missing quota % wi
 	assert.equal(quotaProgressTone(42), "ok");
 	assert.equal(quotaProgressTone(75), "warn");
 	assert.equal(quotaProgressTone(92), "danger");
+});
 
+void test("Quota cycle chart distinguishes missing quota from 0% and pins the selected cycle", async (ctx) => {
 	const res = sampleResponse();
-	const currentCycle = res.quotaCycles[0];
-	assert.ok(currentCycle);
-	const currentId = currentCycle.id;
-	const pinnedHtml = renderToStaticMarkup(
-		createElement(ActiveWindowsPanel, {
-			windows: res.quotaCycles,
-			now: res.generatedAt,
-			initialSelectedId: currentId,
-			t: tEn,
-		}),
-	);
-	assert.match(pinnedHtml, /dsh-usage-combo-svg/);
-	assert.match(pinnedHtml, /data-quota-point="true"/);
-	assert.match(pinnedHtml, /data-quota-na="true"/);
-	assert.match(pinnedHtml, /68% used/);
-	assert.match(pinnedHtml, /Peak 72%/);
-	assert.match(pinnedHtml, /Resets in 4h/);
-	assert.match(pinnedHtml, /5h \(1\)/);
-	assert.match(pinnedHtml, /Weekly \(1\)/);
+	const element = createElement(ActiveWindowsPanel, {
+		windows: res.quotaCycles,
+		now: res.generatedAt,
+		t: tEn,
+	});
+	const html = renderToStaticMarkup(element);
+	assert.match(html, /dsh-usage-combo-svg/);
+	assert.match(html, /data-quota-point="true"/);
+	assert.match(html, /data-quota-na="true"/);
+	assert.match(html, /5h \(1\)/);
+	assert.match(html, /Weekly \(1\)/);
 
-	const weeklyCycle = res.quotaCycles[1];
-	assert.ok(weeklyCycle);
-	const weeklyId = weeklyCycle.id;
-	const weeklyHtml = renderToStaticMarkup(
-		createElement(ActiveWindowsPanel, {
-			windows: res.quotaCycles,
-			now: res.generatedAt,
-			initialKind: "weekly",
-			initialSelectedId: weeklyId,
-			t: tEn,
-		}),
-	);
-	assert.match(weeklyHtml, /alice@example\.com/);
-	assert.match(weeklyHtml, /Quota % n\/a/);
-	assert.doesNotMatch(weeklyHtml, /0% used/);
-	assert.match(weeklyHtml, /gpt-5\.3-codex/);
-	assert.match(weeklyHtml, /\(100%\)/);
-	assert.doesNotMatch(weeklyHtml, /<polyline/);
+	const panel = await mount(ctx, element);
+	assert.equal(panel.querySelectorAll("aside").length, 0);
+	await clickButton(panel, "Claude · work@corp.dev · 5h");
+	const current = panel.querySelector("aside");
+	assert.ok(current);
+	assert.match(current.textContent, /68% used/);
+	assert.match(current.textContent, /Peak 72%/);
+	assert.match(current.textContent, /Resets in 4h/);
+
+	await clickButton(panel, "Weekly (1)");
+	assert.equal(panel.querySelectorAll("aside").length, 0);
+	assert.equal(panel.querySelectorAll('[data-quota-point="true"]').length, 0);
+	assert.ok(panel.querySelector('[data-quota-na="true"]'));
+	await clickButton(panel, "Codex · alice@example.com · Weekly");
+	const weekly = panel.querySelector("aside");
+	assert.ok(weekly);
+	assert.match(weekly.textContent, /alice@example\.com/);
+	assert.match(weekly.textContent, /Quota % n\/a/);
+	assert.doesNotMatch(panel.innerHTML, /0% used/);
+	assert.match(weekly.textContent, /gpt-5\.3-codex/);
+	assert.match(weekly.textContent, /\(100%\)/);
+	assert.equal(panel.querySelectorAll("polyline").length, 0);
+	await clickButton(panel, "Clear");
+	assert.equal(panel.querySelectorAll("aside").length, 0);
 });

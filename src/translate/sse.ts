@@ -22,7 +22,7 @@ interface SseLineState {
 function applySseLine(
 	line: string,
 	state: SseLineState,
-	onActivity?: () => void,
+	onActivity: () => void,
 ): SseEvent | undefined {
 	if (line.length === 0) {
 		const event =
@@ -39,7 +39,7 @@ function applySseLine(
 		return event;
 	}
 	if (line.startsWith(":")) {
-		onActivity?.();
+		onActivity();
 	} else if (line.startsWith("data:")) {
 		state.dataLines.push(line.slice(5).replace(/^ /, ""));
 	} else if (line.startsWith("event:")) {
@@ -58,7 +58,7 @@ function applySseLine(
  */
 export async function* parseSse(
 	stream: ReadableStream<Uint8Array>,
-	onActivity?: () => void,
+	onActivity: () => void,
 ): AsyncGenerator<SseEvent> {
 	const reader = stream.getReader();
 	const decoder = new TextDecoder();
@@ -70,7 +70,7 @@ export async function* parseSse(
 			if (done) {
 				return;
 			}
-			onActivity?.();
+			onActivity();
 			pending += decoder.decode(value, { stream: true });
 			let newline = pending.indexOf("\n");
 			while (newline >= 0) {

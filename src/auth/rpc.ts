@@ -63,21 +63,6 @@ function failure(error: unknown): ConnectionRpcResult<unknown> {
 }
 
 /**
- * 使用量履歴コントローラーが無ければ利用不可として投げる
- *
- * @param usageHistory - 使用量履歴コントローラー
- * @returns 使用量履歴コントローラー
- */
-function requireUsageHistory(
-	usageHistory: UsageHistoryController | undefined,
-): UsageHistoryController {
-	if (usageHistory === undefined) {
-		throw new UsageUnavailable("usage history is unavailable");
-	}
-	return usageHistory;
-}
-
-/**
  * 全プロバイダーのログイン状態を、設定の表示情報付きで返す
  *
  * @param controller - 認証コントローラー
@@ -86,7 +71,7 @@ function requireUsageHistory(
  */
 async function providersStatus(
 	controller: AuthController,
-	providerSettings: ProviderSettingsController | undefined,
+	providerSettings: ProviderSettingsController,
 ): Promise<{ providers: Record<string, unknown> }> {
 	const entries = await Promise.all(
 		PROVIDER_IDS.map(
@@ -107,9 +92,9 @@ async function providersStatus(
 	return {
 		providers: Object.fromEntries(
 			entries.map(([provider, status]) => {
-				const displayName = providerSettings?.displayName?.(provider);
-				const visibleModels = providerSettings?.visibleModels?.(provider);
-				const enabled = providerSettings?.enabled?.(provider);
+				const displayName = providerSettings.displayName(provider);
+				const visibleModels = providerSettings.visibleModels(provider);
+				const enabled = providerSettings.enabled(provider);
 				return [
 					provider,
 					{
@@ -135,22 +120,20 @@ async function providersStatus(
 async function dispatchUsageHistory(
 	endpoint: string,
 	payload: unknown,
-	usageHistory: UsageHistoryController | undefined,
+	usageHistory: UsageHistoryController,
 ): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "usageDashboard": {
 			const input = readUsageDashboard(payload);
-			return ok(await requireUsageHistory(usageHistory).usageDashboard(input));
+			return ok(await usageHistory.usageDashboard(input));
 		}
 		case "accountUsage": {
 			const input = readAccountUsage(payload);
-			return ok(await requireUsageHistory(usageHistory).accountUsage(input));
+			return ok(await usageHistory.accountUsage(input));
 		}
 		case "clearUsageHistory": {
 			const provider = readClearUsage(payload);
-			return ok(
-				await requireUsageHistory(usageHistory).clearUsageHistory(provider),
-			);
+			return ok(await usageHistory.clearUsageHistory(provider));
 		}
 		default:
 			return undefined;
@@ -168,28 +151,19 @@ async function dispatchUsageHistory(
 async function dispatchProviderSettings(
 	endpoint: string,
 	payload: unknown,
-	providerSettings: ProviderSettingsController | undefined,
+	providerSettings: ProviderSettingsController,
 ): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "providerSettings":
-			if (!providerSettings) {
-				throw new BadRequest("provider settings are unavailable");
-			}
 			return ok(
 				await providerSettings.get(readProvider(payload), readForce(payload)),
 			);
 		case "setProviderSettings": {
-			if (!providerSettings) {
-				throw new BadRequest("provider settings are unavailable");
-			}
 			const provider = readProvider(payload);
 			await providerSettings.set(provider, readField(payload, "settings"));
 			return ok({ ok: true });
 		}
 		case "setProviderEnabled": {
-			if (!providerSettings?.setEnabled) {
-				throw new BadRequest("provider settings are unavailable");
-			}
 			const provider = readProvider(payload);
 			const enabled = readField(payload, "enabled");
 			if (typeof enabled !== "boolean") {
@@ -276,16 +250,10 @@ async function dispatchResetAndMedia(
 ): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "prepareReset":
-			if (!controller.prepareReset) {
-				throw new BadRequest("Reset redemption unavailable");
-			}
 			return ok(
 				await controller.prepareReset(readString(payload, "account"), signal),
 			);
 		case "consumeReset":
-			if (!controller.consumeReset) {
-				throw new BadRequest("Reset redemption unavailable");
-			}
 			await controller.consumeReset(
 				readString(payload, "account"),
 				readString(payload, "ticket"),
@@ -341,42 +309,25 @@ async function dispatchSpeed(
  * @returns 応答、対象外のエンドポイントなら undefined
  */
 async function dispatchConfig(
-	proxy: ProxyConfigController | undefined,
-	modelDefaults: ModelDefaultsController | undefined,
+	proxy: ProxyConfigController,
+	modelDefaults: ModelDefaultsController,
 	endpoint: string,
 	payload: unknown,
 ): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "proxyGet":
-			if (proxy === undefined) {
-				throw new BadRequest("proxy configuration is unavailable");
-			}
 			return ok(await proxy.get());
 		case "proxySet":
-			if (proxy === undefined) {
-				throw new BadRequest("proxy configuration is unavailable");
-			}
 			return ok(await proxy.set(readProxyInput(payload)));
 		case "proxyTest":
-			if (proxy === undefined) {
-				throw new BadRequest("proxy configuration is unavailable");
-			}
 			return ok(await proxy.test(readProxyTestPayload(payload)));
-		case "modelDefaults": {
-			if (modelDefaults === undefined) {
-				throw new BadRequest("model defaults are unavailable");
-			}
+		case "modelDefaults":
 			return ok(await modelDefaults.catalog(readForce(payload)));
-		}
-		case "setModelDefault":
-			if (modelDefaults === undefined) {
-				throw new BadRequest("model defaults are unavailable");
-			}
-			{
-				const input = readModelDefaultInput(payload);
-				await modelDefaults.set(input.provider, input.model, input.effort);
-			}
+		case "setModelDefault": {
+			const input = readModelDefaultInput(payload);
+			await modelDefaults.set(input.provider, input.model, input.effort);
 			return ok({ ok: true });
+		}
 		default:
 			return undefined;
 	}
@@ -385,13 +336,13 @@ async function dispatchConfig(
 async function dispatch(
 	controller: AuthController,
 	speed: SpeedController,
-	proxy: ProxyConfigController | undefined,
-	modelDefaults: ModelDefaultsController | undefined,
+	proxy: ProxyConfigController,
+	modelDefaults: ModelDefaultsController,
 	endpoint: string,
 	payload: unknown,
 	signal: AbortSignal,
-	providerSettings?: ProviderSettingsController,
-	usageHistory?: UsageHistoryController,
+	providerSettings: ProviderSettingsController,
+	usageHistory: UsageHistoryController,
 ): Promise<ConnectionRpcResult<unknown>> {
 	if (endpoint === "status") {
 		return ok(await providersStatus(controller, providerSettings));
@@ -415,19 +366,19 @@ async function dispatch(
  * @param ctx - プラグインのコンテキスト（ヘッドレスプロファイルには `connection` がない）
  * @param controller - エンドポイントが使う認証操作
  * @param speed - 速度切り替えで使うセッションごとの速度ティアの状態
- * @param proxy - `proxyGet`/`proxySet`/`proxyTest` が使う、任意のプロキシ設定コントローラー
- * @param modelDefaults - `modelDefaults`/`setModelDefault` が使う、モデルごとの任意の既定 effort の状態
- * @param providerSettings - 任意のプロバイダー設定コントローラー
- * @param usageHistory - `accountUsage`/`clearUsageHistory` が使う、任意の使用量読み取り機能
+ * @param proxy - `proxyGet`/`proxySet`/`proxyTest` が使う、プロキシ設定コントローラー
+ * @param modelDefaults - `modelDefaults`/`setModelDefault` が使う、モデルごとの既定 effort の状態
+ * @param providerSettings - プロバイダー設定コントローラー
+ * @param usageHistory - `accountUsage`/`clearUsageHistory` が使う、使用量読み取り機能
  */
 export function registerAuthRpc(
 	ctx: Context,
 	controller: AuthController,
 	speed: SpeedController,
-	proxy?: ProxyConfigController,
-	modelDefaults?: ModelDefaultsController,
-	providerSettings?: ProviderSettingsController,
-	usageHistory?: UsageHistoryController,
+	proxy: ProxyConfigController,
+	modelDefaults: ModelDefaultsController,
+	providerSettings: ProviderSettingsController,
+	usageHistory: UsageHistoryController,
 ): void {
 	ctx.inject(["connection"], (ctx) => {
 		const connection = ctx.get("connection") as HostConnectionHandle;

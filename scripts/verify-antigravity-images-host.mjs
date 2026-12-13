@@ -10,9 +10,10 @@ import { AntigravityAdapter } from "../src/providers/antigravity/adapter.js";
 import {
 	parseAntigravityResponse,
 	streamAntigravity,
-	toAntigravityContents,
-} from "../src/translate/antigravity/translate.js";
+} from "../src/translate/antigravity/stream.js";
+import { toAntigravityContents } from "../src/translate/antigravity/translate.js";
 import { resolveImages } from "../src/translate/resolved.js";
+import { adapterDefaults } from "../test/support/adapter.ts";
 
 const hostRoot = process.argv[2];
 assert.ok(
@@ -90,7 +91,7 @@ try {
 						: await Array.fromAsync(
 								streamAntigravity(
 									new Response(`data: ${JSON.stringify(event)}\n\n`).body,
-									undefined,
+									() => undefined,
 									store,
 								),
 							);
@@ -201,7 +202,17 @@ try {
 			});
 			const event = frame([sketch, ...(final ? [finalImage] : [])]);
 			let requestContents;
+			const fixtureFetch = async (url, init) => {
+				assert.equal(new URL(url).origin, "https://fixture.invalid");
+				requestContents = JSON.parse(init.body).request.contents;
+				return new URL(url).pathname.includes("streamGenerateContent")
+					? new Response(`data: ${JSON.stringify(event)}\n\n`, {
+							headers: { "content-type": "text/event-stream" },
+						})
+					: Response.json(event);
+			};
 			const adapter = new AntigravityAdapter({
+				...adapterDefaults,
 				models: [{ id: model }],
 				discovery: false,
 				streamIdleTimeoutMs: 5000,
@@ -213,21 +224,18 @@ try {
 				},
 				runtime: { baseURL: "https://fixture.invalid", onboard: false },
 				resolveAttachments: () => activeStore,
-				fetchFn: async (url, init) => {
-					assert.equal(new URL(url).origin, "https://fixture.invalid");
-					requestContents = JSON.parse(init.body).request.contents;
-					return new URL(url).pathname.includes("streamGenerateContent")
-						? new Response(`data: ${JSON.stringify(event)}\n\n`, {
-								headers: { "content-type": "text/event-stream" },
-							})
-						: Response.json(event);
-				},
 			});
-			const run = (messages) => {
-				const options = { provider: "antigravity", model, messages };
-				return transport === "JSON"
-					? adapter.generate(options)
-					: Array.fromAsync(adapter.stream(options));
+			const run = async (messages) => {
+				const originalFetch = globalThis.fetch;
+				try {
+					globalThis.fetch = fixtureFetch;
+					const options = { provider: "antigravity", model, messages };
+					return transport === "JSON"
+						? await adapter.generate(options)
+						: await Array.fromAsync(adapter.stream(options));
+				} finally {
+					globalThis.fetch = originalFetch;
+				}
 			};
 			const chunks = await run([]);
 			const acc = new AssistantStreamAccumulator();

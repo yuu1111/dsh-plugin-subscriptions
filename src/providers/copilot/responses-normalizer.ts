@@ -54,7 +54,7 @@ export class CopilotResponsesItemNormalizer {
 	private capturedReasoning: ReasoningReplayItem[] = [];
 
 	constructor(
-		private readonly onCaptured?: (
+		private readonly onCaptured: (
 			callIds: string[],
 			items: ReasoningReplayItem[],
 		) => void,
@@ -118,7 +118,7 @@ export class CopilotResponsesItemNormalizer {
 
 	private onCompleted(): void {
 		if (this.capturedCallIds.length > 0 && this.capturedReasoning.length > 0) {
-			this.onCaptured?.(this.capturedCallIds, this.capturedReasoning);
+			this.onCaptured(this.capturedCallIds, this.capturedReasoning);
 		}
 		this.capturedCallIds = [];
 		this.capturedReasoning = [];

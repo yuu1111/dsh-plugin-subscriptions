@@ -174,10 +174,10 @@ export class PoolUsageTracker {
 		return degraded;
 	}
 
-	async snapshotFor(
+	private async snapshotFor(
 		provider: ProviderId,
 		account: string,
-		force = false,
+		force: boolean,
 	): Promise<ProviderUsage> {
 		const fetcher = this.fetcherFor(provider, account);
 		if (fetcher === undefined) {
@@ -409,10 +409,7 @@ function cooldownFor(error: unknown): number {
  * @param now - 現在のエポックミリ秒
  * @returns 無次元の緊急度
  */
-export function normalizedWindowUrgency(
-	window: UsageWindow,
-	now: number,
-): number {
+function normalizedWindowUrgency(window: UsageWindow, now: number): number {
 	const remaining = Math.max(0, Math.min(1, 1 - window.usedPercent / 100));
 	const { durationMs, resetsAt } = window;
 	if (

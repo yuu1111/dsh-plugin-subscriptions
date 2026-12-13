@@ -19,7 +19,7 @@ import { defined } from "../core/defined.js";
 /**
  * 送信用に、画像のバイト列をインラインの base64 データに解決済みの画像ブロック
  */
-export interface ResolvedImagePart {
+interface ResolvedImagePart {
 	type: "image";
 	mediaType: string;
 	dataBase64: string;
@@ -169,7 +169,7 @@ export type HostPathMapper = (hostPath: string) => string | undefined;
  * @param maxBase64Bytes - ルートで送信できるインライン画像データの合計上限
  * @returns オフロードが必要な画像の数
  */
-export function requiredImageOffloadCount(
+function requiredImageOffloadCount(
 	messages: readonly ResolvedHistoryMessage[],
 	maxBase64Bytes: number,
 ): number {
@@ -200,7 +200,7 @@ export function requiredImageOffloadCount(
 /**
  * DSH 0.2.2 系と 0.2.3 系が受け取れるリクエスト画像の変換設定
  */
-export interface ImageRequestProjection {
+interface ImageRequestProjection {
 	width: number;
 	height: number;
 	maxBytes: number;
@@ -222,7 +222,7 @@ export interface ImageRequestProjection {
  * @param limit - ルートの画像制限
  * @returns リクエスト用の射影、収まる場合は undefined
  */
-export function imageRequestTarget(
+function imageRequestTarget(
 	ref: { width: number; height: number; bytes?: number },
 	limit: ImageRequestLimit,
 ): ImageRequestProjection | undefined {
@@ -525,24 +525,14 @@ function normalizeMessage(
  * @param messages - 会話履歴
  * @param attachments - 添付ストア
  * @param signal - 読み取りを中止するシグナル
- * @param limit - 送信画像のサイズ制限
- * @param mapHostPath - ホスト上のパスをツール実行環境のパスに変換する関数
  * @returns 変換用の会話履歴
  */
 export async function resolveImages(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
 	signal?: AbortSignal,
-	limit?: ImageRequestLimit,
-	mapHostPath?: HostPathMapper,
 ): Promise<readonly TranslatableMessage[]> {
-	const resolved = await resolveMessageImages(
-		messages,
-		attachments,
-		signal,
-		limit,
-		mapHostPath,
-	);
+	const resolved = await resolveMessageImages(messages, attachments, signal);
 	return normalizeMessages(resolved);
 }
 

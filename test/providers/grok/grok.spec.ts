@@ -6,6 +6,7 @@ import type { GrokSession } from "../../../src/auth/session-types.js";
 import { GrokAdapter } from "../../../src/providers/grok/adapter.js";
 import { GROK_API_URL } from "../../../src/providers/grok/constants.js";
 import { fixtureAccounts } from "../../support/accounts.js";
+import { adapterDefaults } from "../../support/adapter.js";
 import { drain as drainStream } from "../../support/drain.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
@@ -90,6 +91,7 @@ const STREAM_OPTIONS: GenerateOptions = {
 
 function grokAdapter(): GrokAdapter {
 	return new GrokAdapter({
+		...adapterDefaults,
 		models: [{ id: "grok-4", name: "Grok 4" }],
 		streamIdleTimeoutMs: 1000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),

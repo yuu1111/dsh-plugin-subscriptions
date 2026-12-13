@@ -199,12 +199,12 @@ function registerCandidates(
  * 対象はリクエスト自身のルートとモデルの応答だけ
  *
  * @param messages - 履歴のメッセージ
- * @param replay - リクエストのルートとモデル(未指定ならメタデータは空)
+ * @param replay - リクエストのルートとモデル
  * @returns 履歴のリプレイメタデータ
  */
 export function replayHistory(
 	messages: readonly TranslatableMessage[],
-	replay: ThinkingReplayContext | undefined,
+	replay: ThinkingReplayContext,
 ): ReplayHistory {
 	const history: ReplayHistory = {
 		responses: [],
@@ -212,9 +212,6 @@ export function replayHistory(
 		responseOf: new Map(),
 		slots: new Map(),
 	};
-	if (replay === undefined) {
-		return history;
-	}
 	for (const [messageIndex, message] of messages.entries()) {
 		const envelope = readEnvelope(message, replay);
 		if (envelope === undefined) {
@@ -299,15 +296,14 @@ function findPredecessor(
  *
  * @param history - 履歴のリプレイ用メタデータ
  * @param replay - リクエストのルートとモデル
- *   省略すると何も送信しない
  * @returns 送信する候補のインデックス
  */
 export function selectThinking(
 	history: ReplayHistory,
-	replay: ThinkingReplayContext | undefined,
+	replay: ThinkingReplayContext,
 ): Set<number> {
 	const chosen = new Set<number>();
-	if (replay === undefined || replay.disabled === true) {
+	if (replay.disabled === true) {
 		return chosen;
 	}
 	const barrier = history.responses.findLastIndex(

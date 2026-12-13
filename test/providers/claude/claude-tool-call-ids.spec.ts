@@ -4,8 +4,7 @@ import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
-import { assembleAnthropicMessages } from "../../../src/translate/anthropic/messages.js";
-import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
+import { streamAnthropic } from "../../../src/translate/anthropic/stream.js";
 import type { AnthropicStreamEvent } from "../../../src/translate/anthropic/stream-events.js";
 import type {
 	AnthropicMessage,
@@ -16,6 +15,7 @@ import {
 	type TranslatableBlock,
 	type TranslatableMessage,
 } from "../../../src/translate/resolved.js";
+import { noop } from "../../support/noop.js";
 
 /**
  * Messages API の 400 応答が示す、`tool_use.id` と `tool_result.tool_use_id` に使える形式
@@ -179,10 +179,10 @@ function withoutCacheMarks(
 /**
  * Claude の応答 1 件（署名付きの思考ブロックに続くツール呼び出し）をストリームで処理し、Harness と同じ方法で保存する
  */
-function claudeAnswer(
+async function claudeAnswer(
 	binding: ThinkingBinding,
 	callId: string,
-): TranslatableMessage {
+): Promise<TranslatableMessage> {
 	const events: AnthropicStreamEvent[] = [
 		{ type: "message_start", message: { usage: { input_tokens: 10 } } },
 		{
@@ -219,12 +219,12 @@ function claudeAnswer(
 		},
 		{ type: "message_stop" },
 	];
-	const translator = new AnthropicStreamTranslator(binding);
+	const stream = new Blob(
+		events.map((event) => `data: ${JSON.stringify(event)}\n\n`),
+	).stream();
 	const assembler = new BlockAssembler();
-	for (const event of events) {
-		for (const chunk of translator.push(event)) {
-			assembler.push(chunk);
-		}
+	for await (const chunk of streamAnthropic(stream, noop, binding)) {
+		assembler.push(chunk);
 	}
 	const replayState = assembler.replayState;
 	assert.ok(
@@ -380,17 +380,16 @@ void test("tool-call ids the API accepts are sent verbatim next to normalized on
 void test("a normalized id never takes an id another call of the request already has", () => {
 	const foreign = "call_x|fc_y";
 	const [alone] = toolIds(
-		assembleAnthropicMessages([
-			codexTurn([call(foreign)]),
-			toolMessage(foreign, "r"),
-		]).messages,
+		wire(claude([codexTurn([call(foreign)]), toolMessage(foreign, "r")]).body),
 	).uses;
 	assert.equal(alone, "call_x_fc_y_GBNlpy9_LWOX42zM");
-	const messages = assembleAnthropicMessages([
-		codexTurn([call(alone), call(foreign)]),
-		toolMessage(alone, "genuine"),
-		toolMessage(foreign, "foreign"),
-	]).messages;
+	const messages = wire(
+		claude([
+			codexTurn([call(alone), call(foreign)]),
+			toolMessage(alone, "genuine"),
+			toolMessage(foreign, "foreign"),
+		]).body,
+	);
 	const { uses } = toolIds(messages);
 	assert.equal(uses[0], alone);
 	assert.equal(
@@ -420,10 +419,12 @@ void test("ids that differ only in refused characters or past the length cut sta
 		`${"x".repeat(100)}|1`,
 		`${"x".repeat(100)}|2`,
 	];
-	const messages = assembleAnthropicMessages([
-		codexTurn(ids.map((id) => call(id))),
-		...ids.map((id, index) => toolMessage(id, `result ${index}`)),
-	]).messages;
+	const messages = wire(
+		claude([
+			codexTurn(ids.map((id) => call(id))),
+			...ids.map((id, index) => toolMessage(id, `result ${index}`)),
+		]).body,
+	);
 	const { uses, results } = toolIds(messages);
 	assert.equal(new Set(uses).size, ids.length);
 	assert.equal(
@@ -436,7 +437,7 @@ void test("ids that differ only in refused characters or past the length cut sta
 	assertPaired(messages);
 });
 
-void test("normalized ids repeat on every request, so the cached prefix and Claude thinking replay survive the switch", () => {
+void test("normalized ids repeat on every request, so the cached prefix and Claude thinking replay survive the switch", async () => {
 	const id = codexCallId(9);
 	const history = [
 		user("list files"),
@@ -447,7 +448,7 @@ void test("normalized ids repeat on every request, so the cached prefix and Clau
 	const first = claude(history);
 	const next = [
 		...history,
-		claudeAnswer(first.binding, "toolu_01NextCall"),
+		await claudeAnswer(first.binding, "toolu_01NextCall"),
 		toolMessage("toolu_01NextCall", "/tmp"),
 	];
 	const second = claude(next);

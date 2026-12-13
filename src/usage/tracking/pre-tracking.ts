@@ -5,19 +5,17 @@ import {
 	type TrackedProvider,
 	USAGE_DIR_SEGMENTS,
 	USAGE_FILES,
-	USAGE_LOCK_STALE_MS,
+	USAGE_LOCK_WAIT_MS,
 	USAGE_SHUTDOWN_LOCK_WAITS,
 	USAGE_TRACKED_PROVIDERS,
 } from "../constants.js";
 import { parsePreTracking } from "../store/schema-parse.js";
 import {
 	errorCode,
-	nodeUsageFileSystem,
 	readOptional,
 	readUsageMeta,
 	sleep,
-	usageLock,
-	usageLockWaitMs,
+	UsageLock,
 	writeAtomic,
 } from "../store/usage-files.js";
 import type { PreTrackingTotal, UsageMeta } from "../usage-schema.js";
@@ -83,8 +81,7 @@ export type PreTrackingStatus =
  */
 export interface PreTrackingOptions {
 	trackingStartedAt: () => Promise<number | undefined>;
-	dir?: string;
-	onWarn?: (message: string) => void;
+	onWarn: (message: string) => void;
 }
 
 /**
@@ -105,15 +102,15 @@ export interface PreTrackingOptions {
  * - すべての合計を保存したら、セッションを再び読み込むことはない
  */
 export class PreTracking {
-	readonly dir: string;
+	private readonly dir: string;
 	private readonly warn: (message: string) => void;
 	private readonly startedAt: () => Promise<number | undefined>;
 	private attached: AbortController | undefined;
 	private queue: Promise<void> = Promise.resolve();
 
 	constructor(options: PreTrackingOptions) {
-		this.dir = options.dir ?? dshHomePath(...USAGE_DIR_SEGMENTS);
-		this.warn = options.onWarn ?? (() => undefined);
+		this.dir = dshHomePath(...USAGE_DIR_SEGMENTS);
+		this.warn = options.onWarn;
 		this.startedAt = options.trackingStartedAt;
 	}
 
@@ -135,9 +132,7 @@ export class PreTracking {
 			if (this.attached === controller) {
 				this.attached = undefined;
 			}
-			const bound = sleep(
-				USAGE_SHUTDOWN_LOCK_WAITS * usageLockWaitMs(USAGE_LOCK_STALE_MS),
-			);
+			const bound = sleep(USAGE_SHUTDOWN_LOCK_WAITS * USAGE_LOCK_WAIT_MS);
 			try {
 				const stopped = await Promise.race([
 					this.settled().then(() => true),
@@ -154,7 +149,7 @@ export class PreTracking {
 		};
 	}
 
-	async settled(): Promise<void> {
+	private async settled(): Promise<void> {
 		for (let queue = this.queue; ; queue = this.queue) {
 			await queue;
 			if (queue === this.queue) {
@@ -164,9 +159,7 @@ export class PreTracking {
 	}
 
 	async status(provider: TrackedProvider): Promise<PreTrackingStatus> {
-		const meta = await readUsageMeta(nodeUsageFileSystem, this.dir).catch(
-			() => undefined,
-		);
+		const meta = await readUsageMeta(this.dir).catch(() => undefined);
 		if (meta?.clearedAt[provider] !== undefined) {
 			return { state: "cleared" };
 		}
@@ -189,7 +182,7 @@ export class PreTracking {
 	private async readTotal(
 		provider: TrackedProvider,
 	): Promise<PreTrackingTotal | undefined> {
-		const text = await readOptional(nodeUsageFileSystem, this.path(provider));
+		const text = await readOptional(this.path(provider));
 		if (text === undefined) {
 			return undefined;
 		}
@@ -222,7 +215,7 @@ export class PreTracking {
 		if (trackingStartedAt === undefined || signal.aborted) {
 			return;
 		}
-		const meta = await readUsageMeta(nodeUsageFileSystem, this.dir);
+		const meta = await readUsageMeta(this.dir);
 		if (meta === undefined || meta.trackingStartedAt !== trackingStartedAt) {
 			return;
 		}
@@ -282,20 +275,16 @@ export class PreTracking {
 		provider: TrackedProvider,
 		total: PreTrackingTotal,
 	): Promise<void> {
-		const release = await usageLock(
-			nodeUsageFileSystem,
-			this.dir,
-			provider,
-			Date.now,
-			USAGE_LOCK_STALE_MS,
-		).acquire(usageLockWaitMs(USAGE_LOCK_STALE_MS));
+		const release = await new UsageLock(this.dir, provider).acquire(
+			USAGE_LOCK_WAIT_MS,
+		);
 		if (release === undefined) {
 			throw Object.assign(new Error(`the ${provider} usage lock is held`), {
 				code: FAILURE_REASON.lockHeld,
 			});
 		}
 		try {
-			const meta = await readUsageMeta(nodeUsageFileSystem, this.dir);
+			const meta = await readUsageMeta(this.dir);
 			if (
 				meta === undefined ||
 				meta.trackingStartedAt !== total.trackingStartedAt ||
@@ -313,7 +302,6 @@ export class PreTracking {
 				days: total.days,
 			};
 			await writeAtomic(
-				nodeUsageFileSystem,
 				this.path(provider),
 				`${JSON.stringify(file, null, 2)}\n`,
 			);

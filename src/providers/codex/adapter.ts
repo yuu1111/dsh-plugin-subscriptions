@@ -14,12 +14,11 @@ import {
 	ReasoningEffortId,
 } from "@deepseek-ai/dsh-llm";
 import type { CodexSession } from "../../auth/session-types.js";
-import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
+import { idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import {
-	DEFAULT_RATE_LIMIT_WAIT,
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
@@ -72,7 +71,9 @@ export class CodexAdapter extends LlmAdapter {
 
 	constructor(private readonly options: CodexAdapterOptions) {
 		super();
-		codexClientVersion(options.clientVersion);
+		if (options.clientVersion !== undefined) {
+			codexClientVersion(options.clientVersion);
+		}
 		this.catalogs = new AccountCatalogSet({
 			catalogStore: options.catalogStore,
 			accountCatalogStore: options.accountCatalogStore,
@@ -86,13 +87,12 @@ export class CodexAdapter extends LlmAdapter {
 		signal?: AbortSignal,
 	): Promise<DiscoveredModel[]> {
 		const version =
-			this.options.clientVersion ??
-			(await this.options.resolveClientVersion?.());
+			this.options.clientVersion ?? (await this.options.resolveClientVersion());
 		signal?.throwIfAborted();
 		return fetchCodexModels(
 			await this.options.tokens.session(account),
-			signal,
 			version,
+			signal,
 		);
 	}
 
@@ -144,7 +144,7 @@ export class CodexAdapter extends LlmAdapter {
 	override providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
-			this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
+			this.options.rateLimit,
 			`codex: provider "${provider}" retryPolicy`,
 		);
 	}
@@ -162,7 +162,7 @@ export class CodexAdapter extends LlmAdapter {
 		provider: string,
 	): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (pool === undefined) {
 			return own;
 		}
@@ -186,10 +186,7 @@ export class CodexAdapter extends LlmAdapter {
 			accounts,
 			(key, accountSignal) =>
 				this.listOwnModels(provider, key, accountSignal, preferCached),
-			{
-				timeoutMs: DISCOVERY_TIMEOUT_MS,
-				...(signal === undefined ? {} : { signal }),
-			},
+			signal,
 		);
 	}
 
@@ -232,19 +229,19 @@ export class CodexAdapter extends LlmAdapter {
 					(await this.options.tokens.peek(account))?.emailAddress ??
 					account ??
 					"default account";
-				this.options.onWarn?.(
+				this.options.onWarn(
 					`codex rejected the login of ${who}; hiding its models until it logs in again (${errorChain(error)})`,
 				);
 				return [];
 			}
 			const known = catalog.lastKnown();
 			if (known !== undefined) {
-				this.options.onWarn?.(
+				this.options.onWarn(
 					`codex model discovery failed; using the last discovered catalog (${errorChain(error)})`,
 				);
 				return this.listed(provider, known);
 			}
-			this.options.onWarn?.(
+			this.options.onWarn(
 				`codex model discovery failed; using the built-in catalog (${errorChain(error)})`,
 			);
 			return this.staticModels(provider);
@@ -307,7 +304,7 @@ export class CodexAdapter extends LlmAdapter {
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(provider as ProviderId, model))
@@ -325,7 +322,7 @@ export class CodexAdapter extends LlmAdapter {
 		const discovered = await this.discovered(model, account);
 		const configured = this.options.models.find((entry) => entry.id === model);
 		const reasoning = mergeReasoning(
-			this.options.defaultEffortOf?.(model),
+			this.options.defaultEffortOf(model),
 			discovered?.reasoning ?? {
 				efforts: CODEX_EFFORTS,
 				defaultEffort: CODEX_DEFAULT_EFFORT,
@@ -343,7 +340,7 @@ export class CodexAdapter extends LlmAdapter {
 			context: { contextWindow: await this.contextWindowFor(model, account) },
 			defaultMaxTokens:
 				configured?.maxTokens ??
-				this.options.defaultMaxTokens?.() ??
+				this.options.defaultMaxTokens() ??
 				CODEX_DEFAULT_MAX_TOKENS,
 			...(reasoning === undefined ? {} : { reasoning }),
 		};
@@ -368,14 +365,14 @@ export class CodexAdapter extends LlmAdapter {
 	): Promise<number> {
 		const limits = await this.contextLimits(model, account);
 		const requested =
-			this.options.contextWindowOf?.(model) ??
-			this.options.defaultContextWindow?.() ??
+			this.options.contextWindowOf(model) ??
+			this.options.defaultContextWindow() ??
 			limits.default;
 		return Math.min(requested, limits.max);
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(options.provider as ProviderId, options.model))
@@ -411,9 +408,7 @@ export class CodexAdapter extends LlmAdapter {
 			if (!response.ok) {
 				throw await httpLlmError(response, "codex API", {
 					rateLimitReset: codexRateLimitReset,
-					...(this.options.onWarn === undefined
-						? {}
-						: { onWarn: this.options.onWarn }),
+					onWarn: this.options.onWarn,
 				});
 			}
 			if (response.body === null) {
@@ -439,12 +434,10 @@ export class CodexAdapter extends LlmAdapter {
 	): Promise<Response> {
 		const messages = await resolveImages(
 			options.messages,
-			this.options.resolveAttachments?.(),
+			this.options.resolveAttachments(),
 			signal,
 		);
-		const fast =
-			this.options.speedFor !== undefined &&
-			(await this.options.speedFor(options.sessionId, options.model));
+		const fast = await this.options.speedFor(options.sessionId, options.model);
 		const body = codexRequestBody(
 			options,
 			toResponsesInput(messages, options.system),

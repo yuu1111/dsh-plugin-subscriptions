@@ -56,7 +56,7 @@ interface CopilotTokenPair {
  * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
  * @returns Copilot API トークンとその有効期限
  */
-export async function exchangeCopilotToken(
+async function exchangeCopilotToken(
 	githubToken: string,
 ): Promise<CopilotTokenPair> {
 	const response = await proxiedFetch(COPILOT_TOKEN_URL, {

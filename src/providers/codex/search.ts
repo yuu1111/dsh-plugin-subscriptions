@@ -8,6 +8,7 @@ import type {
 } from "@deepseek-ai/dsh-web";
 import { WebError } from "@deepseek-ai/dsh-web";
 import type { CodexSession } from "../../auth/session-types.js";
+import { proxiedFetch } from "../../core/http.js";
 import type { AccountTokenManager } from "../base/accounts.js";
 
 /**
@@ -18,13 +19,12 @@ export const CODEX_SEARCH_PROVIDER_ID = "codex";
 /**
  * Codex 検索エンドポイントの URL
  */
-export const CODEX_SEARCH_URL =
-	"https://chatgpt.com/backend-api/codex/alpha/search";
+const CODEX_SEARCH_URL = "https://chatgpt.com/backend-api/codex/alpha/search";
 
 /**
  * Codex 検索に使うモデル
  */
-export const CODEX_SEARCH_MODEL = "gpt-5.6-terra";
+const CODEX_SEARCH_MODEL = "gpt-5.6-terra";
 const MAX_ATTEMPTS = 5;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const RETRY_BASE_MS = 100;
@@ -34,11 +34,7 @@ const RETRY_BASE_MS = 100;
  */
 export interface CodexWebSearchOptions {
 	tokens: Pick<AccountTokenManager<CodexSession>, "session">;
-
-	enabled?: () => boolean;
-	fetchFn?: typeof fetch;
-	requestId?: () => string;
-	retryBaseMs?: number;
+	enabled: () => boolean;
 }
 
 /**
@@ -50,7 +46,7 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 	constructor(private readonly options: CodexWebSearchOptions) {}
 
 	available(): boolean {
-		return this.options.enabled?.() ?? true;
+		return this.options.enabled();
 	}
 
 	async search(
@@ -69,7 +65,7 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 			);
 		}
 		const body = {
-			id: this.options.requestId?.() ?? randomUUID(),
+			id: randomUUID(),
 			model: CODEX_SEARCH_MODEL,
 			input: request.query,
 			commands: { search_query: [{ q: request.query }] },
@@ -89,14 +85,12 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 		session: CodexSession,
 		signal?: AbortSignal,
 	): Promise<unknown> {
-		const fetchFn = this.options.fetchFn ?? fetch;
-		const retryBaseMs = this.options.retryBaseMs ?? RETRY_BASE_MS;
 		for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			throwIfAborted(signal);
-			const sent = await postSearch(fetchFn, body, session, signal);
+			const sent = await postSearch(body, session, signal);
 			if ("failure" in sent) {
 				if (attempt < MAX_ATTEMPTS) {
-					await abortableDelay(retryBaseMs * 2 ** (attempt - 1), signal);
+					await abortableDelay(RETRY_BASE_MS * 2 ** (attempt - 1), signal);
 					continue;
 				}
 				throw new WebError(
@@ -106,7 +100,7 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 				);
 			}
 			if ((await checkSearchStatus(sent.response, attempt)) === "retry") {
-				await abortableDelay(retryBaseMs * 2 ** (attempt - 1), signal);
+				await abortableDelay(RETRY_BASE_MS * 2 ** (attempt - 1), signal);
 				continue;
 			}
 			return parseSearchJson(await boundedText(sent.response, signal));
@@ -121,20 +115,18 @@ export class CodexWebSearchProvider implements WebSearchProvider {
 /**
  * 検索リクエストを 1 回送る
  *
- * @param fetchFn - fetch の実装
  * @param body - リクエスト本文
  * @param session - Codex のセッション
  * @param signal - 呼び出し元のキャンセル信号
  * @returns レスポンス、通信に失敗したときはその原因
  */
 async function postSearch(
-	fetchFn: typeof fetch,
 	body: object,
 	session: CodexSession,
 	signal?: AbortSignal,
 ): Promise<{ response: Response } | { failure: unknown }> {
 	try {
-		const response = await fetchFn(CODEX_SEARCH_URL, {
+		const response = await proxiedFetch(CODEX_SEARCH_URL, {
 			method: "POST",
 			headers: {
 				authorization: `Bearer ${session.accessToken}`,
@@ -248,7 +240,7 @@ function toSearchSource(
  * @param value - 解析済みのレスポンス本文
  * @returns 正規化した検索結果
  */
-export function normalizeCodexSearchResponse(value: unknown): WebSearchResult {
+function normalizeCodexSearchResponse(value: unknown): WebSearchResult {
 	if (!record(value) || typeof value.output !== "string") {
 		throw new WebError(
 			"Codex Web Search returned an unusable response",
@@ -326,10 +318,6 @@ function cancelled(cause?: unknown): WebError {
 }
 
 function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
-	if (ms <= 0) {
-		throwIfAborted(signal);
-		return Promise.resolve();
-	}
 	return new Promise((resolve, reject) => {
 		const timer = setTimeout(() => {
 			cleanup();

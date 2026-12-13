@@ -26,7 +26,7 @@ export function isCopilotGeminiModel(model: string): boolean {
  * @param parameters - ツールのパラメータースキーマ
  * @returns ルートがオブジェクト型の、Gemini と互換性のある JSON Schema
  */
-export function sanitizeCopilotGeminiSchema(
+function sanitizeCopilotGeminiSchema(
 	parameters: Record<string, unknown>,
 ): Record<string, unknown> {
 	const preprocessed = preprocessSchema(parameters, parameters) ?? {};

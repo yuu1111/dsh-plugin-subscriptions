@@ -171,20 +171,19 @@ function appendSignature(block: OpenBlock, fragment: string | undefined): void {
  *
  * `error` イベントでは {@link LlmError} をスローする
  */
-export class AnthropicStreamTranslator {
+class AnthropicStreamTranslator {
 	private blocks = new Map<number, OpenBlock>();
 	private replay: AnthropicBlockReplay[] = [];
 	private emitted: ContentBlock[] = [];
 	private sawSignedThinking = false;
 	private nextIndex = 0;
 
-	constructor(private readonly binding?: ThinkingBinding) {}
+	constructor(private readonly binding: ThinkingBinding) {}
 
 	private sawAnyBlock = false;
 	private pendingUsage: PendingUsage | undefined;
 	private outputTokens: number | undefined;
 	private stopReason: "stop" | "tool-calls" | "max-tokens" = "stop";
-	private usageEmitted = false;
 	terminated = false;
 
 	private open(
@@ -219,7 +218,7 @@ export class AnthropicStreamTranslator {
 	}
 
 	private replayState(): ReplayEnvelope | undefined {
-		if (!this.sawSignedThinking && this.binding?.reset !== true) {
+		if (!this.sawSignedThinking && this.binding.reset !== true) {
 			return undefined;
 		}
 		const blocks: AnthropicBlockReplay[] = [];
@@ -232,23 +231,15 @@ export class AnthropicStreamTranslator {
 		const response: AnthropicReplayResponse = {
 			kind: "anthropic",
 			version: 2,
-			...(this.binding === undefined
-				? {}
-				: {
-						prefix: this.binding.prefix,
-						prev: this.binding.prev,
-						...(this.binding.reset === true ? { reset: true as const } : {}),
-					}),
+			prefix: this.binding.prefix,
+			prev: this.binding.prev,
+			...(this.binding.reset === true ? { reset: true as const } : {}),
 			content: responseContentDigest(emitted),
 		};
 		return { response, blocks };
 	}
 
 	private emitUsage(chunks: StreamChunk[]): void {
-		if (this.usageEmitted) {
-			return;
-		}
-		this.usageEmitted = true;
 		const usage: TokenUsage = {
 			inputTokens: this.pendingUsage?.inputTokens ?? 0,
 			outputTokens: this.outputTokens ?? 0,
@@ -448,9 +439,6 @@ export class AnthropicStreamTranslator {
 	}
 
 	push(event: AnthropicStreamEvent): StreamChunk[] {
-		if (this.terminated) {
-			return [];
-		}
 		const chunks: StreamChunk[] = [];
 		switch (event.type) {
 			case "message_start":
@@ -492,8 +480,8 @@ export class AnthropicStreamTranslator {
  */
 export async function* streamAnthropic(
 	stream: ReadableStream<Uint8Array>,
-	onActivity?: () => void,
-	binding?: ThinkingBinding,
+	onActivity: () => void,
+	binding: ThinkingBinding,
 ): AsyncGenerator<StreamChunk> {
 	const translator = new AnthropicStreamTranslator(binding);
 	for await (const sseEvent of parseSse(stream, onActivity)) {

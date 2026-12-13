@@ -22,9 +22,9 @@ export interface PoolAdapterOptions {
 	strategy: PoolStrategy;
 	switchMargin: number;
 	defaultAccount: (provider: ProviderId) => Promise<string | undefined>;
-	resolveAccount?: (provider: ProviderId, account: string) => Promise<string>;
+	resolveAccount: (provider: ProviderId, account: string) => Promise<string>;
 	families: () => Promise<Map<string, PoolDefinition>>;
 	tiers: Record<string, PoolMemberRef[]>;
 	onWarn: (message: string) => void;
-	onRequestEnd?: RequestEndObserver;
+	onRequestEnd: RequestEndObserver;
 }

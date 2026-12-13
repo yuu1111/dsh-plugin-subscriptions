@@ -1,6 +1,5 @@
 import type { FlowSpec } from "../../auth/oauth-flow.js";
 import type { AntigravitySession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import {
@@ -176,14 +175,12 @@ export function parseLoadCodeAssist(value: unknown): LoadCodeAssistResponse {
  * @param onboardBody - onboardUser のリクエスト本文
  * @param accessToken - アクセストークン
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @returns 発行されたプロジェクト ID、完了しなければ undefined
  */
 async function onboardAntigravityProject(
 	onboardBody: { tierId: string; metadata: Record<string, string> },
 	accessToken: string,
 	runtime: AntigravityRuntimeConfig,
-	fetchFn: FetchFn,
 ): Promise<string | undefined> {
 	for (let attempt = 0; attempt < 10; attempt++) {
 		const result = await callInternal(
@@ -191,7 +188,6 @@ async function onboardAntigravityProject(
 			onboardBody,
 			accessToken,
 			runtime,
-			fetchFn,
 		);
 		if (isRecord(result) && result.done === true) {
 			return projectIdOf(
@@ -211,15 +207,13 @@ async function onboardAntigravityProject(
  * 取得に失敗した場合は `undefined` のままにする
  *
  * @param accessToken - アクセストークン
- * @param fetchFn - 通信に使う fetch 関数
  * @returns メールアドレス、取得できなければ undefined
  */
 async function fetchAntigravityEmail(
 	accessToken: string,
-	fetchFn: FetchFn,
 ): Promise<string | undefined> {
 	try {
-		const profileResponse = await fetchFn(ANTIGRAVITY_USERINFO_URL, {
+		const profileResponse = await proxiedFetch(ANTIGRAVITY_USERINFO_URL, {
 			headers: {
 				authorization: `Bearer ${accessToken}`,
 				accept: "application/json",
@@ -249,13 +243,11 @@ async function fetchAntigravityEmail(
  *
  * @param accessToken - アクセストークン
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @returns プロジェクトとアカウントの情報
  */
 export async function discoverAntigravityAccount(
 	accessToken: string,
 	runtime: AntigravityRuntimeConfig = {},
-	fetchFn: FetchFn = proxiedFetch,
 ): Promise<AntigravityAccountInfo> {
 	const metadata = {
 		ideType: "ANTIGRAVITY",
@@ -263,13 +255,7 @@ export async function discoverAntigravityAccount(
 		pluginType: "GEMINI",
 	};
 	const load = parseLoadCodeAssist(
-		await callInternal(
-			"loadCodeAssist",
-			{ metadata },
-			accessToken,
-			runtime,
-			fetchFn,
-		),
+		await callInternal("loadCodeAssist", { metadata }, accessToken, runtime),
 	);
 	let projectId = projectIdOf(load.cloudaicompanionProject);
 	if (projectId === undefined && runtime.onboard !== false) {
@@ -279,7 +265,6 @@ export async function discoverAntigravityAccount(
 			{ tierId, metadata },
 			accessToken,
 			runtime,
-			fetchFn,
 		);
 	}
 	if (projectId === undefined) {
@@ -288,7 +273,7 @@ export async function discoverAntigravityAccount(
 		);
 	}
 
-	const account = await fetchAntigravityEmail(accessToken, fetchFn);
+	const account = await fetchAntigravityEmail(accessToken);
 	const plan =
 		load.paidTier?.name ??
 		load.paidTier?.id ??
@@ -340,7 +325,6 @@ function sessionFromTokens(
  * @param redirectUri - リダイレクト URI
  * @param oauth - OAuth クライアント設定
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @returns 取得したセッション
  */
 export async function exchangeAntigravityCode(
@@ -349,7 +333,6 @@ export async function exchangeAntigravityCode(
 	redirectUri: string,
 	oauth: AntigravityOAuthConfig,
 	runtime: AntigravityRuntimeConfig = {},
-	fetchFn: FetchFn = proxiedFetch,
 ): Promise<AntigravitySession> {
 	const body = new URLSearchParams({
 		grant_type: "authorization_code",
@@ -361,7 +344,7 @@ export async function exchangeAntigravityCode(
 			? {}
 			: { client_secret: oauth.clientSecret }),
 	});
-	const response = await fetchFn(ANTIGRAVITY_TOKEN_URL, {
+	const response = await proxiedFetch(ANTIGRAVITY_TOKEN_URL, {
 		method: "POST",
 		headers: { "content-type": "application/x-www-form-urlencoded" },
 		body: body.toString(),
@@ -376,7 +359,6 @@ export async function exchangeAntigravityCode(
 	const account = await discoverAntigravityAccount(
 		tokens.access_token,
 		runtime,
-		fetchFn,
 	);
 	return sessionFromTokens(tokens, account);
 }
@@ -386,13 +368,11 @@ export async function exchangeAntigravityCode(
  *
  * @param session - 保存済みのセッション
  * @param oauth - OAuth クライアント設定
- * @param fetchFn - 通信に使う fetch 関数
  * @returns 更新後のセッション
  */
 export async function refreshAntigravity(
 	session: AntigravitySession,
 	oauth: AntigravityOAuthConfig,
-	fetchFn: FetchFn = proxiedFetch,
 ): Promise<AntigravitySession> {
 	const body = new URLSearchParams({
 		grant_type: "refresh_token",
@@ -402,7 +382,7 @@ export async function refreshAntigravity(
 			? {}
 			: { client_secret: oauth.clientSecret }),
 	});
-	const response = await fetchFn(ANTIGRAVITY_TOKEN_URL, {
+	const response = await proxiedFetch(ANTIGRAVITY_TOKEN_URL, {
 		method: "POST",
 		headers: { "content-type": "application/x-www-form-urlencoded" },
 		body: body.toString(),

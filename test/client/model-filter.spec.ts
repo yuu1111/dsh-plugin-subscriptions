@@ -4,30 +4,23 @@ import { en } from "../../src/client/i18n/en.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import {
 	contextWindowChoice,
-	contextWindowTiers,
 	formatWindowLabel,
-	modelEditorNotice,
 	modelEditorState,
-	modelListState,
 	pruneDefaultContextOverrides,
 	savedModelIds,
 } from "../../src/client/lib/accounts/model-filter.js";
 
-void test("a provider without rows reports provider-empty, not an empty filter result", () => {
-	assert.equal(modelListState(0, 0), "provider-empty");
-});
-
-void test("a query that matches nothing keeps the existing filter message", () => {
-	assert.equal(modelListState(3, 0), "filter-empty");
-});
-
 void test("matches render rows, including the single-match and all-match cases", () => {
-	assert.equal(modelListState(3, 1), "rows");
-	assert.equal(modelListState(3, 3), "rows");
-});
-
-void test("the empty-provider check is the FIRST branch, so a query cannot outrank it", () => {
-	assert.equal(modelListState(0, 0), "provider-empty");
+	assert.equal(
+		modelEditorState({ discovered: 3, saved: 0, matched: 1, accounts: [] })
+			.listState,
+		"rows",
+	);
+	assert.equal(
+		modelEditorState({ discovered: 3, saved: 0, matched: 3, accounts: [] })
+			.listState,
+		"rows",
+	);
 });
 
 void test("saved visibility and display names are rows too, so they are never swallowed", () => {
@@ -37,47 +30,58 @@ void test("saved visibility and display names are rows too, so they are never sw
 	const discovered: string[] = [];
 	const saved = savedModelIds(["saved-model"], undefined);
 	assert.equal(
-		modelListState(discovered.length + saved.length, saved.length),
+		modelEditorState({
+			discovered: discovered.length,
+			saved: saved.length,
+			matched: saved.length,
+			accounts: [],
+		}).listState,
 		"rows",
 	);
 	assert.equal(
-		modelListState(discovered.length + saved.length, 0),
+		modelEditorState({
+			discovered: discovered.length,
+			saved: saved.length,
+			matched: 0,
+			accounts: [],
+		}).listState,
 		"filter-empty",
-	);
-	assert.equal(
-		modelListState(
-			discovered.length + saved.length,
-			saved.length + saved.length,
-		),
-		"rows",
 	);
 });
 
-void test("the notice names the reason the payload proves, not a guess", () => {
-	assert.equal(modelEditorNotice([]), "noAccount");
+void test("the notice distinguishes partial and complete discovery failures", () => {
 	assert.equal(
-		modelEditorNotice([
-			{ key: "a", label: "A", models: [], unavailable: true },
-		]),
-		"discoveryFailed",
+		modelEditorState({
+			discovered: 0,
+			saved: 0,
+			matched: 0,
+			accounts: [
+				{ key: "a", label: "A", models: [], unavailable: true },
+				{ key: "b", label: "B", models: [], unavailable: true },
+			],
+		}).noticeKey,
+		"modelDefaultsDiscoveryFailed",
 	);
 	assert.equal(
-		modelEditorNotice([
-			{ key: "a", label: "A", models: [], unavailable: true },
-			{ key: "b", label: "B", models: [], unavailable: true },
-		]),
-		"discoveryFailed",
+		modelEditorState({
+			discovered: 0,
+			saved: 0,
+			matched: 0,
+			accounts: [{ key: "a", label: "A", models: [] }],
+		}).noticeKey,
+		"modelDefaultsNoModels",
 	);
 	assert.equal(
-		modelEditorNotice([{ key: "a", label: "A", models: [] }]),
-		"noModels",
-	);
-	assert.equal(
-		modelEditorNotice([
-			{ key: "a", label: "A", models: [], unavailable: true },
-			{ key: "b", label: "B", models: [] },
-		]),
-		"noModels",
+		modelEditorState({
+			discovered: 0,
+			saved: 0,
+			matched: 0,
+			accounts: [
+				{ key: "a", label: "A", models: [], unavailable: true },
+				{ key: "b", label: "B", models: [] },
+			],
+		}).noticeKey,
+		"modelDefaultsNoModels",
 	);
 });
 
@@ -169,13 +173,16 @@ void test("window labels stay compact and exact", () => {
 
 void test("the grok window picker offers catalog tiers minus the followed default", () => {
 	assert.deepEqual(
-		contextWindowTiers({
+		contextWindowChoice("", {
 			defaultContextWindow: 256_000,
 			contextWindowOptions: [256_000, 500_000],
-		}),
+		}).tiers,
 		[500_000],
 	);
-	assert.deepEqual(contextWindowTiers({ defaultContextWindow: 256_000 }), []);
+	assert.deepEqual(
+		contextWindowChoice("", { defaultContextWindow: 256_000 }).tiers,
+		[],
+	);
 });
 
 void test("the window picker keeps an unoffered saved tier visible instead of rewriting it", () => {

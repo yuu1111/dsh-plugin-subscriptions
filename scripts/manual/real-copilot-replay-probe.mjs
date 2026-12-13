@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-import {
-	deleteSession,
-	getSession,
-	saveSession,
-} from "../../src/auth/store.ts";
-import { noop } from "../../src/core/noop.js";
-import { catalogStore } from "../../src/providers/base/catalog-store.ts";
-import { TokenManager } from "../../src/providers/base/token-manager.ts";
 
 /**
  * 実際の GitHub Copilot ゲートウェイに最小限の通信を行い、Responses の推論項目の再送を確認する（`CopilotAdapter`、`CopilotResponsesItemNormalizer`、`include:['reasoning.encrypted_content']`）
@@ -34,14 +26,17 @@ import { TokenManager } from "../../src/providers/base/token-manager.ts";
  *
  * 実行方法：`node --import tsx scripts/manual/real-copilot-replay-probe.mjs`
  */
+import { AccountTokenManager } from "../../src/providers/base/accounts.ts";
+import { catalogStore } from "../../src/providers/base/catalog-store.ts";
+import { CopilotAdapter } from "../../src/providers/copilot/adapter.ts";
+import { fetchCopilotModels } from "../../src/providers/copilot/catalog.ts";
+import { COPILOT_PREEMPT_MS } from "../../src/providers/copilot/constants.ts";
 import {
-	COPILOT_PREEMPT_MS,
-	CopilotAdapter,
-	fetchCopilotModels,
 	isCopilotPermanentRefreshError,
 	refreshCopilot,
-} from "../../src/providers/copilot/adapter.ts";
-import { noopAsync } from "../../test/support/noop.ts";
+} from "../../src/providers/copilot/oauth.ts";
+import { adapterDefaults } from "../../test/support/adapter.ts";
+import { noop, noopAsync } from "../../test/support/noop.ts";
 
 const BUDGET = Number(process.env.PROBE_BUDGET ?? 4);
 const MAX_TOKENS = 800;
@@ -162,15 +157,15 @@ globalThis.fetch = async (input, init) => {
 };
 const callsTo = (path) => copilotCalls.filter((call) => call.path === path);
 
-const tokens = new TokenManager({
+const tokens = new AccountTokenManager({
+	provider: "copilot",
 	displayName: "GitHub Copilot",
-	preemptMs: COPILOT_PREEMPT_MS,
-	load: () => getSession("copilot"),
-	save: (session) => saveSession("copilot", session),
-	remove: () => deleteSession("copilot"),
-	refresh: refreshCopilot,
-	isPermanent: isCopilotPermanentRefreshError,
-	onRemoved: noop,
+	makeOptions: () => ({
+		preemptMs: COPILOT_PREEMPT_MS,
+		refresh: refreshCopilot,
+		isPermanent: isCopilotPermanentRefreshError,
+	}),
+	onAccountRemoved: noop,
 });
 
 const disk =
@@ -244,6 +239,7 @@ const seedStore = {
 };
 const warns = [];
 const adapter = new CopilotAdapter({
+	...adapterDefaults,
 	models: [],
 	streamIdleTimeoutMs: 300_000,
 	tokens,

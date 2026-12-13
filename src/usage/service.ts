@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { parseJsonText } from "../core/json-text.js";
 import { type TrackedProvider, USAGE_FILES } from "./constants.js";
@@ -15,7 +16,7 @@ import {
 } from "./store/service-files.js";
 import {
 	errorCode,
-	nodeUsageFileSystem,
+	listUsageFiles,
 	readOptional,
 } from "./store/usage-files.js";
 import type { WindowStore } from "./store/window-store.js";
@@ -29,27 +30,11 @@ import type {
 } from "./windows/window-types.js";
 
 /**
- * 使用量サービスがウィンドウストアに求める機能
- */
-export type UsageStoreView = Pick<
-	WindowStore,
-	| "dir"
-	| "ready"
-	| "trackingStartedAt"
-	| "tracker"
-	| "entries"
-	| "unsavedDeltas"
-	| "unsavedDayDeltas"
-	| "clearedAt"
-	| "clearProvider"
->;
-
-/**
  * 使用量サービスの生成オプション
  */
-export interface UsageServiceOptions {
-	store: UsageStoreView;
-	preTracking?: Pick<PreTracking, "status">;
+interface UsageServiceOptions {
+	store: WindowStore;
+	preTracking: PreTracking;
 }
 
 /**
@@ -100,8 +85,8 @@ interface Loaded {
  * 使用量の履歴を読み取り、表示用に整えて削除も扱うサービス
  */
 export class UsageService {
-	private readonly store: UsageStoreView;
-	private readonly preTracking: Pick<PreTracking, "status"> | undefined;
+	private readonly store: WindowStore;
+	private readonly preTracking: PreTracking;
 	private readonly caches = new Map<TrackedProvider, ProviderCache>();
 	private readonly generations = new Map<TrackedProvider, number>();
 	private disposed = false;
@@ -245,10 +230,7 @@ export class UsageService {
 	): Promise<number | undefined> {
 		const local = this.store.clearedAt(provider);
 		try {
-			const raw = await readOptional(
-				nodeUsageFileSystem,
-				join(this.store.dir, USAGE_FILES.meta),
-			);
+			const raw = await readOptional(join(this.store.dir, USAGE_FILES.meta));
 			const shared =
 				raw === undefined
 					? undefined
@@ -303,7 +285,7 @@ export class UsageService {
 		const dir = join(this.store.dir, provider);
 		let listed: string[];
 		try {
-			listed = await nodeUsageFileSystem.readdir(dir);
+			listed = await listUsageFiles(dir);
 		} catch (error) {
 			return {
 				entries: [],
@@ -349,12 +331,12 @@ export class UsageService {
 		cached: CachedFile | undefined,
 	): Promise<CachedFile | undefined> {
 		try {
-			const stat = await nodeUsageFileSystem.stat(path);
-			const key = `${stat.mtimeMs}:${stat.ctimeMs ?? ""}:${stat.size ?? ""}`;
+			const info = await stat(path);
+			const key = `${info.mtimeMs}:${info.ctimeMs}:${info.size}`;
 			if (cached?.key === key) {
 				return cached;
 			}
-			const text = await readOptional(nodeUsageFileSystem, path);
+			const text = await readOptional(path);
 			if (text === undefined) {
 				return undefined;
 			}
@@ -378,16 +360,13 @@ export class UsageService {
 		provider: TrackedProvider,
 		errors: string[],
 	): Promise<PreTrackingStatus> {
-		const status = (await this.preTracking?.status(provider)) ?? {
-			state: "unavailable" as const,
-		};
+		const status = await this.preTracking.status(provider);
 		if (status.state !== "not-computed") {
 			return status;
 		}
 		const label = `${provider}/${USAGE_FILES.preTracking}`;
 		try {
 			const text = await readOptional(
-				nodeUsageFileSystem,
 				join(this.store.dir, provider, USAGE_FILES.preTracking),
 			);
 			if (

@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
+import type { MessageSource } from "@deepseek-ai/dsh-llm";
 import { LlmError, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
-import type { ChatCompletionsStreamEvent } from "../../src/translate/openai/chat-completions.js";
-import {
-	ChatCompletionsStreamTranslator,
-	mapChatCompletionsUsage,
-	streamChatCompletions,
-} from "../../src/translate/openai/chat-completions.js";
+import { streamChatCompletions } from "../../src/translate/openai/chat-completions.js";
 import {
 	toChatMessages,
 	toChatTools,
@@ -17,6 +12,7 @@ import type {
 	TranslatableMessage,
 } from "../../src/translate/resolved.js";
 import { drain as drainStream } from "../support/drain.js";
+import { noop } from "../support/noop.js";
 
 let messageCounter = 0;
 
@@ -51,16 +47,6 @@ function toolResult(callId: string, text: string): TranslatableBlock {
 		toolCallId: ToolCallId(callId),
 		content: [{ type: "text", text }],
 	};
-}
-
-/**
- * 各イベントを変換し、生成されたチャンクを 1 つの配列にまとめる
- */
-function drain(
-	translator: ChatCompletionsStreamTranslator,
-	events: ChatCompletionsStreamEvent[],
-): StreamChunk[] {
-	return events.flatMap((event) => translator.push(event));
 }
 
 void test("toChatMessages: text, tool call, and tool result round trip", () => {
@@ -208,52 +194,80 @@ void test("toChatTools strips top-level $schema/$id and defaults missing root ty
 	);
 });
 
-void test("mapChatCompletionsUsage subtracts cached input and reports reasoning output", () => {
-	assert.deepEqual(
-		mapChatCompletionsUsage({
-			prompt_tokens: 100,
-			completion_tokens: 40,
-			prompt_tokens_details: { cached_tokens: 30 },
-			completion_tokens_details: { reasoning_tokens: 10 },
-		}),
-		{
-			inputTokens: 70,
-			outputTokens: 40,
-			cacheReadTokens: 30,
-			reasoningTokens: 10,
+/**
+ * 各チャンクに文字列を 1 つずつ格納した読み取り用バイトストリーム
+ */
+function byteStream(parts: string[]): ReadableStream<Uint8Array> {
+	const encoder = new TextEncoder();
+	return new ReadableStream({
+		start(controller) {
+			for (const part of parts) {
+				controller.enqueue(encoder.encode(part));
+			}
+			controller.close();
 		},
-	);
-});
+	});
+}
 
-void test("translator: text deltas, finish armed, usage chunk emits usage then finish", () => {
-	const translator = new ChatCompletionsStreamTranslator();
-	const chunks = drain(translator, [
-		{ choices: [{ delta: { content: "Hel" } }] },
-		{ choices: [{ delta: { content: "lo" } }] },
-		{ choices: [{ delta: {}, finish_reason: "stop" }] },
+/**
+ * SSE のデータフレーム 1 件
+ */
+function frame(payload: unknown): string {
+	return `data: ${JSON.stringify(payload)}\n\n`;
+}
+
+void test("streamChatCompletions: trailing usage precedes finish and separates cached input and reasoning", async () => {
+	const stream = byteStream([
+		frame({ choices: [{ delta: { content: "Hel" } }] }),
+		frame({ choices: [{ delta: { content: "lo" } }] }),
+		frame({ choices: [{ delta: {}, finish_reason: "stop" }] }),
+		frame({
+			choices: [],
+			usage: {
+				prompt_tokens: 100,
+				completion_tokens: 40,
+				prompt_tokens_details: { cached_tokens: 30 },
+				completion_tokens_details: { reasoning_tokens: 10 },
+			},
+		}),
+		"data: [DONE]\n\n",
 	]);
+	const chunks = await Array.fromAsync(streamChatCompletions(stream, noop));
 	assert.deepEqual(chunks, [
 		{ type: "block-start", index: 0, blockType: "text" },
 		{ type: "text-delta", index: 0, text: "Hel" },
 		{ type: "text-delta", index: 0, text: "lo" },
 		{ type: "block-end", index: 0, block: { type: "text", text: "Hello" } },
+		{
+			type: "usage",
+			usage: {
+				inputTokens: 70,
+				outputTokens: 40,
+				cacheReadTokens: 30,
+				reasoningTokens: 10,
+			},
+		},
+		{ type: "finish", reason: { kind: "stop" } },
 	]);
-	assert.equal(translator.terminated, false);
-	const terminal = translator.push({
-		choices: [],
-		usage: { prompt_tokens: 10, completion_tokens: 5 },
-	});
-	assert.deepEqual(terminal, [
+});
+
+void test("streamChatCompletions stops after trailing usage without token details", async () => {
+	const stream = byteStream([
+		frame({ choices: [{ delta: { content: "hi" } }] }),
+		frame({ choices: [{ delta: {}, finish_reason: "stop" }] }),
+		frame({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+		"data: {late malformed event\n\n",
+	]);
+	const chunks = await Array.fromAsync(streamChatCompletions(stream, noop));
+	assert.deepEqual(chunks.slice(-2), [
 		{ type: "usage", usage: { inputTokens: 10, outputTokens: 5 } },
 		{ type: "finish", reason: { kind: "stop" } },
 	]);
-	assert.equal(translator.terminated, true);
 });
 
-void test("translator: tool call fragments assemble into one tool-call block", () => {
-	const translator = new ChatCompletionsStreamTranslator();
-	const chunks = drain(translator, [
-		{
+void test("streamChatCompletions: tool call fragments assemble into one tool-call block at EOF", async () => {
+	const stream = byteStream([
+		frame({
 			choices: [
 				{
 					delta: {
@@ -267,8 +281,8 @@ void test("translator: tool call fragments assemble into one tool-call block", (
 					},
 				},
 			],
-		},
-		{
+		}),
+		frame({
 			choices: [
 				{
 					delta: {
@@ -276,8 +290,8 @@ void test("translator: tool call fragments assemble into one tool-call block", (
 					},
 				},
 			],
-		},
-		{
+		}),
+		frame({
 			choices: [
 				{
 					delta: {
@@ -285,10 +299,10 @@ void test("translator: tool call fragments assemble into one tool-call block", (
 					},
 				},
 			],
-		},
-		{ choices: [{ delta: {}, finish_reason: "tool_calls" }] },
+		}),
+		frame({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
 	]);
-	const terminal = translator.flush();
+	const chunks = await Array.fromAsync(streamChatCompletions(stream, noop));
 	assert.deepEqual(chunks, [
 		{ type: "block-start", index: 0, blockType: "tool-call" },
 		{
@@ -320,18 +334,17 @@ void test("translator: tool call fragments assemble into one tool-call block", (
 				arguments: '{"cmd":"ls"}',
 			},
 		},
-	]);
-	assert.deepEqual(terminal, [
 		{ type: "finish", reason: { kind: "tool-calls" } },
 	]);
 });
 
-void test("translator: reasoning_content becomes a reasoning block", () => {
-	const translator = new ChatCompletionsStreamTranslator();
-	const chunks = drain(translator, [
-		{ choices: [{ delta: { reasoning_content: "thinking…" } }] },
-		{ choices: [{ delta: {}, finish_reason: "stop" }] },
+void test("streamChatCompletions: reasoning_content becomes a reasoning block and [DONE] flushes finish without usage", async () => {
+	const stream = byteStream([
+		frame({ choices: [{ delta: { reasoning_content: "thinking…" } }] }),
+		frame({ choices: [{ delta: {}, finish_reason: "stop" }] }),
+		"data: [DONE]\n\n",
 	]);
+	const chunks = await Array.fromAsync(streamChatCompletions(stream, noop));
 	assert.deepEqual(chunks, [
 		{ type: "block-start", index: 0, blockType: "reasoning" },
 		{ type: "reasoning-delta", index: 0, text: "thinking…" },
@@ -340,170 +353,11 @@ void test("translator: reasoning_content becomes a reasoning block", () => {
 			index: 0,
 			block: { type: "reasoning", text: "thinking…" },
 		},
-	]);
-});
-
-void test("translator: Copilot Gemini streams (usage on every chunk) keep their deltas", () => {
-	const translator = new ChatCompletionsStreamTranslator();
-	const mid = drain(translator, [
-		{
-			choices: [
-				{
-					index: 0,
-					delta: {
-						content: null,
-						role: "assistant",
-						reasoning_text: "greeting…",
-					},
-				},
-			],
-			usage: { prompt_tokens: 0, completion_tokens: 0 },
-		},
-		{
-			choices: [
-				{
-					index: 0,
-					delta: { content: "Hello, how are you today?", role: "assistant" },
-				},
-			],
-			usage: { prompt_tokens: 0, completion_tokens: 0 },
-		},
-	]);
-	assert.deepEqual(mid, [
-		{ type: "block-start", index: 0, blockType: "reasoning" },
-		{ type: "reasoning-delta", index: 0, text: "greeting…" },
-		{ type: "block-start", index: 1, blockType: "text" },
-		{ type: "text-delta", index: 1, text: "Hello, how are you today?" },
-	]);
-	assert.equal(translator.terminated, false);
-	const terminal = translator.push({
-		choices: [
-			{
-				index: 0,
-				delta: { content: null, role: "assistant" },
-				finish_reason: "stop",
-			},
-		],
-		usage: {
-			prompt_tokens: 8,
-			completion_tokens: 7,
-			prompt_tokens_details: { cached_tokens: 0 },
-			completion_tokens_details: { reasoning_tokens: 4 },
-		},
-	});
-	assert.deepEqual(terminal, [
-		{
-			type: "block-end",
-			index: 0,
-			block: { type: "reasoning", text: "greeting…" },
-		},
-		{
-			type: "block-end",
-			index: 1,
-			block: { type: "text", text: "Hello, how are you today?" },
-		},
-		{
-			type: "usage",
-			usage: {
-				inputTokens: 8,
-				outputTokens: 7,
-				cacheReadTokens: 0,
-				reasoningTokens: 4,
-			},
-		},
-		{ type: "finish", reason: { kind: "stop" } },
-	]);
-	assert.equal(translator.terminated, true);
-});
-
-void test("translator: a finish chunk without usage still arms until flush", () => {
-	const translator = new ChatCompletionsStreamTranslator();
-	drain(translator, [
-		{ choices: [{ delta: { content: "hi" } }] },
-		{ choices: [{ delta: {}, finish_reason: "stop" }] },
-	]);
-	assert.deepEqual(translator.flush(), [
 		{ type: "finish", reason: { kind: "stop" } },
 	]);
 });
 
-void test("translator: finish reasons map to harness kinds", () => {
-	const length = new ChatCompletionsStreamTranslator();
-	drain(length, [
-		{ choices: [{ delta: { content: "x" } }] },
-		{ choices: [{ delta: {}, finish_reason: "length" }] },
-	]);
-	assert.deepEqual(length.flush(), [
-		{ type: "finish", reason: { kind: "max-tokens" } },
-	]);
-
-	const filtered = new ChatCompletionsStreamTranslator();
-	drain(filtered, [
-		{ choices: [{ delta: { content: "x" } }] },
-		{ choices: [{ delta: {}, finish_reason: "content_filter" }] },
-	]);
-	assert.deepEqual(filtered.flush(), [
-		{
-			type: "finish",
-			reason: {
-				kind: "error",
-				failure: {
-					message: "the response was blocked by the provider content filter",
-					code: "CONTENT_FILTER",
-				},
-			},
-		},
-	]);
-});
-
-void test("translator: an empty completion finishes with an error", () => {
-	const translator = new ChatCompletionsStreamTranslator();
-	drain(translator, [{ choices: [{ delta: {}, finish_reason: "stop" }] }]);
-	const [finish] = translator.flush();
-	assert.ok(finish?.type === "finish", "flush must yield a finish chunk");
-	assert.equal(finish.reason.kind, "error");
-});
-
-/**
- * 各チャンクに文字列を 1 つずつ格納した読み取り用バイトストリーム
- */
-function byteStream(parts: string[]): ReadableStream<Uint8Array> {
-	const encoder = new TextEncoder();
-	return new ReadableStream({
-		start(controller) {
-			for (const part of parts) {
-				controller.enqueue(encoder.encode(part));
-			}
-			controller.close();
-		},
-	});
-}
-
-/**
- * SSE のデータフレーム 1 件
- */
-function frame(payload: unknown): string {
-	return `data: ${JSON.stringify(payload)}\n\n`;
-}
-
-void test("streamChatCompletions consumes an SSE stream through [DONE]", async () => {
-	const stream = byteStream([
-		frame({ choices: [{ delta: { content: "hi" } }] }),
-		frame({ choices: [{ delta: {}, finish_reason: "stop" }] }),
-		frame({ choices: [], usage: { prompt_tokens: 3, completion_tokens: 1 } }),
-		"data: [DONE]\n\n",
-	]);
-	const chunks: StreamChunk[] = [];
-	for await (const chunk of streamChatCompletions(stream)) {
-		chunks.push(chunk);
-	}
-	assert.deepEqual(
-		chunks.map((chunk) => chunk.type),
-		["block-start", "text-delta", "block-end", "usage", "finish"],
-	);
-});
-
-void test("streamChatCompletions: a Copilot Gemini SSE stream yields text and terminates", async () => {
+void test("streamChatCompletions: Copilot Gemini keeps deltas and reports only the final usage", async () => {
 	const stream = byteStream([
 		frame({
 			choices: [
@@ -535,32 +389,77 @@ void test("streamChatCompletions: a Copilot Gemini SSE stream yields text and te
 					finish_reason: "stop",
 				},
 			],
-			usage: { prompt_tokens: 8, completion_tokens: 7 },
+			usage: {
+				prompt_tokens: 8,
+				completion_tokens: 7,
+				prompt_tokens_details: { cached_tokens: 0 },
+				completion_tokens_details: { reasoning_tokens: 4 },
+			},
 		}),
 		"data: [DONE]\n\n",
 	]);
-	const chunks: StreamChunk[] = [];
-	for await (const chunk of streamChatCompletions(stream)) {
-		chunks.push(chunk);
-	}
-	assert.deepEqual(
-		chunks.map((chunk) => chunk.type),
+	const chunks = await Array.fromAsync(streamChatCompletions(stream, noop));
+	assert.deepEqual(chunks, [
+		{ type: "block-start", index: 0, blockType: "reasoning" },
+		{ type: "reasoning-delta", index: 0, text: "greeting…" },
+		{ type: "block-start", index: 1, blockType: "text" },
+		{ type: "text-delta", index: 1, text: "Hello, how are you today?" },
+		{
+			type: "block-end",
+			index: 0,
+			block: { type: "reasoning", text: "greeting…" },
+		},
+		{
+			type: "block-end",
+			index: 1,
+			block: { type: "text", text: "Hello, how are you today?" },
+		},
+		{
+			type: "usage",
+			usage: {
+				inputTokens: 8,
+				outputTokens: 7,
+				cacheReadTokens: 0,
+				reasoningTokens: 4,
+			},
+		},
+		{ type: "finish", reason: { kind: "stop" } },
+	]);
+});
+
+void test("streamChatCompletions: finish reasons map to harness kinds", async () => {
+	for (const [finish_reason, reason] of [
+		["length", { kind: "max-tokens" }],
 		[
-			"block-start",
-			"reasoning-delta",
-			"block-start",
-			"text-delta",
-			"block-end",
-			"block-end",
-			"usage",
-			"finish",
+			"content_filter",
+			{
+				kind: "error",
+				failure: {
+					message: "the response was blocked by the provider content filter",
+					code: "CONTENT_FILTER",
+				},
+			},
 		],
-	);
-	const text = chunks.find((chunk) => chunk.type === "text-delta");
-	assert.equal(
-		text?.type === "text-delta" ? text.text : undefined,
-		"Hello, how are you today?",
-	);
+	] as const) {
+		const stream = byteStream([
+			frame({ choices: [{ delta: { content: "x" } }] }),
+			frame({ choices: [{ delta: {}, finish_reason }] }),
+		]);
+		const chunks = await Array.fromAsync(streamChatCompletions(stream, noop));
+		assert.deepEqual(
+			chunks.filter((chunk) => chunk.type === "finish"),
+			[{ type: "finish", reason }],
+		);
+	}
+});
+
+void test("streamChatCompletions: an empty completion finishes with an error", async () => {
+	const stream = byteStream([
+		frame({ choices: [{ delta: {}, finish_reason: "stop" }] }),
+	]);
+	const [finish] = await Array.fromAsync(streamChatCompletions(stream, noop));
+	assert.ok(finish?.type === "finish" && finish.reason.kind === "error");
+	assert.equal(finish.reason.failure.code, "EMPTY_RESPONSE");
 });
 
 void test("streamChatCompletions: a stream without a finish chunk throws STREAM_CLOSED", async () => {
@@ -569,7 +468,7 @@ void test("streamChatCompletions: a stream without a finish chunk throws STREAM_
 	]);
 	await assert.rejects(
 		async () => {
-			await drainStream(streamChatCompletions(stream));
+			await drainStream(streamChatCompletions(stream, noop));
 		},
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "STREAM_CLOSED",
@@ -580,7 +479,7 @@ void test("streamChatCompletions: malformed payload throws MALFORMED_RESPONSE", 
 	const stream = byteStream(["data: {not json\n\n"]);
 	await assert.rejects(
 		async () => {
-			await drainStream(streamChatCompletions(stream));
+			await drainStream(streamChatCompletions(stream, noop));
 		},
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "MALFORMED_RESPONSE",

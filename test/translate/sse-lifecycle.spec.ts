@@ -2,6 +2,27 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { streamResponses } from "../../src/translate/openai/responses-stream.js";
 import { parseSse } from "../../src/translate/sse.js";
+import { noop } from "../support/noop.js";
+
+void test("Responses reports activity for each SSE chunk and comment before yielding", async () => {
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			const encoder = new TextEncoder();
+			controller.enqueue(encoder.encode(": keep-alive\n"));
+			controller.enqueue(
+				encoder.encode('data: {"type":"response.completed","response":{}}\n\n'),
+			);
+			controller.close();
+		},
+	});
+	const timeline: string[] = [];
+	for await (const chunk of streamResponses(body, () => {
+		timeline.push("activity");
+	})) {
+		timeline.push(chunk.type);
+	}
+	assert.deepEqual(timeline, ["activity", "activity", "activity", "finish"]);
+});
 
 for (const stop of [
 	"consumer-return",
@@ -26,17 +47,17 @@ for (const stop of [
 			},
 		});
 		if (stop === "consumer-return") {
-			const iterator = parseSse(body);
+			const iterator = parseSse(body, noop);
 			await iterator.next();
 			await iterator.return(undefined);
 		} else if (stop === "malformed") {
 			await assert.rejects(async () => {
-				for await (const _ of streamResponses(body)) {
+				for await (const _ of streamResponses(body, noop)) {
 					/* drain */
 				}
 			}, /malformed SSE/);
 		} else {
-			for await (const _ of streamResponses(body)) {
+			for await (const _ of streamResponses(body, noop)) {
 				/* drain */
 			}
 		}
@@ -55,7 +76,7 @@ void test("SSE cleanup never masks the original decode failure", async () => {
 		},
 	});
 	await assert.rejects(async () => {
-		for await (const _ of streamResponses(body)) {
+		for await (const _ of streamResponses(body, noop)) {
 			/* drain */
 		}
 	}, /malformed SSE/);

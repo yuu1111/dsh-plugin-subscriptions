@@ -63,7 +63,9 @@ void test("account capture receives the final token chunk once and does not affe
 	});
 });
 
-void test("quota capture reports successful fetches but adds no extra fetch or failure", async () => {
+void test("quota capture reports successful fetches but adds no extra fetch or failure", async (t) => {
+	let now = 0;
+	t.mock.method(Date, "now", () => now);
 	let fetched = 0;
 	const seen: unknown[][] = [];
 	const snapshot = { supported: true } as const;
@@ -74,15 +76,16 @@ void test("quota capture reports successful fetches but adds no extra fetch or f
 			if (account === "failed") {
 				throw rejected;
 			}
+			now = 123;
 			return snapshot;
 		},
 	};
-	observeUsageFetchers(
-		fetchers,
-		(...args) => seen.push(args),
-		undefined,
-		() => 123,
-	);
+	observeUsageFetchers(fetchers, (...args) => {
+		seen.push(args);
+		if (args[1] === "observer-fails") {
+			throw new Error("synthetic observer failure");
+		}
+	});
 	const signal = new AbortController().signal;
 	const codex = fetchers.codex;
 	assert.ok(codex);
@@ -93,4 +96,6 @@ void test("quota capture reports successful fetches but adds no extra fetch or f
 	);
 	assert.equal(fetched, 2);
 	assert.deepEqual(seen, [["codex", "acct", snapshot, 123]]);
+	assert.equal(await codex("observer-fails", signal), snapshot);
+	assert.deepEqual(seen[1], ["codex", "observer-fails", snapshot, 123]);
 });

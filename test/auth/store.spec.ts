@@ -217,40 +217,37 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 	};
 	const userKey = accountKeyOf("codex", upgraded);
 	await saveAccountSession("codex", emailKey, emailSession);
-	let refreshes = 0;
+	const refreshes: string[] = [];
 	let revoked = false;
-	const notified: string[] = [];
+	const notified: { account: string; removed: boolean }[] = [];
 	const tokens = new AccountTokenManager<CodexSession>({
 		provider: "codex",
 		displayName: "Codex",
 		makeOptions: () => ({
 			preemptMs: 60_000,
-			refresh: async () => {
-				refreshes += 1;
+			refresh: async (current) => {
+				refreshes.push(current.refreshToken);
 				if (revoked) {
 					throw new Error("invalid_grant");
 				}
-				return { ...upgraded, accessToken: `refreshed-${refreshes}` };
+				return { ...upgraded, accessToken: `refreshed-${refreshes.length}` };
 			},
 			isPermanent: (error) =>
 				error instanceof Error && error.message === "invalid_grant",
 		}),
 		onAccountRemoved: (account) => {
-			notified.push(account);
+			notified.push({
+				account,
+				removed: readStoreFile(authFilePath()).codex === undefined,
+			});
 		},
 	});
-	const originalManager = tokens.tokensFor(emailKey);
 	await tokens.session();
 	assert.equal(
 		(await getAccountSession("codex", userKey))?.accessToken,
 		"refreshed-1",
 	);
-	assert.equal(refreshes, 1);
-	assert.equal(
-		tokens.tokensFor(userKey),
-		originalManager,
-		"rekey preserves the manager and its refresh lock",
-	);
+	assert.deepEqual(refreshes, [CODEX.refreshToken]);
 	assert.equal(await resolveAccountKey("codex", emailKey), userKey);
 
 	await deleteAccountSession("codex", userKey);
@@ -262,21 +259,16 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 	await saveAccountSession("codex", userKey, {
 		...upgraded,
 		accessToken: "fresh-login",
+		refreshToken: "fresh-rt",
 	});
 	assert.equal((await listAccounts("codex")).length, 1);
 	assert.equal(await getAccountSession("codex", emailKey), undefined);
 	assert.equal((await tokens.session()).accessToken, "fresh-login");
-	assert.equal((await originalManager.peek())?.accessToken, "fresh-login");
+	assert.equal((await tokens.session(userKey)).accessToken, "fresh-login");
 
-	const refreshed = await Promise.all([
-		tokens.session(undefined, true),
-		tokens.session(userKey, true),
-	]);
-	assert.deepEqual(
-		refreshed.map((value) => value.accessToken),
-		["refreshed-2", "refreshed-2"],
-	);
-	assert.equal(refreshes, 2);
+	const refreshed = await tokens.session(userKey, true);
+	assert.equal(refreshed.accessToken, "refreshed-2");
+	assert.deepEqual(refreshes, [CODEX.refreshToken, "fresh-rt"]);
 	assert.deepEqual(
 		await listAccounts("codex"),
 		[{ key: userKey, session: { ...upgraded, accessToken: "refreshed-2" } }],
@@ -289,7 +281,7 @@ void test("rekeyed Codex manager survives last-account logout and canonical re-l
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "INVALID_CREDENTIAL",
 	);
-	assert.deepEqual(notified, [userKey]);
+	assert.deepEqual(notified, [{ account: userKey, removed: true }]);
 	assert.deepEqual(await listAccounts("codex"), []);
 });
 

@@ -13,14 +13,14 @@ export interface CopilotAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<CopilotSession>;
-	pool?: () => PoolAdapter | undefined;
+	pool: () => PoolAdapter | undefined;
 	discovery: boolean;
-	onWarn?: (message: string) => void;
-	resolveAttachments?: () => AttachmentStore | undefined;
-	catalogStore?: CatalogPersistence;
-	onCatalogChanged?: () => void;
-	accountCatalogStore?: (account: string) => CatalogPersistence;
-	rateLimit?: RateLimitWait;
+	onWarn: (message: string) => void;
+	resolveAttachments: () => AttachmentStore | undefined;
+	catalogStore: CatalogPersistence;
+	onCatalogChanged: () => void;
+	accountCatalogStore: (account: string) => CatalogPersistence;
+	rateLimit: RateLimitWait;
 
-	defaultEffortOf?: (model: string) => string | undefined;
+	defaultEffortOf: (model: string) => string | undefined;
 }

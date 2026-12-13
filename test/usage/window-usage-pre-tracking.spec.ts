@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { buildUsageDashboard } from "../../src/usage/dashboard/usage-dashboard.js";
@@ -9,6 +8,8 @@ import type { HostSessionLog } from "../../src/usage/tracking/host-events.js";
 import { PreTracking } from "../../src/usage/tracking/pre-tracking.js";
 import { PreTrackingFolder } from "../../src/usage/tracking/pre-tracking-fold.js";
 import type { TokenCounts } from "../../src/usage/windows/window-types.js";
+import { noop } from "../support/noop.js";
+import { usageHome } from "./usage-home.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const START = Date.UTC(2026, 4, 1, 0, 0, 0);
@@ -165,8 +166,8 @@ void test("pre-tracking files derive model totals from valid daily buckets", () 
 });
 
 void test("a version 1 file is ignored and rebuilt from session logs", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "usage-pre-tracking-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
+	const dir = await usageHome(t);
+	await mkdir(dir, { recursive: true });
 	await writeFile(
 		join(dir, "meta.json"),
 		JSON.stringify({ v: 1, trackingStartedAt: START, clearedAt: {} }),
@@ -202,13 +203,18 @@ void test("a version 1 file is ignored and rebuilt from session logs", async (t)
 		readSession: async () => log,
 	};
 	const preTracking = new PreTracking({
-		dir,
+		onWarn: noop,
 		trackingStartedAt: async () => START,
 	});
 	assert.deepEqual(await preTracking.status("codex"), { state: "unavailable" });
 	const detach = preTracking.attach(query);
-	await preTracking.settled();
-	await detach();
+	try {
+		await t.waitFor(async () => {
+			assert.equal((await preTracking.status("codex")).state, "stored");
+		});
+	} finally {
+		await detach();
+	}
 
 	const stored = parsePreTracking(JSON.parse(await readFile(path, "utf8")));
 	assert.equal(stored?.v, 2);

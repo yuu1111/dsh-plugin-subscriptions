@@ -14,8 +14,6 @@ import {
 	earliestReset,
 	jsonBody,
 	resetFromFields,
-	resetInstantFromNumber,
-	resetInstantFromValue,
 	resolveRateLimitWait,
 	retryAfterInstant,
 	subscriptionRetryPolicy,
@@ -29,6 +27,7 @@ import { CopilotAdapter } from "../../src/providers/copilot/adapter.js";
 import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { grokRateLimitReset } from "../../src/providers/grok/errors.js";
 import { fixtureAccounts } from "../support/accounts.js";
+import { adapterDefaults } from "../support/adapter.js";
 
 /**
  * 許容範囲ではなく厳密な値で検証できるよう、時刻を固定する
@@ -70,14 +69,24 @@ const copilotSession: CopilotSession = {
 	expiresAt: NOW,
 };
 
-void test("a bare number is read as epoch ms, epoch seconds, or a delay by magnitude", () => {
-	assert.equal(resetInstantFromNumber(NOW + 5_000, NOW), NOW + 5_000);
-	assert.equal(resetInstantFromNumber(1_800_000_300, NOW), 1_800_000_300_000);
-	assert.equal(resetInstantFromNumber(300, NOW), NOW + 300_000);
-	assert.equal(resetInstantFromNumber(604_800, NOW), NOW + 604_800_000);
-	assert.equal(resetInstantFromNumber(0, NOW), undefined);
-	assert.equal(resetInstantFromNumber(-5, NOW), undefined);
-	assert.equal(resetInstantFromNumber(Number.NaN, NOW), undefined);
+void test("numeric reset fields distinguish epoch milliseconds, epoch seconds and delays", () => {
+	for (const [value, expected] of [
+		[NOW + 5_000, NOW + 5_000],
+		[1_000_000_000_000, 1_000_000_000_000],
+		[1_800_000_300, 1_800_000_300_000],
+		[1_000_000_000, 1_000_000_000_000],
+		[300, NOW + 300_000],
+		[604_800, NOW + 604_800_000],
+		[0, undefined],
+		[-5, undefined],
+		[Number.NaN, undefined],
+	] as const) {
+		assert.equal(
+			resetFromFields({ resets_at: value }, ["resets_at"], NOW),
+			expected,
+			String(value),
+		);
+	}
 });
 
 void test("durations parse in the Go form the OpenAI-compatible headers use", () => {
@@ -96,19 +105,24 @@ void test("durations parse in the Go form the OpenAI-compatible headers use", ()
 	assert.equal(durationMs("1m1h"), undefined);
 });
 
-void test("a single value is read in every shape a provider might encode it in", () => {
-	assert.equal(resetInstantFromValue(300, NOW), NOW + 300_000);
-	assert.equal(resetInstantFromValue("300", NOW), NOW + 300_000);
-	assert.equal(resetInstantFromValue("6m0s", NOW), NOW + 360_000);
-	assert.equal(
-		resetInstantFromValue("2027-01-15T10:30:00Z", NOW),
-		Date.parse("2027-01-15T10:30:00Z"),
-	);
-	assert.equal(resetInstantFromValue(null, NOW), undefined);
-	assert.equal(resetInstantFromValue({ nested: 1 }, NOW), undefined);
-	assert.equal(resetInstantFromValue("whenever", NOW), undefined);
-	assert.equal(resetInstantFromValue("0s", NOW), undefined);
-	assert.equal(resetInstantFromValue("0", NOW), undefined);
+void test("reset fields accept numeric strings, durations and dates but ignore invalid values", () => {
+	for (const [value, expected] of [
+		["300", NOW + 300_000],
+		["6m0s", NOW + 360_000],
+		["2027-01-15T10:30:00Z", Date.parse("2027-01-15T10:30:00Z")],
+		[null, undefined],
+		[{ nested: 1 }, undefined],
+		["whenever", undefined],
+		["0s", undefined],
+		["0", undefined],
+		["  ", undefined],
+	] as const) {
+		assert.equal(
+			resetFromFields({ resets_at: value }, ["resets_at"], NOW),
+			expected,
+			JSON.stringify(value),
+		);
+	}
 });
 
 void test("retry-after reads a delay in seconds or an HTTP-date, never an epoch stamp", () => {
@@ -625,6 +639,8 @@ void test("rate-limit waiting defaults to on with a six-hour ceiling", () => {
 void test("every route reports a policy able to hold the configured wait", () => {
 	const rateLimit = { wait: true, maxWaitMs: 4 * 3_600_000 };
 	const claude = new ClaudeAdapter({
+		...adapterDefaults,
+		resolveCliVersion: async () => "2.1.99",
 		models: [{ id: "claude-opus-5" }],
 		streamIdleTimeoutMs: 1_000,
 		tokens: fixtureAccounts("claude", { acct: claudeSession }),
@@ -632,6 +648,8 @@ void test("every route reports a policy able to hold the configured wait", () =>
 		rateLimit,
 	});
 	const codex = new CodexAdapter({
+		...adapterDefaults,
+		resolveClientVersion: async () => "0.153.4",
 		models: [{ id: "gpt-5.1-codex" }],
 		streamIdleTimeoutMs: 1_000,
 		tokens: fixtureAccounts("codex", { acct: codexSession }),
@@ -639,6 +657,7 @@ void test("every route reports a policy able to hold the configured wait", () =>
 		rateLimit,
 	});
 	const grok = new GrokAdapter({
+		...adapterDefaults,
 		models: [{ id: "grok-4" }],
 		streamIdleTimeoutMs: 1_000,
 		tokens: fixtureAccounts("grok", { acct: grokSession }),
@@ -646,6 +665,7 @@ void test("every route reports a policy able to hold the configured wait", () =>
 		rateLimit,
 	});
 	const copilot = new CopilotAdapter({
+		...adapterDefaults,
 		models: [{ id: "gpt-4.1" }],
 		streamIdleTimeoutMs: 1_000,
 		tokens: fixtureAccounts("copilot", { acct: copilotSession }),

@@ -8,7 +8,8 @@ import {
 	type ResponsesStreamEvent,
 	responsesFailure,
 } from "../../src/translate/openai/responses-events.js";
-import { ResponsesStreamTranslator } from "../../src/translate/openai/responses-stream.js";
+import { streamResponses } from "../../src/translate/openai/responses-stream.js";
+import { noop } from "../support/noop.js";
 
 /**
  * chatgpt.com/backend-api/codex で実際に観測されたペイロードの形式
@@ -78,10 +79,14 @@ void test("responsesFailure: context-window and quota semantics are unchanged", 
 	);
 });
 
-void test("error event: the nested error payload is what reaches the thrown error", () => {
-	const translator = new ResponsesStreamTranslator();
-	assert.throws(
-		() => translator.push(OVERLOADED_EVENT),
+void test("error event: the nested error payload is what reaches the thrown error", async () => {
+	await assert.rejects(
+		Array.fromAsync(
+			streamResponses(
+				new Blob([`data: ${JSON.stringify(OVERLOADED_EVENT)}\n\n`]).stream(),
+				noop,
+			),
+		),
 		(error: unknown) => {
 			const llmError = error as {
 				message: string;
@@ -99,15 +104,20 @@ void test("error event: the nested error payload is what reaches the thrown erro
 	);
 });
 
-void test("error event: a flat payload (Copilot-style) still resolves", () => {
-	const translator = new ResponsesStreamTranslator();
-	assert.throws(
-		() =>
-			translator.push({
-				type: "error",
-				code: "server_error",
-				message: "upstream fell over",
-			}),
+void test("error event: a flat payload (Copilot-style) still resolves", async () => {
+	await assert.rejects(
+		Array.fromAsync(
+			streamResponses(
+				new Blob([
+					`data: ${JSON.stringify({
+						type: "error",
+						code: "server_error",
+						message: "upstream fell over",
+					})}\n\n`,
+				]).stream(),
+				noop,
+			),
+		),
 		(error: unknown) => {
 			const llmError = error as { message: string };
 			assert.equal(llmError.message, "upstream fell over");

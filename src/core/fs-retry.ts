@@ -13,16 +13,11 @@ const RENAME_RETRY_DELAY_MS = 20;
  *
  * @param from - 移動元のパス
  * @param to - 移動先のパス
- * @param renameFn - rename の実装
  */
-export async function renameWithRetry(
-	from: string,
-	to: string,
-	renameFn: (from: string, to: string) => Promise<void> = rename,
-): Promise<void> {
+export async function renameWithRetry(from: string, to: string): Promise<void> {
 	for (let attempt = 0; ; attempt++) {
 		try {
-			await renameFn(from, to);
+			await rename(from, to);
 			return;
 		} catch (error) {
 			const code =

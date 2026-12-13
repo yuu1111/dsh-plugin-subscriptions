@@ -3,6 +3,7 @@ import type { RequestEnd } from "../../core/request-end.js";
 import type { ProviderUsage } from "../../core/usage-types.js";
 import {
 	type TrackedProvider,
+	USAGE_LOCK_WAIT_MS,
 	USAGE_SAVE_DELAY_MS,
 	USAGE_SHUTDOWN_LOCK_WAITS,
 } from "../constants.js";
@@ -71,7 +72,7 @@ export class WindowStore extends StoreClear {
 		});
 	}
 
-	flush(): Promise<void> {
+	protected flush(): Promise<void> {
 		return this.enqueue(() => this.saveDirty(0));
 	}
 
@@ -108,11 +109,11 @@ export class WindowStore extends StoreClear {
 		}
 		let failed: TrackedProvider[] = [];
 		const saved = this.enqueue(async () => {
-			failed = await this.saveDirty(this.lockWaitMs());
+			failed = await this.saveDirty(USAGE_LOCK_WAIT_MS);
 		});
 		const finished = await finishesWithin(
 			saved,
-			USAGE_SHUTDOWN_LOCK_WAITS * this.lockWaitMs(),
+			USAGE_SHUTDOWN_LOCK_WAITS * USAGE_LOCK_WAIT_MS,
 		);
 		this.live = undefined;
 		if (!finished) {
@@ -158,14 +159,8 @@ export class WindowStore extends StoreClear {
 		});
 	}
 
-	protected changes(
-		provider: TrackedProvider | undefined,
-		work: () => void,
-	): boolean {
-		const changed = this.changedProviders(work);
-		return provider === undefined
-			? changed.length > 0
-			: changed.includes(provider);
+	protected changes(provider: TrackedProvider, work: () => void): boolean {
+		return this.changedProviders(work).includes(provider);
 	}
 
 	protected markDirty(provider: TrackedProvider): void {

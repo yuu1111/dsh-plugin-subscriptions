@@ -36,7 +36,7 @@ export class ResetRedemption {
 			signal: AbortSignal,
 		) => Promise<void>,
 		private readonly invalidate: (account: string) => void,
-		private readonly onRedeemed?: (account: string, at: number) => void,
+		private readonly onRedeemed: (account: string, at: number) => void,
 	) {}
 
 	private eligible(usage: ProviderUsage): number {
@@ -138,7 +138,7 @@ export class ResetRedemption {
 			}
 			this.uncertain.delete(account);
 			try {
-				this.onRedeemed?.(account, Date.now());
+				this.onRedeemed(account, Date.now());
 			} catch {
 				/* 通知の失敗を、確定済みのリセットの失敗とはみなさない */
 			}

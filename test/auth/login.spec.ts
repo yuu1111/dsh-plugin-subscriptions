@@ -5,36 +5,36 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, mock, type TestContext, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { Context } from "@deepseek-ai/cordis";
 import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import { accountKeyOf } from "../../src/auth/account-resolve.js";
 import { readClaudeCodeCredentials } from "../../src/auth/claude-code-creds.js";
 import { SubscriptionsAuthController } from "../../src/auth/controller.js";
 import { DeviceFlowManager } from "../../src/auth/device-flow.js";
-import {
-	type OAuthAttempt,
-	OAuthFlowManager,
-} from "../../src/auth/oauth-flow.js";
+import { OAuthFlowManager } from "../../src/auth/oauth-flow.js";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
-import type {
-	ClaudeSession,
-	StoredSession,
-} from "../../src/auth/session-types.js";
+import type { ClaudeSession } from "../../src/auth/session-types.js";
 import { listAccounts } from "../../src/auth/store.js";
 import { authFilePath } from "../../src/auth/store-read.js";
 import { serialize } from "../../src/auth/store-write.js";
 import { defined } from "../../src/core/defined.js";
-import { noop } from "../../src/core/noop.js";
-import type { ProviderId } from "../../src/core/provider-id.js";
 import * as plugin from "../../src/index.js";
+import type { CliVersion } from "../../src/providers/base/npm-cli-version.js";
 import {
 	CLAUDE_AUTHORIZE_URL,
 	CLAUDE_CALLBACK_PATH,
 	CLAUDE_CLIENT_ID,
+	CLAUDE_PROFILE_URL,
 	CLAUDE_SCOPE,
 	CLAUDE_TOKEN_URL,
 } from "../../src/providers/claude/constants.js";
+import { CODEX_TOKEN_URL } from "../../src/providers/codex/constants.js";
+import { ResetRedemption } from "../../src/providers/codex/reset-redemption.js";
+import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noop } from "../support/noop.js";
+import { requestUrl } from "../support/request-info.js";
 
 const TEMP_DIRS: string[] = [];
 
@@ -135,24 +135,35 @@ const VALID_BLOB = JSON.stringify({
 /**
  * `login` と `status` の呼び出しに必要な、LLM や RPC に接続しないコントローラー
  */
-function makeController(flows = new OAuthFlowManager()) {
-	class ObservedController extends SubscriptionsAuthController {
-		exchangeResult?: Promise<StoredSession>;
-
-		protected override exchange(
-			provider: ProviderId,
-			code: string,
-			attempt: OAuthAttempt,
-		): Promise<StoredSession> {
-			this.exchangeResult = super.exchange(provider, code, attempt);
-			return this.exchangeResult;
-		}
-	}
-	return new ObservedController(
+function makeController(
+	flows = new OAuthFlowManager(),
+	{
+		preferences = new ProviderSettingsStore(),
+		codex,
+		onAuthChanged = noop,
+	}: {
+		preferences?: ProviderSettingsStore;
+		codex?: () => Promise<CliVersion | undefined>;
+		onAuthChanged?: () => void;
+	} = {},
+) {
+	return new SubscriptionsAuthController(
 		flows,
 		new DeviceFlowManager(),
-		noop,
+		onAuthChanged,
 		() => undefined,
+		{},
+		undefined,
+		undefined,
+		codex ? { codex } : {},
+		new ResetRedemption(
+			async () => ({ supported: false }),
+			async () => assert.fail(),
+			noop,
+			noop,
+		),
+		noop,
+		(provider) => preferences.providerEnabled(provider),
 	);
 }
 
@@ -167,16 +178,9 @@ function credentialsDir(prefix: string, blob: string): string {
 
 void test("status reports the CLI version a route presents, only where one is wired", () =>
 	inIsolatedHome(async () => {
-		const controller = new SubscriptionsAuthController(
-			new OAuthFlowManager(),
-			new DeviceFlowManager(),
-			noop,
-			() => undefined,
-			{},
-			undefined,
-			{},
-			{ codex: async () => ({ version: "0.157.1", source: "npm" }) },
-		);
+		const controller = makeController(undefined, {
+			codex: async () => ({ version: "0.157.1", source: "npm" }),
+		});
 		assert.deepEqual((await controller.status("codex")).clientVersion, {
 			version: "0.157.1",
 			source: "npm",
@@ -305,12 +309,7 @@ void test("login(claude): the shipped controller reads the credential store by d
 	await inIsolatedHome(async () => {
 		const dir = credentialsDir("claude-default-", VALID_BLOB);
 		await withEnv("CLAUDE_CONFIG_DIR", dir, async () => {
-			const controller = new SubscriptionsAuthController(
-				new OAuthFlowManager(),
-				new DeviceFlowManager(),
-				noop,
-				() => undefined,
-			);
+			const controller = makeController();
 			const { authorizeUrl } = await controller.login("claude");
 			assert.equal(
 				authorizeUrl,
@@ -365,52 +364,24 @@ void test("login(claude): credentials absent → OAuth fallback with Claude Code
 	});
 });
 
-void test("login(codex): status stays busy through the token exchange so the Settings page keeps polling", async () => {
+void test("login(codex): status stays busy through the token exchange so the Settings page keeps polling", async (t) => {
 	await inIsolatedHome(async () => {
-		let releaseExchange: ((session: StoredSession) => void) | undefined;
-		let exchanged = 0;
-
-		class Probe extends SubscriptionsAuthController {
-			protected override exchange(): Promise<StoredSession> {
-				exchanged += 1;
-				return new Promise((resolve) => {
-					releaseExchange = resolve;
-				});
-			}
-		}
-
+		const held = holdTokenEndpoint(t, CODEX_TOKEN_URL);
 		let holdVersion = false;
-		let versionStarted!: () => void;
-		let releaseVersion!: () => void;
-		let persisted!: () => void;
-		const readingVersion = new Promise<void>((resolve) => {
-			versionStarted = resolve;
-		});
-		const versionGate = new Promise<void>((resolve) => {
-			releaseVersion = resolve;
-		});
-		const persistenceComplete = new Promise<void>((resolve) => {
-			persisted = resolve;
-		});
+		const readingVersion = Promise.withResolvers<void>();
+		const versionGate = Promise.withResolvers<void>();
+		const persisted = Promise.withResolvers<void>();
 		const flows = new OAuthFlowManager();
-		const controller = new Probe(
-			flows,
-			new DeviceFlowManager(),
-			() => persisted(),
-			() => undefined,
-			{},
-			undefined,
-			{},
-			{
-				codex: async () => {
-					if (holdVersion) {
-						versionStarted();
-						await versionGate;
-					}
-					return undefined;
-				},
+		const controller = makeController(flows, {
+			onAuthChanged: () => persisted.resolve(),
+			codex: async () => {
+				if (holdVersion) {
+					readingVersion.resolve();
+					await versionGate.promise;
+				}
+				return undefined;
 			},
-		);
+		});
 		try {
 			const { authorizeUrl } = await controller.login("codex");
 			const attempt = flows.pending("codex");
@@ -424,13 +395,13 @@ void test("login(codex): status stays busy through the token exchange so the Set
 			attempt.manual(
 				`${attempt.redirectUri}?code=abc&state=${new URL(authorizeUrl).searchParams.get("state") ?? ""}`,
 			);
-			await new Promise((resolve) => setImmediate(resolve));
+			await held.requested;
 			assert.equal(
 				flows.isBusy("codex"),
 				false,
 				"the flow manager has already let go of the attempt",
 			);
-			assert.equal(exchanged, 1, "the exchange is running");
+			assert.equal(held.fetch.mock.callCount(), 1, "the exchange is running");
 			const during = await controller.status("codex");
 			assert.equal(
 				during.busy,
@@ -441,22 +412,27 @@ void test("login(codex): status stays busy through the token exchange so the Set
 
 			holdVersion = true;
 			const pendingStatus = controller.status("codex");
-			await readingVersion;
-			releaseExchange?.({
-				accessToken: "at",
-				refreshToken: "rt",
-				expiresAt: Date.now() + 3600_000,
-				accountId: "acct-1",
-				emailAddress: "me@example.com",
-			} as StoredSession);
-			await persistenceComplete;
-			releaseVersion();
+			await readingVersion.promise;
+			const claims = {
+				email: "me@example.com",
+				"https://api.openai.com/auth": { chatgpt_account_id: "acct-1" },
+			};
+			held.response.resolve(
+				Response.json({
+					access_token: "at",
+					refresh_token: "rt",
+					expires_in: 3600,
+					id_token: `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`,
+				}),
+			);
+			await persisted.promise;
+			versionGate.resolve();
 			const after = await pendingStatus;
 			assert.equal(after.busy, false, "settled once the session is stored");
 			assert.equal(after.accounts.length, 1);
 			assert.equal(after.accounts[0]?.account, "me@example.com");
 		} finally {
-			releaseVersion();
+			versionGate.resolve();
 			await controller.cancel("codex");
 		}
 	});
@@ -497,87 +473,28 @@ void test("login(claude): a later import cancels the OAuth attempt left in fligh
 	});
 });
 
-/**
- * 保留中のトークンリクエストを再開したときの結果
- */
-type ExchangeOutcome = "token" | "network-failure";
-
-/**
- * `release()` を呼んだときにだけ応答する Claude のトークンエンドポイント
- */
-interface HeldTokenEndpoint {
-	readonly requested: Promise<void>;
-	release(): void;
-	restore(): void;
-}
-
-/**
- * Claude のトークンエンドポイントへのリクエストを保留する
- *
- * 模擬応答はこの URL だけで
- * 返す
- *
- * トークン取得後のプロフィール取得は 404 を許容するため、ほかの URL にも実際のネットワーク接続は行わない
- *
- * @param accessToken - 保留を解除した応答が返すアクセストークン
- * @param outcome - 保留解除時にトークンを返すか、通信途中の切断を再現するか
- */
-function holdTokenEndpoint(
-	accessToken: string,
-	outcome: ExchangeOutcome = "token",
-): HeldTokenEndpoint {
-	const real = globalThis.fetch;
-	let release!: () => void;
-	const gate = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	let requested!: () => void;
-	const seen = new Promise<void>((resolve) => {
-		requested = resolve;
-	});
-	globalThis.fetch = (async (input: RequestInfo | URL) => {
-		const url = input instanceof Request ? input.url : String(input);
-		if (url !== CLAUDE_TOKEN_URL) {
-			return new Response("not found", { status: 404 });
-		}
-		requested();
-		await gate;
-		if (outcome === "network-failure") {
-			throw new TypeError("fetch failed");
-		}
-		return Response.json({
-			access_token: accessToken,
-			refresh_token: `${accessToken}-rt`,
-			expires_in: 3600,
-			scope: CLAUDE_SCOPE,
-		});
-	}) as typeof fetch;
-	return {
-		requested: seen,
-		release,
-		restore: () => {
-			globalThis.fetch = real;
+function holdTokenEndpoint(t: TestContext, tokenUrl: string) {
+	const requested = Promise.withResolvers<void>();
+	const response = Promise.withResolvers<Response>();
+	const fetch = t.mock.method(
+		globalThis,
+		"fetch",
+		async (input: RequestInfo | URL) => {
+			const url = requestUrl(input);
+			if (url !== tokenUrl) {
+				return new Response("not found", { status: 404 });
+			}
+			requested.resolve();
+			return response.promise;
 		},
-	};
+	);
+	return { requested: requested.promise, response, fetch };
 }
 
-/**
- * OAuth の認可コードを受け取った後、トークン交換が完了する前の状態を作る
- * この時点ではフローマネージャーの保留一覧から削除済みで、試行を取り消せない
- *
- * @param authorizeUrl - `login('claude')` が返した URL
- * @param accessToken - 遅延させたトークン交換で返すトークン
- * @param outcome - エンドポイントの保留を解除したときの交換結果
- * @returns 競合する処理を実行した後に保留を解除するためのエンドポイント
- */
-async function deliverCallback(
-	authorizeUrl: string,
-	accessToken: string,
-	outcome: ExchangeOutcome = "token",
-): Promise<HeldTokenEndpoint> {
+async function deliverCallback(t: TestContext, authorizeUrl: string) {
 	const real = globalThis.fetch;
 	const params = new URL(authorizeUrl).searchParams;
-	const held = holdTokenEndpoint(accessToken, outcome);
+	const held = holdTokenEndpoint(t, CLAUDE_TOKEN_URL);
 	const callback = new URL(params.get("redirect_uri") ?? "");
 	callback.searchParams.set("code", "callback-code");
 	callback.searchParams.set("state", params.get("state") ?? "");
@@ -585,112 +502,110 @@ async function deliverCallback(
 	assert.equal(response.status, 200, "the callback server accepted the code");
 	await response.text();
 	await held.requested;
-	return held;
+	return async (outcome: "token" | "network-failure") => {
+		if (outcome === "network-failure") {
+			held.response.reject(new TypeError("fetch failed"));
+		} else {
+			held.response.resolve(
+				Response.json({
+					access_token: "old-oauth",
+					refresh_token: "old-oauth-rt",
+					expires_in: 3600,
+					scope: CLAUDE_SCOPE,
+				}),
+			);
+		}
+		await setImmediate();
+		if (outcome === "token") {
+			const profile = held.fetch.mock.calls.find(
+				({ arguments: [url] }) => requestUrl(url) === CLAUDE_PROFILE_URL,
+			);
+			assert.equal(
+				new Headers(profile?.arguments[1]?.headers).get("authorization"),
+				"Bearer old-oauth",
+			);
+		}
+		await serialize(authFilePath(), async () => undefined);
+	};
 }
 
-void test("login(claude): an import beats a token exchange that is still running", async () => {
+void test("login(claude): an import beats a token exchange that is still running", async (t) => {
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
 		const controller = makeController(flows);
 		const { authorizeUrl } = await controller.login("claude");
-		const held = await deliverCallback(authorizeUrl, "old-oauth");
-		try {
-			assert.equal(
-				flows.pending("claude"),
-				undefined,
-				"the attempt left the pending map",
-			);
-			assert.equal((await controller.status("claude")).busy, false);
-
-			installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
-			await controller.login("claude");
-			assert.equal(
-				(await listAccounts("claude"))[0]?.session.accessToken,
-				"imported-cli",
-			);
-
-			held.release();
-			assert.ok(controller.exchangeResult);
-			assert.equal((await controller.exchangeResult).accessToken, "old-oauth");
-			await serialize(authFilePath(), async () => undefined);
-			assert.deepEqual(
-				(await listAccounts("claude")).map(
-					({ session }) => session.accessToken,
-				),
-				["imported-cli"],
-				"the superseded exchange neither replaced nor added an account",
-			);
-		} finally {
-			held.restore();
-		}
-	});
-});
-
-void test("login(claude): an import beats a token exchange that then fails", async () => {
-	await inIsolatedHome(async () => {
-		const flows = new OAuthFlowManager();
-		const controller = makeController(flows);
-		const { authorizeUrl } = await controller.login("claude");
-		const held = await deliverCallback(
-			authorizeUrl,
-			"old-oauth",
-			"network-failure",
+		const finish = await deliverCallback(t, authorizeUrl);
+		assert.equal(
+			flows.pending("claude"),
+			undefined,
+			"the attempt left the pending map",
 		);
-		try {
-			installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
-			await controller.login("claude");
+		assert.equal((await controller.status("claude")).busy, false);
 
-			held.release();
-			assert.ok(controller.exchangeResult);
-			await assert.rejects(controller.exchangeResult, /fetch failed/);
-			const status = await controller.status("claude");
-			assert.equal(
-				status.accounts.length,
-				1,
-				"the imported session is still the stored one",
-			);
-			assert.equal(
-				(await listAccounts("claude"))[0]?.session.accessToken,
-				"imported-cli",
-			);
-			assert.equal(
-				status.detail,
-				undefined,
-				"the superseded failure stayed off the status",
-			);
-		} finally {
-			held.restore();
-		}
+		installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
+		await controller.login("claude");
+		assert.equal(
+			(await listAccounts("claude"))[0]?.session.accessToken,
+			"imported-cli",
+		);
+
+		await finish("token");
+		assert.deepEqual(
+			(await listAccounts("claude")).map(({ session }) => session.accessToken),
+			["imported-cli"],
+			"the superseded exchange neither replaced nor added an account",
+		);
 	});
 });
 
-void test("login(claude): a logout beats a token exchange that is still running", async () => {
+void test("login(claude): an import beats a token exchange that then fails", async (t) => {
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
 		const controller = makeController(flows);
 		const { authorizeUrl } = await controller.login("claude");
-		const held = await deliverCallback(authorizeUrl, "old-oauth");
-		try {
-			await controller.logout("claude", accountKeyOf("claude", FAKE_SESSION));
-			assert.equal(
-				(await listAccounts("claude")).length,
-				0,
-				"the logout cleared the store",
-			);
+		const finish = await deliverCallback(t, authorizeUrl);
+		installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
+		await controller.login("claude");
 
-			held.release();
-			assert.ok(controller.exchangeResult);
-			assert.equal((await controller.exchangeResult).accessToken, "old-oauth");
-			await serialize(authFilePath(), async () => undefined);
-			assert.equal(
-				(await listAccounts("claude")).length,
-				0,
-				"the superseded exchange did not restore the session",
-			);
-			assert.equal((await controller.status("claude")).accounts.length, 0);
-		} finally {
-			held.restore();
-		}
+		await finish("network-failure");
+		const status = await controller.status("claude");
+		assert.equal(
+			status.accounts.length,
+			1,
+			"the imported session is still the stored one",
+		);
+		assert.equal(
+			(await listAccounts("claude"))[0]?.session.accessToken,
+			"imported-cli",
+		);
+		assert.equal(
+			status.detail,
+			undefined,
+			"the superseded failure stayed off the status",
+		);
+	});
+});
+
+void test("login(claude): a logout beats a token exchange that is still running", async (t) => {
+	await inIsolatedHome(async () => {
+		const flows = new OAuthFlowManager();
+		const controller = makeController(flows);
+		const { authorizeUrl } = await controller.login("claude");
+		const finish = await deliverCallback(t, authorizeUrl);
+		await controller.logout("claude", accountKeyOf("claude", FAKE_SESSION));
+		assert.equal(
+			(await listAccounts("claude")).length,
+			0,
+			"the logout cleared the store",
+		);
+
+		await finish("token");
+		assert.equal(
+			(await listAccounts("claude")).length,
+			0,
+			"the superseded exchange did not restore the session",
+		);
+		assert.equal((await controller.status("claude")).accounts.length, 0);
 	});
 });
 
@@ -812,7 +727,10 @@ void test("login(antigravity): no client configuration opens the Google PKCE aut
 	await inIsolatedHome(() =>
 		withEnv("ANTIGRAVITY_CLIENT_ID", "", () =>
 			withEnv("ANTIGRAVITY_CLIENT_SECRET", "", async () => {
-				const controller = makeController();
+				const preferences = new ProviderSettingsStore();
+				const controller = makeController(undefined, { preferences });
+				await assert.rejects(controller.login("antigravity"), /disabled/);
+				await preferences.setProviderEnabled("antigravity", true);
 				try {
 					const { authorizeUrl } = await controller.login("antigravity");
 					const url = new URL(authorizeUrl);

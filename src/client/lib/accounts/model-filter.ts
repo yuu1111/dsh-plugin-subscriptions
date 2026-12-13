@@ -4,7 +4,7 @@ import type { AccountCatalogRow } from "./account-preferences.js";
 /**
  * 現在の絞り込み状態に応じてモデルエディターに表示する内容
  */
-export type ModelListState = "provider-empty" | "filter-empty" | "rows";
+type ModelListState = "provider-empty" | "filter-empty" | "rows";
 
 /**
  * モデル一覧が空の場合の種別を判定する
@@ -13,7 +13,7 @@ export type ModelListState = "provider-empty" | "filter-empty" | "rows";
  * @param matched - フィルターに一致した行数
  * @returns 空状態の種別
  */
-export function modelListState(total: number, matched: number): ModelListState {
+function modelListState(total: number, matched: number): ModelListState {
 	if (total === 0) {
 		return "provider-empty";
 	}
@@ -45,7 +45,7 @@ export function savedModelIds(
 /**
  * 操作できないモデル設定欄の代わりにエディターに表示する案内の種別
  */
-export type ModelEditorNotice = "noAccount" | "discoveryFailed" | "noModels";
+type ModelEditorNotice = "noAccount" | "discoveryFailed" | "noModels";
 
 /**
  * プロバイダーにモデルがない理由を、ホストから届く既存のデータから判定する
@@ -53,7 +53,7 @@ export type ModelEditorNotice = "noAccount" | "discoveryFailed" | "noModels";
  * @param accounts - アカウントごとのカタログ状態
  * @returns 表示する通知の種別
  */
-export function modelEditorNotice(
+function modelEditorNotice(
 	accounts: readonly AccountCatalogRow[],
 ): ModelEditorNotice {
 	if (accounts.length === 0) {
@@ -67,7 +67,7 @@ export function modelEditorNotice(
 /**
  * モデル行を表示するか、状況に応じた案内を 1 件表示するかを決めるために、コンポーネントが必要とする入力
  */
-export interface ModelEditorState {
+interface ModelEditorState {
 	listState: ModelListState;
 	noticeKey: (typeof NOTICE_KEYS)[ModelEditorNotice];
 }
@@ -75,14 +75,14 @@ export interface ModelEditorState {
 /**
  * 空になった理由を正しく伝える 3 種類の案内の翻訳キー
  */
-export const NOTICE_KEYS = {
+const NOTICE_KEYS = {
 	noAccount: "modelDefaultsNoAccount",
 	discoveryFailed: "modelDefaultsDiscoveryFailed",
 	noModels: "modelDefaultsNoModels",
 } as const;
 
 /**
- * エディターで空状態を判定する処理を一か所にまとめ、テストできるようにする
+ * エディターで空状態を判定する処理を一か所にまとめる
  *
  * @param input - 行数・絞り込み結果・アカウント状態
  * @returns 空状態の種別と通知キー
@@ -124,7 +124,7 @@ export function formatWindowLabel(tokens: number | undefined): string {
  * @param model - 既定値と選択肢を持つモデル
  * @returns 既定値を除いた選択肢
  */
-export function contextWindowTiers(model: {
+function contextWindowTiers(model: {
 	defaultContextWindow?: number;
 	contextWindowOptions?: readonly number[];
 }): number[] {

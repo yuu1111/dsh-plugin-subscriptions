@@ -1,11 +1,4 @@
 /**
- * アダプターが情報の取得に使う fetch のシグネチャー
- *
- * テストから差し替えられる
- */
-export type FetchFn = typeof fetch;
-
-/**
  * アカウントのカタログ取得または使用量ポーリング 1 回の時間上限
  */
 export const DISCOVERY_TIMEOUT_MS = 10_000;

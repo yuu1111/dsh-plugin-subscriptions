@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defined } from "../../src/core/defined.js";
 import {
 	isCopilotGeminiModel,
 	sanitizeCopilotGeminiChatTools,
-	sanitizeCopilotGeminiSchema,
 } from "../../src/translate/gemini/copilot-schema.js";
 
 void test("isCopilotGeminiModel matches bare and prefixed Gemini model IDs only", () => {
@@ -17,6 +15,28 @@ void test("isCopilotGeminiModel matches bare and prefixed Gemini model IDs only"
 	assert.equal(isCopilotGeminiModel("gpt-5.6-sol"), false);
 	assert.equal(isCopilotGeminiModel("grok-4.7"), false);
 });
+
+function assertToolParameters(
+	parameters: Record<string, unknown>,
+	expected: Record<string, unknown>,
+): void {
+	const tools = sanitizeCopilotGeminiChatTools([
+		{
+			type: "function",
+			function: { name: "lookup", description: "Look up", parameters },
+		},
+	]);
+	assert.deepEqual(tools, [
+		{
+			type: "function",
+			function: {
+				name: "lookup",
+				description: "Look up",
+				parameters: expected,
+			},
+		},
+	]);
+}
 
 void test("sanitizes DSH built-in str_replace_editor nullable oneOf parameters without mutating input", () => {
 	const input: Record<string, unknown> = {
@@ -46,9 +66,7 @@ void test("sanitizes DSH built-in str_replace_editor nullable oneOf parameters w
 		required: ["command", "path"],
 	};
 	const snapshot = structuredClone(input);
-	const sanitized = sanitizeCopilotGeminiSchema(input);
-
-	assert.deepEqual(sanitized, {
+	assertToolParameters(input, {
 		type: "object",
 		properties: {
 			command: {
@@ -91,7 +109,7 @@ void test("sanitizes DSH built-in workflow/action-card free objects and cordis u
 		},
 		required: ["script"],
 	};
-	assert.deepEqual(sanitizeCopilotGeminiSchema(workflowParams), {
+	assertToolParameters(workflowParams, {
 		type: "object",
 		properties: {
 			script: { type: "string" },
@@ -112,7 +130,7 @@ void test("sanitizes DSH built-in workflow/action-card free objects and cordis u
 		},
 		required: ["provider"],
 	};
-	assert.deepEqual(sanitizeCopilotGeminiSchema(cordisParams), {
+	assertToolParameters(cordisParams, {
 		type: "object",
 		properties: {
 			provider: { type: "string" },
@@ -146,30 +164,24 @@ void test("normalizes JSON Schema type arrays (nullable single-type and multi-ty
 			onlyNull: { type: "null" },
 		},
 	};
-	const sanitized = sanitizeCopilotGeminiSchema(mcpParams);
-	const props = sanitized.properties as Record<string, Record<string, unknown>>;
-
-	assert.deepEqual(props.folder, {
-		type: "string",
-		nullable: true,
-		description: "Target folder.",
+	assertToolParameters(mcpParams, {
+		type: "object",
+		properties: {
+			folder: { type: "string", nullable: true, description: "Target folder." },
+			count: { type: "number", nullable: true },
+			onlyNull: { type: "string", nullable: true },
+			value: {
+				description: "Arbitrary dashboard field value.",
+				anyOf: [
+					{ type: "string" },
+					{ type: "number" },
+					{ type: "boolean" },
+					{ type: "object", properties: {} },
+					{ type: "array", items: { type: "string" } },
+				],
+			},
+		},
 	});
-	assert.deepEqual(props.count, { type: "number", nullable: true });
-	assert.deepEqual(props.onlyNull, { type: "string", nullable: true });
-
-	assert.equal("type" in defined(props.value, "props.value is missing"), false);
-	assert.equal(
-		"nullable" in defined(props.value, "props.value is missing"),
-		false,
-	);
-	assert.equal(props.value?.description, "Arbitrary dashboard field value.");
-	assert.deepEqual(props.value?.anyOf, [
-		{ type: "string" },
-		{ type: "number" },
-		{ type: "boolean" },
-		{ type: "object", properties: {} },
-		{ type: "array", items: { type: "string" } },
-	]);
 });
 
 void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+anyOf, and root unions", () => {
@@ -213,7 +225,7 @@ void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+
 		required: ["target"],
 	};
 
-	assert.deepEqual(sanitizeCopilotGeminiSchema(schema), {
+	assertToolParameters(schema, {
 		type: "object",
 		properties: {
 			target: {
@@ -245,7 +257,7 @@ void test("folds disjoint object unions, overlapping scalar anyOf, sibling type+
 			},
 		],
 	};
-	assert.deepEqual(sanitizeCopilotGeminiSchema(rootUnion), {
+	assertToolParameters(rootUnion, {
 		type: "object",
 		properties: {
 			kind: { type: "string", enum: ["a", "b"] },
@@ -305,7 +317,7 @@ void test("handles bare arrays, tuple prefixItems, array enums, non-string enums
 		additionalProperties: false,
 	};
 
-	assert.deepEqual(sanitizeCopilotGeminiSchema(schema), {
+	assertToolParameters(schema, {
 		type: "object",
 		properties: {
 			bareArray: { type: "array", items: { type: "string" } },

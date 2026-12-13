@@ -9,16 +9,15 @@ import { saveAccountSession } from "../../src/auth/store.js";
 import * as plugin from "../../src/index.js";
 import { AccountCatalogSet } from "../../src/providers/base/account-catalogs.js";
 import { ModelCatalogCache } from "../../src/providers/base/catalog-cache.js";
-import {
-	CATALOG_REFRESH_INTERVAL_MS,
-	startCatalogRefresh,
-} from "../../src/providers/base/catalog-refresh.js";
+import { startCatalogRefresh } from "../../src/providers/base/catalog-refresh.js";
 import { catalogStore } from "../../src/providers/base/catalog-store.js";
+import { adapterDefaults } from "../support/adapter.js";
 import { createFakeConnection } from "../support/fake-connection.js";
-import { noopAsync } from "../support/noop.js";
+import { noop, noopAsync } from "../support/noop.js";
 import { requestUrl } from "../support/request-info.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+const oneHour = 3_600_000;
 const now = 1_800_000_000_000;
 
 /**
@@ -39,20 +38,26 @@ async function waitUntil(
 
 function saved(ageMs: number) {
 	const models = [{ id: "cached", name: "Cached" }];
-	return new ModelCatalogCache({
-		load: async () => ({ at: now - ageMs, models }),
-		save: noopAsync,
-		clear: noopAsync,
-	});
+	return new ModelCatalogCache(
+		{
+			load: async () => ({ at: now - ageMs, models }),
+			save: noopAsync,
+			clear: noopAsync,
+		},
+		noop,
+	);
 }
 
 void test("opening and resolving stale cached models does not trigger automatic discovery", async () => {
 	const models = [{ id: "cached", name: "Cached" }];
-	const cache = new ModelCatalogCache({
-		load: async () => ({ at: 1, models }),
-		save: noopAsync,
-		clear: noopAsync,
-	});
+	const cache = new ModelCatalogCache(
+		{
+			load: async () => ({ at: 1, models }),
+			save: noopAsync,
+			clear: noopAsync,
+		},
+		noop,
+	);
 	let requests = 0;
 	const fetcher = async () => {
 		requests++;
@@ -71,13 +76,13 @@ void test("opening and resolving stale cached models does not trigger automatic 
 
 void test("startup skips a catalog younger than five minutes, then refreshes after one hour", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
-	const cache = saved(60_000);
+	const cache = saved(5 * 60_000 - 1);
 	let requests = 0;
 	const fetcher = async () => {
 		requests++;
 		return [{ id: "new", name: "New" }];
 	};
-	const stop = startCatalogRefresh(() => cache.get(fetcher));
+	const stop = startCatalogRefresh(() => cache.get(fetcher), assert.ifError);
 	try {
 		await settle();
 		assert.equal(requests, 0);
@@ -97,7 +102,7 @@ void test("startup skips a catalog younger than five minutes, then refreshes aft
 
 void test("stale startup refreshes immediately and disposal stops future network work", async (t) => {
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
-	const cache = saved(6 * 60_000);
+	const cache = saved(5 * 60_000);
 	let requests = 0;
 	let signal!: AbortSignal;
 	const stop = startCatalogRefresh(async (next) => {
@@ -106,12 +111,12 @@ void test("stale startup refreshes immediately and disposal stops future network
 			requests++;
 			return [{ id: "fresh", name: "Fresh" }];
 		});
-	});
+	}, assert.ifError);
 	await settle();
 	assert.equal(requests, 1);
 	stop();
 	assert.equal(signal.aborted, true);
-	t.mock.timers.tick(2 * CATALOG_REFRESH_INTERVAL_MS);
+	t.mock.timers.tick(2 * oneHour);
 	await settle();
 	assert.equal(requests, 1);
 });
@@ -120,29 +125,32 @@ void test("failed background refresh preserves cached selection and waits an hou
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const cache = saved(6 * 60_000);
 	let requests = 0;
-	let failures = 0;
+	const failures: unknown[] = [];
+	const offline = new Error("offline");
 	const fetcher = async () => {
 		requests++;
-		throw new Error("offline");
+		throw offline;
 	};
 	const stop = startCatalogRefresh(
 		() => cache.get(fetcher),
-		() => {
-			failures++;
+		(error) => {
+			failures.push(error);
 		},
 	);
 	try {
 		await settle();
 		assert.equal(requests, 1);
-		t.mock.timers.tick(59 * 60_000);
+		assert.deepEqual(failures, [offline]);
+		t.mock.timers.tick(oneHour - 1);
 		for (let i = 0; i < 20; i++) {
 			assert.equal((await cache.resolve(fetcher))?.[0]?.id, "cached");
 		}
 		assert.equal(requests, 1);
-		t.mock.timers.tick(60_000);
+		t.mock.timers.tick(1);
 		await settle();
 		assert.equal(requests, 2);
-		assert.equal(failures, 2);
+		assert.deepEqual(failures, [offline, offline]);
+		assert.equal((await cache.get(fetcher, true))[0]?.id, "cached");
 		cache.invalidate();
 		await cache.get(async () => {
 			requests++;
@@ -168,14 +176,14 @@ void test("slow refresh runs never overlap and the next interval starts after co
 	const stop = startCatalogRefresh(async () => {
 		runs++;
 		await gate;
-	});
+	}, assert.ifError);
 	try {
-		t.mock.timers.tick(2 * CATALOG_REFRESH_INTERVAL_MS);
+		t.mock.timers.tick(2 * oneHour);
 		await settle();
 		assert.equal(runs, 1);
 		release();
 		await settle();
-		t.mock.timers.tick(CATALOG_REFRESH_INTERVAL_MS - 1);
+		t.mock.timers.tick(oneHour - 1);
 		await settle();
 		assert.equal(runs, 1);
 		t.mock.timers.tick(1);
@@ -251,7 +259,7 @@ void test("registered plugin refreshes at startup and hourly, while menus and di
 			"the hourly job must actually be registered by the plugin",
 		);
 		await runtime.dispose();
-		t.mock.timers.tick(CATALOG_REFRESH_INTERVAL_MS);
+		t.mock.timers.tick(oneHour);
 		await settle();
 		assert.equal(requests, 2);
 	} finally {
@@ -270,6 +278,7 @@ void test("background discovery notifies on the first catalog and subsequent cha
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	let notifications = 0;
 	const catalogs = new AccountCatalogSet({
+		...adapterDefaults,
 		defaultAccount: async () => "default",
 		onCatalogChanged: () => {
 			notifications++;
@@ -277,13 +286,15 @@ void test("background discovery notifies on the first catalog and subsequent cha
 	});
 	const cache = await catalogs.catalogFor();
 	let requests = 0;
-	const stop = startCatalogRefresh(() =>
-		cache.get(async () => {
-			requests++;
-			return requests < 3
-				? [{ id: "first", name: "First" }]
-				: [{ id: "second", name: "Second" }];
-		}),
+	const stop = startCatalogRefresh(
+		() =>
+			cache.get(async () => {
+				requests++;
+				return requests < 3
+					? [{ id: "first", name: "First" }]
+					: [{ id: "second", name: "Second" }];
+			}),
+		assert.ifError,
 	);
 	try {
 		await settle();
@@ -292,7 +303,7 @@ void test("background discovery notifies on the first catalog and subsequent cha
 			1,
 			"a previously empty picker must learn about the first successful catalog",
 		);
-		t.mock.timers.tick(CATALOG_REFRESH_INTERVAL_MS);
+		t.mock.timers.tick(oneHour);
 		await settle();
 		assert.equal(requests, 2);
 		assert.equal(
@@ -300,7 +311,7 @@ void test("background discovery notifies on the first catalog and subsequent cha
 			1,
 			"timestamp-only refreshes need no picker invalidation",
 		);
-		t.mock.timers.tick(CATALOG_REFRESH_INTERVAL_MS);
+		t.mock.timers.tick(oneHour);
 		await settle();
 		assert.equal(notifications, 2);
 	} finally {

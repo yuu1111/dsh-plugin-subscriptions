@@ -7,9 +7,9 @@ import { Context } from "@deepseek-ai/cordis";
 import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
-import { noop } from "../../src/core/noop.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noop } from "../support/noop.js";
 
 const clearCodexCatalog = Object.getOwnPropertyDescriptor(
 	CodexAdapter.prototype,

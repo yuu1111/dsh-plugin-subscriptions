@@ -42,7 +42,7 @@ interface XSearchRequest {
  * @param args - ツール引数
  * @returns 検証済みのリクエスト情報
  */
-export function buildXSearchRequest(args: {
+function buildXSearchRequest(args: {
 	query: string;
 	allowed_x_handles?: string[];
 	excluded_x_handles?: string[];
@@ -190,7 +190,7 @@ function collectOutputItem(
  * @param payload - Responses の本文
  * @returns 回答文と引用 URL
  */
-export function parseXSearchResponse(payload: unknown): XSearchOutput {
+function parseXSearchResponse(payload: unknown): XSearchOutput {
 	const body = isRecord(payload) ? payload : {};
 	const answer =
 		typeof body.output_text === "string" ? body.output_text.trim() : "";

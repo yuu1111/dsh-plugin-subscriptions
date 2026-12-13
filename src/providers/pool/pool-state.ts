@@ -140,10 +140,10 @@ export abstract class PoolState extends LlmAdapter {
 			if (requested === undefined) {
 				continue;
 			}
-			const account = await (this.options.resolveAccount?.(
+			const account = await this.options.resolveAccount(
 				member.provider,
 				requested,
-			) ?? Promise.resolve(requested));
+			);
 			const key = memberKey(member.provider, account, member.model);
 			if (seen.has(key)) {
 				continue;

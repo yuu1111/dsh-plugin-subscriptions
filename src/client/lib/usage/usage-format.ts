@@ -332,10 +332,7 @@ export function computeNiceTicks(maxValue: number, segments = 4): number[] {
  * @param maxTokens - 期間内の最大トークン数
  * @returns 0 から 4 の強度
  */
-export function heatmapLevel(
-	tokens: number,
-	maxTokens: number,
-): 0 | 1 | 2 | 3 | 4 {
+function heatmapLevel(tokens: number, maxTokens: number): 0 | 1 | 2 | 3 | 4 {
 	if (!Number.isFinite(tokens) || tokens <= 0 || maxTokens <= 0) {
 		return 0;
 	}

@@ -5,11 +5,11 @@ import { ModelCatalogCache } from "./catalog-cache.js";
  * 既定アカウントと他アカウントのモデルカタログ管理の依存
  */
 export interface AccountCatalogOptions {
-	catalogStore?: CatalogPersistence | undefined;
+	catalogStore: CatalogPersistence;
 
-	accountCatalogStore?: ((account: string) => CatalogPersistence) | undefined;
+	accountCatalogStore: (account: string) => CatalogPersistence;
 
-	onCatalogChanged?: (() => void) | undefined;
+	onCatalogChanged: () => void;
 
 	defaultAccount: () => Promise<string | undefined>;
 }
@@ -77,7 +77,7 @@ export class AccountCatalogSet {
 		let cache = this.accountCatalogs.get(key);
 		if (cache === undefined) {
 			cache = new ModelCatalogCache(
-				this.options.accountCatalogStore?.(key),
+				this.options.accountCatalogStore(key),
 				this.options.onCatalogChanged,
 			);
 			const invalidated = this.invalidatedAccounts.delete(key);

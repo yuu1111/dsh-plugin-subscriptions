@@ -9,8 +9,8 @@ import type { SubscriptionUsageBadgeInjected } from "../../src/client/lib/badge/
 import { callSubscriptionsAuth } from "../../src/client/lib/subscriptions-rpc.js";
 import { SubscriptionsSection } from "../../src/client/pages/SubscriptionsSection.js";
 import { defined } from "../../src/core/defined.js";
-import { noop } from "../../src/core/noop.js";
 import { interpolate } from "../support/interpolate.js";
+import { noop } from "../support/noop.js";
 
 const selections = {
 	api: { provider: "deepseek", model: "deepseek-chat" },

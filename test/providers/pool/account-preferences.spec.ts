@@ -16,7 +16,6 @@ import {
 	parseAccountModelId,
 } from "../../../src/core/account-model-id.js";
 import { defined } from "../../../src/core/defined.js";
-import { noop } from "../../../src/core/noop.js";
 import { groupAntigravityModels } from "../../../src/providers/antigravity/models.js";
 import {
 	AccountPreferencesAdapter,
@@ -29,6 +28,9 @@ import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { validatePreferences } from "../../../src/settings/preferences-validate.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
 import { accountHome } from "../../support/accounts.js";
+import { noop } from "../../support/noop.js";
+
+const routeDefaults = { enabled: () => true, onRequestEnd: noop };
 
 class Raw extends LlmAdapter {
 	calls: string[] = [];
@@ -97,6 +99,7 @@ void test("registered account routes preserve provider retry policy in the DSH r
 	);
 	raw.providerRetryPolicy = () => policy;
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings: new ProviderSettingsStore(),
@@ -117,6 +120,7 @@ void test("DSH prepared calls keep the account whose capabilities were resolved"
 	const raw = new Raw();
 	let order = ["a", "b"];
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings: new ProviderSettingsStore(),
@@ -165,6 +169,7 @@ void test("DSH capability preparation promptly settles when cancelled during dis
 		return [{ provider, id: "m:/模型", name: "Model" }];
 	};
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings: new ProviderSettingsStore(),
@@ -195,48 +200,59 @@ void test("DSH capability preparation promptly settles when cancelled during dis
 	}
 });
 
-void test("revoking a prepared account refuses dispatch rather than bypassing preferences", async () => {
-	accountHome();
-	const raw = new Raw();
-	const settings = new ProviderSettingsStore();
-	const route = new AccountPreferencesAdapter({
-		provider: "codex",
-		adapter: raw,
-		settings,
-		accounts: async () => ["a", "b"].map((key) => ({ key, label: key })),
-		pool: () => undefined,
-	});
-	const llm = new LlmRuntime(new Context());
-	const dispose = llm.registerAdapter(["codex"], route);
-	try {
-		const prepared = await llm.prepareCall({
+for (const revoked of ["account", "provider"]) {
+	void test(`revoking the ${revoked} after preparation refuses dispatch`, async () => {
+		accountHome();
+		const raw = new Raw();
+		const settings = new ProviderSettingsStore();
+		let enabled = true;
+		const route = new AccountPreferencesAdapter({
+			onRequestEnd: noop,
+			enabled: () => enabled,
 			provider: "codex",
-			model: "m:/模型",
+			adapter: raw,
+			settings,
+			accounts: async () => ["a", "b"].map((key) => ({ key, label: key })),
+			pool: () => undefined,
 		});
-		await settings.set("codex", { accounts: { a: { poolEnabled: false } } });
-		const chunks: StreamChunk[] = [];
-		for await (const chunk of prepared.stream({
-			...prepared.config,
-			messages: [],
-		})) {
-			chunks.push(chunk);
+		const llm = new LlmRuntime(new Context());
+		const dispose = llm.registerAdapter(["codex"], route);
+		try {
+			const prepared = await llm.prepareCall({
+				provider: "codex",
+				model: "m:/模型",
+			});
+			if (revoked === "account") {
+				await settings.set("codex", {
+					accounts: { a: { poolEnabled: false } },
+				});
+			} else {
+				enabled = false;
+			}
+			const chunks: StreamChunk[] = [];
+			for await (const chunk of prepared.stream({
+				...prepared.config,
+				messages: [],
+			})) {
+				chunks.push(chunk);
+			}
+			assert.ok(
+				chunks.some(
+					(chunk) =>
+						chunk.type === "finish" &&
+						chunk.reason.kind === "error" &&
+						chunk.reason.failure.code === "NO_ADAPTER",
+				),
+			);
+			assert.equal(
+				raw.calls.some((call) => call.startsWith("stream:")),
+				false,
+			);
+		} finally {
+			dispose();
 		}
-		assert.ok(
-			chunks.some(
-				(chunk) =>
-					chunk.type === "finish" &&
-					chunk.reason.kind === "error" &&
-					chunk.reason.failure.code === "NO_ADAPTER",
-			),
-		);
-		assert.equal(
-			raw.calls.some((call) => call.startsWith("stream:")),
-			false,
-		);
-	} finally {
-		dispose();
-	}
-});
+	});
+}
 
 for (const gateAt of ["accounts", "models"] as const) {
 	void test(`independent-entry revocation during ${gateAt} lookup refuses dispatch`, async () => {
@@ -264,6 +280,7 @@ for (const gateAt of ["accounts", "models"] as const) {
 				};
 			}
 			const route = new AccountPreferencesAdapter({
+				...routeDefaults,
 				provider: "codex",
 				adapter: raw,
 				settings,
@@ -296,6 +313,7 @@ void test("model display names decorate list and resolution without changing rou
 	const settings = new ProviderSettingsStore();
 	const raw = new Raw();
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings,
@@ -403,6 +421,7 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 	}));
 	let pool: PoolAdapter | undefined;
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "antigravity",
 		adapter: raw,
 		settings,
@@ -453,6 +472,7 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 		{ provider: "antigravity", account: "primary", model: family },
 	]);
 	pool = new PoolAdapter({
+		resolveAccount: async (_provider, account) => account,
 		adapters: { antigravity: route.poolMember() },
 		health: new PoolHealthRegistry(),
 		usage: new PoolUsageTracker(() => undefined),
@@ -462,6 +482,7 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 		families,
 		tiers: {},
 		onWarn: noop,
+		onRequestEnd: noop,
 	});
 	const pooled = await route.prepareCall("antigravity", family);
 	for await (const _ of pooled.stream(request)) {
@@ -534,6 +555,7 @@ void test("non-matching Antigravity allowlists are rejected before catalog disco
 		return [{ provider, id: "claude-sonnet-5-5", name: "Sonnet" }];
 	};
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "antigravity",
 		adapter: raw,
 		settings,
@@ -567,6 +589,7 @@ void test("independent entries use stable IDs, raw account capabilities and no d
 		{ key: "b", label: "Other" },
 	];
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings,
@@ -627,6 +650,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 	let pool: PoolAdapter | undefined;
 	let accounts = [{ key: "a", label: "A" }];
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings,
@@ -636,6 +660,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 	await settings.set("codex", { accounts: { a: { poolModels: [] } } });
 	await assert.rejects(consume(route, "m:/模型"), /No eligible/);
 	pool = new PoolAdapter({
+		resolveAccount: async (_provider, account) => account,
 		adapters: { codex: route.poolMember() },
 		health: new PoolHealthRegistry(),
 		usage: new PoolUsageTracker(() => undefined),
@@ -653,6 +678,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 			]),
 		tiers: { tier: [{ provider: "codex", model: "m:/模型" }] },
 		onWarn: noop,
+		onRequestEnd: noop,
 	});
 	for (const id of ["m:/模型", "tier"]) {
 		await assert.rejects(consume(route, id));
@@ -668,6 +694,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 	accounts = [...accounts, { key: "b", label: "B" }];
 	await settings.set("codex", { accounts: { a: { poolEnabled: false } } });
 	pool = new PoolAdapter({
+		resolveAccount: async (_provider, account) => account,
 		adapters: { codex: route.poolMember() },
 		health: new PoolHealthRegistry(),
 		usage: new PoolUsageTracker(() => undefined),
@@ -682,6 +709,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 			],
 		},
 		onWarn: noop,
+		onRequestEnd: noop,
 	});
 	assert.equal(
 		(await route.resolveModel("codex", "mixed")).context?.contextWindow,
@@ -725,6 +753,7 @@ void test("a timed-out discovery falls back to the account's last known catalog"
 	const settings = new ProviderSettingsStore();
 	const raw = new Hanging();
 	const route = new AccountPreferencesAdapter({
+		...routeDefaults,
 		provider: "codex",
 		adapter: raw,
 		settings,

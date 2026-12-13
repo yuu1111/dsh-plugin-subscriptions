@@ -12,11 +12,10 @@ import {
 	LlmError,
 	ReasoningEffortId,
 } from "@deepseek-ai/dsh-llm";
-import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
+import { idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import {
-	DEFAULT_RATE_LIMIT_WAIT,
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
@@ -125,7 +124,7 @@ export class AntigravityAdapter extends LlmAdapter {
 	override providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
-			this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
+			this.options.rateLimit,
 			`antigravity: provider "${provider}" retryPolicy`,
 		);
 	}
@@ -146,12 +145,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return this.options.tokens
 			.session(account)
 			.then((session) =>
-				fetchAntigravityModels(
-					session,
-					this.options.runtime,
-					this.options.fetchFn,
-					signal,
-				),
+				fetchAntigravityModels(session, this.options.runtime, signal),
 			);
 	}
 
@@ -159,7 +153,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		provider: string,
 	): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (pool === undefined) {
 			return own;
 		}
@@ -185,10 +179,7 @@ export class AntigravityAdapter extends LlmAdapter {
 				accounts,
 				(key, accountSignal) =>
 					this.listOwnModels(provider, key, accountSignal, preferCached),
-				{
-					timeoutMs: DISCOVERY_TIMEOUT_MS,
-					...(signal === undefined ? {} : { signal }),
-				},
+				signal,
 			);
 		}
 		if ((await this.options.tokens.peek(account)) === undefined) {
@@ -233,7 +224,7 @@ export class AntigravityAdapter extends LlmAdapter {
 					inputModalities: model.inputModalities ?? ["text", "image"],
 				}));
 			}
-			this.options.onWarn?.(
+			this.options.onWarn(
 				`Antigravity model discovery failed; no verified catalog available (${errorChain(error)})`,
 			);
 			return [];
@@ -268,7 +259,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(provider as ProviderId, model))
@@ -298,7 +289,7 @@ export class AntigravityAdapter extends LlmAdapter {
 						],
 					};
 		const reasoning = mergeReasoning(
-			this.options.defaultEffortOf?.(model),
+			this.options.defaultEffortOf(model),
 			discovered?.reasoning ?? fixedReasoning,
 		);
 		const outputLimit = discovered?.maxOutputTokens;
@@ -329,7 +320,7 @@ export class AntigravityAdapter extends LlmAdapter {
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(options.provider as ProviderId, options.model))
@@ -375,7 +366,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		if (group?.variants === undefined) {
 			return concreteModelSelection(options, models);
 		}
-		const configured = this.options.defaultEffortOf?.(options.model);
+		const configured = this.options.defaultEffortOf(options.model);
 		const validDefault = group.reasoning?.efforts.some(
 			(entry) => entry.id === configured,
 		)
@@ -405,7 +396,7 @@ export class AntigravityAdapter extends LlmAdapter {
 			let session = await this.options.tokens.session(account);
 			const messages = await resolveImages(
 				options.messages,
-				this.options.resolveAttachments?.(),
+				this.options.resolveAttachments(),
 				watchdog.signal,
 			);
 			let selected = await this.selectedOptions(
@@ -425,7 +416,6 @@ export class AntigravityAdapter extends LlmAdapter {
 				payload,
 				true,
 				this.options.runtime,
-				this.options.fetchFn,
 				watchdog.signal,
 			);
 			if (response.status === 401) {
@@ -448,7 +438,6 @@ export class AntigravityAdapter extends LlmAdapter {
 					payload,
 					true,
 					this.options.runtime,
-					this.options.fetchFn,
 					watchdog.signal,
 				);
 			}
@@ -466,7 +455,7 @@ export class AntigravityAdapter extends LlmAdapter {
 				() => {
 					watchdog.pulse();
 				},
-				this.options.resolveAttachments?.(),
+				this.options.resolveAttachments(),
 				watchdog.signal,
 			)) {
 				yield withWireModel(chunk, selected.wireModel);
@@ -482,7 +471,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		const session = await this.options.tokens.session();
 		const messages = await resolveImages(
 			options.messages,
-			this.options.resolveAttachments?.(),
+			this.options.resolveAttachments(),
 			options.signal,
 		);
 		const selected = await this.selectedOptions(options);
@@ -498,7 +487,6 @@ export class AntigravityAdapter extends LlmAdapter {
 			),
 			false,
 			this.options.runtime,
-			this.options.fetchFn,
 			options.signal,
 		);
 		if (!response.ok) {
@@ -507,7 +495,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return (
 			await parseAntigravityResponse(
 				parseAntigravityEvent(await response.json()),
-				this.options.resolveAttachments?.(),
+				this.options.resolveAttachments(),
 				options.signal,
 			)
 		).map((chunk) => withWireModel(chunk, selected.wireModel));

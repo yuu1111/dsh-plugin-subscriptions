@@ -6,9 +6,10 @@ import { AntigravityQuotaSummary } from "../../src/client/components/common/Anti
 import { en } from "../../src/client/i18n/en.js";
 import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
-import { parseAntigravityQuotaSummary } from "../../src/providers/antigravity/usage.js";
+import { fetchAntigravityUsage } from "../../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "../fixtures/antigravity-quota-summary.js";
 import { interpolate } from "../support/interpolate.js";
+import { requestUrl } from "../support/request-info.js";
 
 void test("quota bars use the same horizontal track and follow used/remaining display mode and warning colors", () => {
 	const windows = [
@@ -97,8 +98,24 @@ void test("mixed summary keeps explicit model quotas visible without inventing a
 	}
 });
 
-void test("summary renders the three provider groups with accessible indicators for both used and remaining modes", () => {
-	const windows = parseAntigravityQuotaSummary(antigravityQuotaSummary());
+void test("summary renders the three provider groups with accessible indicators for both used and remaining modes", async (context) => {
+	context.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+		Response.json(
+			requestUrl(input).endsWith(":retrieveUserQuotaSummary")
+				? antigravityQuotaSummary()
+				: {},
+		),
+	);
+	const { windows } = await fetchAntigravityUsage(
+		{
+			accessToken: "access",
+			refreshToken: "refresh",
+			expiresAt: Date.now() + 3_600_000,
+			projectId: "project",
+		},
+		{},
+	);
+	assert.ok(windows);
 	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);

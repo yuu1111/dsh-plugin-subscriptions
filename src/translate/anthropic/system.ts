@@ -40,8 +40,8 @@ export function conversationStart(
  * @returns システムのコンテンツブロック
  */
 export function toAnthropicSystem(
-	system?: string,
-	messages?: readonly TranslatableMessage[],
+	system: string | undefined,
+	messages: readonly TranslatableMessage[],
 	ttl?: PromptCacheTtl,
 ): Record<string, unknown>[] {
 	const identity: Record<string, unknown> = {
@@ -52,8 +52,7 @@ export function toAnthropicSystem(
 	if (system !== undefined && system.length > 0) {
 		blocks.push({ type: "text", text: system });
 	}
-	const history = messages ?? [];
-	for (const message of history.slice(0, conversationStart(history))) {
+	for (const message of messages.slice(0, conversationStart(messages))) {
 		for (const block of message.content) {
 			if (block.type === "text") {
 				blocks.push({ type: "text", text: block.text });

@@ -1,14 +1,16 @@
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { errorMessage } from "../../core/http.js";
 import {
 	type TrackedProvider,
 	USAGE_FILES,
+	USAGE_LOCK_WAIT_MS,
 	USAGE_TRACKED_PROVIDERS,
 } from "../constants.js";
 import type { OpenFile } from "../usage-schema.js";
 import { stateUnderClear } from "./aggregate-merge.js";
 import { StoreWrite } from "./store-write.js";
-import { errorCode, writeAtomic } from "./usage-files.js";
+import { errorCode, listUsageFiles, writeAtomic } from "./usage-files.js";
 
 /**
  * プロバイダー単位のクリアと削除を担う層
@@ -26,7 +28,6 @@ export abstract class StoreClear extends StoreWrite {
 			meta.clearedAt[provider] =
 				prev === undefined ? at : Math.max(prev + 1, at);
 			await writeAtomic(
-				this.fs,
 				join(this.dir, USAGE_FILES.meta),
 				`${JSON.stringify(meta, null, 2)}\n`,
 			);
@@ -66,21 +67,21 @@ export abstract class StoreClear extends StoreWrite {
 		provider: TrackedProvider,
 		clearedAt: number,
 	): Promise<void> {
-		const release = await this.lock(provider).acquire(this.lockWaitMs());
+		const release = await this.lock(provider).acquire(USAGE_LOCK_WAIT_MS);
 		if (release === undefined) {
 			throw new Error(`the ${provider} usage lock is held`);
 		}
 		try {
-			await this.fs.rm(
-				join(this.providerDir(provider), USAGE_FILES.preTracking),
-			);
+			await rm(join(this.providerDir(provider), USAGE_FILES.preTracking), {
+				force: true,
+			});
 			const file = await this.readOpen(provider);
 			const kept = file.entries.filter(
 				(entry) => entry.countedFrom >= clearedAt,
 			);
 			const accounts = stateUnderClear(file, clearedAt);
 			if (kept.length === 0 && accounts.length === 0) {
-				await this.fs.rm(this.openPath(provider));
+				await rm(this.openPath(provider), { force: true });
 			} else if (
 				kept.length < file.entries.length ||
 				accounts.length < file.accounts.length ||
@@ -88,14 +89,13 @@ export abstract class StoreClear extends StoreWrite {
 			) {
 				const next: OpenFile = { v: 1, clearedAt, entries: kept, accounts };
 				await writeAtomic(
-					this.fs,
 					this.openPath(provider),
 					`${JSON.stringify(next, null, 2)}\n`,
 				);
 			}
 			await this.purgeClosedFiles(provider, clearedAt);
 			await this.purgeCorruptCopies(provider, clearedAt);
-			if ((await this.fs.readdir(this.providerDir(provider))).length === 0) {
+			if ((await listUsageFiles(this.providerDir(provider))).length === 0) {
 				await this.removeEmptyDir(provider);
 			}
 		} finally {
@@ -117,10 +117,9 @@ export abstract class StoreClear extends StoreWrite {
 				continue;
 			}
 			if (survivors.length === 0) {
-				await this.fs.rm(path);
+				await rm(path, { force: true });
 			} else {
 				await writeAtomic(
-					this.fs,
 					path,
 					survivors.map((line) => `${line.text}\n`).join(""),
 				);
@@ -132,20 +131,20 @@ export abstract class StoreClear extends StoreWrite {
 		provider: TrackedProvider,
 		clearedAt: number,
 	): Promise<void> {
-		for (const name of await this.fs.readdir(this.providerDir(provider))) {
+		for (const name of await listUsageFiles(this.providerDir(provider))) {
 			const mark = name.indexOf(USAGE_FILES.corruptMark);
 			if (
 				mark >= 0 &&
 				Number(name.slice(mark + USAGE_FILES.corruptMark.length)) < clearedAt
 			) {
-				await this.fs.rm(join(this.providerDir(provider), name));
+				await rm(join(this.providerDir(provider), name), { force: true });
 			}
 		}
 	}
 
 	protected async removeEmptyDir(provider: TrackedProvider): Promise<void> {
 		try {
-			await this.fs.rm(this.providerDir(provider), { recursive: true });
+			await rm(this.providerDir(provider), { recursive: true, force: true });
 		} catch (error) {
 			if (errorCode(error) !== "ENOENT") {
 				throw error;

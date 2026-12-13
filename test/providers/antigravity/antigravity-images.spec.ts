@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type {
 	ImageAttachmentLimits,
@@ -19,16 +19,19 @@ import {
 	PoolHealthRegistry,
 } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
-import type { AntigravityResponseEvent } from "../../../src/translate/antigravity/stream.js";
-import {
-	AntigravityStreamTranslator,
-	streamAntigravity,
-} from "../../../src/translate/antigravity/stream.js";
+import { streamAntigravity } from "../../../src/translate/antigravity/stream.js";
 import type { AntigravityPart } from "../../../src/translate/antigravity/translate.js";
 import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { fixtureAccounts } from "../../support/accounts.js";
+import { adapterDefaults } from "../../support/adapter.js";
+import { noop } from "../../support/noop.js";
 import { requestUrl } from "../../support/request-info.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+	globalThis.fetch = originalFetch;
+});
 
 const PNG =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=";
@@ -107,11 +110,7 @@ class Store extends AttachmentStore {
 	}
 }
 
-function frame(
-	parts: AntigravityPart[],
-	finishReason?: string,
-	usage = true,
-): AntigravityResponseEvent {
+function frame(parts: AntigravityPart[], finishReason?: string, usage = true) {
 	return {
 		response: {
 			candidates: [
@@ -137,7 +136,7 @@ function bytes(text: string, split = 17) {
 	});
 }
 
-const sse = (frames: AntigravityResponseEvent[]) =>
+const sse = (frames: ReturnType<typeof frame>[]) =>
 	frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("");
 
 async function collect(stream: AsyncIterable<StreamChunk>) {
@@ -157,7 +156,7 @@ function assemble(chunks: StreamChunk[]) {
 }
 
 function adapter(
-	frames: AntigravityResponseEvent[],
+	frames: ReturnType<typeof frame>[],
 	store: Store | undefined,
 	calls: string[] = [],
 ) {
@@ -175,23 +174,24 @@ function adapter(
 			]),
 		),
 	);
+	globalThis.fetch = async (url, init) => {
+		calls.push(new Headers(init?.headers).get("authorization") ?? "");
+		return requestUrl(url).includes("streamGenerateContent")
+			? new Response(bytes(sse(frames)), {
+					headers: { "content-type": "text/event-stream" },
+				})
+			: new Response(JSON.stringify(frames[0]), {
+					headers: { "content-type": "application/json" },
+				});
+	};
 	return new AntigravityAdapter({
+		...adapterDefaults,
 		models: [{ id: OPTIONS.model }],
 		discovery: false,
 		tokens,
 		streamIdleTimeoutMs: 5000,
 		runtime: { baseURL: "https://fixture.invalid", onboard: false },
 		resolveAttachments: () => store,
-		fetchFn: async (url, init) => {
-			calls.push(new Headers(init?.headers).get("authorization") ?? "");
-			return requestUrl(url).includes("streamGenerateContent")
-				? new Response(bytes(sse(frames)), {
-						headers: { "content-type": "text/event-stream" },
-					})
-				: new Response(JSON.stringify(frames[0]), {
-						headers: { "content-type": "application/json" },
-					});
-		},
 	});
 }
 for (const transport of ["SSE", "JSON"]) {
@@ -509,8 +509,13 @@ void test("disabled host MIME, missing store, write error and cancellation fail 
 	const abort = new AbortController();
 	abort.abort();
 	await assert.rejects(
-		new AntigravityStreamTranslator(new Store(), abort.signal).push(
-			frame([IMAGE], "STOP"),
+		collect(
+			streamAntigravity(
+				bytes(sse([frame([IMAGE], "STOP")])),
+				noop,
+				new Store(),
+				abort.signal,
+			),
 		),
 		{ name: "AbortError" },
 	);
@@ -522,7 +527,7 @@ for (const suffix of ["", "data: [DONE]\n\n", 'data: {"response":']) {
 			async () => {
 				for await (const c of streamAntigravity(
 					bytes(sse([frame([IMAGE])]) + suffix),
-					undefined,
+					noop,
 					new Store(),
 				)) {
 					seen.push(c);
@@ -542,14 +547,14 @@ void test("unterminated image frame and malformed JSON cannot emit an image", as
 		collect(
 			streamAntigravity(
 				bytes(sse([frame([IMAGE], "STOP")]).trimEnd()),
-				undefined,
+				noop,
 				store,
 			),
 		),
 		{ code: "STREAM_CLOSED" },
 	);
 	await assert.rejects(
-		collect(streamAntigravity(bytes("data: {broken\n\n"), undefined, store)),
+		collect(streamAntigravity(bytes("data: {broken\n\n"), noop, store)),
 		{ code: "MALFORMED_RESPONSE" },
 	);
 	assert.equal(store.saved.length, 0);
@@ -557,11 +562,16 @@ void test("unterminated image frame and malformed JSON cannot emit an image", as
 		code: "STREAM_CLOSED",
 	});
 });
-void test("terminated translator ignores subsequent frames", async () => {
+void test("SSE ignores subsequent image frames after finish", async () => {
 	const store = new Store();
-	const translator = new AntigravityStreamTranslator(store);
-	await translator.push(frame([IMAGE], "STOP"));
-	assert.deepEqual(await translator.push(frame([IMAGE], "STOP")), []);
+	const frames = [frame([IMAGE], "STOP"), frame([IMAGE], "STOP")];
+	const chunks = await collect(
+		streamAntigravity(bytes(sse(frames)), noop, store),
+	);
+	assert.deepEqual(
+		chunks.map((chunk) => chunk.type),
+		["block-start", "block-end", "usage", "finish"],
+	);
 	assert.equal(store.saved.length, 1);
 });
 
@@ -588,12 +598,14 @@ for (const mode of [
 		const health = new PoolHealthRegistry();
 		const warnings: string[] = [];
 		const pool = new PoolAdapter({
+			onRequestEnd: noop,
 			adapters: { antigravity: raw },
 			health,
 			usage: new PoolUsageTracker(() => undefined),
 			strategy: "priority",
 			switchMargin: 2,
 			defaultAccount: async () => "alice",
+			resolveAccount: async (_provider, account) => account,
 			families: async () =>
 				new Map([
 					[

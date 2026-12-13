@@ -3,60 +3,30 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import {
-	CLAUDE_CLI_FALLBACK_VERSION,
-	detectClaudeVersion,
-} from "../../../src/providers/claude/cli-identity.js";
+import semver from "semver";
+import { claudeCliVersionFloor } from "../../../src/providers/claude/cli-identity.js";
 import { CLAUDE_BETA_FALLBACK } from "../../../src/providers/claude/constants.js";
 
-void test("detectClaudeVersion returns a semver-shaped string", () => {
-	const version = detectClaudeVersion();
-	assert.match(version, /^\d+\.\d+\.\d+$/, `expected semver, got "${version}"`);
-});
-
-void test("detectClaudeVersion fallback is a valid semver", () => {
-	assert.match(CLAUDE_CLI_FALLBACK_VERSION, /^\d+\.\d+\.\d+$/);
-});
-
-void test("detectClaudeVersion returns the fallback when claude is not in PATH", () => {
+void test("Claude Code reports a silent, model-compatible fallback without a CLI on PATH", (t) => {
+	const logs = (["debug", "warn", "error"] as const).map((level) =>
+		t.mock.method(console, level),
+	);
 	const original = process.env.PATH;
 	try {
 		process.env.PATH = "";
-		const version = detectClaudeVersion();
-		assert.equal(version, CLAUDE_CLI_FALLBACK_VERSION);
+		const { version, source } = claudeCliVersionFloor();
+		assert.equal(source, "fallback");
+		assert.match(version, /^\d+\.\d+\.\d+$/);
+		assert.ok(semver.gte(version, "2.1.251"));
+		for (const log of logs) {
+			assert.equal(log.mock.callCount(), 0);
+		}
 	} finally {
 		process.env.PATH = original;
 	}
 });
 
-void test("detectClaudeVersion falls back silently without logging when claude is absent", () => {
-	const originalPath = process.env.PATH;
-	const originalDebug = console.debug;
-	const originalWarn = console.warn;
-	const originalError = console.error;
-	const calls: string[] = [];
-	console.debug = (...args: unknown[]) => {
-		calls.push(`debug:${args.map(String).join(" ")}`);
-	};
-	console.warn = (...args: unknown[]) => {
-		calls.push(`warn:${args.map(String).join(" ")}`);
-	};
-	console.error = (...args: unknown[]) => {
-		calls.push(`error:${args.map(String).join(" ")}`);
-	};
-	try {
-		process.env.PATH = "";
-		assert.equal(detectClaudeVersion(), CLAUDE_CLI_FALLBACK_VERSION);
-		assert.deepEqual(calls, []);
-	} finally {
-		process.env.PATH = originalPath;
-		console.debug = originalDebug;
-		console.warn = originalWarn;
-		console.error = originalError;
-	}
-});
-
-void test("detectClaudeVersion reads a resolvable CLI rather than the fallback", () => {
+void test("Claude Code uses a newer CLI resolved on PATH", () => {
 	const bin = join(
 		mkdtempSync(join(tmpdir(), "claude-probe-")),
 		process.platform === "win32" ? "claude.cmd" : "claude",
@@ -72,23 +42,14 @@ void test("detectClaudeVersion reads a resolvable CLI rather than the fallback",
 	const original = process.env.PATH;
 	try {
 		process.env.PATH = dirname(bin);
-		assert.equal(detectClaudeVersion(), reported);
+		assert.deepEqual(claudeCliVersionFloor(), {
+			version: reported,
+			source: "local",
+		});
 	} finally {
 		process.env.PATH = original;
 		rmSync(dirname(bin), { recursive: true, force: true });
 	}
-});
-
-void test("detectClaudeVersion fallback is new enough for currently gated models", () => {
-	const [major, minor, patch] =
-		CLAUDE_CLI_FALLBACK_VERSION.split(".").map(Number);
-	assert.ok(
-		major !== undefined && minor !== undefined && patch !== undefined,
-		"the fallback is a major.minor.patch version",
-	);
-	assert.ok(
-		major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 251))),
-	);
 });
 
 const EXPECTED_FLAGS = [

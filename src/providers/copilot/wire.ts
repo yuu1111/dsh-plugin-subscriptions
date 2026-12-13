@@ -15,9 +15,7 @@ export type CopilotWire = "chat-completions" | "responses";
  * @param entry - 検出済みカタログエントリー（取得済みの場合）
  * @returns このモデルへのリクエストで使うプロトコル
  */
-export function copilotWireFor(
-	entry: DiscoveredModel | undefined,
-): CopilotWire {
+function copilotWireFor(entry: DiscoveredModel | undefined): CopilotWire {
 	return entry?.copilotWire === "responses" ? "responses" : "chat-completions";
 }
 

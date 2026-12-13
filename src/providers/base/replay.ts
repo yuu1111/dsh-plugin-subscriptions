@@ -96,8 +96,8 @@ export async function* streamAccountWithReplay(
 	adapter: Pick<AccountAwareAdapter, "streamAccount">,
 	options: GenerateOptions,
 	account: string,
-	model = options.model,
-	onRequestEnd?: RequestEndObserver,
+	model: string,
+	onRequestEnd: RequestEndObserver,
 ): AsyncIterable<StreamChunk> {
 	const key = createHash("sha256")
 		.update(JSON.stringify([options.provider, account, model]))
@@ -132,7 +132,7 @@ export async function* streamAccountWithReplay(
 			}
 		}
 	} finally {
-		if (usage !== undefined && onRequestEnd !== undefined) {
+		if (usage !== undefined) {
 			try {
 				onRequestEnd({
 					provider: options.provider,

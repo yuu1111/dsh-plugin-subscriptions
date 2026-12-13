@@ -7,11 +7,11 @@ import { Context } from "@deepseek-ai/cordis";
 import { LlmRuntime, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../../src/auth/store.js";
 import { defined } from "../../src/core/defined.js";
-import { noop } from "../../src/core/noop.js";
 import * as plugin from "../../src/index.js";
 import type { AccountAwareAdapter } from "../../src/providers/base/accounts.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noop } from "../support/noop.js";
 
 void test("provider settings RPC edits picker visibility without losing the editor catalog or existing sessions", async () => {
 	const home = await mkdtemp(join(tmpdir(), "settings-rpc-"));

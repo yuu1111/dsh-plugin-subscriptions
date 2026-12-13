@@ -1,3 +1,4 @@
+import { appendFile, mkdir, rm } from "node:fs/promises";
 import { errorMessage } from "../../core/http.js";
 import type { TrackedProvider } from "../constants.js";
 import type { OpenFile } from "../usage-schema.js";
@@ -201,9 +202,9 @@ export abstract class StoreWrite extends StoreRead {
 		}
 		await this.keepDroppedAside(provider, file);
 		if (next.entries.length === 0 && next.accounts.length === 0) {
-			await this.fs.rm(this.openPath(provider));
+			await rm(this.openPath(provider), { force: true });
 		} else {
-			await writeAtomic(this.fs, this.openPath(provider), text);
+			await writeAtomic(this.openPath(provider), text);
 		}
 	}
 
@@ -286,7 +287,7 @@ export abstract class StoreWrite extends StoreRead {
 		stored: ReadonlyMap<string, WindowUsageEntry>,
 		reclassified: ReadonlyMap<string, EntryKind>,
 	): Promise<void> {
-		const text = (await readOptional(this.fs, path)) ?? "";
+		const text = (await readOptional(path)) ?? "";
 		const lines = parseClosed(provider, text);
 		const index = new Map(
 			lines.flatMap((line, at) =>
@@ -304,17 +305,14 @@ export abstract class StoreWrite extends StoreRead {
 			rewrite = rewrite || outcome;
 		}
 		if (rewrite) {
-			await writeAtomic(
-				this.fs,
-				path,
-				lines.map((line) => `${line.text}\n`).join(""),
-			);
+			await writeAtomic(path, lines.map((line) => `${line.text}\n`).join(""));
 		} else if (appended.length > 0) {
-			await this.fs.mkdir(this.providerDir(provider));
+			await mkdir(this.providerDir(provider), { recursive: true });
 			const separator = text === "" || text.endsWith("\n") ? "" : "\n";
-			await this.fs.appendFile(
+			await appendFile(
 				path,
 				`${separator}${appended.map((line) => `${line}\n`).join("")}`,
+				{ mode: 0o600 },
 			);
 		}
 	}

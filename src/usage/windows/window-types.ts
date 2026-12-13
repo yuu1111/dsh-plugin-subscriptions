@@ -89,9 +89,7 @@ export interface ObservedWindow {
 /**
  * 連鎖で作ったエントリが古くなってから次のスナップショットまで、系列に保持するカウント
  */
-export interface HeldSum {
-	kind: WindowKind;
-	scope?: string;
+interface HeldSum {
 	countedFrom: number;
 	lastAddedAt: number;
 	models: Record<string, TokenCounts>;
@@ -114,7 +112,7 @@ export interface SeriesState {
 	window0?: string;
 	open?: string;
 	lastEnd?: number;
-	held?: Omit<HeldSum, "kind" | "scope">;
+	held?: HeldSum;
 	absent?: true;
 	turnedAway?: true;
 	entryIds: string[];

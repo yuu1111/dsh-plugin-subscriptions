@@ -13,12 +13,11 @@ import {
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../auth/session-types.js";
-import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
+import { idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import {
-	DEFAULT_RATE_LIMIT_WAIT,
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
@@ -37,7 +36,7 @@ import {
 import type { DiscoveredModel } from "../base/models.js";
 import { discoverAcrossAccounts, mergeReasoning } from "../base/models.js";
 import { claudeMaxTokens, fetchClaudeModels } from "./catalog.js";
-import { claudeCliUserAgent, localClaudeCliVersion } from "./cli-identity.js";
+import { claudeCliUserAgent } from "./cli-identity.js";
 import {
 	CLAUDE_API_URL,
 	CLAUDE_BETA_FALLBACK,
@@ -128,7 +127,7 @@ export class ClaudeAdapter extends LlmAdapter {
 	override providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
-			this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
+			this.options.rateLimit,
 			`claude: provider "${provider}" retryPolicy`,
 		);
 	}
@@ -137,7 +136,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		provider: string,
 	): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (pool === undefined) {
 			return own;
 		}
@@ -163,10 +162,7 @@ export class ClaudeAdapter extends LlmAdapter {
 				accounts,
 				(key, accountSignal) =>
 					this.listOwnModels(provider, key, accountSignal, preferCached),
-				{
-					timeoutMs: DISCOVERY_TIMEOUT_MS,
-					...(signal === undefined ? {} : { signal }),
-				},
+				signal,
 			);
 		}
 		if (!(await this.options.tokens.hasSession(account))) {
@@ -199,7 +195,7 @@ export class ClaudeAdapter extends LlmAdapter {
 			if (isMissingOrInvalidCredential(error)) {
 				return [];
 			}
-			this.options.onWarn?.(
+			this.options.onWarn(
 				`claude model discovery failed; using the built-in catalog (${errorChain(error)})`,
 			);
 			return this.staticModels(provider);
@@ -210,7 +206,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(provider as ProviderId, model))
@@ -227,7 +223,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		const disc = await this.discovered(model);
 		const configured = this.options.models.find((entry) => entry.id === model);
 		const reasoning = mergeReasoning(
-			this.options.defaultEffortOf?.(model),
+			this.options.defaultEffortOf(model),
 			disc?.reasoning,
 		);
 		return {
@@ -247,7 +243,7 @@ export class ClaudeAdapter extends LlmAdapter {
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(options.provider as ProviderId, options.model))
@@ -288,7 +284,7 @@ export class ClaudeAdapter extends LlmAdapter {
 				sent.replayedThinking > 0 &&
 				isRefusedThinkingError(failure)
 			) {
-				this.options.onWarn?.(
+				this.options.onWarn(
 					`claude: replayed thinking was refused; retrying without it (${failure.message.slice(0, 200)})`,
 				);
 				sent = await this.request(options, session, watchdog.signal, false);
@@ -342,9 +338,7 @@ export class ClaudeAdapter extends LlmAdapter {
 	private failure(response: Response): Promise<LlmError> {
 		return httpLlmError(response, "claude API", {
 			rateLimitReset: claudeRateLimitReset,
-			...(this.options.onWarn === undefined
-				? {}
-				: { onWarn: this.options.onWarn }),
+			onWarn: this.options.onWarn,
 		});
 	}
 
@@ -360,10 +354,10 @@ export class ClaudeAdapter extends LlmAdapter {
 	}> {
 		const { messages, offloadImages } = await resolveImagesWithOffloadCount(
 			options.messages,
-			this.options.resolveAttachments?.(),
+			this.options.resolveAttachments(),
 			signal,
 			CLAUDE_IMAGE_LIMIT,
-			this.options.resolveHostPathMapper?.(),
+			this.options.resolveHostPathMapper(),
 			CLAUDE_REQUEST_IMAGE_BUDGET,
 		);
 		if (offloadImages > 0) {
@@ -387,7 +381,7 @@ export class ClaudeAdapter extends LlmAdapter {
 				? String(options.reasoningEffort)
 				: undefined;
 		const cacheTtl =
-			this.options.promptCacheTtlOverride?.() ?? this.options.promptCacheTtl;
+			this.options.promptCacheTtlOverride() ?? this.options.promptCacheTtl;
 		const built = claudeRequest(
 			options,
 			messages,
@@ -396,14 +390,12 @@ export class ClaudeAdapter extends LlmAdapter {
 			effort,
 			cacheTtl,
 			replayThinking,
-			this.options.deferToolPatterns?.() ?? [],
+			this.options.deferToolPatterns(),
 		);
 		const bound =
 			(built.body.thinking as Record<string, unknown> | undefined)
 				?.block_binding !== undefined;
-		const cliVersion = await (
-			this.options.resolveCliVersion ?? localClaudeCliVersion
-		)();
+		const cliVersion = await this.options.resolveCliVersion();
 		const response = await proxiedFetch(CLAUDE_API_URL, {
 			method: "POST",
 			headers: {

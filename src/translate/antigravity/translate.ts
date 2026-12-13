@@ -106,8 +106,8 @@ function toolResultValue(
  */
 function replayBlocks(
 	message: TranslatableMessage,
-	model?: string,
-	wireModel = model,
+	model: string | undefined,
+	wireModel: string | undefined,
 ): readonly AntigravityBlockReplay[] {
 	const source = (
 		message as TranslatableMessage & {
@@ -495,8 +495,8 @@ export function toAntigravityRequest(
 	options: GenerateOptions,
 	messages: readonly TranslatableMessage[],
 	projectId: string,
-	forStreaming = false,
-	wireModel = options.model,
+	forStreaming: boolean,
+	wireModel: string,
 	profile?: {
 		thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
 		thinkingBudget?: number;

@@ -1,11 +1,43 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { antigravityQuotaApplies } from "../../../src/core/antigravity-model-id.js";
-import { parseAntigravityQuotaSummary } from "../../../src/providers/antigravity/usage.js";
+import { fetchAntigravityUsage } from "../../../src/providers/antigravity/usage.js";
 import { antigravityQuotaSummary } from "../../fixtures/antigravity-quota-summary.js";
+import { requestUrl } from "../../support/request-info.js";
 
-void test("provider summary yields exactly the shared weekly/5h groups and Argon weekly limit", () => {
-	const windows = parseAntigravityQuotaSummary(antigravityQuotaSummary());
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+	globalThis.fetch = originalFetch;
+});
+
+async function summaryWindows(summary: unknown) {
+	globalThis.fetch = async (input) => {
+		switch (requestUrl(input).split(":").at(-1)) {
+			case "retrieveUserQuotaSummary":
+				return Response.json(summary);
+			case "fetchAvailableModels":
+				return Response.json({ models: {} });
+			case "loadCodeAssist":
+				return Response.json({});
+			default:
+				throw new Error(`Unexpected request: ${requestUrl(input)}`);
+		}
+	};
+	const { windows } = await fetchAntigravityUsage(
+		{
+			accessToken: "access",
+			refreshToken: "refresh",
+			expiresAt: Date.now() + 3_600_000,
+			projectId: "project",
+		},
+		{},
+	);
+	assert.ok(windows);
+	return windows;
+}
+
+void test("provider summary yields exactly the shared weekly/5h groups and Argon weekly limit", async () => {
+	const windows = await summaryWindows(antigravityQuotaSummary());
 	assert.deepEqual(
 		windows.map((window) => [
 			window.scope,
@@ -23,8 +55,8 @@ void test("provider summary yields exactly the shared weekly/5h groups and Argon
 	assert.ok(windows.every((window) => Number.isFinite(window.resetsAt)));
 });
 
-void test("summary tolerates snake case and percent strings but never invents a window or fraction", () => {
-	const windows = parseAntigravityQuotaSummary({
+void test("summary tolerates snake case and percent strings but never invents a window or fraction", async () => {
+	const windows = await summaryWindows({
 		groups: [
 			{
 				display_name: "Gemini Models",
@@ -63,7 +95,7 @@ void test("summary tolerates snake case and percent strings but never invents a 
 		{ groups: {} },
 		{ groups: [null, {}, { displayName: "Unknown", buckets: [] }] },
 	]) {
-		assert.deepEqual(parseAntigravityQuotaSummary(malformed), []);
+		assert.deepEqual(await summaryWindows(malformed), []);
 	}
 });
 

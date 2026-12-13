@@ -132,8 +132,26 @@ const { OAuthEndpointError } = await import("../../src/core/oauth-error.js");
 const { OAuthFlowManager } = await import("../../src/auth/oauth-flow.js");
 const { DeviceFlowManager } = await import("../../src/auth/device-flow.js");
 const { registerAuthRpc } = await import("../../src/auth/rpc.js");
-const { noop } = await import("../../src/core/noop.js");
-const { noopAsync } = await import("../support/noop.js");
+const { noop } = await import("../support/noop.js");
+const {
+	createModelDefaultsController,
+	createResetRedemption,
+	createSpeedController,
+} = await import("../../src/plugin/controllers.js");
+const { createProviderSettingsController } = await import(
+	"../../src/plugin/provider-settings.js"
+);
+const { createPool } = await import("../../src/plugin/pool.js");
+const { createRuntime } = await import("../../src/plugin/runtime.js");
+const { createSpeedState } = await import("../../src/plugin/speed.js");
+const { resolveConfig } = await import("../../src/plugin/resolve-config.js");
+const { createUsageTracking } = await import("../../src/plugin/usage.js");
+const { createUsageHistoryController } = await import(
+	"../../src/usage/usage-rpc.js"
+);
+const { ProviderSettingsStore } = await import(
+	"../../src/settings/provider-settings.js"
+);
 const { createFakeConnection } = await import("../support/fake-connection.js");
 const dependencies = await readdir("node_modules/.pnpm");
 const packagePath = (name: string): string => {
@@ -175,6 +193,7 @@ if (chunk?.type !== "chunk") {
 const code = chunk.code;
 const browser = await chromium.launch({ headless: true });
 const evidence: unknown[] = [];
+const usage = createUsageTracking(new Context(), noop);
 try {
 	for (const scenario of [
 		"modern",
@@ -265,24 +284,42 @@ try {
 			}
 		}
 
-		const controller = new Controller(
-			new OAuthFlowManager(),
-			new DeviceFlowManager(),
-			noop,
-			() => undefined,
-			{ codex: fetchUsage },
-			scenario === "no-pool" ? undefined : tracker,
-		);
 		const fake = createFakeConnection();
 		const ctx = new Context();
 		ctx.provide("connection", fake.connection);
+		const preferences = new ProviderSettingsStore();
+		const speed = createSpeedState(ctx, preferences);
+		const runtime = createRuntime(
+			ctx,
+			{},
+			resolveConfig({}),
+			preferences,
+			speed,
+			usage,
+		);
+		const pool = createPool(runtime, usage);
+		if (scenario !== "no-pool") {
+			runtime.poolUsage = tracker;
+		}
+		runtime.usageFetchers.codex = fetchUsage;
+		const flows = new OAuthFlowManager();
+		const controller = new Controller(
+			flows,
+			new DeviceFlowManager(),
+			runtime.authChanged,
+			runtime.resolveAttachments,
+			runtime.usageFetchers,
+			runtime.poolUsage,
+			undefined,
+			{},
+			createResetRedemption(runtime, usage),
+			(provider, account) => runtime.poolHealth?.clear(provider, account),
+			(provider) => preferences.providerEnabled(provider),
+		);
 		registerAuthRpc(
 			ctx,
 			controller,
-			{
-				speed: async () => ({ tier: "standard", fastModels: [] }),
-				setSpeed: noopAsync,
-			},
+			createSpeedController(runtime, speed),
 			{
 				get: async () => ({
 					enabled: false,
@@ -293,6 +330,9 @@ try {
 				set: () => Promise.reject(new Error("proxy is not used here")),
 				test: () => Promise.reject(new Error("proxy is not used here")),
 			},
+			createModelDefaultsController(runtime, pool.poolTierIds),
+			createProviderSettingsController(runtime, { flows, ...pool }),
+			createUsageHistoryController(usage.usageService, async () => []),
 		);
 		const context = await browser.newContext();
 		const errors: string[] = [];
@@ -487,4 +527,6 @@ try {
 	console.log(JSON.stringify(evidence, null, 2));
 } finally {
 	await browser.close();
+	usage.usageService.dispose();
+	await usage.usageStore.dispose();
 }

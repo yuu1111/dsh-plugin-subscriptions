@@ -42,7 +42,7 @@
 		"lint": "oxlint && biome lint",
 		"format": "biome check --write --unsafe . && oxfmt --write .",
 		"knip": "knip",
-		"knip:production": "knip --production --include exports --no-tag-hints",
+		"knip:production": "knip --production --include files,exports,types --no-tag-hints",
 		"check:quality": "pnpm run knip:production && quality-check"
 	},
 	"peerDependencies": {
@@ -90,6 +90,7 @@
 		"@yuu1111/quality-check": "^8.1.3",
 		"@yuu1111/tsconfig": "^1.1.0",
 		"esbuild": "0.28.2",
+		"happy-dom": "^21.0.4",
 		"knip": "^6.55.0",
 		"oxfmt": "^0.82.0",
 		"oxlint": "^1.97.0",

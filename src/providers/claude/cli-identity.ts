@@ -10,7 +10,7 @@ import { compareVersions } from "../base/npm-cli-version.js";
  * 新しいモデルを利用できるかどうかも CLI のバージョンで決まるため、通常は npm から取得する（`ClaudeCliVersionCache`）
  * この値はオフライン時の下限としてのみ使う
  */
-export const CLAUDE_CLI_FALLBACK_VERSION = "2.1.283";
+const CLAUDE_CLI_FALLBACK_VERSION = "2.1.283";
 
 /**
  * 優先順に並べた起動方法の候補
@@ -34,7 +34,7 @@ const CLAUDE_VERSION_PROBES: readonly (readonly [
  *
  * @returns 検出したバージョン(見つからなければフォールバック)
  */
-export function detectClaudeVersion(): string {
+function detectClaudeVersion(): string {
 	for (const [command, args, options] of CLAUDE_VERSION_PROBES) {
 		try {
 			const raw = execFileSync(command, [...args], {
@@ -78,16 +78,4 @@ export function claudeCliVersionFloor(): CliVersion {
  */
 export function claudeCliUserAgent(version: string): string {
 	return `claude-cli/${version} (external, cli)`;
-}
-
-let localCliVersion: string | undefined;
-
-/**
- * ローカルの Claude Code バージョンを初回だけ検出して使い回す
- *
- * @returns 検出したバージョン
- */
-export async function localClaudeCliVersion(): Promise<string> {
-	localCliVersion ??= claudeCliVersionFloor().version;
-	return localCliVersion;
 }

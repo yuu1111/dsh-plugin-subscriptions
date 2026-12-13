@@ -5,7 +5,6 @@ import { accountKey, scopeField } from "./tracker-base.js";
 import { SeriesLayer } from "./tracker-series.js";
 import { isTrackedProvider } from "./window-classify.js";
 import type {
-	HeldSum,
 	ObservedWindow,
 	TokenCounts,
 	TrackerState,
@@ -146,13 +145,9 @@ export class WindowTracker extends SeriesLayer {
 		}
 	}
 
-	entries(provider?: string, account?: string): WindowUsageEntry[] {
+	entries(provider: string): WindowUsageEntry[] {
 		return [...this.entryById.values()]
-			.filter(
-				(entry) =>
-					(provider === undefined || entry.provider === provider) &&
-					(account === undefined || entry.account === account),
-			)
+			.filter((entry) => entry.provider === provider)
 			.sort((a, b) => a.countedFrom - b.countedFrom)
 			.map((entry) => structuredClone(entry));
 	}
@@ -166,22 +161,6 @@ export class WindowTracker extends SeriesLayer {
 				resetReported: series.resetReported,
 				...(series.lengthMs === undefined ? {} : { lengthMs: series.lengthMs }),
 			}));
-	}
-
-	heldSums(provider: string, account: string): HeldSum[] {
-		return (
-			this.accounts.get(accountKey(provider, account))?.series ?? []
-		).flatMap((series) =>
-			series.held === undefined
-				? []
-				: [
-						{
-							kind: series.kind,
-							...scopeField(series.scope),
-							...structuredClone(series.held),
-						},
-					],
-		);
 	}
 
 	drainClosed(): WindowUsageEntry[] {

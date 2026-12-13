@@ -23,7 +23,12 @@ function fixture() {
 		refreshes++;
 		return { ...session, accessToken: `${session.accessToken}-fresh` };
 	});
-	return { tokens, refreshes: () => refreshes };
+	const warnings: string[] = [];
+	const pool = new ImageAccountPool({
+		enabled: true,
+		onWarn: (message) => warnings.push(message),
+	});
+	return { tokens, refreshes: () => refreshes, pool, warnings };
 }
 
 const signal = new AbortController().signal;
@@ -36,11 +41,7 @@ const quota = () =>
 	);
 
 void test("image pool: 429 switches accounts; generate/edit share affinity and cooldown; auth clears health", async () => {
-	const { tokens } = fixture();
-	const warnings: string[] = [];
-	const pool = new ImageAccountPool({
-		onWarn: (message) => warnings.push(message),
-	});
+	const { tokens, pool, warnings } = fixture();
 	const attempts: string[] = [];
 	const owner = {};
 	const options = {
@@ -72,8 +73,7 @@ void test("image pool: 429 switches accounts; generate/edit share affinity and c
 });
 
 void test("image pool: all accounts exhausted is bounded and later calls respect provider reset", async () => {
-	const { tokens } = fixture();
-	const pool = new ImageAccountPool();
+	const { tokens, pool } = fixture();
 	let attempts = 0;
 	const options = {
 		provider: "codex" as const,
@@ -98,9 +98,8 @@ void test("image pool: all accounts exhausted is bounded and later calls respect
 });
 
 void test("image pool: a 401 refreshes once, then switches if the account remains unauthorized", async () => {
-	const { tokens, refreshes } = fixture();
+	const { tokens, refreshes, pool } = fixture();
 	const attempts: string[] = [];
-	const pool = new ImageAccountPool();
 	await pool.request({
 		provider: "codex",
 		tokens,
@@ -118,9 +117,9 @@ void test("image pool: a 401 refreshes once, then switches if the account remain
 });
 
 void test("image pool: recovered 401 uses refreshed credentials without another account", async () => {
-	const { tokens, refreshes } = fixture();
+	const { tokens, refreshes, pool } = fixture();
 	const attempts: string[] = [];
-	await new ImageAccountPool().request({
+	await pool.request({
 		provider: "codex",
 		tokens,
 		signal,
@@ -138,10 +137,10 @@ void test("image pool: recovered 401 uses refreshed credentials without another 
 
 for (const status of [400, 408, 500, 504]) {
 	void test(`image pool: HTTP ${status} does not risk duplicate image generation`, async () => {
-		const { tokens } = fixture();
+		const { tokens, pool } = fixture();
 		let attempts = 0;
 		await assert.rejects(() =>
-			new ImageAccountPool().request({
+			pool.request({
 				provider: "codex",
 				tokens,
 				signal,
@@ -157,7 +156,7 @@ for (const status of [400, 408, 500, 504]) {
 }
 
 void test("image pool: transport failures and cancellation do not switch accounts", async () => {
-	const { tokens } = fixture();
+	const { tokens, pool } = fixture();
 	let attempts = 0;
 	const options = {
 		provider: "codex" as const,
@@ -169,33 +168,36 @@ void test("image pool: transport failures and cancellation do not switch account
 			throw new TypeError("connection lost");
 		},
 	};
-	await assert.rejects(
-		() => new ImageAccountPool().request(options),
-		/connection lost/,
-	);
+	await assert.rejects(() => pool.request(options), /connection lost/);
 	await assert.rejects(() =>
-		new ImageAccountPool().request({ ...options, signal: AbortSignal.abort() }),
+		pool.request({ ...options, signal: AbortSignal.abort() }),
 	);
 	assert.equal(attempts, 1);
 });
 
 void test("image pool: disabled pooling uses only default; removed sticky accounts are not reused", async () => {
-	const { tokens } = fixture();
+	const { tokens, pool, warnings } = fixture();
+	const disabled = new ImageAccountPool({
+		enabled: false,
+		onWarn: (message) => warnings.push(message),
+	});
 	let attempts = 0;
-	await assert.rejects(() =>
-		new ImageAccountPool({ enabled: false }).request({
-			provider: "codex",
-			tokens,
-			signal,
-			rateLimitReset: codexRateLimitReset,
-			send: async () => {
-				attempts++;
-				return quota();
-			},
-		}),
+	await assert.rejects(
+		() =>
+			disabled.request({
+				provider: "codex",
+				tokens,
+				signal,
+				rateLimitReset: codexRateLimitReset,
+				send: async () => {
+					attempts++;
+					return quota();
+				},
+			}),
+		{ code: "RATE_LIMIT" },
 	);
 	assert.equal(attempts, 1);
-	const pool = new ImageAccountPool();
+	assert.deepEqual(warnings, []);
 	const owner = {};
 	const tried: string[] = [];
 	const options = {
@@ -216,8 +218,7 @@ void test("image pool: disabled pooling uses only default; removed sticky accoun
 });
 
 void test("image pool: independent provider cooldowns; empty account list has login hint", async () => {
-	const { tokens } = fixture();
-	const pool = new ImageAccountPool();
+	const { tokens, pool } = fixture();
 	await assert.rejects(() =>
 		pool.request({
 			provider: "codex",

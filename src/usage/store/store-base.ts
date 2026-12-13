@@ -6,7 +6,6 @@ import {
 	USAGE_ADVANCE_INTERVAL_MS,
 	USAGE_DIR_SEGMENTS,
 	USAGE_FILES,
-	USAGE_LOCK_STALE_MS,
 	USAGE_TRACKED_PROVIDERS,
 } from "../constants.js";
 import type { DaySums, ModelSums, UsageMeta } from "../usage-schema.js";
@@ -15,12 +14,7 @@ import type { EntryKind, WindowUsageEntry } from "../windows/window-types.js";
 import { aggregateDelta } from "./aggregate-merge.js";
 import type { Aggregate, Held, WindowStoreOptions } from "./store-types.js";
 import { getOrCreate } from "./store-util.js";
-import {
-	nodeUsageFileSystem,
-	type UsageLock,
-	usageLock,
-	usageLockWaitMs,
-} from "./usage-files.js";
+import { listUsageFiles, UsageLock } from "./usage-files.js";
 
 /**
  * ウィンドウストアの状態フィールドとパス組み立てを持つ基底クラス
@@ -28,7 +22,6 @@ import {
 export abstract class StoreBase {
 	readonly dir: string;
 	readonly ready: Promise<void>;
-	protected readonly fs = nodeUsageFileSystem;
 	protected readonly warn: (message: string) => void;
 	protected live: WindowTracker | undefined;
 	protected meta: UsageMeta | undefined;
@@ -38,10 +31,8 @@ export abstract class StoreBase {
 		TrackedProvider,
 		Map<string, Aggregate>
 	>();
-	protected readonly heldBaselines = new Map<
-		TrackedProvider,
-		Map<string, Held>
-	>();
+	protected readonly heldBaselines: Map<TrackedProvider, Map<string, Held>> =
+		new Map();
 	protected readonly heldPromotions = new Map<
 		TrackedProvider,
 		Map<string, string>
@@ -61,9 +52,9 @@ export abstract class StoreBase {
 	protected queue: Promise<void> = Promise.resolve();
 	protected disposing: Promise<void> | undefined;
 
-	constructor(options: WindowStoreOptions = {}) {
-		this.dir = options.dir ?? dshHomePath(...USAGE_DIR_SEGMENTS);
-		this.warn = options.onWarn ?? (() => undefined);
+	constructor(options: WindowStoreOptions) {
+		this.dir = dshHomePath(...USAGE_DIR_SEGMENTS);
+		this.warn = options.onWarn;
 		const startedAt = Date.now();
 		this.ready = this.load(startedAt)
 			.catch((error) => {
@@ -128,7 +119,7 @@ export abstract class StoreBase {
 		provider: TrackedProvider,
 		clearedAt: number,
 	): Promise<void>;
-	abstract flush(): Promise<void>;
+	protected abstract flush(): Promise<void>;
 
 	protected changedProviders(work: () => void): TrackedProvider[] {
 		const before = this.fingerprints();
@@ -162,12 +153,8 @@ export abstract class StoreBase {
 		return getOrCreate(this.closing, provider, () => new Map());
 	}
 
-	protected lockWaitMs(): number {
-		return usageLockWaitMs(USAGE_LOCK_STALE_MS);
-	}
-
 	protected lock(name: string): UsageLock {
-		return usageLock(this.fs, this.dir, name, Date.now, USAGE_LOCK_STALE_MS);
+		return new UsageLock(this.dir, name);
 	}
 
 	protected providerDir(provider: TrackedProvider): string {
@@ -186,7 +173,7 @@ export abstract class StoreBase {
 	}
 
 	protected async closedPaths(provider: TrackedProvider): Promise<string[]> {
-		return (await this.fs.readdir(this.providerDir(provider)))
+		return (await listUsageFiles(this.providerDir(provider)))
 			.filter(
 				(name) =>
 					name.startsWith(USAGE_FILES.closedPrefix) &&

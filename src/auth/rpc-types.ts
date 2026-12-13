@@ -155,10 +155,10 @@ export interface ModelDefaultsCatalog {
  * providerSettings/setProviderSettings が提供する、プロバイダーとアカウントの設定操作
  */
 export interface ProviderSettingsController {
-	displayName?(provider: ProviderId): string | undefined;
-	visibleModels?(provider: ProviderId): string[] | undefined;
-	enabled?(provider: ProviderId): boolean;
-	setEnabled?(provider: ProviderId, enabled: boolean): Promise<void>;
+	displayName(provider: ProviderId): string | undefined;
+	visibleModels(provider: ProviderId): string[] | undefined;
+	enabled(provider: ProviderId): boolean;
+	setEnabled(provider: ProviderId, enabled: boolean): Promise<void>;
 	get(provider: ProviderId, force: boolean): Promise<unknown>;
 	set(provider: ProviderId, settings: unknown): Promise<void>;
 }
@@ -179,8 +179,8 @@ export interface ModelDefaultsController {
  * RPC ハンドラーが委譲する、プロバイダーに依存しない認証操作
  */
 export interface AuthController {
-	prepareReset?(account: string, signal: AbortSignal): Promise<unknown>;
-	consumeReset?(
+	prepareReset(account: string, signal: AbortSignal): Promise<unknown>;
+	consumeReset(
 		account: string,
 		ticket: string,
 		signal: AbortSignal,

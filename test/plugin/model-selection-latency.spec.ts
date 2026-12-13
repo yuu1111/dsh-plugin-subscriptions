@@ -7,7 +7,6 @@ import {
 	deleteAccountSession,
 	saveAccountSession,
 } from "../../src/auth/store.js";
-import type { FetchFn } from "../../src/core/async.js";
 import * as plugin from "../../src/index.js";
 import { AntigravityAdapter } from "../../src/providers/antigravity/adapter.js";
 import type { CatalogSnapshot } from "../../src/providers/base/catalog-cache.js";
@@ -19,7 +18,9 @@ import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { AccountPreferencesAdapter } from "../../src/providers/pool/account-preferences.js";
 import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 import { accountHome, fixtureAccounts } from "../support/accounts.js";
+import { adapterDefaults } from "../support/adapter.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noop } from "../support/noop.js";
 
 function memoryStore(at = 1) {
 	let value: CatalogSnapshot | undefined = {
@@ -64,6 +65,17 @@ void test("native registry can list and resolve cached account models before a s
 	const tokens = accounts();
 	const requests: (string | null)[] = [];
 	let changed = 0;
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (_url: RequestInfo | URL, init?: RequestInit) => {
+			requests.push(new Headers(init?.headers).get("authorization"));
+			await gate;
+			return Response.json({
+				models: { "gemini-new": { displayName: "New", inputTokenLimit: 2000 } },
+			});
+		},
+	);
 	const options = {
 		models: [],
 		discovery: true,
@@ -74,17 +86,12 @@ void test("native registry can list and resolve cached account models before a s
 		onCatalogChanged: () => {
 			changed++;
 		},
-		fetchFn: (async (_url, init) => {
-			requests.push(new Headers(init?.headers).get("authorization"));
-			await gate;
-			return Response.json({
-				models: { "gemini-new": { displayName: "New", inputTokenLimit: 2000 } },
-			});
-		}) as FetchFn,
 	};
-	const raw = new AntigravityAdapter(options);
+	const raw = new AntigravityAdapter({ ...adapterDefaults, ...options });
 	const settings = new ProviderSettingsStore();
 	const route = new AccountPreferencesAdapter({
+		onRequestEnd: noop,
+		enabled: () => true,
 		provider: "antigravity",
 		adapter: raw,
 		settings,
@@ -147,13 +154,18 @@ void test("native registry can list and resolve cached account models before a s
 	}
 });
 
-void test("non-default Antigravity catalogs survive restart and explicit refresh still waits for new data", async () => {
+void test("non-default Antigravity catalogs survive restart and explicit refresh still waits for new data", async (t) => {
 	const tokens = accounts();
 	const stores = { a: memoryStore(Date.now()), b: memoryStore(Date.now()) };
 	let release!: () => void;
 	let fetches = 0;
 	const gate = new Promise<void>((resolve) => {
 		release = resolve;
+	});
+	t.mock.method(globalThis, "fetch", async () => {
+		fetches++;
+		await gate;
+		return Response.json({ models: { fresh: {} } });
 	});
 	const options = {
 		models: [],
@@ -162,13 +174,8 @@ void test("non-default Antigravity catalogs survive restart and explicit refresh
 		tokens,
 		catalogStore: stores.a,
 		accountCatalogStore: () => stores.b,
-		fetchFn: (async () => {
-			fetches++;
-			await gate;
-			return Response.json({ models: { fresh: {} } });
-		}) as FetchFn,
 	};
-	const raw = new AntigravityAdapter(options);
+	const raw = new AntigravityAdapter({ ...adapterDefaults, ...options });
 	try {
 		const initial = raw.listOwnModels("antigravity", "b");
 		const result = await Promise.race([
@@ -328,20 +335,21 @@ void test("the installed plugin route resolves pooled models without waiting for
 	}
 });
 
-void test("scheduled discovery still retries rejected credentials and clears the old catalog", async () => {
+void test("scheduled discovery still retries rejected credentials and clears the old catalog", async (t) => {
 	const tokens = accounts();
 	const store = memoryStore();
 	let calls = 0;
+	t.mock.method(globalThis, "fetch", async () => {
+		calls++;
+		return new Response("{}", { status: 401 });
+	});
 	const raw = new AntigravityAdapter({
+		...adapterDefaults,
 		models: [],
 		discovery: true,
 		streamIdleTimeoutMs: 1000,
 		tokens,
 		catalogStore: store,
-		fetchFn: async () => {
-			calls++;
-			return new Response("{}", { status: 401 });
-		},
 	});
 	await raw.listOwnModels("antigravity", "a");
 	for (let i = 0; i < 100 && (await store.load()) !== undefined; i++) {

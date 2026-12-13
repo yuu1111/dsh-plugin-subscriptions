@@ -4,10 +4,8 @@ import type { StreamChunk } from "@deepseek-ai/dsh-llm";
 import { BlockAssembler, LlmError } from "@deepseek-ai/dsh-llm";
 import { CopilotResponsesItemNormalizer } from "../../../src/providers/copilot/responses-normalizer.js";
 import type { ResponsesStreamEvent } from "../../../src/translate/openai/responses-events.js";
-import {
-	ResponsesStreamTranslator,
-	streamResponses,
-} from "../../../src/translate/openai/responses-stream.js";
+import { streamResponses } from "../../../src/translate/openai/responses-stream.js";
+import { noop } from "../../support/noop.js";
 
 type Item = NonNullable<ResponsesStreamEvent["item"]>;
 
@@ -53,9 +51,8 @@ const delta = (text: string): ResponsesStreamEvent => ({
 	delta: text,
 });
 
-function drain(events: ResponsesStreamEvent[]): StreamChunk[] {
-	const translator = new ResponsesStreamTranslator();
-	return events.flatMap((event) => translator.push(event));
+function drain(events: ResponsesStreamEvent[]) {
+	return Array.fromAsync(streamResponses(sse(events), noop));
 }
 
 function assemble(chunks: StreamChunk[]) {
@@ -90,8 +87,12 @@ for (const [name, prefix] of Object.entries({
 	"done-only empty text": [],
 	"equivalent empty delta": [delta("")],
 })) {
-	void test(`Responses silent completion: ${name}`, () => {
-		const chunks = drain([...prefix, done(message()), completed([message()])]);
+	void test(`Responses silent completion: ${name}`, async () => {
+		const chunks = await drain([
+			...prefix,
+			done(message()),
+			completed([message()]),
+		]);
 		assert.deepEqual(assemble(chunks).blocks(), [{ type: "text", text: "" }]);
 		assert.deepEqual(chunks.at(-1), {
 			type: "finish",
@@ -123,23 +124,23 @@ const malformed: Record<string, Item[]> = {
 	"reasoning metadata": [{ type: "reasoning", id: "reason", summary: [] }],
 };
 for (const [name, items] of Object.entries(malformed)) {
-	void test(`Responses missing output remains error: ${name}`, () => {
+	void test(`Responses missing output remains error: ${name}`, async () => {
 		assertError(
-			drain([...items.map(done), completed(items)]),
+			await drain([...items.map(done), completed(items)]),
 			"EMPTY_RESPONSE",
 		);
 	});
 }
 
-void test("Responses terminal-only text recovery remains outside this fix", () => {
+void test("Responses terminal-only text recovery remains outside this fix", async () => {
 	for (const text of ["", "OK"]) {
-		assertError(drain([completed([message(text)])]), "EMPTY_RESPONSE");
+		assertError(await drain([completed([message(text)])]), "EMPTY_RESPONSE");
 	}
 });
 
-void test("Responses streamed and done-only nonempty messages do not change", () => {
+void test("Responses streamed and done-only nonempty messages do not change", async () => {
 	for (const prefix of [[], [delta("OK")]]) {
-		const chunks = drain([
+		const chunks = await drain([
 			...prefix,
 			done(message("OK")),
 			completed([message("OK")]),
@@ -215,14 +216,14 @@ for (const [name, events] of Object.entries({
 		completed(),
 	],
 })) {
-	void test(`Responses rejects unassembled calls: ${name}`, () => {
-		assertError(drain(events), "MALFORMED_RESPONSE");
+	void test(`Responses rejects unassembled calls: ${name}`, async () => {
+		assertError(await drain(events), "MALFORMED_RESPONSE");
 	});
 }
 
-void test("Responses represented and closed tool calls are preserved once", () => {
+void test("Responses represented and closed tool calls are preserved once", async () => {
 	const item = call();
-	const chunks = drain([
+	const chunks = await drain([
 		added(item),
 		done(item),
 		done(message()),
@@ -237,7 +238,9 @@ void test("Responses represented and closed tool calls are preserved once", () =
 });
 
 void test("Responses uses stable call IDs through the real Copilot normalizer", async () => {
-	const normalizer = new CopilotResponsesItemNormalizer();
+	const normalizer = new CopilotResponsesItemNormalizer(() =>
+		assert.fail("unexpected reasoning capture"),
+	);
 	const chunks: StreamChunk[] = [];
 	const events = [
 		{ ...added(call("call-1", "raw-a")), output_index: 0 },
@@ -253,7 +256,7 @@ void test("Responses uses stable call IDs through the real Copilot normalizer", 
 			message("", "raw-terminal-message"),
 		]),
 	];
-	for await (const chunk of streamResponses(sse(events), undefined, (e) =>
+	for await (const chunk of streamResponses(sse(events), noop, (e) =>
 		normalizer.push(e),
 	)) {
 		chunks.push(chunk);
@@ -271,6 +274,7 @@ void test("Responses explicit silent SSE completes once without extra chunks", a
 	const chunks: StreamChunk[] = [];
 	for await (const chunk of streamResponses(
 		sse([done(message()), completed([message()]), delta("late")]),
+		noop,
 	)) {
 		chunks.push(chunk);
 	}
@@ -282,7 +286,7 @@ void test("Responses explicit silent SSE completes once without extra chunks", a
 void test("Responses silent item still requires completed SSE event", async () => {
 	await assert.rejects(
 		async () => {
-			for await (const _ of streamResponses(sse([done(message())]))) {
+			for await (const _ of streamResponses(sse([done(message())]), noop)) {
 				/* drain */
 			}
 		},
@@ -291,13 +295,13 @@ void test("Responses silent item still requires completed SSE event", async () =
 	);
 });
 
-void test("Responses failed and incomplete remain failures after silent item", () => {
+void test("Responses failed and incomplete remain failures after silent item", async () => {
 	for (const type of ["response.failed", "response.incomplete"]) {
-		const translator = new ResponsesStreamTranslator();
-		translator.push(done(message()));
-		assert.throws(
-			() =>
-				translator.push({ type, response: { error: { message: "failure" } } }),
+		await assert.rejects(
+			drain([
+				done(message()),
+				{ type, response: { error: { message: "failure" } } },
+			]),
 			/failure/,
 		);
 	}

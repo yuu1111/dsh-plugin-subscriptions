@@ -15,6 +15,7 @@ interface Locator extends Queries {
 	click(): Promise<void>;
 	check(): Promise<void>;
 	uncheck(): Promise<void>;
+	isChecked(): Promise<boolean>;
 	selectOption(value: string): Promise<string[]>;
 	count(): Promise<number>;
 	allTextContents(): Promise<string[]>;
@@ -197,19 +198,19 @@ try {
 	await page
 		.getByRole("region", { name: "Gemini Models", exact: true })
 		.waitFor();
-	assert.equal(await page.getByRole("progressbar").count(), 5);
-	assert.equal(
-		await page
-			.getByRole("region", { name: "Claude and GPT models", exact: true })
-			.count(),
-		1,
-	);
-	assert.equal(
-		await page
-			.getByRole("region", { name: "Gemini 4 Argon", exact: true })
-			.count(),
-		1,
-	);
+	const assertSharedQuotas = async () => {
+		assert.equal(await page.getByRole("progressbar").count(), 5);
+		for (const [name, count] of [
+			["Gemini Models", 2],
+			["Claude and GPT models", 2],
+			["Gemini 4 Argon", 1],
+		] as const) {
+			const region = page.getByRole("region", { name, exact: true });
+			assert.equal(await region.count(), 1, name);
+			assert.equal(await region.getByRole("progressbar").count(), count, name);
+		}
+	};
+	await assertSharedQuotas();
 	assert.equal(await page.getByText("1% used", { exact: true }).count(), 2);
 	assert.equal(await page.getByText("0% used", { exact: true }).count(), 2);
 	assert.equal(await page.getByText("33% used", { exact: true }).count(), 1);
@@ -250,29 +251,28 @@ try {
 		await grouped.screenshot({ path: process.env.QUOTA_SCREENSHOT });
 	}
 	await open();
-	await dialog
-		.getByRole("checkbox", { name: "Gemini Flash", exact: true })
-		.uncheck();
+	const gemini = dialog.getByRole("checkbox", {
+		name: "Gemini Flash",
+		exact: true,
+	});
+	const claude = dialog.getByRole("checkbox", {
+		name: "Claude Sonnet",
+		exact: true,
+	});
+	assert.equal(await gemini.isChecked(), true);
+	await gemini.uncheck();
 	await save();
-	await page
-		.getByRole("region", { name: "Gemini Models", exact: true })
-		.waitFor({ state: "hidden" });
+	await assertSharedQuotas();
 	assert.equal(
-		await page
-			.getByRole("region", { name: "Gemini 4 Argon", exact: true })
-			.count(),
-		0,
+		await page.evaluate(() => document.documentElement.dataset.usageCalls),
+		"1",
 	);
-	assert.equal(await page.getByRole("progressbar").count(), 2);
-	assert.equal(
-		await page
-			.getByRole("region", { name: "Claude and GPT models", exact: true })
-			.count(),
-		1,
-	);
+	await open();
+	assert.equal(await gemini.isChecked(), false);
+	assert.equal(await claude.isChecked(), true);
 	assert.deepEqual(errors, []);
 	console.log(
-		"PASS: provider-defined quota groups, five remaining indicators, narrow layout and immediate visibility updates",
+		"PASS: provider-defined quota groups, five remaining indicators, narrow layout and saved model selection without hiding shared quotas",
 	);
 } finally {
 	await browser.close();

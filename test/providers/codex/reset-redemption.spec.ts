@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { noop } from "../../../src/core/noop.js";
 import type { ProviderUsage } from "../../../src/core/usage-types.js";
 import { ResetRedemption } from "../../../src/providers/codex/reset-redemption.js";
 import { consumeCodexResetCredit } from "../../../src/providers/codex/usage.js";
+import { noop } from "../../support/noop.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
 function usage(percent = 90): ProviderUsage {
@@ -30,6 +30,7 @@ void test("manual reset blocks low/missing usage and selects earliest expiry", a
 			calls.push(id);
 		},
 		noop,
+		noop,
 	);
 	await assert.rejects(service.prepare("a", signal), /80%/);
 	snapshot = usage();
@@ -53,6 +54,7 @@ void test("manual reset rechecks usage, binds account and parks uncertain submis
 			calls++;
 			throw new Error("timeout");
 		},
+		noop,
 		noop,
 	);
 	let confirmation = await service.prepare("a", signal);
@@ -83,6 +85,7 @@ void test("expired confirmation and removed credit never submit a reset", async 
 			calls++;
 		},
 		noop,
+		noop,
 	);
 	t.mock.timers.enable({ apis: ["Date"], now: 1000 });
 	snapshot = usage();
@@ -99,7 +102,9 @@ void test("expired confirmation and removed credit never submit a reset", async 
 	assert.equal(calls, 0);
 });
 
-void test("in-flight redemption blocks another confirmation and invalidates usage once", async () => {
+void test("in-flight redemption blocks another confirmation and invalidates usage once", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+	const redeemed: [string, number][] = [];
 	let release!: () => void;
 	const pending = new Promise<void>((resolve) => {
 		release = resolve;
@@ -115,6 +120,9 @@ void test("in-flight redemption blocks another confirmation and invalidates usag
 		() => {
 			invalidations++;
 		},
+		(account, at) => {
+			redeemed.push([account, at]);
+		},
 	);
 	const confirmation = await service.prepare("a", signal);
 	const redemption = service.redeem("a", confirmation.ticket, signal);
@@ -123,8 +131,11 @@ void test("in-flight redemption blocks another confirmation and invalidates usag
 		service.redeem("a", confirmation.ticket, signal),
 		/expired/,
 	);
+	assert.deepEqual(redeemed, []);
+	t.mock.timers.tick(100);
 	release();
 	await redemption;
+	assert.deepEqual(redeemed, [["a", 1100]]);
 	assert.equal(calls, 1);
 	assert.equal(invalidations, 1);
 });

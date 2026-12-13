@@ -13,16 +13,16 @@ export interface GrokAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<GrokSession>;
-	pool?: () => PoolAdapter | undefined;
+	pool: () => PoolAdapter | undefined;
 	discovery: boolean;
-	onWarn?: (message: string) => void;
-	resolveAttachments?: () => AttachmentStore | undefined;
-	catalogStore?: CatalogPersistence;
-	onCatalogChanged?: () => void;
-	accountCatalogStore?: (account: string) => CatalogPersistence;
+	onWarn: (message: string) => void;
+	resolveAttachments: () => AttachmentStore | undefined;
+	catalogStore: CatalogPersistence;
+	onCatalogChanged: () => void;
+	accountCatalogStore: (account: string) => CatalogPersistence;
 
-	defaultEffortOf?: (model: string) => string | undefined;
+	defaultEffortOf: (model: string) => string | undefined;
 
-	contextWindowOf?: (model: string) => number | undefined;
-	rateLimit?: RateLimitWait;
+	contextWindowOf: (model: string) => number | undefined;
+	rateLimit: RateLimitWait;
 }

@@ -98,7 +98,7 @@ function discoverChatModels(
  */
 export async function fetchGrokModels(
 	session: GrokSession,
-	onWarn?: (message: string) => void,
+	onWarn: (message: string) => void,
 	previous?: readonly DiscoveredModel[],
 	signal?: AbortSignal,
 ): Promise<DiscoveredModel[]> {
@@ -119,7 +119,7 @@ export async function fetchGrokModels(
 			if (isDiscoveryAborted(error, signal)) {
 				throw error;
 			}
-			onWarn?.(
+			onWarn(
 				previousById === undefined
 					? `grok CLI catalog fetch failed; reasoning efforts are unavailable (${errorChain(error)})`
 					: `grok CLI catalog fetch failed; keeping last-known reasoning efforts (${errorChain(error)})`,

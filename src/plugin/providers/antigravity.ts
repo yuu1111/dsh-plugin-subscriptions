@@ -2,7 +2,6 @@ import type {
 	AntigravitySession,
 	StoredSession,
 } from "../../auth/session-types.js";
-import { proxiedFetch } from "../../core/http.js";
 import { AntigravityAdapter } from "../../providers/antigravity/adapter.js";
 import {
 	ANTIGRAVITY_PREEMPT_MS,
@@ -64,7 +63,6 @@ export function createAntigravityProvider(runtime: Runtime): void {
 		fetchAntigravityUsage(
 			await tokens.session(account),
 			config.antigravity,
-			proxiedFetch,
 			signal,
 		);
 	const adapter = new AntigravityAdapter({

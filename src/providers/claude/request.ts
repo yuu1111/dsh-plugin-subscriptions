@@ -58,7 +58,7 @@ export const CLAUDE_THINKING_BINDING_BETA =
  * @param model - モデル ID
  * @returns プレフィックスを検査するなら true
  */
-export function checksThinkingPrefix(model: string): boolean {
+function checksThinkingPrefix(model: string): boolean {
 	const match = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(model);
 	if (match === null) {
 		return false;
@@ -87,7 +87,7 @@ export function checksThinkingPrefix(model: string): boolean {
  * @param thinking - モデルが受け付ける thinking パラメーター（対応している場合）
  * @returns 送信するパラメーター
  */
-export function withThinkingBinding(
+function withThinkingBinding(
 	model: string,
 	thinking: Record<string, unknown> | undefined,
 ): Record<string, unknown> | undefined {

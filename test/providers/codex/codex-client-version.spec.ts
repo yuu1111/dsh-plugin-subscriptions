@@ -1,25 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-	CODEX_VERSION_URL,
-	CodexClientVersionCache,
-} from "../../../src/providers/codex/client-version.js";
+import { CodexClientVersionCache } from "../../../src/providers/codex/client-version.js";
 import { CODEX_CLIENT_VERSION } from "../../../src/providers/codex/constants.js";
 
 void test("Codex version lookup deduplicates, caches and refreshes public metadata without credentials", async (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 1000 });
-	let calls = 0;
 	const cache = new CodexClientVersionCache();
-	t.mock.method(
-		globalThis,
-		"fetch",
-		async (url: RequestInfo | URL, init?: RequestInit) => {
-			assert.equal(url, CODEX_VERSION_URL);
-			assert.deepEqual(init?.headers, { accept: "application/json" });
-			assert.equal(init?.redirect, "error");
-			calls++;
-			return Response.json({ version: "0.155.0" });
-		},
+	const registry = t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ version: "0.155.0" }),
 	);
 	assert.deepEqual(await Promise.all([cache.resolve(), cache.resolve()]), [
 		"0.155.0",
@@ -27,16 +15,23 @@ void test("Codex version lookup deduplicates, caches and refreshes public metada
 	]);
 	assert.deepEqual(cache.current(), { version: "0.155.0", source: "npm" });
 	await cache.resolve();
-	assert.equal(calls, 1);
+	assert.equal(registry.mock.callCount(), 1);
 	t.mock.timers.tick(6 * 60 * 60_000 - 1);
 	await cache.resolve();
-	assert.equal(calls, 1);
+	assert.equal(registry.mock.callCount(), 1);
 	t.mock.timers.tick(1);
 	await cache.resolve();
-	assert.equal(calls, 2);
+	assert.equal(registry.mock.callCount(), 2);
 	cache.invalidate();
 	await cache.resolve();
-	assert.equal(calls, 3);
+	assert.equal(registry.mock.callCount(), 3);
+	for (const {
+		arguments: [url, init],
+	} of registry.mock.calls) {
+		assert.equal(url, "https://registry.npmjs.org/@openai%2fcodex/latest");
+		assert.deepEqual(init?.headers, { accept: "application/json" });
+		assert.equal(init?.redirect, "error");
+	}
 });
 
 void test("Codex version lookup rejects invalid, prerelease and regressed versions with retry cooldown", async (t) => {

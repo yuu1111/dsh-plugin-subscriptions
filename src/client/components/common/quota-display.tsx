@@ -30,20 +30,15 @@ export function quotaPercent(
 /**
  * 報告されたクレジット残高を桁区切りで表示し、通貨換算は行わない
  *
- * @param value - 報告されたクレジット残高
+ * @param amount - 報告されたクレジット残高
  * @returns 桁区切りした文字列
  */
-export function formatCreditBalance(value: string): string {
-	const amount = Number(value);
-	if (!Number.isFinite(amount)) {
-		return value;
-	}
-	const negative = amount < 0;
-	const [whole = "", fraction = ""] = Math.abs(amount).toFixed(2).split(".");
+function formatCreditBalance(amount: number): string {
+	const [whole = "", fraction = ""] = amount.toFixed(2).split(".");
 	const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-	const text =
-		fraction === "00" ? grouped : `${grouped}.${fraction.replace(/0$/, "")}`;
-	return negative ? `-${text}` : text;
+	return fraction === "00"
+		? grouped
+		: `${grouped}.${fraction.replace(/0$/, "")}`;
 }
 
 /**
@@ -69,7 +64,7 @@ export function creditBalanceText(
 	if (credits.balance !== undefined) {
 		const amount = Number(credits.balance);
 		return Number.isFinite(amount) && amount > 0
-			? t("creditsBalance", { balance: formatCreditBalance(credits.balance) })
+			? t("creditsBalance", { balance: formatCreditBalance(amount) })
 			: undefined;
 	}
 	return credits.hasCredits ? t("creditsAvailableUnknown") : undefined;
@@ -94,21 +89,6 @@ export function quotaText(
 		: t(mode === "remaining" ? "quotaRemainingPercent" : "quotaUsedPercent", {
 				percent,
 			});
-}
-
-/**
- * クォータのスナップショットが古いかどうかを判定する
- *
- * @param usage - プロバイダーの使用状況
- * @param now - 現在のエポックミリ秒
- * @returns 古ければ true
- */
-export function quotaIsStale(usage: ProviderUsage, now = Date.now()): boolean {
-	return (
-		usage.stale === true ||
-		usage.refreshFailed === true ||
-		(validTimestamp(usage.staleAt) && now >= usage.staleAt)
-	);
 }
 
 /**
@@ -168,11 +148,11 @@ function validTimestamp(value: unknown): value is number {
  * @param now - 現在のエポックミリ秒
  * @returns 鮮度の表示文字列
  */
-export function usageFreshnessText(
+function usageFreshnessText(
 	usage: ProviderUsage | undefined,
 	failed: boolean,
 	t: Translate,
-	now = Date.now(),
+	now: number,
 ): string {
 	const unavailable = quotaUnavailableText(usage, failed, t);
 	if (unavailable !== undefined) {
@@ -229,7 +209,10 @@ function freshnessWarningText(
 	if (failed || snapshot.refreshFailed) {
 		return t("quotaRefreshFailed");
 	}
-	return quotaIsStale(snapshot, now) ? t("quotaStale") : undefined;
+	return snapshot.stale === true ||
+		(validTimestamp(snapshot.staleAt) && now >= snapshot.staleAt)
+		? t("quotaStale")
+		: undefined;
 }
 
 /**

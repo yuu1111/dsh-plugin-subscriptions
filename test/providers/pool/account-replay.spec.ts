@@ -8,17 +8,17 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 import { LlmAdapter, LlmRuntime, MessageId } from "@deepseek-ai/dsh-llm";
 import { accountModelId } from "../../../src/core/account-model-id.js";
-import { noop } from "../../../src/core/noop.js";
 import { AccountPreferencesAdapter } from "../../../src/providers/pool/account-preferences.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import { poolKey } from "../../../src/providers/pool/family.js";
 import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
-import { AntigravityStreamTranslator } from "../../../src/translate/antigravity/stream.js";
+import { streamAntigravity } from "../../../src/translate/antigravity/stream.js";
 import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { accountHome } from "../../support/accounts.js";
+import { noop } from "../../support/noop.js";
 
 for (const mode of ["independent", "pool"] as const) {
 	void test(`${mode} routes retain signed replay only for the originating account and model`, async () => {
@@ -54,8 +54,7 @@ for (const mode of ["independent", "pool"] as const) {
 					await resolveImages(options.messages, undefined),
 					options.model,
 				);
-				const translator = new AntigravityStreamTranslator();
-				yield* await translator.push({
+				const frame = {
 					response: {
 						candidates: [
 							{
@@ -73,7 +72,11 @@ for (const mode of ["independent", "pool"] as const) {
 							},
 						],
 					},
-				});
+				};
+				yield* streamAntigravity(
+					new Blob([`data: ${JSON.stringify(frame)}\n\n`]).stream(),
+					noop,
+				);
 			}
 		}
 
@@ -87,12 +90,14 @@ for (const mode of ["independent", "pool"] as const) {
 		});
 		let member = "a";
 		const pool = new PoolAdapter({
+			onRequestEnd: noop,
 			adapters: { antigravity: raw },
 			health: new PoolHealthRegistry(),
 			usage: new PoolUsageTracker(() => undefined),
 			strategy: "priority",
 			switchMargin: 2,
 			defaultAccount: async () => "a",
+			resolveAccount: async (_provider, account) => account,
 			families: async () =>
 				new Map([
 					[
@@ -104,6 +109,8 @@ for (const mode of ["independent", "pool"] as const) {
 			onWarn: noop,
 		});
 		const route = new AccountPreferencesAdapter({
+			onRequestEnd: noop,
+			enabled: () => true,
 			provider: "antigravity",
 			adapter: raw,
 			settings,

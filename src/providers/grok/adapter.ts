@@ -13,12 +13,11 @@ import {
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
 import type { GrokSession } from "../../auth/session-types.js";
-import { DISCOVERY_TIMEOUT_MS, idleWatchdog } from "../../core/async.js";
+import { idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import {
-	DEFAULT_RATE_LIMIT_WAIT,
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
@@ -134,7 +133,7 @@ export class GrokAdapter extends LlmAdapter {
 	override providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
-			this.options.rateLimit ?? DEFAULT_RATE_LIMIT_WAIT,
+			this.options.rateLimit,
 			`grok: provider "${provider}" retryPolicy`,
 		);
 	}
@@ -152,7 +151,7 @@ export class GrokAdapter extends LlmAdapter {
 		provider: string,
 	): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (pool === undefined) {
 			return own;
 		}
@@ -178,10 +177,7 @@ export class GrokAdapter extends LlmAdapter {
 				accounts,
 				(key, accountSignal) =>
 					this.listOwnModels(provider, key, accountSignal, preferCached),
-				{
-					timeoutMs: DISCOVERY_TIMEOUT_MS,
-					...(signal === undefined ? {} : { signal }),
-				},
+				signal,
 			);
 		}
 		if (!(await this.options.tokens.hasSession(account))) {
@@ -211,7 +207,7 @@ export class GrokAdapter extends LlmAdapter {
 			if (isMissingOrInvalidCredential(error)) {
 				return [];
 			}
-			this.options.onWarn?.(
+			this.options.onWarn(
 				`grok model discovery failed; using the built-in catalog (${errorChain(error)})`,
 			);
 			return this.staticModels(provider);
@@ -250,7 +246,7 @@ export class GrokAdapter extends LlmAdapter {
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(provider as ProviderId, model))
@@ -269,7 +265,7 @@ export class GrokAdapter extends LlmAdapter {
 		const configured = this.options.models.find((entry) => entry.id === model);
 		const bounds = grokContextBounds(discovered, configured);
 		const reasoning = mergeReasoning(
-			this.options.defaultEffortOf?.(model),
+			this.options.defaultEffortOf(model),
 			discovered?.reasoning,
 		);
 		return {
@@ -282,7 +278,7 @@ export class GrokAdapter extends LlmAdapter {
 			inputModalities: configured?.inputModalities ?? grokModalities(model),
 			context: {
 				contextWindow: Math.min(
-					this.options.contextWindowOf?.(model) ?? bounds.default,
+					this.options.contextWindowOf(model) ?? bounds.default,
 					bounds.max,
 				),
 			},
@@ -292,7 +288,7 @@ export class GrokAdapter extends LlmAdapter {
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool?.();
+		const pool = this.options.pool();
 		if (
 			pool !== undefined &&
 			(await pool.owns(options.provider as ProviderId, options.model))
@@ -328,9 +324,7 @@ export class GrokAdapter extends LlmAdapter {
 			if (!response.ok) {
 				throw await httpLlmError(response, "grok API", {
 					rateLimitReset: grokRateLimitReset,
-					...(this.options.onWarn === undefined
-						? {}
-						: { onWarn: this.options.onWarn }),
+					onWarn: this.options.onWarn,
 				});
 			}
 			if (response.body === null) {
@@ -356,7 +350,7 @@ export class GrokAdapter extends LlmAdapter {
 	): Promise<Response> {
 		const messages = await resolveImages(
 			options.messages,
-			this.options.resolveAttachments?.(),
+			this.options.resolveAttachments(),
 			signal,
 		);
 		const body = grokRequestBody(

@@ -1,22 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
-import { registerAuthRpc } from "../../src/auth/rpc.js";
 import { defined } from "../../src/core/defined.js";
+import * as plugin from "../../src/index.js";
+import type { UsageDashboardResponse } from "../../src/usage/dashboard/dashboard-types.js";
 import { buildUsageDashboard } from "../../src/usage/dashboard/usage-dashboard.js";
-import { UsageService } from "../../src/usage/service.js";
 import { summarizeStored } from "../../src/usage/store/service-files.js";
 import { WindowStore } from "../../src/usage/store/window-store.js";
-import { createUsageHistoryController } from "../../src/usage/usage-rpc.js";
 import type {
 	TokenCounts,
 	WindowUsageEntry,
 } from "../../src/usage/windows/window-types.js";
 import { createFakeConnection } from "../support/fake-connection.js";
-import { noopAsync } from "../support/noop.js";
+import { noop } from "../support/noop.js";
+import { usageHome } from "./usage-home.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const HOUR_MS = 60 * 60_000;
@@ -390,16 +387,15 @@ void test("range filtering (7d/30d/90d/all), 182-day heatmap, and provider/accou
 });
 
 void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard & clearUsageHistory(all)", async (t: TestContext) => {
-	const dir = await mkdtemp(join(tmpdir(), "usage-dashboard-rpc-"));
+	await usageHome(t, async () => {
+		await runtime?.dispose();
+		await store.dispose();
+	});
 	let clock = NOW - DAY_MS;
 	t.mock.method(Date, "now", () => clock);
-	const store = new WindowStore({ dir });
-	const service = new UsageService({ store });
-	t.after(async () => {
-		service.dispose();
-		await store.dispose();
-		await rm(dir, { recursive: true, force: true });
-	});
+	const store = new WindowStore({ onWarn: noop });
+	let runtime: ReturnType<Context["plugin"]> | undefined;
+
 	await store.ready;
 
 	store.observe(
@@ -468,42 +464,16 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 		finishedAt: clock + 2000,
 		chunk: { type: "usage", usage: { inputTokens: 400, outputTokens: 100 } },
 	});
-	await store.flush();
+	await store.dispose();
 
 	clock = NOW;
-	const controller = createUsageHistoryController(service, async (provider) =>
-		provider === "codex" ? [{ key: "acct-a", label: "a@example.com" }] : [],
-	);
-
 	const ctx = new Context();
+	ctx.provide("llm", {
+		registerAdapter: () => Object.assign(noop, { replace: noop }),
+	});
 	const fake = createFakeConnection();
 	ctx.provide("connection", fake.connection);
-	registerAuthRpc(
-		ctx,
-		{
-			status: async () => ({ busy: false, accounts: [] }),
-			login: async () => ({ authorizeUrl: "https://example.invalid" }),
-			manual: noopAsync,
-			cancel: noopAsync,
-			logout: noopAsync,
-			setDefault: noopAsync,
-			usage: async () => ({ supported: false }),
-			readImage: async () => {
-				throw new Error("unused");
-			},
-			readVideo: async () => {
-				throw new Error("unused");
-			},
-		},
-		{
-			speed: async () => ({ tier: "standard", fastModels: [] }),
-			setSpeed: noopAsync,
-		},
-		undefined,
-		undefined,
-		undefined,
-		controller,
-	);
+	runtime = ctx.plugin(plugin, { providers: ["codex"] });
 	await t.waitFor(() => assert.ok(fake.registered()));
 	const signal = new AbortController().signal;
 
@@ -532,9 +502,7 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	if (!okDash.ok) {
 		return;
 	}
-	const dash = okDash.value as Awaited<
-		ReturnType<typeof controller.usageDashboard>
-	>;
+	const dash = okDash.value as UsageDashboardResponse;
 	assert.equal(dash.summary.totalTokens, 1600);
 	assert.equal(dash.summary.reasoningTokens, 50);
 	assert.equal(dash.clearInfo.codex.accounts, 1);
@@ -570,11 +538,10 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	);
 	assert.equal(afterCodexClear.ok, true);
 	if (afterCodexClear.ok) {
-		const codexDash = afterCodexClear.value as Awaited<
-			ReturnType<typeof controller.usageDashboard>
-		>;
+		const codexDash = afterCodexClear.value as UsageDashboardResponse;
 		assert.equal(codexDash.summary.totalTokens, 0);
 		assert.equal(codexDash.cleared, true);
+		assert.equal(codexDash.clearInfo.claude.accounts, 1);
 	}
 
 	const clearAll = await fake.handler(
@@ -587,9 +554,7 @@ void test("end-to-end UsageService + UsageHistoryController + RPC usageDashboard
 	const afterAllClear = await fake.handler("usageDashboard", {}, signal);
 	assert.equal(afterAllClear.ok, true);
 	if (afterAllClear.ok) {
-		const allDash = afterAllClear.value as Awaited<
-			ReturnType<typeof controller.usageDashboard>
-		>;
+		const allDash = afterAllClear.value as UsageDashboardResponse;
 		assert.equal(allDash.summary.totalTokens, 0);
 		assert.equal(allDash.cleared, true);
 		assert.equal(allDash.activeWindows.length, 0);

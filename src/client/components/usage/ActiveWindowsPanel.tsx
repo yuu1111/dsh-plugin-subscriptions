@@ -26,26 +26,16 @@ import { CycleTooltip } from "./CycleTooltip.js";
 interface Props {
 	windows: readonly DashboardActiveWindow[];
 	now?: number;
-	initialKind?: CycleKindFilter;
-	initialSelectedId?: string;
 	t: Translate;
 }
 
 /**
  * クォータサイクルを SVG のみで描く 2 軸の複合チャート
  */
-export function ActiveWindowsPanel({
-	windows,
-	now = Date.now(),
-	initialKind = "all",
-	initialSelectedId,
-	t,
-}: Props) {
-	const [kindFilter, setKindFilter] = useState<CycleKindFilter>(initialKind);
+export function ActiveWindowsPanel({ windows, now = Date.now(), t }: Props) {
+	const [kindFilter, setKindFilter] = useState<CycleKindFilter>("all");
 	const [hoveredIdx, setHoveredIdx] = useState<number | undefined>(undefined);
-	const [selectedId, setSelectedId] = useState<string | undefined>(
-		initialSelectedId,
-	);
+	const [selectedId, setSelectedId] = useState<string>();
 
 	const kindCounts = useMemo(() => countWindowKinds(windows), [windows]);
 

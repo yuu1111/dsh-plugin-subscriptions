@@ -1,20 +1,32 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import fs, { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { defined } from "../../src/core/defined.js";
 import { parseClosed } from "../../src/usage/store/closed-lines.js";
 import { parseOpenFile } from "../../src/usage/store/schema-parse.js";
-import { nodeUsageFileSystem } from "../../src/usage/store/usage-files.js";
 import { WindowStore } from "../../src/usage/store/window-store.js";
 import type { WindowUsageEntry } from "../../src/usage/windows/window-types.js";
+import { noop } from "../support/noop.js";
+import { usageHome } from "./usage-home.js";
 
 const t0 = Date.UTC(2026, 0, 1, 22);
 const hour = 3_600_000;
 const model = "gpt-test";
 const account = "fixture-account";
 const provider = "codex";
+
+class TestWindowStore extends WindowStore {
+	override flush(): Promise<void> {
+		return super.flush();
+	}
+
+	tickSave(t: TestContext): Promise<void> {
+		t.mock.timers.tick(5_000);
+		return this.queue;
+	}
+}
 
 function observe(store: WindowStore, at: number, resetsAt: number): void {
 	store.observe(
@@ -40,25 +52,52 @@ function record(store: WindowStore, at: number, inputTokens: number): void {
 	});
 }
 
+async function failOpenRewrite(
+	t: TestContext,
+	path: string,
+	save: () => Promise<void>,
+) {
+	let failed = false;
+	const rename = fs.rename;
+	const failing = t.mock.method(
+		fs,
+		"rename",
+		async (...[from, to]: Parameters<typeof rename>) => {
+			if (to === path) {
+				failed = true;
+				throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+			}
+			await rename(from, to);
+		},
+	);
+	syncBuiltinESMExports();
+	try {
+		await save();
+	} finally {
+		failing.mock.restore();
+		syncBuiltinESMExports();
+	}
+	assert.ok(failed, "the open file rewrite hit the simulated disk failure");
+	assert.deepEqual(
+		(await readdir(dirname(path))).filter((name) => name.includes(".tmp-")),
+		[],
+	);
+}
+
 async function fixture(t: TestContext) {
-	const dir = await mkdtemp(join(tmpdir(), "usage-persistence-"));
 	const stores: WindowStore[] = [];
+	const dir = await usageHome(t, async () => {
+		for (const store of stores.reverse()) {
+			await store.dispose();
+		}
+	});
 	const openPath = join(dir, provider, "open.json");
 	const closedPath = join(dir, provider, "closed-2026.jsonl");
 	let now = t0;
 	t.mock.method(Date, "now", () => now);
 	t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
-	t.after(async () => {
-		try {
-			for (const store of stores.reverse()) {
-				await store.dispose();
-			}
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
-	});
-	async function open(): Promise<WindowStore> {
-		const store = new WindowStore({ dir });
+	async function open(): Promise<TestWindowStore> {
+		const store = new TestWindowStore({ onWarn: noop });
 		stores.push(store);
 		await store.ready;
 		assert.ok(store.tracker, "tracking is ready");
@@ -97,6 +136,24 @@ async function fixture(t: TestContext) {
 	};
 }
 
+void test("a peer lock protects unsaved counts through its expiry boundary", async (t) => {
+	const f = await fixture(t);
+	const store = await f.open();
+	observe(store, t0, t0 + 5 * hour);
+	record(store, t0 + 1, 42);
+	const lock = join(store.dir, "codex.lock");
+	const peer = JSON.stringify({ pid: 9999, at: t0, token: "peer" });
+	await writeFile(lock, peer);
+	f.setNow(t0 + 10_000);
+	await store.flush();
+	assert.equal(await readFile(lock, "utf8"), peer);
+	await assert.rejects(stat(f.openPath), { code: "ENOENT" });
+	f.setNow(t0 + 10_001);
+	await store.flush();
+	assert.equal((await f.openFile()).entries[0]?.models[model]?.inputTokens, 42);
+	await assert.rejects(stat(lock), { code: "ENOENT" });
+});
+
 void test("an open window retries a failed save without another request", async (t) => {
 	const f = await fixture(t);
 	const store = await f.open();
@@ -104,22 +161,16 @@ void test("an open window retries a failed save without another request", async 
 	record(store, t0 + 1, 100);
 	await store.flush();
 	record(store, t0 + 2, 10);
-	const failing = t.mock.method(nodeUsageFileSystem, "rename", async () => {
-		throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
-	});
-	await store.flush();
-	failing.mock.restore();
+	await failOpenRewrite(t, f.openPath, () => store.tickSave(t));
 	assert.equal(
 		(await f.openFile()).entries[0]?.models[model]?.inputTokens,
 		100,
 	);
-	t.mock.timers.tick(5_000);
-	await t.waitFor(async () => {
-		assert.equal(
-			(await f.openFile()).entries[0]?.models[model]?.inputTokens,
-			110,
-		);
-	});
+	await store.tickSave(t);
+	assert.equal(
+		(await f.openFile()).entries[0]?.models[model]?.inputTokens,
+		110,
+	);
 });
 
 for (const bCloses of [false, true]) {
@@ -136,20 +187,7 @@ for (const bCloses of [false, true]) {
 		const b = await f.open();
 		record(a, t0 + 2, 10);
 		observe(a, reset, reset + 5 * hour);
-		const rename = nodeUsageFileSystem.rename.bind(nodeUsageFileSystem);
-		const failing = t.mock.method(
-			nodeUsageFileSystem,
-			"rename",
-			async (from: string, to: string) => {
-				if (to === f.openPath) {
-					throw Object.assign(new Error("injected open rewrite failure"), {
-						code: "ENOSPC",
-					});
-				}
-				await rename(from, to);
-			},
-		);
-		await a.flush();
+		await failOpenRewrite(t, f.openPath, () => a.flush());
 		assert.equal(
 			(await f.openFile()).entries.find((entry) => entry.id === id)?.models[
 				model
@@ -162,7 +200,6 @@ for (const bCloses of [false, true]) {
 			110,
 		);
 
-		failing.mock.restore();
 		record(b, t0 + 3 * hour, 20);
 		if (bCloses) {
 			observe(b, reset, reset + 5 * hour);
@@ -269,6 +306,10 @@ void test("pending counts are allocated by actual UTC request day when sorted in
 	assert.equal(allocated?.days?.["2026-01-02"]?.[model]?.inputTokens, 20);
 	if (process.platform !== "win32") {
 		assert.equal((await stat(f.openPath)).mode & 0o777, 0o600);
+		assert.equal(
+			(await stat(join(store.dir, provider, "closed-2026.jsonl"))).mode & 0o777,
+			0o600,
+		);
 	}
 });
 

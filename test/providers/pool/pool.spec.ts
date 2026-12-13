@@ -8,7 +8,6 @@ import type {
 	StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import { LlmAdapter, LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
-import { noop } from "../../../src/core/noop.js";
 import { OAuthEndpointError } from "../../../src/core/oauth-error.js";
 import type { ProviderId } from "../../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../../src/core/usage-types.js";
@@ -18,7 +17,6 @@ import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import type {
 	PoolDefinition,
 	PoolMemberRef,
-	ProviderPoolSource,
 } from "../../../src/providers/pool/family.js";
 import {
 	buildAccountPools,
@@ -30,6 +28,7 @@ import {
 	PoolHealthRegistry,
 } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
+import { noop } from "../../support/noop.js";
 
 /**
  * 文字列を `GenerateOptions` の `sessionId` 型にする（ループが付与するセッション識別子）
@@ -91,8 +90,9 @@ for (const withUsage of [false, true]) {
 				yield* serveOk();
 			}
 		});
-		const { pool } = makePool({ codex: adapter });
+		const { pool, endedAccounts } = makePool({ codex: adapter });
 		const chunks = await collect(pool.stream(OPTIONS));
+		assert.deepEqual(endedAccounts, withUsage ? ["a1"] : []);
 		assert.deepEqual(adapter.accounts, ["a1", "a2"]);
 		assert.equal(chunks.at(-1)?.type, "finish");
 		assert.ok(
@@ -154,6 +154,7 @@ void test("pool canonicalizes legacy aliases before deduplication", async () => 
 			]),
 		tiers: {},
 		onWarn: noop,
+		onRequestEnd: noop,
 	});
 	await collect(pool.stream(OPTIONS));
 	assert.deepEqual(adapter.accounts, ["canonical"]);
@@ -182,7 +183,9 @@ void test("pool context intersects each account and each model, including same-p
 		strategy: "priority",
 		switchMargin: 2,
 		defaultAccount: async () => "large",
+		resolveAccount: async (_provider, account) => account,
 		onWarn: noop,
+		onRequestEnd: noop,
 		families: async () =>
 			new Map([
 				[
@@ -334,6 +337,7 @@ interface PoolHarness {
 	health: PoolHealthRegistry;
 	usage: PoolUsageTracker;
 	warnings: string[];
+	endedAccounts: string[];
 }
 
 function makePool(
@@ -354,13 +358,18 @@ function makePool(
 	const health = new PoolHealthRegistry();
 	const usage = new PoolUsageTracker(options.usage ?? (() => undefined));
 	const warnings: string[] = [];
+	const endedAccounts: string[] = [];
 	const pool = new PoolAdapter({
+		onRequestEnd: ({ account }) => {
+			endedAccounts.push(account);
+		},
 		adapters,
 		health,
 		usage,
 		strategy: options.strategy ?? "priority",
 		switchMargin: options.switchMargin ?? 2,
 		defaultAccount: () => Promise.resolve(options.defaultAccount ?? "a1"),
+		resolveAccount: async (_provider, account) => account,
 		families:
 			options.familiesFn ??
 			(() => Promise.resolve(options.families ?? freshAccounts())),
@@ -369,7 +378,7 @@ function makePool(
 			warnings.push(message);
 		},
 	});
-	return { pool, health, usage, warnings };
+	return { pool, health, usage, warnings, endedAccounts };
 }
 
 /**
@@ -379,7 +388,7 @@ function source(
 	provider: ProviderId,
 	ids: string[],
 	accounts: readonly string[] = ["a1"],
-): ProviderPoolSource {
+) {
 	const models = ids.map((id) => ({ provider, id, name: id }));
 	return { catalogs: accounts.map((account) => ({ account, models })) };
 }
@@ -481,33 +490,50 @@ void test("unionAccountCatalogs sits out an account that throws so siblings stil
 	);
 });
 
-void test("unionAccountCatalogs sits out an account that exceeds the timeout", async () => {
-	const started = Date.now();
-	const models = await unionAccountCatalogs(
+void test("unionAccountCatalogs propagates caller cancellation instead of returning a partial catalog", async () => {
+	const caller = new AbortController();
+	const reason = new Error("cancel discovery");
+	const pending = unionAccountCatalogs(
 		["plus", "max"],
-		(account, signal) => {
-			if (account === "plus") {
-				return Promise.resolve([
-					{ provider: "claude", id: "sonnet", name: "Sonnet" },
-				]);
+		async (account, signal) => {
+			if (account === "max") {
+				caller.abort(reason);
+				signal.throwIfAborted();
 			}
-			return new Promise<never>((_resolve, reject) => {
-				signal?.addEventListener(
-					"abort",
-					() => {
-						reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-					},
-					{ once: true },
-				);
-			});
+			return [{ provider: "claude", id: "sonnet", name: "Sonnet" }];
 		},
-		{ timeoutMs: 20 },
+		caller.signal,
 	);
+	await assert.rejects(pending, (error) => error === reason);
+});
+
+void test("unionAccountCatalogs stops waiting for a slow account after ten seconds", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	t.mock.method(AbortSignal, "timeout", (ms: number) => {
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), ms);
+		return controller.signal;
+	});
+	let slow: AbortSignal | undefined;
+	const pending = unionAccountCatalogs(["plus", "max"], (account, signal) => {
+		if (account === "plus") {
+			return Promise.resolve([
+				{ provider: "claude", id: "sonnet", name: "Sonnet" },
+			]);
+		}
+		slow = signal;
+		return new Promise<never>(noop);
+	});
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	assert.ok(slow);
+	t.mock.timers.tick(9_999);
+	assert.equal(slow.aborted, false);
+	t.mock.timers.tick(1);
+	assert.equal(slow.aborted, true);
 	assert.deepEqual(
-		models.map((model) => model.id),
+		(await pending).map((model) => model.id),
 		["sonnet"],
 	);
-	assert.ok(Date.now() - started < 500);
 });
 
 void test("buildAccountPools pools two accounts of one provider under the wire id", () => {
@@ -1433,22 +1459,24 @@ void test("stream: an exhausted pool throws RATE_LIMIT with the earliest recover
 void test("Codex stream overload preserves the reported seconds through pool exhaustion", async (t) => {
 	const now = Date.now();
 	t.mock.timers.enable({ apis: ["Date"], now });
-	const { ResponsesStreamTranslator } = await import(
+	const { streamResponses } = await import(
 		"../../../src/translate/openai/responses-stream.js"
 	);
+	const event = {
+		type: "response.failed",
+		response: {
+			error: {
+				code: "server_is_overloaded",
+				message: "busy",
+				headers: { "retry-after-ms": null, "retry-after": "120" },
+			},
+		},
+	};
 	const codex = new FakeAdapter(() =>
-		serveThrowing(() => {
-			new ResponsesStreamTranslator().push({
-				type: "response.failed",
-				response: {
-					error: {
-						code: "server_is_overloaded",
-						message: "busy",
-						headers: { "retry-after-ms": null, "retry-after": "120" },
-					},
-				},
-			});
-		}),
+		streamResponses(
+			new Blob([`data: ${JSON.stringify(event)}\n\n`]).stream(),
+			noop,
+		),
 	);
 	const { pool } = makePool({ codex });
 	for (const expected of [120000, 30000]) {

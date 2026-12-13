@@ -15,21 +15,21 @@ export interface ClaudeAdapterOptions {
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;
 	tokens: AccountTokenManager<ClaudeSession>;
-	pool?: () => PoolAdapter | undefined;
+	pool: () => PoolAdapter | undefined;
 	discovery: boolean;
-	onWarn?: (message: string) => void;
-	rateLimit?: RateLimitWait;
-	resolveAttachments?: () => AttachmentStore | undefined;
-	resolveHostPathMapper?: () => HostPathMapper | undefined;
-	catalogStore?: CatalogPersistence;
-	onCatalogChanged?: () => void;
-	accountCatalogStore?: (account: string) => CatalogPersistence;
+	onWarn: (message: string) => void;
+	rateLimit: RateLimitWait;
+	resolveAttachments: () => AttachmentStore | undefined;
+	resolveHostPathMapper: () => HostPathMapper | undefined;
+	catalogStore: CatalogPersistence;
+	onCatalogChanged: () => void;
+	accountCatalogStore: (account: string) => CatalogPersistence;
 
-	defaultEffortOf?: (model: string) => string | undefined;
-	resolveCliVersion?: () => Promise<string>;
-	promptCacheTtl?: PromptCacheTtl;
+	defaultEffortOf: (model: string) => string | undefined;
+	resolveCliVersion: () => Promise<string>;
+	promptCacheTtl: PromptCacheTtl;
 
-	promptCacheTtlOverride?: () => PromptCacheTtl | undefined;
+	promptCacheTtlOverride: () => PromptCacheTtl | undefined;
 
-	deferToolPatterns?: () => readonly string[];
+	deferToolPatterns: () => readonly string[];
 }

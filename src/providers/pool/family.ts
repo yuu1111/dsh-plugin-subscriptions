@@ -41,7 +41,7 @@ export interface AccountCatalog {
 /**
  * アカウントプールの集約に使う 1 プロバイダー分の情報
  */
-export interface ProviderPoolSource {
+interface ProviderPoolSource {
 	catalogs: readonly AccountCatalog[];
 }
 

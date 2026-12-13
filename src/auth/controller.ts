@@ -81,25 +81,21 @@ export class SubscriptionsAuthController implements AuthController {
 			account?: string,
 		) => void,
 		private readonly resolveAttachments: () => AttachmentStore | undefined,
-		private readonly usageFetchers: UsageFetchers = {},
-		private readonly poolUsage?: PoolUsageTracker,
+		private readonly usageFetchers: UsageFetchers,
+		private readonly poolUsage: PoolUsageTracker | undefined,
 		private readonly antigravityConfig: Config["antigravity"] = {},
 		private readonly clientVersions: Partial<
 			Record<ProviderId, () => Promise<CliVersion | undefined>>
-		> = {},
-		private readonly resetRedemption?: ResetRedemption,
-		private readonly onUsageForced?: (
+		>,
+		private readonly resetRedemption: ResetRedemption,
+		private readonly onUsageForced: (
 			provider: ProviderId,
 			account: string,
 		) => void,
-		private readonly providerEnabled: (provider: ProviderId) => boolean = () =>
-			true,
+		private readonly providerEnabled: (provider: ProviderId) => boolean,
 	) {}
 
 	prepareReset(account: string, signal: AbortSignal) {
-		if (!this.resetRedemption) {
-			throw new BadRequest("Reset redemption unavailable");
-		}
 		return this.resetRedemption.prepare(
 			account,
 			AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
@@ -111,9 +107,6 @@ export class SubscriptionsAuthController implements AuthController {
 		ticket: string,
 		signal: AbortSignal,
 	): Promise<void> {
-		if (!this.resetRedemption) {
-			throw new BadRequest("Reset redemption unavailable");
-		}
 		await this.resetRedemption.redeem(
 			account,
 			ticket,
@@ -131,7 +124,7 @@ export class SubscriptionsAuthController implements AuthController {
 			return Promise.resolve({ supported: false });
 		}
 		if (force) {
-			this.onUsageForced?.(provider, account);
+			this.onUsageForced(provider, account);
 		}
 		const fetcher = this.usageFetchers[provider];
 		if (fetcher === undefined) {
@@ -313,7 +306,7 @@ export class SubscriptionsAuthController implements AuthController {
 		}
 	}
 
-	protected exchange(
+	private exchange(
 		provider: ProviderId,
 		code: string,
 		attempt: OAuthAttempt,

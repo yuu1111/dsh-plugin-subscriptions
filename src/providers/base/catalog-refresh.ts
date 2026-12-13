@@ -1,9 +1,7 @@
-import { noop } from "../../core/noop.js";
-
 /**
  * モデルカタログは起動時に更新し、以後は前回の更新が終わってから 1 時間後に更新する
  */
-export const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
+const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
 
 /**
  * 更新が重複せず、停止できるループを開始する
@@ -16,7 +14,7 @@ export const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
  */
 export function startCatalogRefresh(
 	refresh: (signal: AbortSignal) => Promise<unknown>,
-	onError: (error: unknown) => void = noop,
+	onError: (error: unknown) => void,
 ): () => void {
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;

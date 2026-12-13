@@ -36,7 +36,7 @@ export interface CatalogPersistence {
  * 自動更新は起動時と 1 時間ごとのジョブが担当する
  *
  * `resolveModel` が使う {@link resolve} は、最後に取得できたカタログを返し、まだ一度も取得できていない場合に限り、取得を待つ
- * {@link CatalogPersistence} を指定すると、再起動後に前回の取得結果を復元し、以後も取得に成功するたびに保存する
+ * 再起動後に前回の取得結果を復元し、以後も取得に成功するたびに保存する
  * トークンを強制更新しても再び 401 が返る場合は、{@link invalidate} を呼び出す必要がある
  */
 export class ModelCatalogCache {
@@ -47,11 +47,11 @@ export class ModelCatalogCache {
 	private generation = 0;
 
 	constructor(
-		private readonly persistence?: CatalogPersistence,
-		private readonly onChanged?: () => void,
+		private readonly persistence: CatalogPersistence,
+		private readonly onChanged: () => void,
 	) {}
 
-	cached(): readonly DiscoveredModel[] | undefined {
+	private cached(): readonly DiscoveredModel[] | undefined {
 		if (
 			this.entry === undefined ||
 			Date.now() - this.entry.at >= DISCOVERY_TTL_MS
@@ -66,9 +66,6 @@ export class ModelCatalogCache {
 	}
 
 	private ensureSeeded(): Promise<void> {
-		if (this.persistence === undefined) {
-			return Promise.resolve();
-		}
 		this.seeded ??= this.persistence.load().then(
 			(snapshot) => {
 				if (
@@ -101,9 +98,9 @@ export class ModelCatalogCache {
 					JSON.stringify(this.entry.models) !== JSON.stringify(models);
 				const snapshot: CatalogSnapshot = { at: Date.now(), models };
 				this.entry = snapshot;
-				void this.persistence?.save(snapshot).catch(() => undefined);
+				void this.persistence.save(snapshot).catch(() => undefined);
 				if (changed) {
-					this.onChanged?.();
+					this.onChanged();
 				}
 				return models;
 			})
@@ -155,7 +152,7 @@ export class ModelCatalogCache {
 		this.entry = undefined;
 		this.inflight = undefined;
 		this.seedDisabled = true;
-		void this.persistence?.clear().catch(() => undefined);
+		void this.persistence.clear().catch(() => undefined);
 	}
 }
 

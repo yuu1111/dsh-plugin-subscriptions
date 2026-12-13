@@ -4,7 +4,7 @@ import { httpLlmError } from "../../core/errors.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import type { DiscoveredModel, ModelEntry } from "../base/models.js";
-import { claudeCliUserAgent, localClaudeCliVersion } from "./cli-identity.js";
+import { claudeCliUserAgent } from "./cli-identity.js";
 import { CLAUDE_DEFAULT_MAX_TOKENS, CLAUDE_MODELS_URL } from "./constants.js";
 
 /**
@@ -74,8 +74,6 @@ function positiveTokenCount(value: unknown): number | undefined {
  * サブスクリプションのエンドポイントから最新のモデルカタログを取得する
  * `signal` で取得を中断できる
  *
- * `cliVersion` は提示する Claude Code のバージョンを解決し、省略時はローカルで決まる最低バージョンを使う
- *
  * @param session - Claude のセッション
  * @param signal - リクエストの中断用シグナル
  * @param cliVersion - 提示する CLI バージョンの解決関数
@@ -83,8 +81,8 @@ function positiveTokenCount(value: unknown): number | undefined {
  */
 export async function fetchClaudeModels(
 	session: ClaudeSession,
-	signal?: AbortSignal,
-	cliVersion: () => Promise<string> = localClaudeCliVersion,
+	signal: AbortSignal | undefined,
+	cliVersion: () => Promise<string>,
 ): Promise<DiscoveredModel[]> {
 	const userAgent = claudeCliUserAgent(await cliVersion());
 	const response = await proxiedFetch(CLAUDE_MODELS_URL, {

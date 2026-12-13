@@ -1,11 +1,10 @@
-import { errorMessage } from "../../core/http.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { ProviderUsage } from "../../core/usage-types.js";
 
 /**
  * 1 アカウントの使用量を取得する関数
  */
-export type UsageFetcher = (
+type UsageFetcher = (
 	account: string,
 	signal: AbortSignal,
 ) => Promise<ProviderUsage>;
@@ -32,7 +31,7 @@ export type SnapshotObserver = (
  * `fetchers` にある取得関数をその場でラップし、成功した取得結果を処理の完了後に `observe` に渡す
  *
  * 取得に失敗した場合は報告しない
- * 観測処理の例外は `onWarn` に渡し、取得関数の呼び出し元には伝えない
+ * 観測処理の例外は取得関数の呼び出し元には伝えない
  * 呼び出し元には常に取得関数自身のスナップショットを返す
  * 同じテーブルには一度だけ適用する
  *
@@ -40,15 +39,11 @@ export type SnapshotObserver = (
  *
  * @param fetchers - ラップ対象の取得関数テーブル
  * @param observe - スナップショットの観測関数
- * @param onWarn - 観測側の例外の通知先
- * @param now - 現在時刻を返す関数
  * @returns 引数で渡された `fetchers` オブジェクトそのもの
  */
 export function observeUsageFetchers(
 	fetchers: UsageFetchers,
 	observe: SnapshotObserver,
-	onWarn: (message: string) => void = () => undefined,
-	now: () => number = Date.now,
 ): UsageFetchers {
 	for (const provider of Object.keys(fetchers) as ProviderId[]) {
 		const fetcher = fetchers[provider];
@@ -58,11 +53,9 @@ export function observeUsageFetchers(
 		fetchers[provider] = async (account, signal) => {
 			const snapshot = await fetcher(account, signal);
 			try {
-				observe(provider, account, snapshot, now());
-			} catch (error) {
-				onWarn(
-					`usage window tracking failed for ${provider}: ${errorMessage(error)}`,
-				);
+				observe(provider, account, snapshot, Date.now());
+			} catch {
+				return snapshot;
 			}
 			return snapshot;
 		};

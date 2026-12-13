@@ -1,17 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import fs, { writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { UsageService, type UsageStoreView } from "../../src/usage/service.js";
-import { nodeUsageFileSystem } from "../../src/usage/store/usage-files.js";
-import type { PreTrackingStatus } from "../../src/usage/tracking/pre-tracking.js";
+import { UsageService } from "../../src/usage/service.js";
+import { WindowStore } from "../../src/usage/store/window-store.js";
+import {
+	PreTracking,
+	type PreTrackingStatus,
+} from "../../src/usage/tracking/pre-tracking.js";
 import {
 	createUsageHistoryController,
 	UsageQueryRejected,
 } from "../../src/usage/usage-rpc.js";
 import type { WindowUsageEntry } from "../../src/usage/windows/window-types.js";
 import { buildUsageView } from "../../src/usage/windows/window-view.js";
+import { noop } from "../support/noop.js";
+import { usageHome } from "./usage-home.js";
 
 const started = Date.UTC(2026, 10, 20, 19);
 const reset = Date.UTC(2026, 10, 21, 0);
@@ -50,31 +55,25 @@ const makeView = (entries: WindowUsageEntry[]) => ({
 
 async function reader(
 	t: TestContext,
-	entries: UsageStoreView["entries"],
+	entries: WindowStore["entries"],
 	status?: () => Promise<PreTrackingStatus>,
 ) {
-	const dir = await mkdtemp(join(tmpdir(), "usage-reader-"));
-	const store: UsageStoreView = {
-		dir,
-		ready: Promise.resolve(),
-		trackingStartedAt: started,
-		tracker: undefined,
-		entries,
-		unsavedDeltas: () => new Map(),
-		unsavedDayDeltas: () => new Map(),
-		clearedAt: () => undefined,
-		clearProvider: async () => {
-			throw new Error("unexpected clear");
-		},
-	};
-	const service = new UsageService({
-		store,
-		...(status ? { preTracking: { status } } : {}),
-	});
-	t.after(async () => {
+	t.mock.timers.enable({ apis: ["Date"], now: started });
+	const dir = await usageHome(t, async () => {
 		service.dispose();
-		await rm(dir, { recursive: true, force: true });
+		await store.dispose();
 	});
+	const store = new WindowStore({ onWarn: noop });
+	await store.ready;
+	t.mock.method(store, "entries", entries);
+	const preTracking = new PreTracking({
+		trackingStartedAt: async () => store.trackingStartedAt,
+		onWarn: noop,
+	});
+	if (status) {
+		t.mock.method(preTracking, "status", status);
+	}
+	const service = new UsageService({ store, preTracking });
 	return { dir, service };
 }
 
@@ -198,10 +197,24 @@ void test("selected window merges day buckets by model, excluding repeated IDs a
 });
 
 void test("accountUsage uses single snapshot load and falls back to default account when a removed account disappears", async (t) => {
-	const { service } = await reader(t, () => [
-		row("active", { account: "logged-in" }),
-	]);
-	const readdir = t.mock.method(nodeUsageFileSystem, "readdir");
+	let entries = [row("active", { account: "logged-in" })];
+	const { dir, service } = await reader(t, () => entries);
+	const readdir = t.mock.method(fs, "readdir");
+	syncBuiltinESMExports();
+	t.after(() => {
+		readdir.mock.restore();
+		syncBuiltinESMExports();
+	});
+	const load = service.snapshot.bind(service);
+	const snapshots = t.mock.method(
+		service,
+		"snapshot",
+		async (provider: Parameters<typeof load>[0]) => {
+			const current = await load(provider);
+			entries = [];
+			return current;
+		},
+	);
 	const controller = createUsageHistoryController(service, async () => [
 		{ key: "logged-in", label: "in@example.com" },
 	]);
@@ -210,9 +223,16 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 		account: "removed-after-clear",
 	});
 	assert.equal(
-		readdir.mock.callCount(),
+		readdir.mock.calls.filter(
+			({ arguments: [path] }) => path === join(dir, "codex"),
+		).length,
 		1,
-		"accountUsage must load provider files only once per request",
+		"a snapshot must scan the requested provider directory only once",
+	);
+	assert.equal(
+		snapshots.mock.callCount(),
+		1,
+		"accountUsage must load provider data only once per request",
 	);
 	assert.equal(
 		res.account,
@@ -220,6 +240,7 @@ void test("accountUsage uses single snapshot load and falls back to default acco
 		"removed account falls back to default logged-in account",
 	);
 	assert.equal(res.view.account, "logged-in");
+	assert.deepEqual(res.view.window?.entryIds, ["active"]);
 });
 
 void test("a newly computed before-tracking total appears without a restart", async (t) => {

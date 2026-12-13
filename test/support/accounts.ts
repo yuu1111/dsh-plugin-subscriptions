@@ -77,5 +77,7 @@ export function fixtureAccounts<
 		provider,
 		displayName: "Test",
 		makeOptions: () => ({ preemptMs: 0, refresh, isPermanent: () => false }),
+		onAccountRemoved: (account) =>
+			assert.fail(`unexpected removal: ${account}`),
 	});
 }

@@ -10,7 +10,7 @@ import { proxiedFetch } from "../core/http.js";
 import type { AccountTokenManager } from "../providers/base/accounts.js";
 import { codexRateLimitReset } from "../providers/codex/errors.js";
 import { grokRateLimitReset } from "../providers/grok/errors.js";
-import { ImageAccountPool } from "../providers/pool/image.js";
+import type { ImageAccountPool } from "../providers/pool/image.js";
 import type {
 	GeneratedImage,
 	GeneratedImageMediaType,
@@ -36,15 +36,15 @@ import {
  * `image_generate` ツールの依存関係
  */
 export interface ImageGenerateToolOptions {
-	imagePool?: ImageAccountPool;
-	providerEnabled?: (
+	imagePool: ImageAccountPool;
+	providerEnabled: (
 		provider: "codex" | "grok",
 		createdAt: number | undefined,
 	) => boolean;
 	codexTokens?: AccountTokenManager<CodexSession>;
 	grokTokens?: AccountTokenManager<GrokSession>;
-	resolveAttachments?: () => AttachmentStore | undefined;
-	resolveLlm?: () => LlmRuntime | undefined;
+	resolveAttachments: () => AttachmentStore | undefined;
+	resolveLlm: () => LlmRuntime | undefined;
 }
 
 /**
@@ -87,10 +87,10 @@ function truncate(text: string, max = 60): string {
  * 呼び出し元ルートの画像入力対応を、例外を投げずに確認する
  */
 async function routeDeclaresImageInput(
-	resolveLlm: (() => LlmRuntime | undefined) | undefined,
+	resolveLlm: () => LlmRuntime | undefined,
 	exec: ToolExecution,
 ): Promise<boolean> {
-	const llm = resolveLlm?.();
+	const llm = resolveLlm();
 	const routed = exec.agent?.session.requestHeader()?.config;
 	const provider = routed?.provider ?? exec.agent?.options.provider;
 	const model = routed?.model ?? exec.agent?.options.model;
@@ -123,7 +123,6 @@ interface ImageRequestContext {
 	args: ImageGenerateArgs;
 	references: string[] | undefined;
 	options: ImageGenerateToolOptions;
-	imagePool: ImageAccountPool;
 	exec: ToolExecution;
 }
 
@@ -141,8 +140,8 @@ async function selectImageProvider(
 	createdAt: number | undefined,
 ): Promise<ImageProviderSelection> {
 	const preferGrok = args.provider === "grok";
-	const codexEnabled = options.providerEnabled?.("codex", createdAt) !== false;
-	const grokEnabled = options.providerEnabled?.("grok", createdAt) !== false;
+	const codexEnabled = options.providerEnabled("codex", createdAt);
+	const grokEnabled = options.providerEnabled("grok", createdAt);
 	const codexReady =
 		codexEnabled &&
 		options.codexTokens !== undefined &&
@@ -188,8 +187,8 @@ function requestCodexImage(
 	tokens: AccountTokenManager<CodexSession>,
 	context: ImageRequestContext,
 ): Promise<Response> {
-	const { args, references, imagePool, exec } = context;
-	return imagePool.request({
+	const { args, references, options, exec } = context;
+	return options.imagePool.request({
 		provider: "codex",
 		tokens,
 		signal: exec.signal,
@@ -232,8 +231,8 @@ function requestGrokImage(
 	tokens: AccountTokenManager<GrokSession>,
 	context: ImageRequestContext,
 ): Promise<Response> {
-	const { args, references, imagePool, exec } = context;
-	return imagePool.request({
+	const { args, references, options, exec } = context;
+	return options.imagePool.request({
 		provider: "grok",
 		tokens,
 		signal: exec.signal,
@@ -321,7 +320,7 @@ async function attachGeneratedImages(
 	options: ImageGenerateToolOptions,
 	exec: ToolExecution,
 ): Promise<ImageGenerateImageValue[]> {
-	const attachments = options.resolveAttachments?.();
+	const attachments = options.resolveAttachments();
 	const imageCapable =
 		attachments !== undefined &&
 		(await routeDeclaresImageInput(options.resolveLlm, exec));
@@ -360,7 +359,6 @@ async function attachGeneratedImages(
 export function createImageGenerateTool(
 	options: ImageGenerateToolOptions,
 ): ToolDefinition {
-	const imagePool = options.imagePool ?? new ImageAccountPool();
 	return defineTool({
 		name: "image_generate",
 		description:
@@ -469,7 +467,7 @@ export function createImageGenerateTool(
 			buildImageGenerateBody(args);
 			const references = await resolveReferenceImages(
 				args.referenceImages,
-				options.resolveAttachments?.(),
+				options.resolveAttachments(),
 				exec.signal,
 			);
 			const selection = await selectImageProvider(
@@ -481,7 +479,6 @@ export function createImageGenerateTool(
 				args,
 				references,
 				options,
-				imagePool,
 				exec,
 			});
 			const images = parseImageGenerateResponse(await response.json());

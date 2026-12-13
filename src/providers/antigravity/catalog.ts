@@ -1,7 +1,5 @@
 import type { AntigravitySession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
 import { defined } from "../../core/defined.js";
-import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import type { DiscoveredModel } from "../base/models.js";
 import {
@@ -198,14 +196,12 @@ function catalogName(id: string, model: AntigravityWireModel): string {
  *
  * @param session - セッション
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @param signal - 中断用シグナル
  * @returns 検出したモデルの一覧
  */
 export async function fetchAntigravityModels(
 	session: AntigravitySession,
 	runtime: AntigravityRuntimeConfig = {},
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<DiscoveredModel[]> {
 	const payload = parseModelsResponse(
@@ -214,7 +210,6 @@ export async function fetchAntigravityModels(
 			{ project: session.projectId },
 			session.accessToken,
 			runtime,
-			fetchFn,
 			signal,
 		),
 	);

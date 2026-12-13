@@ -1,6 +1,4 @@
 import type { AntigravitySession } from "../../auth/session-types.js";
-import type { FetchFn } from "../../core/async.js";
-import { proxiedFetch } from "../../core/http.js";
 import type { AntigravityRequest } from "../../translate/antigravity/translate.js";
 import type { AntigravityRuntimeConfig } from "./config.js";
 import { antigravityHeaders, fetchAntigravity } from "./http.js";
@@ -12,7 +10,6 @@ import { antigravityHeaders, fetchAntigravity } from "./http.js";
  * @param payload - 構築済みのペイロード
  * @param stream - ストリーミングなら true
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @param signal - 中断用シグナル
  * @returns 上流のレスポンス
  */
@@ -21,7 +18,6 @@ export async function requestAntigravityContent(
 	payload: AntigravityRequest,
 	stream: boolean,
 	runtime: AntigravityRuntimeConfig = {},
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<Response> {
 	return fetchAntigravity(
@@ -36,6 +32,5 @@ export async function requestAntigravityContent(
 			...(signal === undefined ? {} : { signal }),
 		},
 		runtime,
-		fetchFn,
 	);
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import { AttachmentId } from "@deepseek-ai/dsh-attachment";
-import type { MessageSource, StreamChunk } from "@deepseek-ai/dsh-llm";
+import type { MessageSource } from "@deepseek-ai/dsh-llm";
 import { LlmError, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { CompatibleMessage } from "../../src/core/compat.js";
 import {
@@ -13,7 +13,7 @@ import {
 	assembleAnthropicMessages,
 	markMessageCache,
 } from "../../src/translate/anthropic/messages.js";
-import { AnthropicStreamTranslator } from "../../src/translate/anthropic/stream.js";
+import { streamAnthropic } from "../../src/translate/anthropic/stream.js";
 import type { AnthropicStreamEvent } from "../../src/translate/anthropic/stream-events.js";
 import { toAnthropicSystem } from "../../src/translate/anthropic/system.js";
 import { toAnthropicTools } from "../../src/translate/anthropic/tools.js";
@@ -25,12 +25,21 @@ import {
 	toResponsesTools,
 } from "../../src/translate/openai/responses.js";
 import type { ResponsesStreamEvent } from "../../src/translate/openai/responses-events.js";
-import { ResponsesStreamTranslator } from "../../src/translate/openai/responses-stream.js";
+import { streamResponses } from "../../src/translate/openai/responses-stream.js";
 import {
 	resolveImages,
 	type TranslatableBlock,
 	type TranslatableMessage,
 } from "../../src/translate/resolved.js";
+import { noop } from "../support/noop.js";
+
+function anthropicMessages(messages: readonly TranslatableMessage[]) {
+	return assembleAnthropicMessages(messages, {
+		provider: "claude",
+		model: "claude-opus-5-5",
+		base: "base",
+	}).messages;
+}
 
 let messageCounter = 0;
 
@@ -72,14 +81,11 @@ function toolResult(
 	};
 }
 
-/**
- * 各イベントを変換し、生成されたチャンクを 1 つの配列にまとめる
- */
-function drain<T>(
-	translator: { push(event: T): StreamChunk[] },
-	events: T[],
-): StreamChunk[] {
-	return events.flatMap((event) => translator.push(event));
+function responses(events: ResponsesStreamEvent[]) {
+	const stream = new Blob(
+		events.map((event) => `data: ${JSON.stringify(event)}\n\n`),
+	).stream();
+	return Array.fromAsync(streamResponses(stream, noop));
 }
 
 void test("toResponsesInput: text, tool call, and tool result round trip", () => {
@@ -153,7 +159,7 @@ void test("toResponsesInput: first-class tool-role messages become function outp
 		tool_call_id: "call-current",
 		content: "current result",
 	});
-	assert.deepEqual(assembleAnthropicMessages(messages).messages[1], {
+	assert.deepEqual(anthropicMessages(messages)[1], {
 		role: "user",
 		content: [
 			{
@@ -211,7 +217,7 @@ void test("first-class parallel tool results preserve Claude error flags and cal
 		],
 		undefined,
 	);
-	assert.deepEqual(assembleAnthropicMessages(messages).messages[1], {
+	assert.deepEqual(anthropicMessages(messages)[1], {
 		role: "user",
 		content: [
 			{
@@ -240,7 +246,7 @@ void test("developer messages from DSH 0.1.7 are not attributed to the assistant
 	assert.deepEqual(toChatMessages(messages), [
 		{ role: "developer", content: "Tool inventory changed." },
 	]);
-	assert.deepEqual(assembleAnthropicMessages(messages).messages, [
+	assert.deepEqual(anthropicMessages(messages), [
 		{
 			role: "user",
 			content: [{ type: "text", text: "Tool inventory changed." }],
@@ -590,7 +596,7 @@ void test("imported nested results retain each call's output, errors and attachm
 	const messages = await resolveImages(history, {
 		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
 	} as never);
-	const results = assembleAnthropicMessages(messages).messages[1]?.content;
+	const results = anthropicMessages(messages)[1]?.content;
 	assert.deepEqual(results?.[0], {
 		type: "tool_result",
 		tool_use_id: "outer",
@@ -656,7 +662,7 @@ void test("tool-result images: resolve attachments and retain parallel results b
 	);
 	assert.equal(reads, 2);
 	assert.deepEqual(messages, before, "must not mutate stored history");
-	const anthropic = assembleAnthropicMessages(resolved).messages;
+	const anthropic = anthropicMessages(resolved);
 	const toolTurn = anthropic[1];
 	assert.ok(toolTurn, "the tool results must ride in the second message");
 	for (const result of toolTurn.content) {
@@ -746,7 +752,7 @@ void test("tool-result images: image-only errors, multiple images and separate t
 			],
 		},
 	];
-	const anthropic = assembleAnthropicMessages(messages).messages;
+	const anthropic = anthropicMessages(messages);
 	const erroredResult = anthropic[0]?.content[0];
 	assert.ok(erroredResult, "the errored tool result must be present");
 	assert.equal(erroredResult.is_error, true);
@@ -796,7 +802,7 @@ void test("tool-result images: image-only errors, multiple images and separate t
 	});
 });
 
-void test("Responses translator: text + tool call stream yields usage before finish", () => {
+void test("Responses translator: text + tool call stream yields usage before finish", async () => {
 	const events: ResponsesStreamEvent[] = [
 		{
 			type: "response.output_item.added",
@@ -859,7 +865,7 @@ void test("Responses translator: text + tool call stream yields usage before fin
 			},
 		},
 	];
-	const chunks = drain(new ResponsesStreamTranslator(), events);
+	const chunks = await responses(events);
 	assert.deepEqual(chunks, [
 		{ type: "block-start", index: 0, blockType: "text" },
 		{ type: "text-delta", index: 0, text: "Hel" },
@@ -910,8 +916,8 @@ void test("Responses translator: text + tool call stream yields usage before fin
 	]);
 });
 
-void test("Responses translator: plain text completion finishes with stop", () => {
-	const chunks = drain(new ResponsesStreamTranslator(), [
+void test("Responses translator: plain text completion finishes with stop", async () => {
+	const chunks = await responses([
 		{
 			type: "response.output_text.delta",
 			item_id: "msg-1",
@@ -930,8 +936,8 @@ void test("Responses translator: plain text completion finishes with stop", () =
 	assert.deepEqual(chunks.at(-1), { type: "finish", reason: { kind: "stop" } });
 });
 
-void test("Responses translator: empty completion is an EMPTY_RESPONSE error finish", () => {
-	const chunks = drain(new ResponsesStreamTranslator(), [
+void test("Responses translator: empty completion is an EMPTY_RESPONSE error finish", async () => {
+	const chunks = await responses([
 		{
 			type: "response.completed",
 			response: { usage: { input_tokens: 1, output_tokens: 0 } },
@@ -954,40 +960,38 @@ void test("Responses translator: empty completion is an EMPTY_RESPONSE error fin
 	);
 });
 
-void test("Responses translator: response.failed maps context overflow and quota", () => {
-	const overflow = new ResponsesStreamTranslator();
-	assert.throws(
-		() =>
-			overflow.push({
+void test("Responses translator: response.failed maps context overflow and quota", async () => {
+	await assert.rejects(
+		responses([
+			{
 				type: "response.failed",
 				response: {
 					error: { code: "context_window_exceeded", message: "too long" },
 				},
-			}),
+			},
+		]),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "CONTEXT_WINDOW_EXCEEDED",
 	);
-	const quota = new ResponsesStreamTranslator();
-	assert.throws(
-		() =>
-			quota.push({
+	await assert.rejects(
+		responses([
+			{
 				type: "response.failed",
 				response: {
 					error: { code: "insufficient_quota", message: "out of credits" },
 				},
-			}),
+			},
+		]),
 		(error: unknown) => error instanceof LlmError && error.code === "QUOTA",
 	);
-	const generic = new ResponsesStreamTranslator();
-	assert.throws(
-		() =>
-			generic.push({ type: "error", code: "server_error", message: "boom" }),
+	await assert.rejects(
+		responses([{ type: "error", code: "server_error", message: "boom" }]),
 		(error: unknown) => error instanceof LlmError && error.code === "SERVER",
 	);
 });
 
 void test("assembleAnthropicMessages: merge, tool_use input parsing, tool_result", () => {
-	const messages = assembleAnthropicMessages([
+	const messages = anthropicMessages([
 		message("system", [{ type: "text", text: "system text" }]),
 		message("user", [{ type: "text", text: "first" }]),
 		message("user", [
@@ -998,7 +1002,7 @@ void test("assembleAnthropicMessages: merge, tool_use input parsing, tool_result
 			{ type: "text", text: "calling" },
 			toolCall("call-1", "bash", '{"cmd":"ls"}'),
 		]),
-	]).messages;
+	]);
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -1022,9 +1026,9 @@ void test("assembleAnthropicMessages: merge, tool_use input parsing, tool_result
 		},
 	]);
 
-	const malformed = assembleAnthropicMessages([
+	const malformed = anthropicMessages([
 		message("assistant", [toolCall("c", "n", "{bad")]),
-	]).messages;
+	]);
 	assert.deepEqual(malformed[0]?.content[0], {
 		type: "tool_use",
 		id: "c",
@@ -1034,7 +1038,7 @@ void test("assembleAnthropicMessages: merge, tool_use input parsing, tool_result
 });
 
 void test("assembleAnthropicMessages: a replayed tool call in a user message rides as text", () => {
-	const messages = assembleAnthropicMessages([
+	const messages = anthropicMessages([
 		message(
 			"user",
 			[
@@ -1046,7 +1050,7 @@ void test("assembleAnthropicMessages: a replayed tool call in a user message rid
 			],
 			{ kind: "user" },
 		),
-	]).messages;
+	]);
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -1063,7 +1067,7 @@ void test("assembleAnthropicMessages: a replayed tool call in a user message rid
 });
 
 void test("assembleAnthropicMessages: merged user message keeps tool_result blocks in one leading run", () => {
-	const messages = assembleAnthropicMessages([
+	const messages = anthropicMessages([
 		message("assistant", [
 			toolCall("call-1", "bash", "{}"),
 			toolCall("call-2", "bash", "{}"),
@@ -1077,7 +1081,7 @@ void test("assembleAnthropicMessages: merged user message keeps tool_result bloc
 			kind: "tool",
 			callId: ToolCallId("call-2"),
 		}),
-	]).messages;
+	]);
 	assert.deepEqual(messages[1], {
 		role: "user",
 		content: [
@@ -1087,12 +1091,12 @@ void test("assembleAnthropicMessages: merged user message keeps tool_result bloc
 		],
 	});
 
-	const plain = assembleAnthropicMessages([
+	const plain = anthropicMessages([
 		message("user", [
 			{ type: "text", text: "a" },
 			{ type: "text", text: "b" },
 		]),
-	]).messages;
+	]);
 	assert.deepEqual(plain[0]?.content, [
 		{ type: "text", text: "a" },
 		{ type: "text", text: "b" },
@@ -1100,7 +1104,7 @@ void test("assembleAnthropicMessages: merged user message keeps tool_result bloc
 });
 
 void test("assembleAnthropicMessages: resolved image parts become base64 image blocks", () => {
-	const messages = assembleAnthropicMessages([
+	const messages = anthropicMessages([
 		{
 			role: "user",
 			content: [
@@ -1108,7 +1112,7 @@ void test("assembleAnthropicMessages: resolved image parts become base64 image b
 				{ type: "text", text: "what is this?" },
 			],
 		},
-	]).messages;
+	]);
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -1137,7 +1141,7 @@ void test("toAnthropicSystem: Claude Code identity first, then explicit and hist
 		},
 	]);
 	assert.equal(
-		toAnthropicSystem().length,
+		toAnthropicSystem(undefined, []).length,
 		1,
 		"the identity block is always present",
 	);
@@ -1161,12 +1165,12 @@ void test("toAnthropicSystem hoists only the system messages that precede the co
 });
 
 void test("assembleAnthropicMessages: a mid-conversation system message rides in place as a reminder", () => {
-	const messages = assembleAnthropicMessages([
+	const messages = anthropicMessages([
 		message("system", [{ type: "text", text: "opening" }]),
 		message("user", [{ type: "text", text: "hi" }]),
 		message("assistant", [{ type: "text", text: "hello" }]),
 		message("system", [{ type: "text", text: "terse mode" }]),
-	]).messages;
+	]);
 	assert.deepEqual(messages, [
 		{ role: "user", content: [{ type: "text", text: "hi" }] },
 		{ role: "assistant", content: [{ type: "text", text: "hello" }] },
@@ -1180,7 +1184,7 @@ void test("assembleAnthropicMessages: a mid-conversation system message rides in
 });
 
 void test("toAnthropicSystem marks its last block as the tools+system breakpoint", () => {
-	const blocks = toAnthropicSystem("explicit");
+	const blocks = toAnthropicSystem("explicit", []);
 	assert.deepEqual(blocks, [
 		{ type: "text", text: CLAUDE_CODE_IDENTITY },
 		{ type: "text", text: "explicit", cache_control: { type: "ephemeral" } },
@@ -1229,12 +1233,12 @@ void test("markMessageCache leaves an empty conversation alone", () => {
 });
 
 void test("assembleAnthropicMessages: a system reminder merged with tool results stays behind the leading run", () => {
-	const messages = assembleAnthropicMessages([
+	const messages = anthropicMessages([
 		message("user", [{ type: "text", text: "go" }]),
 		message("assistant", [toolCall("c1", "bash", "{}")]),
 		message("user", [toolResult("c1", "ok")]),
 		message("system", [{ type: "text", text: "terse mode" }]),
-	]).messages;
+	]);
 	assert.deepEqual(
 		messages[2]?.content,
 		[
@@ -1255,11 +1259,11 @@ void test("an all-system history hoists everything and leaves no messages", () =
 		{ type: "text", text: "first" },
 		{ type: "text", text: "second", cache_control: { type: "ephemeral" } },
 	]);
-	assert.deepEqual(assembleAnthropicMessages(history).messages, []);
+	assert.deepEqual(anthropicMessages(history), []);
 });
 
 void test("toAnthropicSystem marks the identity block when it is the only one", () => {
-	assert.deepEqual(toAnthropicSystem(), [
+	assert.deepEqual(toAnthropicSystem(undefined, []), [
 		{
 			type: "text",
 			text: CLAUDE_CODE_IDENTITY,
@@ -1303,7 +1307,7 @@ void test("markMessageCache and toAnthropicSystem apply one TTL to every mark th
 		assert.deepEqual(block.cache_control, { type: "ephemeral", ttl: "1h" });
 	}
 
-	assert.deepEqual(toAnthropicSystem("explicit", undefined, "1h"), [
+	assert.deepEqual(toAnthropicSystem("explicit", [], "1h"), [
 		{ type: "text", text: CLAUDE_CODE_IDENTITY },
 		{
 			type: "text",
@@ -1346,7 +1350,16 @@ void test("toAnthropicTools sorts by name so the tools prefix survives registrat
 	);
 });
 
-void test("Anthropic translator: text + tool_use stream with usage before finish", () => {
+function anthropicChunks(events: AnthropicStreamEvent[]) {
+	const stream = new Blob(
+		events.map((event) => `data: ${JSON.stringify(event)}\n\n`),
+	).stream();
+	return Array.fromAsync(
+		streamAnthropic(stream, noop, { prefix: "p", prev: null }),
+	);
+}
+
+void test("Anthropic translator: text + tool_use stream with usage before finish", async () => {
 	const events: AnthropicStreamEvent[] = [
 		{
 			type: "message_start",
@@ -1387,7 +1400,7 @@ void test("Anthropic translator: text + tool_use stream with usage before finish
 		},
 		{ type: "message_stop" },
 	];
-	const chunks = drain(new AnthropicStreamTranslator(), events);
+	const chunks = await anthropicChunks(events);
 	assert.deepEqual(chunks, [
 		{ type: "block-start", index: 0, blockType: "text" },
 		{ type: "text-delta", index: 0, text: "Hel" },
@@ -1433,8 +1446,8 @@ void test("Anthropic translator: text + tool_use stream with usage before finish
 	]);
 });
 
-void test("Anthropic translator: stop reasons and empty completion", () => {
-	const maxed = drain(new AnthropicStreamTranslator(), [
+void test("Anthropic translator: stop reasons and empty completion", async () => {
+	const maxed = await anthropicChunks([
 		{ type: "message_start", message: { usage: { input_tokens: 5 } } },
 		{ type: "content_block_start", index: 0, content_block: { type: "text" } },
 		{
@@ -1455,7 +1468,7 @@ void test("Anthropic translator: stop reasons and empty completion", () => {
 		reason: { kind: "max-tokens" },
 	});
 
-	const empty = drain(new AnthropicStreamTranslator(), [
+	const empty = await anthropicChunks([
 		{ type: "message_start", message: { usage: { input_tokens: 5 } } },
 		{
 			type: "message_delta",
@@ -1481,46 +1494,39 @@ void test("Anthropic translator: stop reasons and empty completion", () => {
 	);
 });
 
-void test("Anthropic translator: error event mapping", () => {
-	const tooLong = new AnthropicStreamTranslator();
-	assert.throws(
-		() =>
-			tooLong.push({
-				type: "error",
-				error: {
-					type: "invalid_request_error",
-					message: "prompt is too long: 300000 tokens",
-				},
-			}),
+void test("Anthropic stream: EOF before message_stop is not a successful finish", async () => {
+	await assert.rejects(
+		anthropicChunks([
+			{
+				type: "content_block_start",
+				index: 0,
+				content_block: { type: "text" },
+			},
+			{ type: "content_block_stop", index: 0 },
+			{ type: "message_delta", delta: { stop_reason: "end_turn" } },
+		]),
 		(error: unknown) =>
-			error instanceof LlmError && error.code === "CONTEXT_WINDOW_EXCEEDED",
+			error instanceof LlmError && error.code === "STREAM_CLOSED",
 	);
-	const rateLimited = new AnthropicStreamTranslator();
-	assert.throws(
-		() =>
-			rateLimited.push({
-				type: "error",
-				error: { type: "rate_limit_error", message: "slow down" },
-			}),
-		(error: unknown) =>
-			error instanceof LlmError && error.code === "RATE_LIMIT",
-	);
-	const overloaded = new AnthropicStreamTranslator();
-	assert.throws(
-		() =>
-			overloaded.push({
-				type: "error",
-				error: { type: "overloaded_error", message: "busy" },
-			}),
-		(error: unknown) => error instanceof LlmError && error.code === "SERVER",
-	);
-	const auth = new AnthropicStreamTranslator();
-	assert.throws(
-		() =>
-			auth.push({
-				type: "error",
-				error: { type: "authentication_error", message: "bad token" },
-			}),
-		(error: unknown) => error instanceof LlmError && error.code === "AUTH",
-	);
+});
+
+void test("Anthropic translator: error event mapping", async () => {
+	for (const [type, message, code] of [
+		[
+			"invalid_request_error",
+			"prompt is too long: 300000 tokens",
+			"CONTEXT_WINDOW_EXCEEDED",
+		],
+		["rate_limit_error", "slow down", "RATE_LIMIT"],
+		["overloaded_error", "busy", "SERVER"],
+		["authentication_error", "bad token", "AUTH"],
+	] as const) {
+		await assert.rejects(
+			anthropicChunks([{ type: "error", error: { type, message } }]),
+			(error: unknown) =>
+				error instanceof LlmError &&
+				error.code === code &&
+				error.message === message,
+		);
+	}
 });

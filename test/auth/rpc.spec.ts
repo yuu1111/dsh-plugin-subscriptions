@@ -6,8 +6,8 @@ import { type TestContext, test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
 import type { SubscriptionsRpcHandler as ConnectionRpcHandler } from "../../src/auth/rpc-types.js";
-import { noop } from "../../src/core/noop.js";
 import { createFakeConnection } from "../support/fake-connection.js";
+import { noop } from "../support/noop.js";
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), "router-rpc-test-"));
 

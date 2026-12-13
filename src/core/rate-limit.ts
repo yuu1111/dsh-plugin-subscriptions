@@ -51,7 +51,7 @@ export const DEFAULT_RATE_LIMIT_MAX_WAIT_MS = 6 * 60 * 60 * 1_000;
  * @param now - 現在のエポック時刻（ミリ秒）
  * @returns リセットのエポック時刻（ミリ秒）
  */
-export function resetInstantFromNumber(
+function resetInstantFromNumber(
 	value: number,
 	now: number,
 ): number | undefined {
@@ -118,7 +118,7 @@ export function durationMs(text: string): number | undefined {
  * @param now - 現在のエポック時刻（ミリ秒）
  * @returns リセットのエポック時刻（ミリ秒）
  */
-export function resetInstantFromValue(
+function resetInstantFromValue(
 	value: unknown,
 	now: number,
 ): number | undefined {
@@ -348,14 +348,6 @@ export interface RateLimitConfig {
 	wait?: boolean;
 	maxWaitMs?: number;
 }
-
-/**
- * プラグインから待機設定が渡されない場合にルートが使う既定の動作（待機を有効にし、上限を 6 時間とする）
- */
-export const DEFAULT_RATE_LIMIT_WAIT: RateLimitWait = Object.freeze({
-	wait: true,
-	maxWaitMs: DEFAULT_RATE_LIMIT_MAX_WAIT_MS,
-});
 
 /**
  * レート制限時の待機設定を検証し、未指定の値には既定値を補う

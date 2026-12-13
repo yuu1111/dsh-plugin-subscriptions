@@ -1,4 +1,3 @@
-import { proxiedFetch } from "../core/http.js";
 import { CodexWebSearchProvider } from "../providers/codex/search.js";
 import { createImageGenerateTool } from "../tools/image-generate.js";
 import { registerWithAlias } from "../tools/registration.js";
@@ -25,7 +24,6 @@ export function registerCodexWebSearch(runtime: Runtime): void {
 			new CodexWebSearchProvider({
 				tokens,
 				enabled: () => runtime.preferences.toolEnabled("codex", "web_search"),
-				fetchFn: proxiedFetch,
 			}),
 		);
 	});

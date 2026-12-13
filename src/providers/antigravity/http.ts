@@ -1,5 +1,5 @@
-import type { FetchFn } from "../../core/async.js";
 import { httpLlmError } from "../../core/errors.js";
+import { proxiedFetch } from "../../core/http.js";
 import {
 	ANTIGRAVITY_DEFAULT_BASE_URL,
 	ANTIGRAVITY_DEFAULT_USER_AGENT,
@@ -14,14 +14,12 @@ import {
  * @param method - v1internal のメソッド名
  * @param init - fetch に渡す初期化オブジェクト
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @returns 上流のレスポンス
  */
 export async function fetchAntigravity(
 	method: string,
 	init: RequestInit,
 	runtime: AntigravityRuntimeConfig,
-	fetchFn: FetchFn,
 ): Promise<Response> {
 	const endpoints =
 		runtime.baseURL?.trim() || method === "onboardUser"
@@ -31,7 +29,7 @@ export async function fetchAntigravity(
 		init.signal?.throwIfAborted();
 		let response: Response;
 		try {
-			response = await fetchFn(`${endpoint}/v1internal:${method}`, init);
+			response = await proxiedFetch(`${endpoint}/v1internal:${method}`, init);
 		} catch (error) {
 			if (init.signal?.aborted || index === endpoints.length - 1) {
 				throw error;
@@ -74,7 +72,6 @@ export function antigravityHeaders(
  * @param body - リクエスト本文
  * @param accessToken - アクセストークン
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @param signal - 中断用シグナル
  * @returns 応答本文を JSON として読み取った値
  */
@@ -83,7 +80,6 @@ export async function callInternal(
 	body: unknown,
 	accessToken: string,
 	runtime: AntigravityRuntimeConfig,
-	fetchFn: FetchFn,
 	signal?: AbortSignal,
 ): Promise<unknown> {
 	const response = await fetchAntigravity(
@@ -95,7 +91,6 @@ export async function callInternal(
 			...(signal === undefined ? {} : { signal }),
 		},
 		runtime,
-		fetchFn,
 	);
 	if (!response.ok) {
 		throw await httpLlmError(response, `Antigravity ${method}`);

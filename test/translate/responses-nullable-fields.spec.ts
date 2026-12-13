@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isResponsesStreamEvent } from "../../src/translate/openai/responses-events.js";
 import { streamResponses } from "../../src/translate/openai/responses-stream.js";
+import { noop } from "../support/noop.js";
 
 const bodyOf = (events: readonly unknown[]): ReadableStream<Uint8Array> => {
 	const text = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
@@ -100,6 +101,7 @@ void test("a stream opened by a null-carrying response.created completes with us
 				},
 			},
 		]),
+		noop,
 	)) {
 		chunks.push(chunk);
 	}

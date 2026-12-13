@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UsageBadgeDisplaySetting } from "../../src/client/components/badge/UsageBadgeDisplaySetting.js";
 import { en } from "../../src/client/i18n/en.js";
 import { ja } from "../../src/client/i18n/ja.js";
 import { zh } from "../../src/client/i18n/zh.js";
 import {
-	readQuotaDisplayMode,
 	readSidebarEntry,
-	readUsageBadgeMode,
 	setQuotaDisplayMode,
 	setSidebarEntry,
 	setUsageBadgeMode,
-	subscribeQuotaDisplayMode,
 	subscribeSidebarEntry,
-	subscribeUsageBadgeMode,
+	useQuotaDisplayMode,
+	useUsageBadgeMode,
 } from "../../src/client/state/usage-badge-preferences.js";
-import { noop } from "../../src/core/noop.js";
+import { setupDom } from "../support/dom.js";
+import { noop } from "../support/noop.js";
 
 const key = "dsh.subscriptions.usageBadgeMode";
 
@@ -61,7 +60,10 @@ function withBrowser(run: (browser: Browser) => void): void {
 }
 
 void test("display preference defaults safely without a browser and renders bilingual settings", () => {
-	assert.equal(readUsageBadgeMode(), "recent");
+	assert.equal(
+		renderToStaticMarkup(createElement(Modes)),
+		"<output>recent:used</output>",
+	);
 	assert.equal(readSidebarEntry(), "shown");
 	for (const dictionary of [en, zh, ja]) {
 		const html = renderToStaticMarkup(
@@ -89,114 +91,124 @@ void test("display preference defaults safely without a browser and renders bili
 	}
 });
 
-void test("saving persists only the display mode and notifies same-tab subscribers", () =>
-	withBrowser((browser) => {
-		let updates = 0;
-		const unsubscribe = subscribeUsageBadgeMode(() => {
-			updates++;
-		});
-		assert.equal(readUsageBadgeMode(), "recent");
-		setUsageBadgeMode("hidden");
-		assert.equal(readUsageBadgeMode(), "hidden");
-		assert.deepEqual([...browser.values], [[key, "hidden"]]);
-		assert.equal(updates, 1);
-		setUsageBadgeMode("recent");
-		assert.equal(readUsageBadgeMode(), "recent");
-		assert.equal(updates, 2);
-		unsubscribe();
-		setUsageBadgeMode("hidden");
-		assert.equal(updates, 2);
-	}));
-
-void test("cross-tab changes and clear notify; unrelated storage writes do not", () =>
-	withBrowser((browser) => {
-		let updates = 0;
-		const unsubscribe = subscribeUsageBadgeMode(() => {
-			updates++;
-		});
-		const storageEvent = (name: string | null): void => {
-			const event = new Event("storage");
-			Object.defineProperty(event, "key", { value: name });
-			browser.dispatchEvent(event);
-		};
-		storageEvent("unrelated");
-		assert.equal(updates, 0);
-		browser.values.set(key, "hidden");
-		storageEvent(key);
-		assert.equal(updates, 1);
-		assert.equal(readUsageBadgeMode(), "hidden");
-		browser.values.clear();
-		storageEvent(null);
-		assert.equal(updates, 2);
-		assert.equal(readUsageBadgeMode(), "recent");
-		unsubscribe();
-		storageEvent(key);
-		assert.equal(updates, 2);
-	}));
-
-void test("unknown stored modes default to recent; invalid writes are rejected", () =>
-	withBrowser((browser) => {
-		browser.values.set(key, "all");
-		assert.equal(readUsageBadgeMode(), "recent");
-		assert.throws(() => uncheckedUsageBadge("all"), TypeError);
-		assert.equal(browser.values.get(key), "all");
-	}));
-
-void test("blocked storage reads fall back; failed writes do not announce false success", () =>
-	withBrowser((browser) => {
-		browser.localStorage.getItem = () => {
-			throw new DOMException("denied", "SecurityError");
-		};
-		assert.equal(readUsageBadgeMode(), "recent");
-		let updates = 0;
-		const unsubscribe = subscribeUsageBadgeMode(() => {
-			updates++;
-		});
-		browser.localStorage.setItem = () => {
-			throw new DOMException("full", "QuotaExceededError");
-		};
-		assert.throws(() => setUsageBadgeMode("hidden"), {
-			name: "QuotaExceededError",
-		});
-		assert.equal(updates, 0);
-		browser.localStorage.getItem = () => {
-			throw new Error("unexpected");
-		};
-		assert.throws(() => readUsageBadgeMode(), /unexpected/);
-		unsubscribe();
-	}));
-
 const quotaKey = "dsh.subscriptions.quotaDisplayMode";
-void test("quota mode defaults to used and remains independent from legacy hiding", () =>
-	withBrowser((browser) => {
-		assert.equal(readQuotaDisplayMode(), "used");
-		setUsageBadgeMode("hidden");
-		let updates = 0;
-		const unsubscribe = subscribeQuotaDisplayMode(() => {
-			updates++;
+
+function Modes() {
+	const badge = useUsageBadgeMode();
+	const quota = useQuotaDisplayMode();
+	return createElement("output", null, `${badge}:${quota}`);
+}
+
+void test("same-tab preference changes update mounted badges independently and unsubscribe on unmount", async (t) => {
+	const { container, render } = setupDom(t);
+	const storage = new Browser();
+	Object.defineProperty(window, "localStorage", {
+		value: storage.localStorage,
+	});
+	const reads = t.mock.method(storage.localStorage, "getItem");
+	const notifications: string[] = [];
+	for (const type of [
+		"dsh:subscriptions:usage-badge-mode",
+		"dsh:subscriptions:quota-display-mode",
+	]) {
+		window.addEventListener(type, () => notifications.push(type));
+	}
+	await render(createElement(Modes));
+	assert.equal(container.textContent, "recent:used");
+	await act(async () => setUsageBadgeMode("hidden"));
+	assert.equal(container.textContent, "hidden:used");
+	assert.deepEqual([...storage.values], [[key, "hidden"]]);
+	await act(async () => setQuotaDisplayMode("remaining"));
+	assert.equal(container.textContent, "hidden:remaining");
+	assert.equal(storage.values.get(quotaKey), "remaining");
+	await act(async () => setUsageBadgeMode("recent"));
+	assert.equal(container.textContent, "recent:remaining");
+	assert.deepEqual(notifications, [
+		"dsh:subscriptions:usage-badge-mode",
+		"dsh:subscriptions:quota-display-mode",
+		"dsh:subscriptions:usage-badge-mode",
+	]);
+	await render(null);
+	const count = reads.mock.callCount();
+	await act(async () => setUsageBadgeMode("hidden"));
+	assert.equal(reads.mock.callCount(), count);
+});
+
+void test("storage events refresh matching preferences and clear, not unrelated writes", async (t) => {
+	const { container, render } = setupDom(t);
+	const storage = new Browser();
+	Object.defineProperty(window, "localStorage", {
+		value: storage.localStorage,
+	});
+	const reads = t.mock.method(storage.localStorage, "getItem");
+	const dispatch = async (name: string | null) => {
+		await act(async () => {
+			window.dispatchEvent(new StorageEvent("storage", { key: name }));
 		});
-		setQuotaDisplayMode("remaining");
-		assert.equal(readQuotaDisplayMode(), "remaining");
-		assert.equal(readUsageBadgeMode(), "hidden");
-		assert.equal(updates, 1);
-		setUsageBadgeMode("recent");
-		assert.equal(readQuotaDisplayMode(), "remaining");
-		browser.values.set(quotaKey, "invalid");
-		assert.equal(readQuotaDisplayMode(), "used");
-		assert.throws(() => uncheckedQuota("invalid"), TypeError);
-		const storage = new Event("storage");
-		Object.defineProperty(storage, "key", { value: quotaKey });
-		browser.dispatchEvent(storage);
-		assert.equal(updates, 2);
-		browser.localStorage.setItem = () => {
-			throw new DOMException("full", "QuotaExceededError");
-		};
-		assert.throws(() => setQuotaDisplayMode("remaining"), {
-			name: "QuotaExceededError",
-		});
-		assert.equal(updates, 2);
-		unsubscribe();
-	}));
+	};
+	await render(createElement(Modes));
+	storage.values.set(key, "hidden");
+	const before = reads.mock.callCount();
+	await dispatch("unrelated");
+	assert.equal(reads.mock.callCount(), before);
+	assert.equal(container.textContent, "recent:used");
+	await dispatch(key);
+	assert.equal(container.textContent, "hidden:used");
+	storage.values.set(quotaKey, "remaining");
+	await dispatch(quotaKey);
+	assert.equal(container.textContent, "hidden:remaining");
+	storage.values.set(quotaKey, "invalid");
+	await dispatch(quotaKey);
+	assert.equal(container.textContent, "hidden:used");
+	storage.values.clear();
+	await dispatch(null);
+	assert.equal(container.textContent, "recent:used");
+	await render(null);
+	const after = reads.mock.callCount();
+	await dispatch(key);
+	await dispatch(quotaKey);
+	assert.equal(reads.mock.callCount(), after);
+});
+
+void test("unknown stored modes use defaults and invalid writes are rejected", async (t) => {
+	const { container, render } = setupDom(t);
+	window.localStorage.setItem(key, "all");
+	window.localStorage.setItem(quotaKey, "other");
+	await render(createElement(Modes));
+	assert.equal(container.textContent, "recent:used");
+	assert.throws(() => uncheckedUsageBadge("all"), TypeError);
+	assert.throws(() => uncheckedQuota("invalid"), TypeError);
+	assert.equal(window.localStorage.getItem(key), "all");
+	assert.equal(window.localStorage.getItem(quotaKey), "other");
+});
+
+void test("blocked reads use defaults, failed writes never announce success, unexpected errors propagate", async (t) => {
+	const { container, render } = setupDom(t);
+	const storage = new Browser();
+	Object.defineProperty(window, "localStorage", {
+		value: storage.localStorage,
+	});
+	storage.localStorage.getItem = () => {
+		throw new DOMException("denied", "SecurityError");
+	};
+	await render(createElement(Modes));
+	assert.equal(container.textContent, "recent:used");
+	storage.localStorage.setItem = () => {
+		throw new DOMException("full", "QuotaExceededError");
+	};
+	const events = t.mock.method(window, "dispatchEvent");
+	assert.throws(() => setUsageBadgeMode("hidden"), {
+		name: "QuotaExceededError",
+	});
+	assert.throws(() => setQuotaDisplayMode("remaining"), {
+		name: "QuotaExceededError",
+	});
+	assert.equal(events.mock.callCount(), 0);
+	storage.localStorage.getItem = () => {
+		throw new Error("unexpected");
+	};
+	await assert.rejects(render(createElement(Modes)), /unexpected/);
+});
 
 const sidebarKey = "dsh.subscriptions.sidebarEntry";
 void test("sidebar launcher defaults to shown and toggles independently of the badge", () =>
@@ -209,7 +221,7 @@ void test("sidebar launcher defaults to shown and toggles independently of the b
 		setSidebarEntry("hidden");
 		assert.equal(readSidebarEntry(), "hidden");
 		assert.equal(browser.values.get(sidebarKey), "hidden");
-		assert.equal(readUsageBadgeMode(), "recent");
+		assert.equal(browser.values.has(key), false);
 		assert.equal(updates, 1);
 		setUsageBadgeMode("hidden");
 		assert.equal(readSidebarEntry(), "hidden");

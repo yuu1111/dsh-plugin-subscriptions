@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { adapterDefaults } from "../../support/adapter.js";
 import "../../support/keep-alive.js";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
@@ -73,6 +74,7 @@ async function sentBody(
 	}) as typeof globalThis.fetch;
 	try {
 		const adapter = new ClaudeAdapter({
+			...adapterDefaults,
 			models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("claude", { acct: session }),

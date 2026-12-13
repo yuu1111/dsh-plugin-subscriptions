@@ -11,7 +11,7 @@ import { useLayoutEffect, useState } from "react";
  * @param margin - ビューポート端の余白
  * @returns パネルの表示位置
  */
-export function badgePosition(
+function badgePosition(
 	anchor: Pick<DOMRect, "left" | "top" | "bottom">,
 	panel: Pick<DOMRect, "width" | "height">,
 	viewport: { width: number; height: number },

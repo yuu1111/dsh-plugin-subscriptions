@@ -5,9 +5,7 @@ import {
 	antigravityQuotaApplies,
 	antigravityQuotaScope,
 } from "../../core/antigravity-model-id.js";
-import type { FetchFn } from "../../core/async.js";
 import { ACCOUNT_SUSPENDED_CODE } from "../../core/errors.js";
-import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";
 import { isDiscoveryAborted } from "../base/catalog-cache.js";
@@ -110,7 +108,7 @@ function parseBucket(
  * @param payload - 上流のレスポンス本文
  * @returns 使用量ウィンドウの一覧
  */
-export function parseAntigravityQuotaSummary(payload: unknown): UsageWindow[] {
+function parseAntigravityQuotaSummary(payload: unknown): UsageWindow[] {
 	const groups = record(payload)?.groups;
 	if (!Array.isArray(groups)) {
 		return [];
@@ -164,7 +162,6 @@ function usageWindow(
 interface UsageReadContext {
 	session: AntigravitySession;
 	runtime: AntigravityRuntimeConfig;
-	fetchFn: FetchFn;
 	signal: AbortSignal | undefined;
 }
 
@@ -179,14 +176,13 @@ interface UsageReadContext {
 async function readSharedWindows(
 	ctx: UsageReadContext,
 ): Promise<{ shared: UsageWindow[]; complete: boolean }> {
-	const { session, runtime, fetchFn, signal } = ctx;
+	const { session, runtime, signal } = ctx;
 	try {
 		const summary = await callInternal(
 			"retrieveUserQuotaSummary",
 			{ project: session.projectId },
 			session.accessToken,
 			runtime,
-			fetchFn,
 			signal,
 		);
 		const shared = parseAntigravityQuotaSummary(summary);
@@ -267,7 +263,7 @@ function modelQuotaWindows(
 async function readAntigravityWindows(
 	ctx: UsageReadContext,
 ): Promise<UsageWindow[]> {
-	const { session, runtime, fetchFn, signal } = ctx;
+	const { session, runtime, signal } = ctx;
 	const { shared, complete } = await readSharedWindows(ctx);
 	if (complete) {
 		return shared;
@@ -280,7 +276,6 @@ async function readAntigravityWindows(
 				{ project: session.projectId },
 				session.accessToken,
 				runtime,
-				fetchFn,
 				signal,
 			),
 		);
@@ -298,14 +293,12 @@ async function readAntigravityWindows(
  *
  * @param session - セッション
  * @param runtime - 実行時設定
- * @param fetchFn - 通信に使う fetch 関数
  * @param signal - 中断用シグナル
  * @returns プランとクォータの使用量
  */
 export async function fetchAntigravityUsage(
 	session: AntigravitySession,
 	runtime: AntigravityRuntimeConfig = {},
-	fetchFn: FetchFn = proxiedFetch,
 	signal?: AbortSignal,
 ): Promise<ProviderUsage> {
 	const metadata = {
@@ -314,13 +307,12 @@ export async function fetchAntigravityUsage(
 		pluginType: "GEMINI",
 	};
 	const [windows, account] = await Promise.all([
-		readAntigravityWindows({ session, runtime, fetchFn, signal }),
+		readAntigravityWindows({ session, runtime, signal }),
 		callInternal(
 			"loadCodeAssist",
 			{ metadata },
 			session.accessToken,
 			runtime,
-			fetchFn,
 			signal,
 		).then(parseLoadCodeAssist),
 	]);

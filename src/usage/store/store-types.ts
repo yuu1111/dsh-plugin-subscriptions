@@ -4,8 +4,7 @@ import type { SeriesState, WindowUsageEntry } from "../windows/window-types.js";
  * WindowStore の生成オプション
  */
 export interface WindowStoreOptions {
-	dir?: string;
-	onWarn?: (message: string) => void;
+	onWarn: (message: string) => void;
 }
 
 /**

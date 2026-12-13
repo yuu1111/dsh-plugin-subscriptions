@@ -1,28 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { adapterDefaults } from "../../support/adapter.js";
 import "../../support/keep-alive.js";
 import { Context } from "@deepseek-ai/cordis";
-import type {
-	GenerateOptions,
-	StreamChunk,
-	ToolSchema,
-} from "@deepseek-ai/dsh-llm";
+import type { GenerateOptions, ToolSchema } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import * as plugin from "../../../src/index.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
-import { AnthropicStreamTranslator } from "../../../src/translate/anthropic/stream.js";
-import { parseStreamEvent } from "../../../src/translate/anthropic/stream-events.js";
+import { streamAnthropic } from "../../../src/translate/anthropic/stream.js";
 import {
-	matchesDeferPattern,
-	TOOL_SEARCH_TOOL_NAME,
-	TOOL_SEARCH_TOOL_TYPE,
 	toAnthropicTools,
 	toAnthropicToolsDeferred,
 } from "../../../src/translate/anthropic/tools.js";
 import { claudeToolSearchStream } from "../../fixtures/claude-tool-search-stream.js";
 import { fixtureAccounts } from "../../support/accounts.js";
+import { noop } from "../../support/noop.js";
 import { requestBody } from "../../support/request-info.js";
 
 const schema = (name: string, extra: Partial<ToolSchema> = {}): ToolSchema => ({
@@ -32,24 +26,40 @@ const schema = (name: string, extra: Partial<ToolSchema> = {}): ToolSchema => ({
 	...extra,
 });
 
-const search = { type: TOOL_SEARCH_TOOL_TYPE, name: TOOL_SEARCH_TOOL_NAME };
+const search = {
+	type: "tool_search_tool_regex_20251119",
+	name: "tool_search_tool_regex",
+};
 
-void test("matchesDeferPattern: literal names and one trailing star, nothing else is a wildcard", () => {
-	assert.equal(matchesDeferPattern("mcp__navegador__click", "mcp__*"), true);
-	assert.equal(
-		matchesDeferPattern("mcp__navegador__click", "mcp__navegador__click"),
-		true,
-	);
-	assert.equal(matchesDeferPattern("bash", "mcp__*"), false);
-	assert.equal(matchesDeferPattern("bash", "*"), true);
-	assert.equal(matchesDeferPattern("bash", ""), false);
-	assert.equal(matchesDeferPattern("bash", "ba.h"), false);
-	assert.equal(matchesDeferPattern("bash", "ba*h"), false);
-	assert.equal(
-		matchesDeferPattern("a*", "a*"),
-		true,
-		'a trailing star is the wildcard, so the literal name "a*" also matches',
-	);
+void test("only a trailing star matches a prefix when deferring tools", () => {
+	const click = "mcp__navegador__click";
+	for (const [name, pattern, deferred] of [
+		[click, "mcp__*", true],
+		[click, click, true],
+		[click, "mcp__navegador", false],
+		["bash", "mcp__*", false],
+		["bash", "*", true],
+		["bash", "", false],
+		["bash", "ba.h", false],
+		["bash", "ba*h", false],
+		["a*", "a*", true],
+		["a", "a*", true],
+		["abc", "a**", false],
+	] as const) {
+		const tools = toAnthropicToolsDeferred([schema(name)], {
+			deferPatterns: [pattern],
+		});
+		const tool = {
+			name,
+			description: `${name} tool`,
+			input_schema: { type: "object" },
+		};
+		assert.deepEqual(
+			tools,
+			deferred ? [search, { ...tool, defer_loading: true }] : [tool],
+			JSON.stringify({ name, pattern }),
+		);
+	}
 });
 
 void test("with no patterns and no marked tool the tools array equals toAnthropicTools byte for byte", () => {
@@ -76,7 +86,7 @@ void test("a pattern defers the matching tools and adds the search tool first; l
 	);
 	assert.deepEqual(
 		out.map((entry) => entry.name),
-		[TOOL_SEARCH_TOOL_NAME, "bash", "mcp__a__one", "mcp__b__two", "write"],
+		[search.name, "bash", "mcp__a__one", "mcp__b__two", "write"],
 	);
 	assert.deepEqual(out[0], search);
 	assert.equal(out.filter((entry) => entry.defer_loading === true).length, 2);
@@ -93,7 +103,7 @@ void test("a tool DSH marked with deferLoading is deferred without any pattern",
 	);
 	assert.deepEqual(
 		out.map((entry) => entry.name),
-		[TOOL_SEARCH_TOOL_NAME, "bash", "later"],
+		[search.name, "bash", "later"],
 	);
 	const later = out[2];
 	assert.ok(later, "the deferred tool must be present");
@@ -197,6 +207,7 @@ async function sentTools(
 	}) as typeof globalThis.fetch;
 	try {
 		const adapter = new ClaudeAdapter({
+			...adapterDefaults,
 			models: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("claude", { acct: session }),
@@ -257,7 +268,7 @@ void test("the adapter sends deferred tools only when the pattern option is set,
 	const deferred = await sentTools(live);
 	assert.deepEqual(
 		deferred.map((entry) => entry.name),
-		[TOOL_SEARCH_TOOL_NAME, "bash", "mcp__a__one", "mcp__a__two"],
+		[search.name, "bash", "mcp__a__one", "mcp__a__two"],
 	);
 	assert.deepEqual(
 		deferred.map((entry) => entry.defer_loading),
@@ -265,21 +276,20 @@ void test("the adapter sends deferred tools only when the pattern option is set,
 	);
 });
 
-const feed = (
-	events: readonly Record<string, unknown>[],
-): { chunks: StreamChunk[]; translator: AnthropicStreamTranslator } => {
-	const translator = new AnthropicStreamTranslator();
-	const chunks: StreamChunk[] = [];
-	for (const event of events) {
-		const parsed = parseStreamEvent(event);
-		assert.ok(parsed, "every fixture event is an object");
-		chunks.push(...translator.push(parsed));
-	}
-	return { chunks, translator };
-};
+function feed(events: readonly Record<string, unknown>[]) {
+	const stream = new Blob(
+		events.map((event) => `data: ${JSON.stringify(event)}\n\n`),
+	).stream();
+	return Array.fromAsync(
+		streamAnthropic(stream, noop, { prefix: "p", prev: null }),
+	);
+}
 
-void test("the stream the endpoint sends when the search tool runs: server blocks are ignored, the client tool call survives", () => {
-	const { chunks, translator } = feed(claudeToolSearchStream);
+void test("the stream the endpoint sends when the search tool runs: server blocks are ignored, the client tool call survives", async () => {
+	const chunks = await feed([
+		...claudeToolSearchStream,
+		{ type: "error", error: { type: "overloaded_error" } },
+	]);
 	const ended = chunks.flatMap((chunk) =>
 		chunk.type === "block-end" ? [chunk.block] : [],
 	);
@@ -298,11 +308,10 @@ void test("the stream the endpoint sends when the search tool runs: server block
 		type: "finish",
 		reason: { kind: "tool-calls" },
 	});
-	assert.equal(translator.terminated, true);
 });
 
-void test("usage with a search inside the turn is the cumulative total from message_delta, not the first iteration from message_start", () => {
-	const { chunks } = feed(claudeToolSearchStream);
+void test("usage with a search inside the turn is the cumulative total from message_delta, not the first iteration from message_start", async () => {
+	const chunks = await feed(claudeToolSearchStream);
 	const usage = chunks.find((chunk) => chunk.type === "usage");
 	assert.deepEqual(usage, {
 		type: "usage",
@@ -315,7 +324,7 @@ void test("usage with a search inside the turn is the cumulative total from mess
 	});
 });
 
-void test("usage of an ordinary reply is unchanged: message_delta repeats the message_start figures", () => {
+void test("usage of an ordinary reply is unchanged: message_delta repeats the message_start figures", async () => {
 	const events = [
 		{
 			type: "message_start",
@@ -347,7 +356,7 @@ void test("usage of an ordinary reply is unchanged: message_delta repeats the me
 		},
 		{ type: "message_stop" },
 	];
-	const usage = feed(events).chunks.find((chunk) => chunk.type === "usage");
+	const usage = (await feed(events)).find((chunk) => chunk.type === "usage");
 	assert.deepEqual(usage, {
 		type: "usage",
 		usage: {
@@ -367,7 +376,7 @@ void test("usage of an ordinary reply is unchanged: message_delta repeats the me
 		...events.slice(5),
 	];
 	assert.deepEqual(
-		feed(legacy).chunks.find((chunk) => chunk.type === "usage"),
+		(await feed(legacy)).find((chunk) => chunk.type === "usage"),
 		{
 			type: "usage",
 			usage: {
@@ -384,7 +393,7 @@ void test("claudeRequest: a tool DSH marked with deferLoading is deferred when c
 	const sent = body([schema("bash"), schema("later", { deferLoading: true })]);
 	assert.deepEqual(
 		(sent.tools as Record<string, unknown>[]).map((entry) => entry.name),
-		[TOOL_SEARCH_TOOL_NAME, "bash", "later"],
+		[search.name, "bash", "later"],
 	);
 	const later = (sent.tools as Record<string, unknown>[])[2];
 	assert.ok(later, "the deferred tool must be present");

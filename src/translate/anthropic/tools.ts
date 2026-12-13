@@ -41,12 +41,12 @@ export function toAnthropicTools(
 /**
  * このアダプターが追加するサーバー側のツール検索ツール名（正規表現版）
  */
-export const TOOL_SEARCH_TOOL_NAME = "tool_search_tool_regex";
+const TOOL_SEARCH_TOOL_NAME = "tool_search_tool_regex";
 
 /**
  * Messages API で定められた正規表現版ツール検索ツールのバージョンタグ
  */
-export const TOOL_SEARCH_TOOL_TYPE = "tool_search_tool_regex_20251119";
+const TOOL_SEARCH_TOOL_TYPE = "tool_search_tool_regex_20251119";
 
 /**
  * ツール名が1つの `claudeDeferTools` パターンに一致するか判定する
@@ -60,7 +60,7 @@ export const TOOL_SEARCH_TOOL_TYPE = "tool_search_tool_regex_20251119";
  * @param pattern - 設定されたパターンの1つ
  * @returns ツール名がパターンに一致する場合は true
  */
-export function matchesDeferPattern(name: string, pattern: string): boolean {
+function matchesDeferPattern(name: string, pattern: string): boolean {
 	if (pattern.length === 0) {
 		return false;
 	}

@@ -3,7 +3,7 @@ import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
 import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";
-import { claudeCliUserAgent, localClaudeCliVersion } from "./cli-identity.js";
+import { claudeCliUserAgent } from "./cli-identity.js";
 import { CLAUDE_USAGE_URL } from "./constants.js";
 
 /**
@@ -143,13 +143,12 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
  * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル
  * @param cliVersion - 提示する Claude Code のバージョンを解決する関数
- *   省略時はローカルで決まる最低バージョンを使う
  * @returns 変換後の使用量スナップショット
  */
 export async function fetchClaudeUsage(
 	session: ClaudeSession,
-	signal?: AbortSignal,
-	cliVersion: () => Promise<string> = localClaudeCliVersion,
+	signal: AbortSignal | undefined,
+	cliVersion: () => Promise<string>,
 ): Promise<ProviderUsage> {
 	const userAgent = claudeCliUserAgent(await cliVersion());
 	const response = await proxiedFetch(CLAUDE_USAGE_URL, {

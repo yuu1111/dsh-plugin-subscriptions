@@ -423,12 +423,11 @@ function resolvePlaceholders(
  * @param messages - 会話順に並んだメッセージ
  *   画像は解決済み
  * @param replay - リクエストのルート、モデル、リクエスト単位のプレフィックス
- * 省略すると推論を再送しない
  * @returns メッセージと、その応答に記録する必要がある関連付け情報
  */
 export function assembleAnthropicMessages(
 	messages: readonly TranslatableMessage[],
-	replay?: ThinkingReplayContext,
+	replay: ThinkingReplayContext,
 ): AnthropicMessagesAssembly {
 	const history = replayHistory(messages, replay);
 	const toolId = anthropicToolIds(messages);
@@ -449,9 +448,9 @@ export function assembleAnthropicMessages(
 		}
 	}
 	let chosen = new Set<number>();
-	let hash = prefixHash(replay?.base ?? "");
+	let hash: Hash;
 	for (;;) {
-		hash = hashPrefixes(working, history, placeholders, replay?.base ?? "");
+		hash = hashPrefixes(working, history, placeholders, replay.base);
 		chosen = selectThinking(history, replay);
 		const { next, droppedEmpty } = compactWorking(
 			working,
@@ -468,8 +467,8 @@ export function assembleAnthropicMessages(
 		messages: resolved.messages,
 		binding: {
 			prefix: prefixDigest(hash),
-			prev: replay?.disabled === true ? null : resolved.prev,
-			...(replay?.disabled === true ? { reset: true as const } : {}),
+			prev: replay.disabled === true ? null : resolved.prev,
+			...(replay.disabled === true ? { reset: true as const } : {}),
 		},
 		replayedThinking: resolved.replayed,
 	};

@@ -30,7 +30,6 @@ import {
 } from "../../../src/providers/copilot/constants.js";
 import {
 	completeCopilotLogin,
-	exchangeCopilotToken,
 	isCopilotPermanentRefreshError,
 	refreshCopilot,
 } from "../../../src/providers/copilot/oauth.js";
@@ -44,17 +43,16 @@ import {
 	sanitizeCopilotResponsesInput,
 } from "../../../src/providers/copilot/sanitize.js";
 import { latestVsCodeVersion } from "../../../src/providers/copilot/vscode-version.js";
-import {
-	copilotRequestWire,
-	copilotWireFor,
-} from "../../../src/providers/copilot/wire.js";
+import { copilotRequestWire } from "../../../src/providers/copilot/wire.js";
 import { toChatMessages } from "../../../src/translate/openai/chat-completions-messages.js";
 import type { ReasoningReplayItem } from "../../../src/translate/openai/responses.js";
 import type { ResponsesStreamEvent } from "../../../src/translate/openai/responses-events.js";
 import { streamResponses } from "../../../src/translate/openai/responses-stream.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { accountHome, fixtureAccounts } from "../../support/accounts.js";
+import { adapterDefaults } from "../../support/adapter.js";
 import { drain as drainStream } from "../../support/drain.js";
+import { noop } from "../../support/noop.js";
 import { requestBody, requestUrl } from "../../support/request-info.js";
 
 /**
@@ -151,51 +149,9 @@ void test("latestVsCodeVersion serves the stale cache when a forced refresh fail
 	assert.equal(headers(VSCODE_RELEASES_URL).length, 1);
 });
 
-void test("exchangeCopilotToken maps the wire response and presents the editor identity", async (t) => {
+void test("completeCopilotLogin presents the editor identity and stores the tokens and account", async (t) => {
 	const { headers } = fakeFetch(t, {
 		[VSCODE_RELEASES_URL]: { payload: ["1.2.3"] },
-		[COPILOT_TOKEN_URL]: {
-			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
-		},
-	});
-	const pair = await exchangeCopilotToken("gh-token");
-	assert.equal(pair.accessToken, "copilot-token");
-	assert.equal(pair.expiresAt, 2_000_000_000_000);
-	const [sent] = headers(COPILOT_TOKEN_URL);
-	assert.ok(sent);
-	assert.equal(sent.authorization, "Bearer gh-token");
-	const editorVersion = sent["editor-version"];
-	assert.ok(editorVersion, "editor-version header was not sent");
-	assert.match(editorVersion, /^vscode\/\d+\.\d+\.\d+$/);
-	assert.equal(sent["copilot-integration-id"], "vscode-chat");
-});
-
-void test("exchangeCopilotToken falls back to ~25 minutes when expires_at is absent", async (t) => {
-	fakeFetch(t, {
-		[COPILOT_TOKEN_URL]: { payload: { token: "copilot-token" } },
-	});
-	const before = Date.now();
-	const pair = await exchangeCopilotToken("gh-token");
-	assert.ok(
-		pair.expiresAt >= before + 24 * 60_000 &&
-			pair.expiresAt <= Date.now() + 25 * 60_000,
-	);
-});
-
-void test("exchangeCopilotToken: a 401 is a permanent login loss", async (t) => {
-	fakeFetch(t, {
-		[COPILOT_TOKEN_URL]: { payload: { error: "unauthorized" }, status: 401 },
-	});
-	await assert.rejects(
-		exchangeCopilotToken("gh-token"),
-		(error: unknown) =>
-			error instanceof OAuthEndpointError &&
-			isCopilotPermanentRefreshError(error),
-	);
-});
-
-void test("completeCopilotLogin stores the GitHub token as the refresh token and reads the account", async (t) => {
-	fakeFetch(t, {
 		[COPILOT_TOKEN_URL]: {
 			payload: { token: "copilot-token", expires_at: 2_000_000_000 },
 		},
@@ -208,6 +164,53 @@ void test("completeCopilotLogin stores the GitHub token as the refresh token and
 		expiresAt: 2_000_000_000_000,
 		account: "octocat",
 	});
+	const [sent] = headers(COPILOT_TOKEN_URL);
+	assert.ok(sent);
+	assert.equal(sent.authorization, "Bearer gh-token");
+	const editorVersion = sent["editor-version"];
+	assert.ok(editorVersion, "editor-version header was not sent");
+	assert.match(editorVersion, /^vscode\/\d+\.\d+\.\d+$/);
+	assert.equal(sent["copilot-integration-id"], "vscode-chat");
+});
+
+void test("refreshCopilot falls back to 25 minutes when expires_at is absent", async (t) => {
+	fakeFetch(t, {
+		[COPILOT_TOKEN_URL]: { payload: { token: "copilot-token" } },
+	});
+	const before = Date.now();
+	const session = await refreshCopilot({
+		accessToken: "old",
+		refreshToken: "gh-token",
+		expiresAt: 0,
+	});
+	assert.ok(
+		session.expiresAt >= before + 25 * 60_000 &&
+			session.expiresAt <= Date.now() + 25 * 60_000,
+	);
+});
+
+void test("completeCopilotLogin rejects a successful response without a token", async (t) => {
+	fakeFetch(t, {
+		[COPILOT_TOKEN_URL]: { payload: { expires_at: 2_000_000_000 } },
+	});
+	await assert.rejects(completeCopilotLogin("gh-token"), /returned no token/);
+});
+
+void test("refreshCopilot: a 401 is a permanent login loss", async (t) => {
+	fakeFetch(t, {
+		[COPILOT_TOKEN_URL]: { payload: { error: "unauthorized" }, status: 401 },
+	});
+	await assert.rejects(
+		refreshCopilot({
+			accessToken: "old",
+			refreshToken: "gh-token",
+			expiresAt: 0,
+		}),
+		(error: unknown) =>
+			error instanceof OAuthEndpointError &&
+			error.status === 401 &&
+			isCopilotPermanentRefreshError(error),
+	);
 });
 
 void test("completeCopilotLogin tolerates a profile lookup failure", async (t) => {
@@ -339,22 +342,10 @@ void test("copilotResponsesRequestBody maps the Responses wire shape", () => {
 	assert.equal(bare.tool_choice, "auto");
 });
 
-void test("copilotWireFor defaults to chat completions unless the catalog says responses", () => {
-	assert.equal(copilotWireFor(undefined), "chat-completions");
-	const chat: DiscoveredModel = {
-		id: "gpt-5-mini",
-		name: "GPT-5 mini",
-		copilotWire: "chat-completions",
-	};
-	assert.equal(copilotWireFor(chat), "chat-completions");
-	const responses: DiscoveredModel = {
-		id: "gpt-5.6-sol",
-		name: "GPT-5.6 Sol",
-		copilotWire: "responses",
-	};
-	assert.equal(copilotWireFor(responses), "responses");
+void test("copilotRequestWire defaults to chat completions without a catalog entry or wire", () => {
+	assert.equal(copilotRequestWire(undefined, {}), "chat-completions");
 	assert.equal(
-		copilotWireFor({ id: "gpt-4o", name: "GPT-4o" }),
+		copilotRequestWire({ id: "gpt-4o", name: "GPT-4o" }, {}),
 		"chat-completions",
 	);
 });
@@ -415,11 +406,13 @@ void test("copilotRequestWire reroutes dual-protocol models to Responses for too
 		),
 		"responses",
 	);
-	assert.equal(copilotRequestWire(undefined, {}), "chat-completions");
+	assert.equal(copilotRequestWire(chatOnly, {}), "chat-completions");
 });
 
 void test("CopilotResponsesItemNormalizer folds per-event item ids into one stable key", () => {
-	const normalizer = new CopilotResponsesItemNormalizer();
+	const normalizer = new CopilotResponsesItemNormalizer(() =>
+		assert.fail("unexpected reasoning capture"),
+	);
 	const rewritten = [
 		{
 			type: "response.output_item.added",
@@ -452,7 +445,9 @@ void test("CopilotResponsesItemNormalizer folds per-event item ids into one stab
 });
 
 void test("normalized Copilot Responses events assemble text and whole-done tool arguments", async () => {
-	const normalizer = new CopilotResponsesItemNormalizer();
+	const normalizer = new CopilotResponsesItemNormalizer(() =>
+		assert.fail("unexpected reasoning capture"),
+	);
 	const events: ResponsesStreamEvent[] = [
 		{ type: "response.output_item.added", item: { type: "message", id: "a" } },
 		{ type: "response.output_text.delta", item_id: "d1", delta: "Hi" },
@@ -500,7 +495,7 @@ void test("normalized Copilot Responses events assemble text and whole-done tool
 		type: string;
 		block?: { type: string; name?: string; text?: string; arguments?: string };
 	}[] = [];
-	for await (const chunk of streamResponses(stream, undefined, (event) =>
+	for await (const chunk of streamResponses(stream, noop, (event) =>
 		normalizer.push(event),
 	)) {
 		chunks.push(
@@ -528,7 +523,9 @@ void test("normalized Copilot Responses events assemble text and whole-done tool
 });
 
 void test("CopilotResponsesItemNormalizer keys interleaved items by output_index, not arrival order", () => {
-	const normalizer = new CopilotResponsesItemNormalizer();
+	const normalizer = new CopilotResponsesItemNormalizer(() =>
+		assert.fail("unexpected reasoning capture"),
+	);
 	const itemKey = (event: ResponsesStreamEvent): string | undefined => {
 		const rewritten = normalizer.push(event);
 		return rewritten.item?.id ?? rewritten.item_id;
@@ -618,7 +615,9 @@ function sseStream(events: ResponsesStreamEvent[]): ReadableStream<Uint8Array> {
 }
 
 void test("normalized interleaved Copilot tool calls assemble into separate blocks", async () => {
-	const normalizer = new CopilotResponsesItemNormalizer();
+	const normalizer = new CopilotResponsesItemNormalizer(() =>
+		assert.fail("unexpected reasoning capture"),
+	);
 	const events: ResponsesStreamEvent[] = [
 		{
 			type: "response.output_item.added",
@@ -683,10 +682,8 @@ void test("normalized interleaved Copilot tool calls assemble into separate bloc
 		type: string;
 		block?: { type: string; id?: string; name?: string; arguments?: string };
 	}[] = [];
-	for await (const chunk of streamResponses(
-		sseStream(events),
-		undefined,
-		(event) => normalizer.push(event),
+	for await (const chunk of streamResponses(sseStream(events), noop, (event) =>
+		normalizer.push(event),
 	)) {
 		chunks.push(
 			chunk as {
@@ -785,6 +782,7 @@ void test("a configured wire routes the request even without discovery", async (
 	const { calls, restore } = recordingSseFetch([COMPLETED_SSE]);
 	try {
 		const adapter = new CopilotAdapter({
+			...adapterDefaults,
 			models: [{ id: "gpt-5.6-sol", wire: "responses" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
@@ -819,6 +817,7 @@ void test("a configured wire outranks a discovered chat-wire catalog entry", asy
 	);
 	try {
 		const adapter = new CopilotAdapter({
+			...adapterDefaults,
 			models: [{ id: "gpt-4.1", wire: "responses" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
@@ -1103,6 +1102,7 @@ function responsesAdapter(
 	tokens = fixtureAccounts<CopilotSession>("copilot", { acct: copilotSession }),
 ): CopilotAdapter {
 	return new CopilotAdapter({
+		...adapterDefaults,
 		models: [{ id: "gpt-5.6-sol", wire: "responses" }],
 		streamIdleTimeoutMs: 1000,
 		tokens,
@@ -1451,6 +1451,7 @@ void test("replay state is isolated per model", async () => {
 	]);
 	try {
 		const adapter = new CopilotAdapter({
+			...adapterDefaults,
 			models: [
 				{ id: "gpt-5.6-sol", wire: "responses" },
 				{ id: "gpt-5.6-luna", wire: "responses" },
@@ -2336,6 +2337,7 @@ void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot s
 	);
 	try {
 		const adapter = new CopilotAdapter({
+			...adapterDefaults,
 			models: [],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
@@ -2521,6 +2523,7 @@ void test("CopilotAdapter.stream sets copilot-vision-request header for images n
 	]);
 	try {
 		const adapter = new CopilotAdapter({
+			...adapterDefaults,
 			models: [{ id: "gemini-4-hydrogen" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
@@ -2584,6 +2587,7 @@ void test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for
 	]);
 	try {
 		const adapter = new CopilotAdapter({
+			...adapterDefaults,
 			models: [{ id: "gemini-4-hydrogen" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("copilot", { acct: copilotSession }),

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
+import { type ComponentProps, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
 	creditBalanceText,
-	formatCreditBalance,
-	quotaIsStale,
 	quotaPercent,
 	quotaText,
+	UsageFreshness,
 } from "../../src/client/components/common/quota-display.js";
 import { en } from "../../src/client/i18n/en.js";
 import { ja } from "../../src/client/i18n/ja.js";
@@ -47,13 +48,22 @@ void test("used/remaining handles bounds and unknown telemetry without inventing
 });
 
 void test("credit balance formatting stays separate from reset cards and both locales", () => {
-	assert.equal(formatCreditBalance("13677.112136"), "13,677.11");
-	assert.equal(formatCreditBalance("12.00"), "12");
-	assert.equal(formatCreditBalance("not-a-number"), "not-a-number");
 	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		assert.equal(creditBalanceText(undefined, t), undefined);
+		for (const [balance, expected] of [
+			["13677.112136", "13,677.11"],
+			["12.00", "12"],
+			["not-a-number", undefined],
+		] as const) {
+			assert.equal(
+				creditBalanceText({ hasCredits: true, unlimited: false, balance }, t),
+				expected === undefined
+					? undefined
+					: t("creditsBalance", { balance: expected }),
+			);
+		}
 		assert.equal(
 			creditBalanceText(
 				{ hasCredits: true, unlimited: false, balance: "12.5" },
@@ -145,10 +155,34 @@ void test("credit balance formatting stays separate from reset cards and both lo
 	}
 });
 
-void test("freshness expires independently of rerendering or display mode", () => {
-	assert.equal(quotaIsStale({ supported: true, staleAt: 20 }, 19), false);
-	assert.equal(quotaIsStale({ supported: true, staleAt: 20 }, 20), true);
-	assert.equal(quotaIsStale({ supported: true, refreshFailed: true }, 0), true);
+type FreshnessProps = ComponentProps<typeof UsageFreshness>;
+
+function freshness(
+	usage: FreshnessProps["usage"],
+	failed: boolean,
+	t: FreshnessProps["t"],
+): string {
+	return renderToStaticMarkup(
+		createElement(UsageFreshness, { usage, failed, t }),
+	).replace(/^<p[^>]*>|<\/p>$/g, "");
+}
+
+void test("freshness expires independently of display mode", (ctx) => {
+	ctx.mock.timers.enable({ apis: ["Date"], now: 19 });
+	const usage = {
+		supported: true,
+		windows: [{ kind: "weekly" as const, usedPercent: 28 }],
+		staleAt: 20,
+	};
+	const t: FreshnessProps["t"] = (key) => en[key];
+	assert.ok(!freshness(usage, false, t).includes(en.quotaStale));
+	ctx.mock.timers.tick(1);
+	assert.ok(freshness(usage, false, t).includes(en.quotaStale));
+	assert.ok(
+		freshness({ ...usage, refreshFailed: true }, false, t).includes(
+			en.quotaRefreshFailed,
+		),
+	);
 });
 
 void test("shared usage reads and notifications do not issue RPCs; failures retain metadata, recovery replaces it, logout prunes", async () => {
@@ -207,56 +241,43 @@ void test("shared usage reads and notifications do not issue RPCs; failures reta
 	unsubscribe();
 });
 
-void test("freshness messages distinguish unsupported, empty, failed and legacy data in both locales", async () => {
-	const { usageFreshnessText } = await import(
-		"../../src/client/components/common/quota-display.js"
-	);
+void test("freshness messages distinguish unsupported, empty, failed and legacy data in both locales", (ctx) => {
+	ctx.mock.timers.enable({ apis: ["Date"], now: 2000 });
 	const windows = [{ kind: "weekly" as const, usedPercent: 28 }];
 	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		assert.equal(
-			usageFreshnessText({ supported: false }, false, t),
+			freshness({ supported: false }, false, t),
 			t("quotaUnsupported"),
 		);
 		assert.equal(
-			usageFreshnessText({ supported: true, windows: [] }, false, t),
+			freshness({ supported: true, windows: [] }, false, t),
 			t("usageEmpty"),
 		);
-		assert.equal(
-			usageFreshnessText(undefined, true, t),
-			t("quotaFailedNoData"),
-		);
+		assert.equal(freshness(undefined, true, t), t("quotaFailedNoData"));
 		const legacy = { supported: true, windows, receivedAt: 1000 };
 		assert.equal(
-			usageFreshnessText(legacy, false, t),
+			freshness(legacy, false, t),
 			t("quotaReceivedAt", { date: new Date(1000).toLocaleString() }),
 		);
 		assert.equal(
-			usageFreshnessText({ ...legacy, fetchedAt: 200 }, false, t),
+			freshness({ ...legacy, fetchedAt: 200 }, false, t),
 			t("quotaFetchedAt", { date: new Date(200).toLocaleString() }),
 		);
 		for (const invalid of [null, NaN, Infinity, -1]) {
 			assert.equal(
-				usageFreshnessText(
-					{ ...legacy, fetchedAt: invalid as number },
-					false,
-					t,
-				),
-				usageFreshnessText(legacy, false, t),
+				freshness({ ...legacy, fetchedAt: invalid as number }, false, t),
+				freshness(legacy, false, t),
 			);
 		}
 		assert.ok(
-			usageFreshnessText({ ...legacy, staleAt: 1 }, false, t, 2000).includes(
-				t("quotaStale"),
-			),
+			freshness({ ...legacy, staleAt: 1 }, false, t).includes(t("quotaStale")),
 			"known expiry is used even without fetchedAt",
 		);
-		assert.ok(
-			usageFreshnessText(legacy, true, t).includes(t("quotaRefreshFailed")),
-		);
+		assert.ok(freshness(legacy, true, t).includes(t("quotaRefreshFailed")));
 		assert.equal(
-			usageFreshnessText({ supported: true, windows }, false, t),
+			freshness({ supported: true, windows }, false, t),
 			t("quotaUpdateTimeMissing"),
 		);
 	}

@@ -2,22 +2,19 @@
  * クライアント側で操作を制限する理由を返す
  *
  * @param usage - 使用状況のウィンドウとリセットクレジット
- * @param now - 現在のエポックミリ秒
  * @returns ブロック理由の翻訳キー、実行可能なら undefined
  */
-export function resetActionBlock(
-	usage: {
-		windows?: {
-			kind: string;
-			scope?: string;
-			usedPercent: number;
-			resetsAt?: number;
-		}[];
-		resetCredits?: { id?: string; expiresAt?: number }[];
-		resetCreditsError?: string;
-	},
-	now = Date.now(),
-): "resetUseGuard" | "resetUseRefresh" | "resetUseRestart" | undefined {
+export function resetActionBlock(usage: {
+	windows?: {
+		kind: string;
+		scope?: string;
+		usedPercent: number;
+		resetsAt?: number;
+	}[];
+	resetCredits?: { id?: string; expiresAt?: number }[];
+	resetCreditsError?: string;
+}): "resetUseGuard" | "resetUseRefresh" | "resetUseRestart" | undefined {
+	const now = Date.now();
 	const weekly = usage.windows?.find(
 		(w) => w.kind === "weekly" && w.scope === undefined,
 	);

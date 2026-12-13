@@ -9,7 +9,7 @@ import { claudeCliVersionFloor } from "./cli-identity.js";
  *
  * 新しいモデルに必要なバージョンが `stable` に届くまで、約 1 週間かかるため
  */
-export const CLAUDE_CLI_VERSION_URL =
+const CLAUDE_CLI_VERSION_URL =
 	"https://registry.npmjs.org/@anthropic-ai%2fclaude-code/latest";
 
 /**

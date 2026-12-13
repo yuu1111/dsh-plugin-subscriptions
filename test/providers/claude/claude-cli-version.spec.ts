@@ -5,23 +5,18 @@ import { type TestContext, test } from "node:test";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { MessageId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
-import { noop } from "../../../src/core/noop.js";
 import { presentedVersion } from "../../../src/providers/base/presented-version.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import { fetchClaudeModels } from "../../../src/providers/claude/catalog.js";
-import {
-	CLAUDE_CLI_FALLBACK_VERSION,
-	claudeCliUserAgent,
-	claudeCliVersionFloor,
-} from "../../../src/providers/claude/cli-identity.js";
-import {
-	CLAUDE_CLI_VERSION_URL,
-	ClaudeCliVersionCache,
-} from "../../../src/providers/claude/cli-version.js";
+import { claudeCliVersionFloor } from "../../../src/providers/claude/cli-identity.js";
+import { ClaudeCliVersionCache } from "../../../src/providers/claude/cli-version.js";
 import { fetchClaudeUsage } from "../../../src/providers/claude/usage.js";
 import { fixtureAccounts } from "../../support/accounts.js";
+import { adapterDefaults } from "../../support/adapter.js";
+import { noop } from "../../support/noop.js";
 import { requestUrl } from "../../support/request-info.js";
 
+const BUNDLED_VERSION = "2.1.283";
 const OLD_LOCAL = "2.1.1";
 const NEWER = "9.0.0";
 const session: ClaudeSession = {
@@ -45,7 +40,7 @@ void test("Claude Code version floor is the newer of the local CLI and the bundl
 	let version = OLD_LOCAL;
 	localCli(t, () => version);
 	assert.deepEqual(claudeCliVersionFloor(), {
-		version: CLAUDE_CLI_FALLBACK_VERSION,
+		version: BUNDLED_VERSION,
 		source: "fallback",
 	});
 	version = NEWER;
@@ -63,7 +58,7 @@ void test("Claude Code falls back when local version probes fail or return no ve
 		}
 		return "unknown";
 	});
-	const fallback = { version: CLAUDE_CLI_FALLBACK_VERSION, source: "fallback" };
+	const fallback = { version: BUNDLED_VERSION, source: "fallback" };
 	assert.deepEqual(claudeCliVersionFloor(), fallback);
 	missing = false;
 	assert.deepEqual(claudeCliVersionFloor(), fallback);
@@ -91,7 +86,10 @@ void test("Claude Code version lookup reads npm latest without credentials and n
 	const request = registry.mock.calls[0];
 	assert.ok(request);
 	const [url, init] = request.arguments;
-	assert.equal(url, CLAUDE_CLI_VERSION_URL);
+	assert.equal(
+		url,
+		"https://registry.npmjs.org/@anthropic-ai%2fclaude-code/latest",
+	);
 	assert.deepEqual(init?.headers, { accept: "application/json" });
 	assert.equal(init?.redirect, "error");
 	assert.deepEqual(cache.current(), { version: "2.1.999", source: "npm" });
@@ -104,9 +102,9 @@ void test("Claude Code version lookup reads npm latest without credentials and n
 		async () => new Response("", { status: 503 }),
 	);
 	const offline = new ClaudeCliVersionCache();
-	assert.equal(await offline.resolve(), CLAUDE_CLI_FALLBACK_VERSION);
+	assert.equal(await offline.resolve(), BUNDLED_VERSION);
 	assert.deepEqual(offline.current(), {
-		version: CLAUDE_CLI_FALLBACK_VERSION,
+		version: BUNDLED_VERSION,
 		source: "fallback",
 	});
 });
@@ -135,8 +133,8 @@ void test("Claude catalog and usage requests present the resolved Claude Code ve
 	await fetchClaudeModels(session, undefined, version);
 	await fetchClaudeUsage(session, undefined, version);
 	assert.deepEqual(requests, [
-		{ url: models, agent: claudeCliUserAgent("2.1.999") },
-		{ url: usage, agent: claudeCliUserAgent("2.1.999") },
+		{ url: models, agent: "claude-cli/2.1.999 (external, cli)" },
+		{ url: usage, agent: "claude-cli/2.1.999 (external, cli)" },
 	]);
 });
 
@@ -155,6 +153,7 @@ void test("Claude turns present the resolved Claude Code version", async () => {
 	}) as typeof globalThis.fetch;
 	try {
 		const adapter = new ClaudeAdapter({
+			...adapterDefaults,
 			models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
 			streamIdleTimeoutMs: 1000,
 			tokens: fixtureAccounts("claude", { acct: session }),
@@ -179,7 +178,7 @@ void test("Claude turns present the resolved Claude Code version", async () => {
 				/* drain */
 			}
 		});
-		assert.deepEqual(agents, [claudeCliUserAgent("2.1.999")]);
+		assert.deepEqual(agents, ["claude-cli/2.1.999 (external, cli)"]);
 	} finally {
 		globalThis.fetch = original;
 	}
@@ -224,7 +223,7 @@ void test("Settings waits out the first version lookup, but not a stalled refres
 	await t.waitFor(() => assert.equal(registry.mock.callCount(), 3));
 	t.mock.timers.tick(5_000);
 	assert.deepEqual(await offline, {
-		version: CLAUDE_CLI_FALLBACK_VERSION,
+		version: BUNDLED_VERSION,
 		source: "fallback",
 	});
 });

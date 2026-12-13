@@ -94,6 +94,11 @@ export const USAGE_LOCK_STALE_MS = 10_000;
 export const USAGE_LOCK_POLL_MS = 100;
 
 /**
+ * 期限切れの直後に再試行できるよう、ロックの寿命だけでは打ち切らない
+ */
+export const USAGE_LOCK_WAIT_MS = USAGE_LOCK_STALE_MS + USAGE_LOCK_POLL_MS;
+
+/**
  * 終了時の保存にかける時間の上限
  */
 export const USAGE_SHUTDOWN_LOCK_WAITS = 2;
