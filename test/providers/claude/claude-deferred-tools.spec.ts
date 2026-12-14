@@ -10,10 +10,7 @@ import * as plugin from "../../../src/index.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { streamAnthropic } from "../../../src/translate/anthropic/stream.js";
-import {
-	toAnthropicTools,
-	toAnthropicToolsDeferred,
-} from "../../../src/translate/anthropic/tools.js";
+import { toAnthropicToolsDeferred } from "../../../src/translate/anthropic/tools.js";
 import { claudeToolSearchStream } from "../../fixtures/claude-tool-search-stream.js";
 import { fixtureAccounts } from "../../support/accounts.js";
 import { noop } from "../../support/noop.js";
@@ -39,7 +36,6 @@ void test("only a trailing star matches a prefix when deferring tools", () => {
 		[click, "mcp__navegador", false],
 		["bash", "mcp__*", false],
 		["bash", "*", true],
-		["bash", "", false],
 		["bash", "ba.h", false],
 		["bash", "ba*h", false],
 		["a*", "a*", true],
@@ -60,18 +56,6 @@ void test("only a trailing star matches a prefix when deferring tools", () => {
 			JSON.stringify({ name, pattern }),
 		);
 	}
-});
-
-void test("with no patterns and no marked tool the tools array equals toAnthropicTools byte for byte", () => {
-	const tools = [schema("write"), schema("bash"), schema("mcp__x__one")];
-	assert.deepEqual(
-		toAnthropicToolsDeferred(tools, { deferPatterns: [] }),
-		toAnthropicTools(tools),
-	);
-	assert.equal(
-		JSON.stringify(toAnthropicToolsDeferred(tools, { deferPatterns: [] })),
-		JSON.stringify(toAnthropicTools(tools)),
-	);
 });
 
 void test("a pattern defers the matching tools and adds the search tool first; loaded tools are untouched", () => {
@@ -160,16 +144,28 @@ const body = (
 		1_000,
 		undefined,
 		undefined,
-		undefined,
+		"5m",
 		true,
 		patterns,
 	).body;
 };
 
-void test("claudeRequest: default patterns leave the whole body identical to the pre-existing shape", () => {
+void test("claudeRequest: empty and unmatched patterns preserve the ordinary tool definitions", () => {
 	const tools = [schema("mcp__a__one"), schema("bash")];
-	assert.equal(JSON.stringify(body(tools)), JSON.stringify(body(tools, [])));
-	assert.deepEqual(body(tools).tools, toAnthropicTools(tools));
+	for (const patterns of [[], ["other__*"]]) {
+		assert.deepEqual(body(tools, patterns).tools, [
+			{
+				name: "bash",
+				description: "bash tool",
+				input_schema: { type: "object" },
+			},
+			{
+				name: "mcp__a__one",
+				description: "mcp__a__one tool",
+				input_schema: { type: "object" },
+			},
+		]);
+	}
 });
 
 void test("claudeRequest: the cache marks stay on system and messages, never on tools", () => {
@@ -191,7 +187,7 @@ const session: ClaudeSession = {
 };
 
 async function sentTools(
-	deferToolPatterns?: () => readonly string[],
+	adapter: ClaudeAdapter,
 ): Promise<Record<string, unknown>[]> {
 	const original = globalThis.fetch;
 	let sent = "";
@@ -206,15 +202,6 @@ async function sentTools(
 		);
 	}) as typeof globalThis.fetch;
 	try {
-		const adapter = new ClaudeAdapter({
-			...adapterDefaults,
-			models: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
-			streamIdleTimeoutMs: 1000,
-			tokens: fixtureAccounts("claude", { acct: session }),
-			discovery: false,
-			resolveCliVersion: async () => "2.1.999",
-			...(deferToolPatterns === undefined ? {} : { deferToolPatterns }),
-		});
 		const options: GenerateOptions = {
 			provider: "claude",
 			model: "claude-sonnet-5-5",
@@ -230,11 +217,10 @@ async function sentTools(
 			tools: [schema("bash"), schema("mcp__a__one"), schema("mcp__a__two")],
 			maxTokens: 1_000,
 		};
-		await assert.rejects(async () => {
-			for await (const _chunk of adapter.stream(options)) {
-				/* drain */
-			}
-		});
+		await assert.rejects(
+			Array.fromAsync(adapter.streamAccount(options, "acct")),
+			/stop here/,
+		);
 		const parsed: unknown = JSON.parse(sent);
 		assert.ok(
 			typeof parsed === "object" &&
@@ -249,23 +235,28 @@ async function sentTools(
 	}
 }
 
-void test("the adapter sends deferred tools only when the pattern option is set, and reads it per request", async () => {
+void test("the same adapter reads the deferred tool patterns on every turn", async () => {
+	let patterns: string[] = [];
+	const adapter = new ClaudeAdapter({
+		...adapterDefaults,
+		models: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
+		streamIdleTimeoutMs: 1000,
+		tokens: fixtureAccounts("claude", { acct: session }),
+		discovery: false,
+		resolveCliVersion: async () => "2.1.999",
+		deferToolPatterns: () => patterns,
+	});
+	const ordinary = await sentTools(adapter);
 	assert.deepEqual(
-		(await sentTools()).map((entry) => entry.name),
+		ordinary.map((entry) => entry.name),
 		["bash", "mcp__a__one", "mcp__a__two"],
 	);
-	assert.deepEqual(
-		(await sentTools(() => [])).map((entry) => entry.name),
-		["bash", "mcp__a__one", "mcp__a__two"],
-	);
-	let current: readonly string[] = [];
-	const live = () => current;
 	assert.equal(
-		(await sentTools(live)).some((entry) => entry.defer_loading === true),
+		ordinary.some((entry) => entry.defer_loading === true),
 		false,
 	);
-	current = ["mcp__*"];
-	const deferred = await sentTools(live);
+	patterns = ["mcp__*"];
+	const deferred = await sentTools(adapter);
 	assert.deepEqual(
 		deferred.map((entry) => entry.name),
 		[search.name, "bash", "mcp__a__one", "mcp__a__two"],

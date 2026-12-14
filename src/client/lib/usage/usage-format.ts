@@ -308,7 +308,7 @@ const NICE_FACTORS = [1, 2, 2.5, 5] as const;
  * @param segments - 目盛りの分割数
  * @returns 昇順の目盛り値
  */
-export function computeNiceTicks(maxValue: number, segments = 4): number[] {
+export function computeNiceTicks(maxValue: number, segments: number): number[] {
 	if (!Number.isFinite(maxValue) || maxValue <= 0) {
 		return [0, 1];
 	}

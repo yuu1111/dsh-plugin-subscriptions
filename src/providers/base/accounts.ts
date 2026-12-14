@@ -33,16 +33,20 @@ interface TimedSession {
  *
  * プールはこのインターフェースを介してアダプターを呼び出す
  */
-export interface AccountAwareAdapter extends LlmAdapter {
+export interface AccountAwareAdapter
+	extends Pick<
+		LlmAdapter,
+		"providerInfo" | "providerRetryPolicy" | "listModels" | "resolveModel"
+	> {
 	streamAccount(
 		options: GenerateOptions,
 		account: string,
 	): AsyncIterable<StreamChunk>;
 	listOwnModels(
 		provider: string,
-		account?: string,
-		signal?: AbortSignal,
-		preferCached?: boolean,
+		account: string | undefined,
+		signal: AbortSignal | undefined,
+		preferCached: boolean,
 	): Promise<readonly LlmModelInfo[]>;
 	lastKnownOwnModels?(
 		provider: string,
@@ -82,7 +86,7 @@ export async function unionAccountCatalogs(
 		account: string,
 		signal: AbortSignal,
 	) => Promise<readonly LlmModelInfo[]>,
-	caller?: AbortSignal,
+	caller: AbortSignal | undefined,
 ): Promise<LlmModelInfo[]> {
 	const catalogs = await Promise.all(
 		accounts.map(async (account) => {
@@ -167,14 +171,14 @@ export class AccountTokenManager<S extends TimedSession> {
 		return resolveAccountKey(this.options.provider, account);
 	}
 
-	async peek(account?: string): Promise<S | undefined> {
+	async peek(account: string): Promise<S | undefined> {
 		return getAccountSession(
 			this.options.provider,
-			account === undefined ? undefined : await this.resolveAccount(account),
+			await this.resolveAccount(account),
 		) as Promise<S | undefined>;
 	}
 
-	async hasSession(account?: string): Promise<boolean> {
+	async hasSession(account: string): Promise<boolean> {
 		return (await this.peek(account)) !== undefined;
 	}
 

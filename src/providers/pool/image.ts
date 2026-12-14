@@ -27,7 +27,7 @@ export interface ImageAccountRequest<S extends ImageSession> {
 	provider: ImageProvider;
 	tokens: AccountTokenManager<S>;
 	signal: AbortSignal;
-	owner?: object | undefined;
+	owner: object | undefined;
 	rateLimitReset: RateLimitResetReader;
 	send: (session: S) => Promise<Response>;
 }
@@ -105,7 +105,7 @@ export class ImageAccountPool {
 		},
 	) {}
 
-	clear(provider: ImageProvider, account?: string): void {
+	clear(provider: ImageProvider, account: string): void {
 		this.health.clear(provider, account);
 		this.sticky = new WeakMap();
 	}

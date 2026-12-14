@@ -9,7 +9,6 @@ import {
 import type { Translate } from "../../lib/badge/usage-badge-types.js";
 import { usageBarColor } from "../../lib/usage/usage-bar.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
-import { useQuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { usageBadgeStyles as styles } from "../../styles/usage-badge-styles.js";
 import type { SubscriptionProvider, UsageWindow } from "../../types.js";
 import { AntigravityQuotaSummary } from "../common/AntigravityQuotaSummary.js";
@@ -61,9 +60,9 @@ export function AccountWindows({
 }: {
 	windows: readonly UsageWindow[];
 	model: string | undefined;
-	provider?: SubscriptionProvider;
+	provider: SubscriptionProvider;
 	translate: Translate;
-	mode?: QuotaDisplayMode | undefined;
+	mode: QuotaDisplayMode;
 }) {
 	if (windows.length === 0) {
 		return (
@@ -119,16 +118,14 @@ function WindowRow({
 	label: string;
 	window: UsageWindow;
 	translate: Translate;
-	mode?: QuotaDisplayMode | undefined;
+	mode: QuotaDisplayMode;
 }) {
-	const selectedMode = useQuotaDisplayMode();
-	const quotaMode = mode ?? selectedMode;
-	const percent = quotaPercent(w.usedPercent, quotaMode);
+	const percent = quotaPercent(w.usedPercent, mode);
 	return (
 		<>
 			<dt style={styles.dt}>{label}</dt>
 			<dd style={{ ...styles.dd, color: usageBarColor(w.usedPercent) }}>
-				{quotaText(w.usedPercent, quotaMode, translate)}
+				{quotaText(w.usedPercent, mode, translate)}
 				{w.resetsAt !== undefined && (
 					<span style={styles.reset}>
 						{" "}

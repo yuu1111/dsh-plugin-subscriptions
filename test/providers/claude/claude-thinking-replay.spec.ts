@@ -62,6 +62,8 @@ interface Shape {
 	tools?: ToolSchema[];
 	model?: string;
 	provider?: string;
+	cacheTtl?: "5m" | "1h";
+	deferToolPatterns?: readonly string[];
 }
 
 function options(messages: Message[], shape: Shape = {}): GenerateOptions {
@@ -84,12 +86,13 @@ async function build(
 ) {
 	return claudeRequest(
 		options(messages, shape),
-		await resolveImages(messages, undefined),
+		await resolveImages(messages, undefined, new AbortController().signal),
 		32_000,
 		ADAPTIVE,
 		undefined,
-		undefined,
+		shape.cacheTtl ?? "5m",
 		replayThinking,
+		shape.deferToolPatterns ?? [],
 	);
 }
 
@@ -432,22 +435,8 @@ void test("append-only tool loop: every step replays the whole unbroken run of s
 
 void test("cache marks never change what is replayed (they are not part of the prefix)", async () => {
 	const { history, signatures } = await toolLoop(3);
-	const fiveMinutes = claudeRequest(
-		options(history),
-		await resolveImages(history, undefined),
-		32_000,
-		ADAPTIVE,
-		undefined,
-		"5m",
-	);
-	const oneHour = claudeRequest(
-		options(history),
-		await resolveImages(history, undefined),
-		32_000,
-		ADAPTIVE,
-		undefined,
-		"1h",
-	);
+	const fiveMinutes = await build(history);
+	const oneHour = await build(history, { cacheTtl: "1h" });
 	assert.deepEqual(sentThinking(fiveMinutes.body), signatures.flat());
 	assert.deepEqual(sentThinking(oneHour.body), signatures.flat());
 });
@@ -830,13 +819,36 @@ void test("block_binding drop_block rides only on adaptive thinking for models t
 		budget_tokens: 2048,
 		display: "summarized",
 	};
-	const resolved = await resolveImages(messages, undefined);
+	const resolved = await resolveImages(
+		messages,
+		undefined,
+		new AbortController().signal,
+	);
 	assert.deepEqual(
-		claudeRequest(options(messages), resolved, 32_000, enabled).body.thinking,
+		claudeRequest(
+			options(messages),
+			resolved,
+			32_000,
+			enabled,
+			undefined,
+			"5m",
+			true,
+			[],
+		).body.thinking,
 		enabled,
 	);
 	assert.equal(
-		"thinking" in claudeRequest(options(messages), resolved, 32_000).body,
+		"thinking" in
+			claudeRequest(
+				options(messages),
+				resolved,
+				32_000,
+				undefined,
+				undefined,
+				"5m",
+				true,
+				[],
+			).body,
 		false,
 	);
 });
@@ -852,7 +864,7 @@ void test("cache marks never land on a thinking block", () => {
 			],
 		},
 	];
-	markMessageCache(messages);
+	markMessageCache(messages, "5m");
 	assert.equal(
 		messages[1]?.content.some((block) => block.cache_control !== undefined),
 		false,
@@ -876,7 +888,7 @@ void test("cache marks never land on a thinking block", () => {
 			],
 		});
 	}
-	markMessageCache(long);
+	markMessageCache(long, "5m");
 	const marked = long
 		.flatMap((message) => message.content)
 		.filter((block) => block.cache_control !== undefined);
@@ -918,9 +930,17 @@ for (const mode of ["independent", "pool"] as const) {
 			): AsyncIterable<StreamChunk> {
 				const built = claudeRequest(
 					request,
-					await resolveImages(request.messages, undefined),
+					await resolveImages(
+						request.messages,
+						undefined,
+						new AbortController().signal,
+					),
 					32_000,
 					ADAPTIVE,
+					undefined,
+					"5m",
+					true,
+					[],
 				);
 				wire = built.body.messages as AnthropicMessage[];
 				const { events, signatures } = responseEvents({
@@ -1116,16 +1136,8 @@ void test("deferred tools and thinking replay compose cleanly", async () => {
 			parameters: { type: "object" },
 		},
 	];
-	const first = claudeRequest(
-		options([user("check docs")], { tools: deferredTools }),
-		await resolveImages([user("check docs")], undefined),
-		32_000,
-		ADAPTIVE,
-		undefined,
-		undefined,
-		true,
-		["mcp__*"],
-	);
+	const shape = { tools: deferredTools, deferToolPatterns: ["mcp__*"] };
+	const first = await build([user("check docs")], shape);
 	assert.equal(
 		(first.body.tools as Record<string, unknown>[]).some(
 			(tool) => tool.defer_loading === true,
@@ -1142,26 +1154,8 @@ void test("deferred tools and thinking replay compose cleanly", async () => {
 		await respond(first.binding, events),
 		toolResult("toolu_1", "found"),
 	];
-	const same = claudeRequest(
-		options(history, { tools: deferredTools }),
-		await resolveImages(history, undefined),
-		32_000,
-		ADAPTIVE,
-		undefined,
-		undefined,
-		true,
-		["mcp__*"],
-	);
+	const same = await build(history, shape);
 	assert.deepEqual(sentThinking(same.body), signatures);
-	const changed = claudeRequest(
-		options(history, { tools: deferredTools }),
-		await resolveImages(history, undefined),
-		32_000,
-		ADAPTIVE,
-		undefined,
-		undefined,
-		true,
-		[],
-	);
+	const changed = await build(history, { tools: deferredTools });
 	assert.deepEqual(sentThinking(changed.body), []);
 });

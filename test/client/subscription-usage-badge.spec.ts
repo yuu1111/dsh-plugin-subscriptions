@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ToolCallBlock } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import { PartialArguments } from "@deepseek-ai/dsh-util-values";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountWindows } from "../../src/client/components/badge/AccountWindows.js";
 import { CodexExhaustionNotice } from "../../src/client/components/badge/CodexExhaustionNotice.js";
+import {
+	SubscriptionUsageBadge,
+	type SubscriptionUsageBadgeProps,
+} from "../../src/client/components/badge/SubscriptionUsageBadge.js";
 import { ImageGenerateToolview } from "../../src/client/components/toolviews/ImageGenerateToolview.js";
 import { VideoGenerateToolview } from "../../src/client/components/toolviews/VideoGenerateToolview.js";
 import { en } from "../../src/client/i18n/en.js";
@@ -17,13 +21,18 @@ import {
 	compactSegment,
 	enabledBadgeRoster,
 	expandedDisplays,
+	fallbackTranslate,
 	previewWindows,
 	retainSubscriptionSelection,
 } from "../../src/client/lib/badge/usage-badge-display.js";
-import type { ProviderUsageDisplay } from "../../src/client/lib/badge/usage-badge-types.js";
+import type {
+	ProviderUsageDisplay,
+	SubscriptionUsageBadgeInjected,
+} from "../../src/client/lib/badge/usage-badge-types.js";
 import { visibleUsageWindows } from "../../src/client/lib/usage/usage-window-filter.js";
 import type { UsageWindow } from "../../src/client/types.js";
 import { defined } from "../../src/core/defined.js";
+import { setupDom } from "../support/dom.js";
 import { interpolate } from "../support/interpolate.js";
 
 void test("media tool views render the preparing phase before arguments are available", () => {
@@ -216,6 +225,7 @@ void test("native shared account panel follows used/remaining quota display mode
 		const usedHtml = renderToStaticMarkup(
 			createElement(AccountWindows, {
 				windows: filtered,
+				mode: "used",
 				model: "gemini-4-argon",
 				provider: "antigravity",
 				translate,
@@ -233,6 +243,7 @@ void test("native shared account panel follows used/remaining quota display mode
 				display("antigravity", shared),
 				"gemini-4-argon",
 				translate,
+				"used",
 			),
 			`Antigravity · ${translate("quotaUsedPercent", { percent: 7 })} / ${translate("quotaUsedPercent", { percent: 27 })}`,
 			"the pill keeps two percentages, session window first, and no account or window label",
@@ -264,21 +275,60 @@ void test("native shared account panel follows used/remaining quota display mode
 	}
 });
 
+void test("loaded Antigravity quotas stay hidden until the current model is known", async (t) => {
+	const { container, render } = setupDom(t);
+	if (typeof MutationObserver === "undefined") {
+		globalThis.MutationObserver = window.MutationObserver;
+		t.after(() => {
+			Reflect.deleteProperty(globalThis, "MutationObserver");
+		});
+	}
+	const antigravity = {
+		busy: false,
+		accounts: [{ key: "a1", isDefault: true }],
+	};
+	const rpc = {
+		call: async (_channel: string, method: string) => ({
+			ok: true,
+			value:
+				method === "subscriptions-auth.status"
+					? { providers: { antigravity } }
+					: { supported: true, windows },
+		}),
+	} as SubscriptionUsageBadgeInjected["rpc"];
+	const model = Promise.withResolvers<{ provider: string; model: string }>();
+	await render(
+		createElement(SubscriptionUsageBadge, {
+			rpc,
+			currentModel: () => model.promise,
+		} as SubscriptionUsageBadgeProps),
+	);
+	assert.ok(!container.querySelector("button"));
+	await act(async () => {
+		model.resolve({ provider: "antigravity", model: "gemini-model-59" });
+	});
+	assert.equal(
+		container.querySelector("button")?.textContent,
+		"Antigravity · 59% used",
+	);
+});
+
 void test("Antigravity compact readout selects exact current model, not the entire catalog", () => {
 	const d = display("antigravity", [
 		...windows,
 		{ kind: "weekly", scope: "gemini-model-59", usedPercent: 81 },
 	]);
 	assert.equal(
-		compactSegment(d, "gemini-model-59"),
+		compactSegment(d, "gemini-model-59", fallbackTranslate, "used"),
 		"Antigravity · 81% used / 59% used",
 	);
-	assert.equal(compactSegment(d), "Antigravity · 60 model quotas");
 	assert.equal(
-		compactSegment(d, "missing"),
+		compactSegment(d, "missing", fallbackTranslate, "used"),
 		"Antigravity · Current model quota unavailable",
 	);
-	assert.ok(compactSegment(d, "gemini-model-1").length < 90);
+	assert.ok(
+		compactSegment(d, "gemini-model-1", fallbackTranslate, "used").length < 90,
+	);
 });
 
 void test("the compact readout drops window labels, freshness, overflow and credits", () => {
@@ -292,11 +342,12 @@ void test("the compact readout drops window labels, freshness, overflow and cred
 		fetchedAt: 1,
 		credits: { hasCredits: true, unlimited: false, balance: "12.5" },
 	};
-	const label = compactSegment(d);
+	const label = compactSegment(d, "gpt-test", fallbackTranslate, "used");
 	assert.equal(label, "Codex · 13% used / 25% used");
 	assert.doesNotMatch(label, /Default account|Listed account|stale|credits|\+/);
 	assert.ok(
-		compactSegment(display("codex")).length < 40,
+		compactSegment(display("codex"), "gpt-test", fallbackTranslate, "used")
+			.length < 40,
 		"a long catalogue never widens the pill",
 	);
 });
@@ -311,7 +362,10 @@ void test("compact summary counts signed-in accounts without aggregating their p
 		isDefault: false,
 		windows: [{ kind: "session", usedPercent: 99 }],
 	});
-	assert.equal(compactSegment(d), "Codex · 2 signed-in accounts");
+	assert.equal(
+		compactSegment(d, "gpt-test", fallbackTranslate, "used"),
+		"Codex · 2 signed-in accounts",
+	);
 	assert.equal(
 		compactSegment(
 			display("codex", [
@@ -319,6 +373,9 @@ void test("compact summary counts signed-in accounts without aggregating their p
 				{ kind: "weekly", usedPercent: 25 },
 				{ kind: "weekly", usedPercent: 40 },
 			]),
+			"gpt-test",
+			fallbackTranslate,
+			"used",
 		),
 		"Codex · 13% used / 25% used",
 		"extra windows are counted in the dialog, never on the pill",
@@ -347,14 +404,20 @@ void test("enabledBadgeRoster skips disabled Antigravity accounts so the badge n
 
 void test("preview promotes current-model windows without losing, merging, or mutating data", () => {
 	const original = structuredClone(windows);
-	const { shown, hidden } = previewWindows(windows, "gemini-model-59");
+	const { shown, hidden } = previewWindows(windows, "gemini-model-59", "codex");
 	assert.equal(shown.length, 4);
 	assert.equal(hidden.length, 56);
 	assert.equal(shown[0]?.scope, "gemini-model-59");
 	assert.equal(new Set([...shown, ...hidden]).size, 60);
 	assert.deepEqual(windows, original);
-	assert.deepEqual(previewWindows([]), { shown: [], hidden: [] });
-	assert.deepEqual(previewWindows(windows.slice(0, 2)).hidden, []);
+	assert.deepEqual(previewWindows([], undefined, "codex"), {
+		shown: [],
+		hidden: [],
+	});
+	assert.deepEqual(
+		previewWindows(windows.slice(0, 2), undefined, "codex").hidden,
+		[],
+	);
 });
 
 void test("rendered account keeps other windows in a closed native disclosure with localized labels", () => {
@@ -366,6 +429,8 @@ void test("rendered account keeps other windows in a closed native disclosure wi
 		const html = renderToStaticMarkup(
 			createElement(AccountWindows, {
 				windows,
+				provider: "codex",
+				mode: "used",
 				model: "gemini-model-59",
 				translate,
 			}),
@@ -389,6 +454,7 @@ void test("Google dialog previews and disclosure counts only include selected mo
 	const html = renderToStaticMarkup(
 		createElement(AccountWindows, {
 			windows: filtered,
+			mode: "used",
 			model: "gemini-model-59",
 			provider: "antigravity",
 			translate,
@@ -402,6 +468,7 @@ void test("Google dialog previews and disclosure counts only include selected mo
 		const empty = renderToStaticMarkup(
 			createElement(AccountWindows, {
 				windows: [],
+				mode: "used",
 				model: "gemini-model-59",
 				provider: "antigravity",
 				translate: (key) => dictionary[key],
@@ -502,6 +569,7 @@ void test("inactive Antigravity renders every model inside a closed disclosure",
 	const html = renderToStaticMarkup(
 		createElement(AccountWindows, {
 			windows,
+			mode: "used",
 			model: undefined,
 			provider: "antigravity",
 			translate,
@@ -566,21 +634,27 @@ void test("the compact readout keeps the percentage mode and unknown values, and
 		fetchedAt: 1,
 	};
 	assert.equal(
-		compactSegment(d, undefined, undefined, "remaining"),
+		compactSegment(d, "claude-opus", fallbackTranslate, "remaining"),
 		"Claude · 72% remaining",
 	);
 	const firstWindow = d.accounts[0]?.windows[0];
 	assert.ok(firstWindow);
 	firstWindow.usedPercent = NaN;
 	assert.equal(
-		compactSegment(d, undefined, undefined, "remaining"),
+		compactSegment(d, "claude-opus", fallbackTranslate, "remaining"),
 		"Claude · Unknown quota",
 	);
 	assert.doesNotMatch(
-		compactSegment(d, undefined, undefined, "remaining"),
+		compactSegment(d, "claude-opus", fallbackTranslate, "remaining"),
 		/100%/,
 	);
 	d.accounts.push({ key: "unknown", isDefault: false, windows: [] });
-	assert.match(compactSegment(d), /2 signed-in accounts/);
-	assert.doesNotMatch(compactSegment(d), /%/);
+	assert.match(
+		compactSegment(d, "claude-opus", fallbackTranslate, "used"),
+		/2 signed-in accounts/,
+	);
+	assert.doesNotMatch(
+		compactSegment(d, "claude-opus", fallbackTranslate, "used"),
+		/%/,
+	);
 });

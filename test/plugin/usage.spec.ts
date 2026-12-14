@@ -105,7 +105,7 @@ void test("fetchCodexUsage maps purchased credits separately from reset cards", 
 			overage_limit_reached: false,
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession);
+	const usage = await fetchCodexUsage(codexSession, t.signal);
 	assert.deepEqual(usage.credits, {
 		hasCredits: true,
 		unlimited: false,
@@ -119,11 +119,17 @@ void test("fetchCodexUsage keeps a missing or unusable credits object undisclose
 		plan_type: "plus",
 		credits: { balance: "not-a-number" },
 	});
-	assert.equal((await fetchCodexUsage(codexSession)).credits, undefined);
+	assert.equal(
+		(await fetchCodexUsage(codexSession, t.signal)).credits,
+		undefined,
+	);
 	respond({ plan_type: "plus" });
-	assert.equal((await fetchCodexUsage(codexSession)).credits, undefined);
+	assert.equal(
+		(await fetchCodexUsage(codexSession, t.signal)).credits,
+		undefined,
+	);
 	respond({ credits: { unlimited: true } });
-	assert.deepEqual((await fetchCodexUsage(codexSession)).credits, {
+	assert.deepEqual((await fetchCodexUsage(codexSession, t.signal)).credits, {
 		hasCredits: true,
 		unlimited: true,
 	});
@@ -219,14 +225,14 @@ void test("fetchCodexResetCredits maps only available Codex reset credits", asyn
 void test("fetchCodexResetCredits reports malformed payloads and endpoint errors", async (t) => {
 	const { respond } = mockUsage(t, { available_count: 0 });
 	await assert.rejects(
-		fetchCodexResetCredits(codexSession),
+		fetchCodexResetCredits(codexSession, t.signal),
 		/missing credits array/,
 	);
 	respond({ credits: [] });
-	assert.deepEqual(await fetchCodexResetCredits(codexSession), []);
+	assert.deepEqual(await fetchCodexResetCredits(codexSession, t.signal), []);
 	respond({ error: "nope" }, 500);
 	await assert.rejects(
-		fetchCodexResetCredits(codexSession),
+		fetchCodexResetCredits(codexSession, t.signal),
 		/codex reset credits/,
 	);
 });
@@ -242,7 +248,7 @@ void test("fetchCodexUsage classifies a weekly primary window by duration", asyn
 			},
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession);
+	const usage = await fetchCodexUsage(codexSession, t.signal);
 	assert.deepEqual(usage.windows, [
 		{
 			kind: "weekly",
@@ -260,7 +266,7 @@ void test("fetchCodexUsage maps unrecognized durations to other, not a fixed lab
 			secondary_window: { used_percent: 5, limit_window_seconds: 10800 },
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession);
+	const usage = await fetchCodexUsage(codexSession, t.signal);
 	assert.deepEqual(usage.windows, [
 		{ kind: "session", usedPercent: 10, durationMs: 18000000 },
 		{ kind: "other", usedPercent: 5, durationMs: 10800000 },
@@ -274,7 +280,7 @@ void test("fetchCodexUsage falls back to slot-based kind when duration is absent
 			secondary_window: { used_percent: 4 },
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession);
+	const usage = await fetchCodexUsage(codexSession, t.signal);
 	assert.deepEqual(usage.windows, [
 		{ kind: "session", usedPercent: 10 },
 		{ kind: "weekly", usedPercent: 4 },
@@ -288,7 +294,7 @@ void test("fetchCodexUsage falls back to reset_after_seconds and tolerates missi
 			primary_window: { used_percent: 10, reset_after_seconds: 100 },
 		},
 	});
-	const usage = await fetchCodexUsage(codexSession);
+	const usage = await fetchCodexUsage(codexSession, t.signal);
 	assert.equal(usage.supported, true);
 	assert.equal(usage.plan, undefined);
 	assert.equal(usage.windows?.length, 1);
@@ -303,7 +309,7 @@ void test("fetchCodexUsage falls back to reset_after_seconds and tolerates missi
 
 void test("fetchCodexUsage: non-2xx response throws", async (t) => {
 	mockUsage(t, { error: "nope" }, { status: 500 });
-	await assert.rejects(fetchCodexUsage(codexSession), /codex usage/);
+	await assert.rejects(fetchCodexUsage(codexSession, t.signal), /codex usage/);
 });
 
 void test("fetchClaudeUsage maps legacy buckets and skips null ones", async (t) => {
@@ -353,7 +359,7 @@ void test("fetchClaudeUsage maps legacy buckets and skips null ones", async (t) 
 void test("fetchClaudeUsage: a 429 carries the retry-after header as retryAfterMs (issue #46)", async (t) => {
 	mockUsage(t, {}, { status: 429, headers: { "retry-after": "462" } });
 	await assert.rejects(
-		fetchClaudeUsage(claudeSession, undefined, async () => "2.1.99"),
+		fetchClaudeUsage(claudeSession, t.signal, async () => "2.1.99"),
 		(error: unknown) => {
 			assert.ok(error instanceof OAuthEndpointError);
 			assert.equal(error.status, 429);
@@ -381,7 +387,7 @@ void test("fetchClaudeUsage prefers the modern limits array when present", async
 	});
 	const usage = await fetchClaudeUsage(
 		claudeSession,
-		undefined,
+		t.signal,
 		async () => "2.1.99",
 	);
 	assert.deepEqual(usage.windows, [
@@ -451,7 +457,7 @@ void test("fetchGrokUsage derives the percent from the legacy cent-valued shape"
 			billingPeriodEnd: "2026-09-01T00:00:00Z",
 		},
 	});
-	const usage = await fetchGrokUsage(grokSession);
+	const usage = await fetchGrokUsage(grokSession, t.signal);
 	assert.deepEqual(usage.windows, [
 		{
 			kind: "other",
@@ -495,16 +501,16 @@ void test("fetchGrokUsage falls back to the access-token tier when billing omits
 			},
 		},
 	});
-	const usage = await fetchGrokUsage(session);
+	const usage = await fetchGrokUsage(session, t.signal);
 	assert.equal(usage.plan, "SuperGrok Heavy");
 });
 
 void test("fetchGrokUsage tolerates a null config and non-2xx responses", async (t) => {
 	const { respond } = mockUsage(t, { config: null });
-	const usage = await fetchGrokUsage(grokSession);
+	const usage = await fetchGrokUsage(grokSession, t.signal);
 	assert.deepEqual(usage, { supported: true, windows: [] });
 	respond({ error: "nope" }, 403);
-	await assert.rejects(fetchGrokUsage(grokSession), /grok billing/);
+	await assert.rejects(fetchGrokUsage(grokSession, t.signal), /grok billing/);
 });
 
 void test("fetchGrokUsage extracts reset window when creditUsagePercent is absent but currentPeriod is present", async (t) => {
@@ -516,7 +522,7 @@ void test("fetchGrokUsage extracts reset window when creditUsagePercent is absen
 			},
 		},
 	});
-	const usage = await fetchGrokUsage(grokSession);
+	const usage = await fetchGrokUsage(grokSession, t.signal);
 	assert.ok(usage.windows);
 	assert.equal(usage.windows.length, 1);
 	assert.equal(usage.windows[0]?.kind, "weekly");
@@ -643,12 +649,12 @@ void test("usage(): delegates to the pool usage cache, which withholds retries t
 	);
 	const controller = usageController({ codex: unreachableFetcher }, poolUsage);
 	await assert.rejects(
-		controller.usage("codex", "a1", new AbortController().signal),
+		controller.usage("codex", "a1", new AbortController().signal, false),
 		error,
 	);
 	assert.equal(calls, 1);
 	await assert.rejects(
-		controller.usage("codex", "a1", new AbortController().signal),
+		controller.usage("codex", "a1", new AbortController().signal, false),
 		error,
 	);
 	assert.equal(
@@ -670,8 +676,8 @@ void test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, 
 			: undefined,
 	);
 	const controller = usageController({ codex: unreachableFetcher }, poolUsage);
-	await controller.usage("codex", "a1", new AbortController().signal);
-	await controller.usage("codex", "a1", new AbortController().signal);
+	await controller.usage("codex", "a1", new AbortController().signal, false);
+	await controller.usage("codex", "a1", new AbortController().signal, false);
 	assert.equal(calls, 1, "a plain call reuses the fresh cache");
 	await controller.usage("codex", "a1", new AbortController().signal, true);
 	assert.equal(calls, 2, "a forced call re-checks despite the fresh cache");
@@ -689,7 +695,7 @@ void test('usage(): a manual (forced) refresh is the "retry now" that clears the
 			recovered.push(`${provider}/${account}`);
 		},
 	);
-	await controller.usage("codex", "a1", new AbortController().signal);
+	await controller.usage("codex", "a1", new AbortController().signal, false);
 	assert.deepEqual(
 		recovered,
 		[],
@@ -709,11 +715,11 @@ void test("usage(): pool cache and RPC preserve reset credits and optional error
 	const controller = usageController({ codex: unreachableFetcher }, tracker);
 	const signal = new AbortController().signal;
 	assert.deepEqual(
-		(await controller.usage("codex", "a1", signal)).resetCredits,
+		(await controller.usage("codex", "a1", signal, false)).resetCredits,
 		snapshot.resetCredits,
 	);
 	assert.deepEqual(
-		(await controller.usage("codex", "a1", signal)).resetCredits,
+		(await controller.usage("codex", "a1", signal, false)).resetCredits,
 		snapshot.resetCredits,
 	);
 	snapshot = {
@@ -738,8 +744,8 @@ void test("usage(): with no pool tracker (pool disabled), every call hits the ra
 		},
 		undefined,
 	);
-	await controller.usage("codex", "a1", new AbortController().signal);
-	await controller.usage("codex", "a1", new AbortController().signal);
+	await controller.usage("codex", "a1", new AbortController().signal, false);
+	await controller.usage("codex", "a1", new AbortController().signal, false);
 	assert.equal(
 		calls,
 		2,

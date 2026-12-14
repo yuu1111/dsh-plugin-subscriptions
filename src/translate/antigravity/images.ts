@@ -22,12 +22,12 @@ export class AntigravityOutputImages {
 	private bytes = 0;
 
 	constructor(
-		private readonly attachments?: AttachmentStore,
-		private readonly signal?: AbortSignal,
+		private readonly attachments: AttachmentStore | undefined,
+		private readonly signal: AbortSignal,
 	) {}
 
 	async save(value: unknown): Promise<ImageBlock> {
-		this.signal?.throwIfAborted();
+		this.signal.throwIfAborted();
 		if (value === null || typeof value !== "object") {
 			throw LlmError.fromFailure({
 				message: "Antigravity returned invalid inlineData",
@@ -100,7 +100,7 @@ export class AntigravityOutputImages {
 				mediaType: mimeType as ImageMediaType,
 			});
 		} catch (error) {
-			this.signal?.throwIfAborted();
+			this.signal.throwIfAborted();
 			throw LlmError.fromFailure(
 				{
 					message: "Could not validate or persist Antigravity output image",
@@ -109,7 +109,7 @@ export class AntigravityOutputImages {
 				{ cause: error },
 			);
 		}
-		this.signal?.throwIfAborted();
+		this.signal.throwIfAborted();
 		this.count += 1;
 		this.bytes += bytes.length;
 		return { type: "image", attachment };

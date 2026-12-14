@@ -8,7 +8,6 @@ import type {
 import {
 	EMPTY_RESPONSE_CODE,
 	errorChain,
-	LlmAdapter,
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
 import type { CopilotSession } from "../../auth/session-types.js";
@@ -28,7 +27,10 @@ import { streamResponses } from "../../translate/openai/responses-stream.js";
 import type { TranslatableMessage } from "../../translate/resolved.js";
 import { resolveImages } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
-import { unionAccountCatalogs } from "../base/accounts.js";
+import {
+	type AccountAwareAdapter,
+	unionAccountCatalogs,
+} from "../base/accounts.js";
 import {
 	discoverOrRetryAuth,
 	isDiscoveryAborted,
@@ -106,7 +108,7 @@ interface ReasoningReplayEntry {
  *
  * `copilot` プロバイダールートを 1 インスタンスで処理する
  */
-export class CopilotAdapter extends LlmAdapter {
+export class CopilotAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;
 
 	private readonly replayByScope = new Map<
@@ -118,7 +120,6 @@ export class CopilotAdapter extends LlmAdapter {
 	private static readonly REPLAY_TTL_MS = 30 * 60_000;
 
 	constructor(private readonly options: CopilotAdapterOptions) {
-		super();
 		this.catalogs = new AccountCatalogSet({
 			catalogStore: options.catalogStore,
 			accountCatalogStore: options.accountCatalogStore,
@@ -145,11 +146,11 @@ export class CopilotAdapter extends LlmAdapter {
 		return this.catalogs.catalogFor(account);
 	}
 
-	override providerInfo(provider: string): LlmProviderInfo {
+	providerInfo(provider: string): LlmProviderInfo {
 		return { id: provider, name: "GitHub Copilot" };
 	}
 
-	override providerRetryPolicy(provider: string) {
+	providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
 			this.options.rateLimit,
@@ -166,9 +167,7 @@ export class CopilotAdapter extends LlmAdapter {
 		}));
 	}
 
-	override async listModels(
-		provider: string,
-	): Promise<readonly LlmModelInfo[]> {
+	async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
 		const pool = this.options.pool();
 		if (pool === undefined) {
@@ -181,9 +180,9 @@ export class CopilotAdapter extends LlmAdapter {
 
 	async listOwnModels(
 		provider: string,
-		account?: string,
-		signal?: AbortSignal,
-		preferCached = false,
+		account: string | undefined,
+		signal: AbortSignal | undefined,
+		preferCached: boolean,
 	): Promise<readonly LlmModelInfo[]> {
 		if (account === undefined) {
 			const accounts = (await this.options.tokens.list()).map(
@@ -354,7 +353,7 @@ export class CopilotAdapter extends LlmAdapter {
 		this.replayByScope.clear();
 	}
 
-	override async resolveModel(
+	async resolveModel(
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
@@ -398,28 +397,9 @@ export class CopilotAdapter extends LlmAdapter {
 		};
 	}
 
-	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool();
-		if (
-			pool !== undefined &&
-			(await pool.owns(options.provider as ProviderId, options.model))
-		) {
-			yield* pool.stream(options);
-			return;
-		}
-		yield* this.streamCore(options);
-	}
-
-	streamAccount(
+	async *streamAccount(
 		options: GenerateOptions,
 		account: string,
-	): AsyncIterable<StreamChunk> {
-		return this.streamCore(options, account);
-	}
-
-	private async *streamCore(
-		options: GenerateOptions,
-		account?: string,
 	): AsyncIterable<StreamChunk> {
 		const watchdog = idleWatchdog(
 			options.signal,

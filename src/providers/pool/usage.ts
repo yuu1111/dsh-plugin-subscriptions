@@ -101,7 +101,7 @@ export class PoolUsageTracker {
 
 	async quotaFor(
 		member: ConcretePoolMember,
-		normalized = false,
+		normalized: boolean,
 	): Promise<MemberQuota> {
 		const key = `${member.provider}/${member.account}`;
 		const fetcher = this.fetcherFor(member.provider, member.account);
@@ -224,7 +224,7 @@ export class PoolUsageTracker {
 	async displaySnapshotFor(
 		provider: ProviderId,
 		account: string,
-		force = false,
+		force: boolean,
 	): Promise<ProviderUsage> {
 		const snapshot = await this.snapshotFor(provider, account, force);
 		const entry = this.entries.get(`${provider}/${account}`);
@@ -257,16 +257,8 @@ export class PoolUsageTracker {
 		}
 	}
 
-	invalidate(provider: ProviderId, account?: string): void {
-		if (account !== undefined) {
-			this.entries.delete(`${provider}/${account}`);
-			return;
-		}
-		for (const key of this.entries.keys()) {
-			if (key.startsWith(`${provider}/`)) {
-				this.entries.delete(key);
-			}
-		}
+	invalidate(provider: ProviderId, account: string): void {
+		this.entries.delete(`${provider}/${account}`);
 	}
 
 	private refresh(

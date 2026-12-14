@@ -64,7 +64,7 @@ export class AccountCatalogSet {
 		}
 	}
 
-	async catalogFor(account?: string): Promise<ModelCatalogCache> {
+	async catalogFor(account: string | undefined): Promise<ModelCatalogCache> {
 		const defaultKey = await this.options.defaultAccount();
 		const key = account ?? defaultKey;
 		if (key === undefined || key === defaultKey) {

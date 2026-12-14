@@ -111,8 +111,11 @@ export function SubscriptionUsageBadge({
 	const statsRow = useComposerStatsRow(seatRef);
 
 	const seat = <span ref={seatRef} style={styles.seat} aria-hidden />;
-	const collapsed = collapsedDisplays(displays, badgeSelection?.provider);
-	const visible = displayMode !== "hidden" && collapsed.length > 0;
+	const [collapsed] = collapsedDisplays(displays, badgeSelection?.provider);
+	const visible =
+		displayMode !== "hidden" &&
+		badgeSelection !== undefined &&
+		collapsed !== undefined;
 
 	useEffect(() => {
 		if (!visible) {
@@ -125,12 +128,12 @@ export function SubscriptionUsageBadge({
 	}
 
 	const label = compactSegment(
-		defined(collapsed[0], "collapsed[0] is missing"),
-		badgeSelection?.model,
+		collapsed,
+		badgeSelection.model,
 		translate,
 		quotaMode,
 	);
-	const expanded = expandedDisplays(displays, badgeSelection?.provider);
+	const expanded = expandedDisplays(displays, badgeSelection.provider);
 	const title = translate("usageBadgeTitle");
 
 	const toggle = (): void => {
@@ -237,10 +240,10 @@ export function SubscriptionUsageBadge({
 											)}
 										{!!account.usage?.windows?.length && (
 											<AccountWindows
-												key={`${d.provider}:${badgeSelection?.model ?? ""}`}
+												key={`${d.provider}:${badgeSelection.model}`}
 												windows={account.windows}
 												model={
-													d.provider === badgeSelection?.provider
+													d.provider === badgeSelection.provider
 														? badgeSelection.model
 														: undefined
 												}

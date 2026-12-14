@@ -36,13 +36,12 @@ export function conversationStart(
  *   会話開始前のシステムロールのテキストは末尾に追加し、
  * 開始後のシステムロールのメッセージは {@link assembleAnthropicMessages} に任せる
  * @param ttl - ツールとシステムのマーカーに使うキャッシュの有効期間
- *   既定値は5分
  * @returns システムのコンテンツブロック
  */
 export function toAnthropicSystem(
 	system: string | undefined,
 	messages: readonly TranslatableMessage[],
-	ttl?: PromptCacheTtl,
+	ttl: PromptCacheTtl,
 ): Record<string, unknown>[] {
 	const identity: Record<string, unknown> = {
 		type: "text",

@@ -30,7 +30,7 @@ void test("disabled and bypassed plugin proxy preserve the host global dispatche
 			pool.intercept({ path: "/", method: "GET" }).reply(200, "host-routed");
 			assert.equal(await (await proxiedFetch(target)).text(), "host-routed");
 			pool.intercept({ path: "/", method: "GET" }).reply(204);
-			const probe = await proxyTestConnection(target);
+			const probe = await proxyTestConnection(target, undefined);
 			assert.equal(probe.ok, true);
 			assert.equal(probe.status, 204);
 			assert.equal(

@@ -14,7 +14,7 @@ const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
  */
 export function startCatalogRefresh(
 	refresh: (signal: AbortSignal) => Promise<unknown>,
-	onError: (error: unknown) => void,
+	onError: () => void,
 ): () => void {
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,9 +24,9 @@ export function startCatalogRefresh(
 		}
 		try {
 			await refresh(controller.signal);
-		} catch (error) {
+		} catch {
 			if (!controller.signal.aborted) {
-				onError(error);
+				onError();
 			}
 		} finally {
 			if (!controller.signal.aborted) {

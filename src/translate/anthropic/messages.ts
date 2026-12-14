@@ -493,11 +493,10 @@ export function assembleAnthropicMessages(
  * @param messages - 組み立て済みの Anthropic メッセージ
  *   元のオブジェクトにマーカーを付ける
  * @param ttl - 全マーカーで使うキャッシュの有効期間
- *   既定値は5分
  */
 export function markMessageCache(
 	messages: readonly AnthropicMessage[],
-	ttl?: PromptCacheTtl,
+	ttl: PromptCacheTtl,
 ): void {
 	const blocks = messages.flatMap((message) => message.content);
 	let floor = blocks.length;

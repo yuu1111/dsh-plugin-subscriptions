@@ -53,13 +53,25 @@ function parseSentBody(text: string): SentBody {
 	return { system, messages };
 }
 
-/**
- * 実際のアダプターで 1 ターンを処理し、POST した JSON 本文を返す
- */
-async function sentBody(
-	promptCacheTtl: PromptCacheTtl | undefined,
-	promptCacheTtlOverride?: () => PromptCacheTtl | undefined,
-): Promise<SentBody> {
+function cacheAdapter(
+	promptCacheTtl: PromptCacheTtl,
+	promptCacheTtlOverride: () =>
+		| PromptCacheTtl
+		| undefined = adapterDefaults.promptCacheTtlOverride,
+) {
+	return new ClaudeAdapter({
+		...adapterDefaults,
+		models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
+		streamIdleTimeoutMs: 1000,
+		tokens: fixtureAccounts("claude", { acct: session }),
+		discovery: false,
+		resolveCliVersion: async () => "2.1.999",
+		promptCacheTtl,
+		promptCacheTtlOverride,
+	});
+}
+
+async function sentBody(adapter: ClaudeAdapter): Promise<SentBody> {
 	const original = globalThis.fetch;
 	let body = "";
 	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -73,18 +85,6 @@ async function sentBody(
 		);
 	}) as typeof globalThis.fetch;
 	try {
-		const adapter = new ClaudeAdapter({
-			...adapterDefaults,
-			models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }],
-			streamIdleTimeoutMs: 1000,
-			tokens: fixtureAccounts("claude", { acct: session }),
-			discovery: false,
-			resolveCliVersion: async () => "2.1.999",
-			...(promptCacheTtl === undefined ? {} : { promptCacheTtl }),
-			...(promptCacheTtlOverride === undefined
-				? {}
-				: { promptCacheTtlOverride }),
-		});
 		const options: GenerateOptions = {
 			provider: "claude",
 			model: "claude-opus-5-5",
@@ -99,35 +99,30 @@ async function sentBody(
 			],
 			maxTokens: 1_000,
 		};
-		await assert.rejects(async () => {
-			for await (const _chunk of adapter.stream(options)) {
-				/* drain */
-			}
-		});
+		await assert.rejects(
+			Array.fromAsync(adapter.streamAccount(options, "acct")),
+			/stop here/,
+		);
 		return parseSentBody(body);
 	} finally {
 		globalThis.fetch = original;
 	}
 }
 
-const markers = (body: Awaited<ReturnType<typeof sentBody>>): unknown[] =>
+const markers = (body: SentBody): unknown[] =>
 	[...body.system, ...body.messages.flatMap((entry) => entry.content)]
 		.filter((block) => block.cache_control !== undefined)
 		.map((block) => block.cache_control);
 
-void test("a Claude turn sends five-minute cache marks unless the adapter is told otherwise", async () => {
-	for (const ttl of [undefined, "5m"] as const) {
-		const body = await sentBody(ttl);
-		assert.deepEqual(
-			markers(body),
-			[{ type: "ephemeral" }, { type: "ephemeral" }],
-			`promptCacheTtl=${String(ttl)}`,
-		);
-	}
+void test("a Claude turn omits ttl from five-minute cache marks", async () => {
+	assert.deepEqual(markers(await sentBody(cacheAdapter("5m"))), [
+		{ type: "ephemeral" },
+		{ type: "ephemeral" },
+	]);
 });
 
 void test("a Claude turn sends one-hour cache marks when the adapter is configured for them", async () => {
-	const body = await sentBody("1h");
+	const body = await sentBody(cacheAdapter("1h"));
 	assert.deepEqual(
 		markers(body),
 		[
@@ -145,23 +140,23 @@ void test("the Settings-page override is read per turn and beats the config valu
 	];
 	const fiveMinutes = [{ type: "ephemeral" }, { type: "ephemeral" }];
 	assert.deepEqual(
-		markers(await sentBody("5m", () => "1h")),
+		markers(await sentBody(cacheAdapter("5m", () => "1h"))),
 		oneHour,
 		"override 1h over config 5m",
 	);
 	assert.deepEqual(
-		markers(await sentBody("1h", () => "5m")),
+		markers(await sentBody(cacheAdapter("1h", () => "5m"))),
 		fiveMinutes,
 		"override 5m over config 1h",
 	);
 	assert.deepEqual(
-		markers(await sentBody("1h", () => undefined)),
+		markers(await sentBody(cacheAdapter("1h", () => undefined))),
 		oneHour,
 		"no override follows config",
 	);
 	let current: PromptCacheTtl | undefined;
-	const override = () => current;
-	assert.deepEqual(markers(await sentBody("5m", override)), fiveMinutes);
+	const adapter = cacheAdapter("5m", () => current);
+	assert.deepEqual(markers(await sentBody(adapter)), fiveMinutes);
 	current = "1h";
-	assert.deepEqual(markers(await sentBody("5m", override)), oneHour);
+	assert.deepEqual(markers(await sentBody(adapter)), oneHour);
 });

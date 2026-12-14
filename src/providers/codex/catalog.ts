@@ -256,7 +256,7 @@ function toDiscoveredModel(entry: CodexWireModel): DiscoveredModel | undefined {
 export async function fetchCodexModels(
 	session: CodexSession,
 	clientVersion: string,
-	signal?: AbortSignal,
+	signal: AbortSignal | undefined,
 ): Promise<DiscoveredModel[]> {
 	const version = codexClientVersion(clientVersion);
 	const url = `${CODEX_MODELS_URL}?client_version=${encodeURIComponent(version)}`;

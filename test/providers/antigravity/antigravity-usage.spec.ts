@@ -31,6 +31,7 @@ async function summaryWindows(summary: unknown) {
 			projectId: "project",
 		},
 		{},
+		new AbortController().signal,
 	);
 	assert.ok(windows);
 	return windows;

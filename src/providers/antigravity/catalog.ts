@@ -202,7 +202,7 @@ function catalogName(id: string, model: AntigravityWireModel): string {
 export async function fetchAntigravityModels(
 	session: AntigravitySession,
 	runtime: AntigravityRuntimeConfig = {},
-	signal?: AbortSignal,
+	signal: AbortSignal | undefined,
 ): Promise<DiscoveredModel[]> {
 	const payload = parseModelsResponse(
 		await callInternal(

@@ -31,7 +31,7 @@ export interface AntigravityResponsePart
 }
 
 /**
- * Antigravity の SSE と非ストリーミングレスポンスで使う型のサブセット
+ * Antigravity の SSEで使う型のサブセット
  */
 interface AntigravityResponseEvent {
 	response?: {
@@ -137,9 +137,7 @@ function isAntigravityResponseEvent(
  * @returns 検証済みのレスポンスイベント
  * @throws LlmError MALFORMED_RESPONSE — フレームの構造が変換処理の想定と異なる場合
  */
-export function parseAntigravityEvent(
-	value: unknown,
-): AntigravityResponseEvent {
+function parseAntigravityEvent(value: unknown): AntigravityResponseEvent {
 	if (!isAntigravityResponseEvent(value)) {
 		throw new LlmError(
 			"malformed Antigravity response payload",
@@ -180,9 +178,6 @@ interface OpenBlock {
 	thoughtSignature?: string;
 }
 
-/**
- * パース済みの SSE イベント列と、非ストリーミングレスポンス1件の両方を扱うプッシュ型の変換処理
- */
 class AntigravityStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();
 	private closed: AntigravityBlockReplay[] = [];
@@ -195,7 +190,7 @@ class AntigravityStreamTranslator {
 	private usage: TokenUsage | undefined;
 	private readonly images: AntigravityOutputImages;
 
-	constructor(attachments?: AttachmentStore, signal?: AbortSignal) {
+	constructor(attachments: AttachmentStore | undefined, signal: AbortSignal) {
 		this.images = new AntigravityOutputImages(attachments, signal);
 	}
 
@@ -418,8 +413,8 @@ class AntigravityStreamTranslator {
 export async function* streamAntigravity(
 	stream: ReadableStream<Uint8Array>,
 	onActivity: () => void,
-	attachments?: AttachmentStore,
-	signal?: AbortSignal,
+	attachments: AttachmentStore | undefined,
+	signal: AbortSignal,
 ): AsyncGenerator<StreamChunk> {
 	const translator = new AntigravityStreamTranslator(attachments, signal);
 	for await (const event of parseSse(stream, onActivity)) {
@@ -445,28 +440,4 @@ export async function* streamAntigravity(
 		"Antigravity SSE stream ended before a finish chunk",
 		"STREAM_CLOSED",
 	);
-}
-
-/**
- * 非ストリーミングの generateContent レスポンスを、ストリーミングと同じ状態機械で変換する
- *
- * @param event - 非ストリームのレスポンス
- * @param attachments - 添付ストア
- * @param signal - 中断シグナル
- * @returns 変換したチャンク
- */
-export async function parseAntigravityResponse(
-	event: AntigravityResponseEvent,
-	attachments?: AttachmentStore,
-	signal?: AbortSignal,
-): Promise<StreamChunk[]> {
-	const translator = new AntigravityStreamTranslator(attachments, signal);
-	const chunks = await translator.push(event);
-	if (!translator.terminated) {
-		throw new LlmError(
-			"Antigravity response ended before a finish reason",
-			"STREAM_CLOSED",
-		);
-	}
-	return chunks;
 }

@@ -41,9 +41,9 @@ interface Props {
 	provider: SubscriptionProvider;
 	rpc: ConnectionHandle["rpc"];
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
-	disabled?: boolean;
-	globalContextWindow?: number | undefined;
-	onDirtyChange?: (dirty: boolean) => void;
+	disabled: boolean;
+	globalContextWindow: number | undefined;
+	onDirtyChange: (dirty: boolean) => void;
 }
 
 /**
@@ -58,7 +58,7 @@ export interface ProviderModelEditorHandle {
  */
 export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 	function ProviderModelEditor(
-		{ provider, rpc, t, disabled = false, globalContextWindow, onDirtyChange },
+		{ provider, rpc, t, disabled, globalContextWindow, onDirtyChange },
 		ref,
 	) {
 		const [catalog, setCatalog] = useState<ModelEditorCatalog>();
@@ -81,7 +81,7 @@ export const ProviderModelEditor = forwardRef<ProviderModelEditorHandle, Props>(
 			[],
 		);
 		useEffect(() => {
-			onDirtyChange?.(dirty);
+			onDirtyChange(dirty);
 		}, [dirty, onDirtyChange]);
 
 		const reset = useCallback((data: ModelEditorCatalog) => {

@@ -34,7 +34,7 @@ import { ProviderModelEditor } from "./ProviderModelEditor.js";
 interface Props {
 	provider: SubscriptionProvider;
 	name: string;
-	accountsVersion?: string;
+	accountsVersion: string;
 	rpc: ConnectionHandle["rpc"];
 	t: (key: SubscriptionsKey, params?: Record<string, unknown>) => string;
 	onClose: () => void;

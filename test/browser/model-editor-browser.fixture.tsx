@@ -65,6 +65,11 @@ createRoot(
 		}}
 	>
 		<ProviderModelEditor
+			disabled={false}
+			globalContextWindow={undefined}
+			onDirtyChange={(dirty) => {
+				document.body.dataset.dirty = String(dirty);
+			}}
 			ref={ref}
 			provider="codex"
 			rpc={rpcHandle}

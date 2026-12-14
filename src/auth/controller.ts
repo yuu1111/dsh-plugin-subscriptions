@@ -78,7 +78,7 @@ export class SubscriptionsAuthController implements AuthController {
 		private readonly deviceFlows: DeviceFlowManager,
 		private readonly onAuthChanged: (
 			provider: ProviderId,
-			account?: string,
+			account: string,
 		) => void,
 		private readonly resolveAttachments: () => AttachmentStore | undefined,
 		private readonly usageFetchers: UsageFetchers,
@@ -118,7 +118,7 @@ export class SubscriptionsAuthController implements AuthController {
 		provider: ProviderId,
 		account: string,
 		signal: AbortSignal,
-		force = false,
+		force: boolean,
 	): Promise<ProviderUsage> {
 		if (!this.providerEnabled(provider)) {
 			return Promise.resolve({ supported: false });
@@ -192,7 +192,7 @@ export class SubscriptionsAuthController implements AuthController {
 
 	async login(
 		provider: ProviderId,
-		method?: LoginMethod,
+		method: LoginMethod | undefined,
 	): Promise<{ authorizeUrl: string; userCode?: string }> {
 		if (!this.providerEnabled(provider)) {
 			throw new BadRequest(

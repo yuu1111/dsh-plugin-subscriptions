@@ -175,7 +175,7 @@ export function groupAntigravityModels(
  */
 export function selectAntigravityVariant(
 	group: AntigravityModelGroup,
-	effort?: string,
+	effort: string | undefined,
 ): DiscoveredModel {
 	if (group.variants === undefined) {
 		return group;

@@ -469,6 +469,7 @@ void test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakd
 			t: tEn,
 			onAction: noop,
 			onOpenClear: noop,
+			embedded: false,
 		}),
 	);
 	assert.match(htmlEn, /Subscription Usage/);
@@ -489,6 +490,7 @@ void test("UsageDashboardView renders KPIs, heatmap, charts, selected day breakd
 			t: tZh,
 			onAction: noop,
 			onOpenClear: noop,
+			embedded: false,
 		}),
 	);
 	assert.match(htmlZh, /订阅用量/);
@@ -537,6 +539,7 @@ void test("UsageDashboardView renders empty, cleared, and RPC error states clean
 			t: tEn,
 			onAction: noop,
 			onOpenClear: noop,
+			embedded: false,
 		}),
 	);
 	assert.match(clearedHtml, /Usage history was cleared/);
@@ -552,6 +555,7 @@ void test("UsageDashboardView renders empty, cleared, and RPC error states clean
 			t: tEn,
 			onAction: noop,
 			onOpenClear: noop,
+			embedded: false,
 		}),
 	);
 	assert.match(errHtml, /Could not load usage: timeout/);

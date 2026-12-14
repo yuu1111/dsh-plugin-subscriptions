@@ -4,11 +4,10 @@ import type { AntigravityRuntimeConfig } from "./config.js";
 import { antigravityHeaders, fetchAntigravity } from "./http.js";
 
 /**
- * 構築済みのペイロード 1 件を `generateContent` または `streamGenerateContent` へ送る
+ * 構築済みのペイロード 1 件を `streamGenerateContent` へ送る
  *
  * @param session - セッション
  * @param payload - 構築済みのペイロード
- * @param stream - ストリーミングなら true
  * @param runtime - 実行時設定
  * @param signal - 中断用シグナル
  * @returns 上流のレスポンス
@@ -16,20 +15,19 @@ import { antigravityHeaders, fetchAntigravity } from "./http.js";
 export async function requestAntigravityContent(
 	session: AntigravitySession,
 	payload: AntigravityRequest,
-	stream: boolean,
 	runtime: AntigravityRuntimeConfig = {},
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<Response> {
 	return fetchAntigravity(
-		stream ? "streamGenerateContent?alt=sse" : "generateContent",
+		"streamGenerateContent?alt=sse",
 		{
 			method: "POST",
 			headers: {
 				...antigravityHeaders(session.accessToken, runtime.userAgent),
-				accept: stream ? "text/event-stream" : "application/json",
+				accept: "text/event-stream",
 			},
 			body: JSON.stringify(payload),
-			...(signal === undefined ? {} : { signal }),
+			signal,
 		},
 		runtime,
 	);

@@ -9,7 +9,6 @@ import {
 	EMPTY_RESPONSE_CODE,
 	errorChain,
 	IMAGE_OFFLOAD_REQUIRED_CODE,
-	LlmAdapter,
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../auth/session-types.js";
@@ -24,9 +23,15 @@ import {
 import { streamAnthropic } from "../../translate/anthropic/stream.js";
 import { isRefusedThinkingError } from "../../translate/anthropic/thinking.js";
 import type { ThinkingBinding } from "../../translate/anthropic/types.js";
-import { resolveImagesWithOffloadCount } from "../../translate/resolved.js";
+import {
+	CLAUDE_REQUEST_IMAGE_BUDGET,
+	resolveClaudeImages,
+} from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
-import { unionAccountCatalogs } from "../base/accounts.js";
+import {
+	type AccountAwareAdapter,
+	unionAccountCatalogs,
+} from "../base/accounts.js";
 import {
 	discoverOrRetryAuth,
 	isDiscoveryAborted,
@@ -44,12 +49,7 @@ import {
 } from "./constants.js";
 import { claudeRateLimitReset } from "./errors.js";
 import type { ClaudeAdapterOptions } from "./options.js";
-import {
-	CLAUDE_IMAGE_LIMIT,
-	CLAUDE_REQUEST_IMAGE_BUDGET,
-	CLAUDE_THINKING_BINDING_BETA,
-	claudeRequest,
-} from "./request.js";
+import { CLAUDE_THINKING_BINDING_BETA, claudeRequest } from "./request.js";
 
 const CLAUDE_BETA_FLAGS = CLAUDE_BETA_FALLBACK;
 
@@ -63,11 +63,10 @@ const CLAUDE_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
  *
  * `claude` プロバイダールートを 1 インスタンスで処理する
  */
-export class ClaudeAdapter extends LlmAdapter {
+export class ClaudeAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;
 
 	constructor(private readonly options: ClaudeAdapterOptions) {
-		super();
 		this.catalogs = new AccountCatalogSet({
 			catalogStore: options.catalogStore,
 			accountCatalogStore: options.accountCatalogStore,
@@ -120,11 +119,11 @@ export class ClaudeAdapter extends LlmAdapter {
 		}));
 	}
 
-	override providerInfo(provider: string): LlmProviderInfo {
+	providerInfo(provider: string): LlmProviderInfo {
 		return { id: provider, name: "Claude (Subscription)" };
 	}
 
-	override providerRetryPolicy(provider: string) {
+	providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
 			this.options.rateLimit,
@@ -132,9 +131,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		);
 	}
 
-	override async listModels(
-		provider: string,
-	): Promise<readonly LlmModelInfo[]> {
+	async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
 		const pool = this.options.pool();
 		if (pool === undefined) {
@@ -147,9 +144,9 @@ export class ClaudeAdapter extends LlmAdapter {
 
 	async listOwnModels(
 		provider: string,
-		account?: string,
-		signal?: AbortSignal,
-		preferCached = false,
+		account: string | undefined,
+		signal: AbortSignal | undefined,
+		preferCached: boolean,
 	): Promise<readonly LlmModelInfo[]> {
 		if (account === undefined) {
 			const accounts = (await this.options.tokens.list()).map(
@@ -202,7 +199,7 @@ export class ClaudeAdapter extends LlmAdapter {
 		}
 	}
 
-	override async resolveModel(
+	async resolveModel(
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
@@ -242,28 +239,9 @@ export class ClaudeAdapter extends LlmAdapter {
 		};
 	}
 
-	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool();
-		if (
-			pool !== undefined &&
-			(await pool.owns(options.provider as ProviderId, options.model))
-		) {
-			yield* pool.stream(options);
-			return;
-		}
-		yield* this.streamCore(options);
-	}
-
-	streamAccount(
+	async *streamAccount(
 		options: GenerateOptions,
 		account: string,
-	): AsyncIterable<StreamChunk> {
-		return this.streamCore(options, account);
-	}
-
-	private async *streamCore(
-		options: GenerateOptions,
-		account?: string,
 	): AsyncIterable<StreamChunk> {
 		const watchdog = idleWatchdog(
 			options.signal,
@@ -352,13 +330,11 @@ export class ClaudeAdapter extends LlmAdapter {
 		binding: ThinkingBinding;
 		replayedThinking: number;
 	}> {
-		const { messages, offloadImages } = await resolveImagesWithOffloadCount(
+		const { messages, offloadImages } = await resolveClaudeImages(
 			options.messages,
 			this.options.resolveAttachments(),
 			signal,
-			CLAUDE_IMAGE_LIMIT,
 			this.options.resolveHostPathMapper(),
-			CLAUDE_REQUEST_IMAGE_BUDGET,
 		);
 		if (offloadImages > 0) {
 			throw new LlmError(

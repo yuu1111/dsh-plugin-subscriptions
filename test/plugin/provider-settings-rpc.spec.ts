@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
+import type { LlmAdapter } from "@deepseek-ai/dsh-llm";
 import { LlmRuntime, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../../src/auth/store.js";
 import { defined } from "../../src/core/defined.js";
 import * as plugin from "../../src/index.js";
-import type { AccountAwareAdapter } from "../../src/providers/base/accounts.js";
+import { AntigravityAdapter } from "../../src/providers/antigravity/adapter.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 import { noop } from "../support/noop.js";
@@ -18,7 +19,7 @@ void test("provider settings RPC edits picker visibility without losing the edit
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;
 	const ctx = new Context();
-	const adapters = new Map<string, AccountAwareAdapter>();
+	const adapters = new Map<string, LlmAdapter>();
 	const adapterOf = (route: string) => {
 		const adapter = adapters.get(route);
 		assert.ok(adapter);
@@ -27,7 +28,7 @@ void test("provider settings RPC edits picker visibility without losing the edit
 	const tools = new Set<string>();
 	const llm = new LlmRuntime(ctx);
 	const registerAdapter = llm.registerAdapter.bind(llm);
-	llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
+	llm.registerAdapter = (routes: string[], adapter: LlmAdapter) => {
 		const [route] = routes;
 		assert.ok(route);
 		adapters.set(route, adapter);
@@ -327,9 +328,9 @@ void test("Codex RPC saves live global budgets and rejects invalid values", asyn
 	process.env.DSH_HOME = home;
 	const ctx = new Context();
 	const llm = new LlmRuntime(ctx);
-	const adapters = new Map<string, AccountAwareAdapter>();
+	const adapters = new Map<string, LlmAdapter>();
 	const register = llm.registerAdapter.bind(llm);
-	llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
+	llm.registerAdapter = (routes: string[], adapter: LlmAdapter) => {
 		const [route] = routes;
 		assert.ok(route);
 		adapters.set(route, adapter);
@@ -410,7 +411,7 @@ void test("Codex RPC saves live global budgets and rejects invalid values", asyn
 	}
 });
 
-void test("Antigravity registers the real multi-account adapter with provider settings", async () => {
+void test("Antigravity registers the real multi-account adapter with provider settings", async (t) => {
 	const { saveAccountSession, listAccounts } = await import(
 		"../../src/auth/store.js"
 	);
@@ -420,10 +421,10 @@ void test("Antigravity registers the real multi-account adapter with provider se
 	const previous = process.env.DSH_HOME;
 	process.env.DSH_HOME = home;
 	const ctx = new Context();
-	const adapters = new Map<string, AccountAwareAdapter>();
+	const adapters = new Map<string, LlmAdapter>();
 	const llm = new LlmRuntime(ctx);
 	const registerAdapter = llm.registerAdapter.bind(llm);
-	llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
+	llm.registerAdapter = (routes: string[], adapter: LlmAdapter) => {
 		const [route] = routes;
 		assert.ok(route);
 		adapters.set(route, adapter);
@@ -573,13 +574,18 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			(await adapter.listModels("antigravity")).map((model) => model.id),
 			["m2"],
 		);
-		const hadOwnList = Object.hasOwn(adapter, "listOwnModels");
-		const savedList = Object.getOwnPropertyDescriptor(adapter, "listOwnModels");
-		adapter.listOwnModels = async () => {
-			throw new Error("status must not discover models");
-		};
+		const discovery = t.mock.method(
+			AntigravityAdapter.prototype,
+			"listOwnModels",
+		);
 		const selection = async () => {
+			const before = discovery.mock.callCount();
 			const result = await call("status", {});
+			assert.equal(
+				discovery.mock.callCount(),
+				before,
+				"status must not discover models",
+			);
 			assert.ok(result.ok);
 			return (
 				result.value as {
@@ -617,11 +623,7 @@ void test("Antigravity registers the real multi-account adapter with provider se
 			);
 			assert.equal(Object.hasOwn(await selection(), "visibleModels"), false);
 		} finally {
-			if (hadOwnList && savedList !== undefined) {
-				Object.defineProperty(adapter, "listOwnModels", savedList);
-			} else {
-				Reflect.deleteProperty(adapter, "listOwnModels");
-			}
+			discovery.mock.restore();
 		}
 		assert.equal(
 			(
@@ -673,9 +675,9 @@ void test("Antigravity cached roster remains available immediately after clearin
 	process.env.DSH_HOME = home;
 	const ctx = new Context();
 	const llm = new LlmRuntime(ctx);
-	const adapters = new Map<string, AccountAwareAdapter>();
+	const adapters = new Map<string, LlmAdapter>();
 	const register = llm.registerAdapter.bind(llm);
-	llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
+	llm.registerAdapter = (routes: string[], adapter: LlmAdapter) => {
 		const [route] = routes;
 		assert.ok(route);
 		adapters.set(route, adapter);
@@ -775,9 +777,9 @@ void test("Grok RPC exposes catalog context tiers and applies saved contextWindo
 	process.env.DSH_HOME = home;
 	const ctx = new Context();
 	const llm = new LlmRuntime(ctx);
-	const adapters = new Map<string, AccountAwareAdapter>();
+	const adapters = new Map<string, LlmAdapter>();
 	const register = llm.registerAdapter.bind(llm);
-	llm.registerAdapter = (routes: string[], adapter: AccountAwareAdapter) => {
+	llm.registerAdapter = (routes: string[], adapter: LlmAdapter) => {
 		const [route] = routes;
 		assert.ok(route);
 		adapters.set(route, adapter);

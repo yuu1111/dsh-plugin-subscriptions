@@ -23,7 +23,7 @@ export function startCatalogRefreshEffect(runtime: Runtime): void {
 							) {
 								return;
 							}
-							await adapter.listOwnModels(provider, undefined, signal);
+							await adapter.listOwnModels(provider, undefined, signal, false);
 						}),
 					);
 				},

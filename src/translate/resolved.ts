@@ -140,16 +140,28 @@ export interface TranslatableMessage {
 }
 
 /**
- * ルートごとの送信画像サイズの上限
+ * 多数の画像を含むリクエストでは、1 辺でも 2000px を超える画像があると Anthropic が拒否する
+ * 以降のターンでも履歴を送るため、上限を超えるスクリーンショットが 1 枚あるだけで
+ * そのセッションを使い続けられなくなる（#110）
  *
- * 保存済みの添付ファイルは変更しない
+ * 画像はこの上限内で送り、エンコードした画像を 3.75MB に抑えることで、画像ごとの base64 上限である 5MB を超えないようにする
+ * 1MB を超える画像は寸法を変えずに再エンコードする
+ *
+ * そうしないと、2〜4MB の可逆圧縮のスクリーンショットは、下記の画像用の容量枠に 5〜6 枚しか収まらず、古い画像からテキスト化することになる
  */
-export interface ImageRequestLimit {
-	maxEdge: number;
-	maxBytes: number;
+const CLAUDE_IMAGE_LIMIT = {
+	maxEdge: 2000,
+	maxBytes: 3_750_000,
+	softBytes: 1_000_000,
+};
 
-	softBytes?: number;
-}
+/**
+ * Claude のリクエストに埋め込める画像データの上限（base64 エンコード後のバイト数）
+ * ターンごとに履歴を送るため、スクリーンショットが増えて API の本文上限 32MB を超えると、以降のターンも履歴の圧縮も HTTP 413 `request_too_large` で失敗する
+ * 上限を超えた場合は、ホストが古い画像からテキストに置き換えて再試行する
+ * 残りの 12MB はプロンプト、ツール、テキスト用に確保する
+ */
+export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
 
 /**
  * ホスト上の絶対パス1件を現在のツール実行環境のパスに変換する
@@ -157,21 +169,18 @@ export interface ImageRequestLimit {
 export type HostPathMapper = (hostPath: string) => string | undefined;
 
 /**
- * 解決済みリクエストの画像データを `maxBase64Bytes` に収めるために、引き続きインラインで送信している画像のうち古いものから何件オフロードする必要があるかを求める
+ * 解決済みリクエストの画像データを `CLAUDE_REQUEST_IMAGE_BUDGET` に収めるために、引き続きインラインで送信している画像のうち古いものから何件オフロードする必要があるかを求める
  *
- * 収まって
- * いればゼロ
+ * 収まっていればゼロ
  *
  * アシスタントメッセージを除き、リクエスト内を深さ優先でたどって数える
  * この順序は、ホストの実行処理が画像を選ぶ順序と同じ
  *
  * @param messages - {@link resolveImages} で解決済みのリクエスト
- * @param maxBase64Bytes - ルートで送信できるインライン画像データの合計上限
  * @returns オフロードが必要な画像の数
  */
 function requiredImageOffloadCount(
 	messages: readonly ResolvedHistoryMessage[],
-	maxBase64Bytes: number,
 ): number {
 	const lengths: number[] = [];
 	const visit = (blocks: readonly ResolvedHistoryBlock[]): void => {
@@ -188,7 +197,9 @@ function requiredImageOffloadCount(
 			visit(message.content);
 		}
 	}
-	let excess = lengths.reduce((sum, bytes) => sum + bytes, 0) - maxBase64Bytes;
+	let excess =
+		lengths.reduce((sum, bytes) => sum + bytes, 0) -
+		CLAUDE_REQUEST_IMAGE_BUDGET;
 	let count = 0;
 	while (excess > 0 && count < lengths.length) {
 		excess -= defined(lengths[count], "lengths[count] is missing");
@@ -219,28 +230,22 @@ interface ImageRequestProjection {
  * DSH 0.2.2 系は `maxBytes` を、0.2.3 系は `maxImageBytes` と `imageTargetBytes` を使うため、両方の形式を返す
  *
  * @param ref - 画像参照
- * @param limit - ルートの画像制限
  * @returns リクエスト用の射影、収まる場合は undefined
  */
-function imageRequestTarget(
-	ref: { width: number; height: number; bytes?: number },
-	limit: ImageRequestLimit,
-): ImageRequestProjection | undefined {
-	const maxBytes =
-		limit.softBytes === undefined
-			? limit.maxBytes
-			: Math.min(limit.maxBytes, limit.softBytes);
+function imageRequestTarget(ref: {
+	width: number;
+	height: number;
+	bytes?: number;
+}): ImageRequestProjection | undefined {
+	const { maxEdge, maxBytes, softBytes } = CLAUDE_IMAGE_LIMIT;
 	const budget = {
-		maxBytes,
-		maxImageBytes: limit.maxBytes,
-		imageTargetBytes: maxBytes,
+		maxBytes: softBytes,
+		maxImageBytes: maxBytes,
+		imageTargetBytes: softBytes,
 	};
 	const longEdge = Math.max(ref.width, ref.height);
-	if (!(longEdge > limit.maxEdge)) {
-		if (
-			limit.softBytes === undefined ||
-			!(ref.bytes !== undefined && ref.bytes > maxBytes)
-		) {
+	if (!(longEdge > maxEdge)) {
+		if (!(ref.bytes !== undefined && ref.bytes > softBytes)) {
 			return undefined;
 		}
 		return {
@@ -250,9 +255,9 @@ function imageRequestTarget(
 		};
 	}
 	const short = (edge: number): number =>
-		Math.max(1, Math.floor((edge * limit.maxEdge) / longEdge));
-	const width = ref.width >= ref.height ? limit.maxEdge : short(ref.width);
-	const height = ref.width >= ref.height ? short(ref.height) : limit.maxEdge;
+		Math.max(1, Math.floor((edge * maxEdge) / longEdge));
+	const width = ref.width >= ref.height ? maxEdge : short(ref.width);
+	const height = ref.width >= ref.height ? short(ref.height) : maxEdge;
 	return { width, height, ...budget };
 }
 
@@ -284,20 +289,14 @@ function offloadedImageAccess(
  * @param attachments - デプロイ先で設定された添付サービス
  *   利用できる場合のみ
  * @param signal - ストレージからの読み取りを中止するためのシグナル
- * @param limit - ルートごとの送信画像サイズの上限
- *   超過した画像は縮小して送信し、
- *   保存済みの添付ファイルや履歴は変更しない
- * @param mapHostPath - マウントしたファイルシステムのホストパスの変換関数
- *   指定されていれば、
- *   オフロード用プレースホルダーにモデルが開き直せる読み取り専用コピーのパスを記載する
+ * @param claude - Claude でのみ画像の縮小とオフロード済み画像のパス変換を行う
  * @returns 変換処理向けに画像ブロックを解決した、同じメッセージ
  */
 async function resolveMessageImages(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
-	signal?: AbortSignal,
-	limit?: ImageRequestLimit,
-	mapHostPath?: HostPathMapper,
+	signal: AbortSignal,
+	claude?: { mapHostPath: HostPathMapper | undefined },
 ): Promise<readonly ResolvedHistoryMessage[]> {
 	const hasImage = (block: ResolvedHistoryBlock): boolean =>
 		(block.type === "image" && !("dataBase64" in block)) ||
@@ -327,8 +326,7 @@ async function resolveMessageImages(
 				code: "UNSUPPORTED",
 			});
 		}
-		const target =
-			limit === undefined ? undefined : imageRequestTarget(ref, limit);
+		const target = claude === undefined ? undefined : imageRequestTarget(ref);
 		if (target !== undefined) {
 			try {
 				const version = await attachments.readImageRequest(ref, target, signal);
@@ -338,7 +336,7 @@ async function resolveMessageImages(
 					ref: version.attachment,
 				};
 			} catch (error) {
-				if (signal?.aborted) {
+				if (signal.aborted) {
 					throw error;
 				}
 			}
@@ -373,7 +371,11 @@ async function resolveMessageImages(
 					type: "text",
 					text: offloadedImageText(
 						block.attachment,
-						offloadedImageAccess(attachments, mapHostPath, block.attachment),
+						offloadedImageAccess(
+							attachments,
+							claude?.mapHostPath,
+							block.attachment,
+						),
 					),
 				},
 			];
@@ -530,7 +532,7 @@ function normalizeMessage(
 export async function resolveImages(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<readonly TranslatableMessage[]> {
 	const resolved = await resolveMessageImages(messages, attachments, signal);
 	return normalizeMessages(resolved);
@@ -542,29 +544,21 @@ export async function resolveImages(
  * @param messages - 会話履歴
  * @param attachments - 添付ストア
  * @param signal - 読み取りを中止するシグナル
- * @param limit - 送信画像のサイズ制限
  * @param mapHostPath - ホスト上のパスをツール実行環境のパスに変換する関数
- * @param maxBase64Bytes - 画像の base64 データに使える総バイト数
  * @returns 変換用の履歴と追加でオフロードする画像数
  */
-export async function resolveImagesWithOffloadCount(
+export async function resolveClaudeImages(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
-	signal: AbortSignal | undefined,
-	limit: ImageRequestLimit,
+	signal: AbortSignal,
 	mapHostPath: HostPathMapper | undefined,
-	maxBase64Bytes: number,
 ): Promise<{
 	messages: readonly TranslatableMessage[];
 	offloadImages: number;
 }> {
-	const resolved = await resolveMessageImages(
-		messages,
-		attachments,
-		signal,
-		limit,
+	const resolved = await resolveMessageImages(messages, attachments, signal, {
 		mapHostPath,
-	);
-	const offloadImages = requiredImageOffloadCount(resolved, maxBase64Bytes);
+	});
+	const offloadImages = requiredImageOffloadCount(resolved);
 	return { messages: normalizeMessages(resolved), offloadImages };
 }

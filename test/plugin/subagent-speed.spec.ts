@@ -6,11 +6,10 @@ import { test } from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import AgentRegistry from "@deepseek-ai/dsh-agent";
-import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
+import type { GenerateOptions, LlmAdapter } from "@deepseek-ai/dsh-llm";
 import { saveAccountSession } from "../../src/auth/store.js";
 import { accountModelId } from "../../src/core/account-model-id.js";
 import * as plugin from "../../src/index.js";
-import type { AccountAwareAdapter } from "../../src/providers/base/accounts.js";
 import { drain as drainStream } from "../support/drain.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 import { noop } from "../support/noop.js";
@@ -53,9 +52,9 @@ void test("main speed and per-model subagent defaults stay independent through R
 	const mount = async (withAgents = true, pooling = false) => {
 		const ctx = new Context();
 		const agents = withAgents ? new AgentRegistry(ctx) : undefined;
-		const adapterMap = new Map<string, AccountAwareAdapter>();
+		const adapterMap = new Map<string, LlmAdapter>();
 		ctx.provide("llm", {
-			registerAdapter: (routes: string[], adapter: AccountAwareAdapter) => {
+			registerAdapter: (routes: string[], adapter: LlmAdapter) => {
 				for (const route of routes) {
 					adapterMap.set(route, adapter);
 				}

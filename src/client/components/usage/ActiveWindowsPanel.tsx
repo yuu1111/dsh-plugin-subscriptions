@@ -25,14 +25,14 @@ import { CycleTooltip } from "./CycleTooltip.js";
 
 interface Props {
 	windows: readonly DashboardActiveWindow[];
-	now?: number;
+	now: number;
 	t: Translate;
 }
 
 /**
  * クォータサイクルを SVG のみで描く 2 軸の複合チャート
  */
-export function ActiveWindowsPanel({ windows, now = Date.now(), t }: Props) {
+export function ActiveWindowsPanel({ windows, now, t }: Props) {
 	const [kindFilter, setKindFilter] = useState<CycleKindFilter>("all");
 	const [hoveredIdx, setHoveredIdx] = useState<number | undefined>(undefined);
 	const [selectedId, setSelectedId] = useState<string>();

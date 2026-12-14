@@ -82,7 +82,10 @@ void test("startup skips a catalog younger than five minutes, then refreshes aft
 		requests++;
 		return [{ id: "new", name: "New" }];
 	};
-	const stop = startCatalogRefresh(() => cache.get(fetcher), assert.ifError);
+	const stop = startCatalogRefresh(
+		() => cache.get(fetcher, false),
+		() => assert.fail("unexpected catalog refresh failure"),
+	);
 	try {
 		await settle();
 		assert.equal(requests, 0);
@@ -105,13 +108,16 @@ void test("stale startup refreshes immediately and disposal stops future network
 	const cache = saved(5 * 60_000);
 	let requests = 0;
 	let signal!: AbortSignal;
-	const stop = startCatalogRefresh(async (next) => {
-		signal = next;
-		return cache.get(async () => {
-			requests++;
-			return [{ id: "fresh", name: "Fresh" }];
-		});
-	}, assert.ifError);
+	const stop = startCatalogRefresh(
+		async (next) => {
+			signal = next;
+			return cache.get(async () => {
+				requests++;
+				return [{ id: "fresh", name: "Fresh" }];
+			}, false);
+		},
+		() => assert.fail("unexpected catalog refresh failure"),
+	);
 	await settle();
 	assert.equal(requests, 1);
 	stop();
@@ -125,22 +131,17 @@ void test("failed background refresh preserves cached selection and waits an hou
 	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
 	const cache = saved(6 * 60_000);
 	let requests = 0;
-	const failures: unknown[] = [];
+	const onError = t.mock.fn();
 	const offline = new Error("offline");
 	const fetcher = async () => {
 		requests++;
 		throw offline;
 	};
-	const stop = startCatalogRefresh(
-		() => cache.get(fetcher),
-		(error) => {
-			failures.push(error);
-		},
-	);
+	const stop = startCatalogRefresh(() => cache.get(fetcher, false), onError);
 	try {
 		await settle();
 		assert.equal(requests, 1);
-		assert.deepEqual(failures, [offline]);
+		assert.equal(onError.mock.callCount(), 1);
 		t.mock.timers.tick(oneHour - 1);
 		for (let i = 0; i < 20; i++) {
 			assert.equal((await cache.resolve(fetcher))?.[0]?.id, "cached");
@@ -149,13 +150,13 @@ void test("failed background refresh preserves cached selection and waits an hou
 		t.mock.timers.tick(1);
 		await settle();
 		assert.equal(requests, 2);
-		assert.deepEqual(failures, [offline, offline]);
+		assert.equal(onError.mock.callCount(), 2);
 		assert.equal((await cache.get(fetcher, true))[0]?.id, "cached");
 		cache.invalidate();
 		await cache.get(async () => {
 			requests++;
 			return [{ id: "manual", name: "Manual" }];
-		});
+		}, false);
 		assert.equal(
 			requests,
 			3,
@@ -173,10 +174,13 @@ void test("slow refresh runs never overlap and the next interval starts after co
 		release = resolve;
 	});
 	let runs = 0;
-	const stop = startCatalogRefresh(async () => {
-		runs++;
-		await gate;
-	}, assert.ifError);
+	const stop = startCatalogRefresh(
+		async () => {
+			runs++;
+			await gate;
+		},
+		() => assert.fail("unexpected catalog refresh failure"),
+	);
 	try {
 		t.mock.timers.tick(2 * oneHour);
 		await settle();
@@ -284,7 +288,7 @@ void test("background discovery notifies on the first catalog and subsequent cha
 			notifications++;
 		},
 	});
-	const cache = await catalogs.catalogFor();
+	const cache = await catalogs.catalogFor(undefined);
 	let requests = 0;
 	const stop = startCatalogRefresh(
 		() =>
@@ -293,8 +297,8 @@ void test("background discovery notifies on the first catalog and subsequent cha
 				return requests < 3
 					? [{ id: "first", name: "First" }]
 					: [{ id: "second", name: "Second" }];
-			}),
-		assert.ifError,
+			}, false),
+		() => assert.fail("unexpected catalog refresh failure"),
 	);
 	try {
 		await settle();

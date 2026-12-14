@@ -217,7 +217,10 @@ void test("Claude refresh uses the selected account key", async () => {
 		}),
 	);
 	await tokens.session(emailAddress);
-	assert.deepEqual(await getAccountSession("claude"), sibling);
+	assert.deepEqual((await listAccounts("claude"))[0], {
+		key: sibling.emailAddress,
+		session: sibling,
+	});
 	assert.equal(
 		(await getAccountSession("claude", emailAddress))?.accessToken,
 		"new-rt",

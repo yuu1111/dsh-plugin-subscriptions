@@ -30,7 +30,7 @@ void test("quota bars use the same horizontal track and follow used/remaining di
 		interpolate(en[key], params);
 
 	const usedHtml = renderToStaticMarkup(
-		createElement(AntigravityQuotaSummary, { windows, t }),
+		createElement(AntigravityQuotaSummary, { windows, t, mode: "used" }),
 	);
 	for (const percent of [27, 7, 85, 0]) {
 		assert.ok(usedHtml.includes(`width:${percent}%`));
@@ -114,13 +114,14 @@ void test("summary renders the three provider groups with accessible indicators 
 			projectId: "project",
 		},
 		{},
+		context.signal,
 	);
 	assert.ok(windows);
 	for (const dictionary of [en, zh, ja]) {
 		const t = (key: keyof typeof en, params?: Record<string, unknown>) =>
 			interpolate(dictionary[key], params);
 		const usedHtml = renderToStaticMarkup(
-			createElement(AntigravityQuotaSummary, { windows, t }),
+			createElement(AntigravityQuotaSummary, { windows, t, mode: "used" }),
 		);
 		for (const title of [
 			dictionary.usageGeminiModels,

@@ -1,5 +1,3 @@
-import { FALLBACK_VSCODE_VERSION } from "./constants.js";
-
 /**
  * VS Code Copilot Chat 拡張機能からのリクエストとして識別されるためのヘッダー一式
  * Copilot API は、エディターの識別情報がないリクエストを拒否する
@@ -9,8 +7,8 @@ import { FALLBACK_VSCODE_VERSION } from "./constants.js";
  * @returns Copilot API のリクエストに追加するヘッダー
  */
 export function copilotHeaders(
-	hasVision = false,
-	vscodeVersion = FALLBACK_VSCODE_VERSION,
+	hasVision: boolean,
+	vscodeVersion: string,
 ): Record<string, string> {
 	return {
 		"user-agent": "GitHubCopilotChat/0.35.0",

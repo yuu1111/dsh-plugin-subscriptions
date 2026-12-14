@@ -761,9 +761,10 @@ const COMPLETED_SSE = sseBody([
 	},
 ]);
 
-/**
- * `adapter.stream()` の呼び出しに必要な最小限の生成オプション
- */
+function streamFixture(adapter: CopilotAdapter, options: GenerateOptions) {
+	return adapter.streamAccount(options, "acct");
+}
+
 const STREAM_OPTIONS: GenerateOptions = {
 	provider: "copilot",
 	model: "gpt-5.6-sol",
@@ -789,7 +790,7 @@ void test("a configured wire routes the request even without discovery", async (
 			discovery: false,
 		});
 		const chunks: { type: string }[] = [];
-		for await (const chunk of adapter.stream(STREAM_OPTIONS)) {
+		for await (const chunk of streamFixture(adapter, STREAM_OPTIONS)) {
 			chunks.push(chunk as { type: string });
 		}
 		assert.equal(chunks.at(-1)?.type, "finish");
@@ -828,7 +829,7 @@ void test("a configured wire outranks a discovered chat-wire catalog entry", asy
 			"GPT-4.1",
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				model: "gpt-4.1",
 			}),
@@ -1289,7 +1290,7 @@ void test("adapter replays the COMPLETE reasoning item immediately before its to
 		const adapter = responsesAdapter();
 		const first: { type: string; block?: { type?: string; id?: string } }[] =
 			[];
-		for await (const chunk of adapter.stream({
+		for await (const chunk of streamFixture(adapter, {
 			...STREAM_OPTIONS,
 			sessionId: SessionId("sess-1"),
 		})) {
@@ -1305,7 +1306,7 @@ void test("adapter replays the COMPLETE reasoning item immediately before its to
 		assert.equal(toolBlocks[0]?.block?.id, "call_A");
 
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 				messages: toolRoundTripHistory(),
@@ -1345,13 +1346,13 @@ void test("a response without encrypted reasoning captures nothing to replay", a
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 				messages: toolRoundTripHistory(),
@@ -1375,7 +1376,7 @@ void test("consumed replay entries persist for later rounds of the same conversa
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
@@ -1384,7 +1385,7 @@ void test("consumed replay entries persist for later rounds of the same conversa
 			messages: GenerateOptions["messages"],
 		): Promise<void> => {
 			await drainStream(
-				adapter.stream({
+				streamFixture(adapter, {
 					...STREAM_OPTIONS,
 					sessionId: SessionId("sess-1"),
 					messages,
@@ -1423,13 +1424,13 @@ void test("replay state is isolated per conversation (the loop-stamped session i
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-2"),
 				messages: toolRoundTripHistory("call-shared"),
@@ -1461,13 +1462,13 @@ void test("replay state is isolated per model", async () => {
 			discovery: false,
 		});
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				model: "gpt-5.6-luna",
 				sessionId: SessionId("sess-1"),
@@ -1500,14 +1501,14 @@ void test("replay state never crosses accounts (logout → relogin as another ac
 	try {
 		const adapter = responsesAdapter(tokens);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
 		);
 		await saveAccountSession("copilot", "acct", accountB);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 				messages: toolRoundTripHistory("call-shared"),
@@ -1531,14 +1532,14 @@ void test("clearReplayState drops captured entries (the auth-transition hook)", 
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
 		);
 		adapter.clearReplayState();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 				messages: toolRoundTripHistory(),
@@ -1562,7 +1563,7 @@ void test("captured replay entries idle out after the TTL", async () => {
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
@@ -1570,7 +1571,7 @@ void test("captured replay entries idle out after the TTL", async () => {
 		const capturedAt = realNow();
 		Date.now = () => capturedAt + 31 * 60_000;
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 				messages: toolRoundTripHistory(),
@@ -1596,7 +1597,7 @@ void test("the TTL is idle-based: a conversation still using its entries keeps t
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("sess-1"),
 			}),
@@ -1605,7 +1606,7 @@ void test("the TTL is idle-based: a conversation still using its entries keeps t
 		const continueRound = (): Promise<void> => {
 			const run = async (): Promise<void> => {
 				await drainStream(
-					adapter.stream({
+					streamFixture(adapter, {
 						...STREAM_OPTIONS,
 						sessionId: SessionId("sess-1"),
 						messages: toolRoundTripHistory(),
@@ -1639,26 +1640,26 @@ void test("concurrent call-id collisions stay isolated per conversation", async 
 	try {
 		const adapter = responsesAdapter();
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("s1"),
 			}),
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("s2"),
 			}),
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("s1"),
 				messages: toolRoundTripHistory("call-X"),
 			}),
 		);
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				sessionId: SessionId("s2"),
 				messages: toolRoundTripHistory("call-X"),
@@ -1684,7 +1685,7 @@ void test("identity-free requests cannot replay reasoning from another request",
 				{ role: "user", content: [{ type: "text", text: "first request" }] },
 			],
 		};
-		await drainStream(adapter.stream(request));
+		await drainStream(streamFixture(adapter, request));
 		const other: GenerateOptions = {
 			...STREAM_OPTIONS,
 			messages: [
@@ -1695,7 +1696,7 @@ void test("identity-free requests cannot replay reasoning from another request",
 				...toolRoundTripHistory(),
 			],
 		};
-		await drainStream(adapter.stream(other));
+		await drainStream(streamFixture(adapter, other));
 		assert.deepEqual(replayedEncrypted(inputOf(calls, 1)), []);
 	} finally {
 		restore();
@@ -1710,12 +1711,12 @@ void test("hand-built requests anchor replay on the first message id", async () 
 	]);
 	try {
 		const adapter = responsesAdapter();
-		await drainStream(adapter.stream(STREAM_OPTIONS));
+		await drainStream(streamFixture(adapter, STREAM_OPTIONS));
 		const [firstMessage] = STREAM_OPTIONS.messages;
 		assert.ok(firstMessage);
 		const sameConversation = [firstMessage, ...toolRoundTripHistory()];
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				...STREAM_OPTIONS,
 				messages: sameConversation,
 			}),
@@ -1734,7 +1735,9 @@ void test("hand-built requests anchor replay on the first message id", async () 
 			},
 			...toolRoundTripHistory(),
 		];
-		await drainStream(adapter.stream({ ...STREAM_OPTIONS, messages: other }));
+		await drainStream(
+			streamFixture(adapter, { ...STREAM_OPTIONS, messages: other }),
+		);
 		assert.equal(
 			inputOf(calls, 2).some((item) => item.type === "reasoning"),
 			false,
@@ -1911,8 +1914,11 @@ void test("sanitizeCopilotChatMessages regroups spliced context injections after
 			},
 		],
 		undefined,
+		new AbortController().signal,
 	);
-	const sanitized = sanitizeCopilotChatMessages(toChatMessages(history));
+	const sanitized = sanitizeCopilotChatMessages(
+		toChatMessages(history, undefined),
+	);
 	assert.deepEqual(
 		sanitized.map(
 			(entry) =>
@@ -2220,7 +2226,7 @@ void test("sanitizeCopilotResponsesInput reconciles orphaned tool calls and norm
 	assert.equal(sanitizeCopilotResponsesInput([]).length, 0);
 });
 
-void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot switched sessions for gemini-4-hydrogen and claude-sonnet-5.5", async () => {
+void test("CopilotAdapter.streamAccount (/chat/completions) sanitizes Codex→Copilot switched sessions for gemini-4-hydrogen and claude-sonnet-5.5", async () => {
 	const models = [
 		{
 			id: "gemini-4-hydrogen",
@@ -2349,7 +2355,7 @@ void test("CopilotAdapter.stream (/chat/completions) sanitizes Codex→Copilot s
 			[1, "claude-sonnet-5.5", 16_384],
 		] as const) {
 			const texts: string[] = [];
-			for await (const chunk of adapter.stream({
+			for await (const chunk of streamFixture(adapter, {
 				provider: "copilot",
 				model,
 				messages: history,
@@ -2510,7 +2516,7 @@ void test("copilotChatRequestBody applies Gemini tool-schema sanitization only f
 	assert.deepEqual(dshTools, snapshot, "input tools must not be mutated");
 });
 
-void test("CopilotAdapter.stream sets copilot-vision-request header for images nested inside legacy tool-result blocks", async () => {
+void test("CopilotAdapter.streamAccount sets copilot-vision-request header for images nested inside legacy tool-result blocks", async () => {
 	const ref = {
 		attachmentId: "img-nested",
 		mediaType: "image/png",
@@ -2534,7 +2540,7 @@ void test("CopilotAdapter.stream sets copilot-vision-request header for images n
 				}) as never,
 		});
 		await drainStream(
-			adapter.stream({
+			streamFixture(adapter, {
 				provider: "copilot",
 				model: "gemini-4-hydrogen",
 				messages: [
@@ -2573,7 +2579,7 @@ void test("CopilotAdapter.stream sets copilot-vision-request header for images n
 	}
 });
 
-void test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for diagnostics", async () => {
+void test("CopilotAdapter.streamAccount includes x-github-request-id on HTTP errors for diagnostics", async () => {
 	const { restore } = recordingHeaderFetch([
 		{
 			status: 400,
@@ -2596,7 +2602,7 @@ void test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for
 		await assert.rejects(
 			async () => {
 				await drainStream(
-					adapter.stream({
+					streamFixture(adapter, {
 						...STREAM_OPTIONS,
 						model: "gemini-4-hydrogen",
 					}),
@@ -2612,7 +2618,7 @@ void test("CopilotAdapter.stream includes x-github-request-id on HTTP errors for
 		await assert.rejects(
 			async () => {
 				await drainStream(
-					adapter.stream({
+					streamFixture(adapter, {
 						...STREAM_OPTIONS,
 						model: "gemini-4-hydrogen",
 					}),

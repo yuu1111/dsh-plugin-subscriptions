@@ -31,7 +31,7 @@ function modelListState(total: number, matched: number): ModelListState {
 export function savedModelIds(
 	visibleModels: readonly string[] | undefined,
 	displayNames: Readonly<Record<string, string>> | undefined,
-	subagentSpeeds?: Readonly<Record<string, SubagentSpeedTier>>,
+	subagentSpeeds: Readonly<Record<string, SubagentSpeedTier>> | undefined,
 ): string[] {
 	return [
 		...new Set([

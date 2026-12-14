@@ -237,7 +237,7 @@ void test("discovery corrects a stale Gemini label without adding, hiding or rew
 			models: listed,
 		},
 	});
-	const result = await fetchAntigravityModels(session, runtime);
+	const result = await fetchAntigravityModels(session, runtime, undefined);
 	assert.deepEqual(
 		result.map((m) => m.id),
 		Object.keys(listed),
@@ -248,7 +248,7 @@ void test("discovery corrects a stale Gemini label without adding, hiding or rew
 	);
 });
 
-void test("model discovery and quota display map fetchAvailableModels data", async () => {
+void test("model discovery and quota display map fetchAvailableModels data", async (t) => {
 	const modelsURL = `${runtime.baseURL}/v1internal:fetchAvailableModels`;
 	const loadURL = `${runtime.baseURL}/v1internal:loadCodeAssist`;
 	const modelsPayload = {
@@ -273,7 +273,7 @@ void test("model discovery and quota display map fetchAvailableModels data", asy
 			paidTier: { name: "AI Ultra", availableCredits: [{ creditAmount: 42 }] },
 		},
 	});
-	const models = await fetchAntigravityModels(session, runtime);
+	const models = await fetchAntigravityModels(session, runtime, undefined);
 	assert.deepEqual(models, [
 		{
 			id: "gemini-3-flash",
@@ -283,7 +283,7 @@ void test("model discovery and quota display map fetchAvailableModels data", asy
 			inputModalities: ["text", "image"],
 		},
 	]);
-	const usage = await fetchAntigravityUsage(session, runtime);
+	const usage = await fetchAntigravityUsage(session, runtime, t.signal);
 	assert.equal(usage.supported, true);
 	assert.equal(usage.plan, "AI Ultra · 42 credits");
 	assert.deepEqual(
@@ -346,8 +346,8 @@ void test("request conversion carries system, images, tools, tool results, and s
 		options([]),
 		messages,
 		"project-123",
-		false,
 		"gemini-3-flash",
+		undefined,
 	);
 	assert.equal(payload.project, "project-123");
 	assert.equal(payload.request.systemInstruction?.parts[0]?.text, "Be useful.");
@@ -390,8 +390,8 @@ void test("request conversion carries system, images, tools, tool results, and s
 				]),
 			],
 			"project-123",
-			false,
 			"gemini-3-flash",
+			undefined,
 		);
 		const resultPart = resultPayload.request.contents
 			.flatMap((entry) => entry.parts)
@@ -404,7 +404,7 @@ void test("request conversion carries system, images, tools, tool results, and s
 	assert.equal(image?.inlineData?.data, "aGVsbG8=");
 });
 
-void test("first-class harness tool messages become correlated function responses", async () => {
+void test("first-class harness tool messages become correlated function responses", async (t) => {
 	const messages = await resolveImages(
 		[
 			message("assistant", [
@@ -422,13 +422,14 @@ void test("first-class harness tool messages become correlated function response
 			},
 		],
 		undefined,
+		t.signal,
 	);
 	const parts = toAntigravityRequest(
 		options([]),
 		messages,
 		"project-123",
-		false,
 		"gemini-3-flash",
+		undefined,
 	).request.contents.flatMap((entry) => entry.parts);
 	assert.deepEqual(parts[1]?.functionResponse, {
 		id: "current-call",
@@ -437,7 +438,7 @@ void test("first-class harness tool messages become correlated function response
 	});
 });
 
-void test("failed tool results preserve their error flag in current and legacy histories", async () => {
+void test("failed tool results preserve their error flag in current and legacy histories", async (t) => {
 	for (const text of [
 		"permission denied",
 		'{"error":"denied","isError":false}',
@@ -470,13 +471,13 @@ void test("failed tool results preserve their error flag in current and legacy h
 				]),
 				result,
 			];
-			const messages = await resolveImages(history, undefined);
+			const messages = await resolveImages(history, undefined, t.signal);
 			const parts = toAntigravityRequest(
 				options([]),
 				messages,
 				"project-123",
-				false,
 				"gemini-3-flash",
+				undefined,
 			).request.contents.flatMap((entry) => entry.parts);
 			assert.equal(
 				parts[1]?.functionResponse?.response.isError,
@@ -487,7 +488,7 @@ void test("failed tool results preserve their error flag in current and legacy h
 	}
 });
 
-void test("stream translator emits reasoning, text, tool call, usage, finish, and replay signature", async () => {
+void test("stream translator emits reasoning, text, tool call, usage, finish, and replay signature", async (t) => {
 	const frame = {
 		response: {
 			candidates: [
@@ -518,7 +519,12 @@ void test("stream translator emits reasoning, text, tool call, usage, finish, an
 		},
 	};
 	const chunks = await Array.fromAsync(
-		streamAntigravity(byteStream(`data: ${JSON.stringify(frame)}\n\n`), noop),
+		streamAntigravity(
+			byteStream(`data: ${JSON.stringify(frame)}\n\n`),
+			noop,
+			undefined,
+			t.signal,
+		),
 	);
 	assert.deepEqual(
 		chunks.map((chunk) => chunk.type),
@@ -565,51 +571,51 @@ function byteStream(text: string): ReadableStream<Uint8Array> {
 	});
 }
 
-void test("streamGenerateContent SSE and generateContent URL/forwarding are both supported", async () => {
-	const streamed: StreamChunk[] = [];
+const streamUrl = `${runtime.baseURL}/v1internal:streamGenerateContent?alt=sse`;
+
+function streamResponse() {
 	const frame = {
 		response: {
 			candidates: [
-				{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" },
+				{
+					content: { parts: [{ text: "ok", thoughtSignature: "signed" }] },
+					finishReason: "STOP",
+				},
 			],
 		},
 	};
-	for await (const chunk of streamAntigravity(
-		byteStream(`data: ${JSON.stringify(frame)}\n\n`),
-		noop,
-	)) {
-		streamed.push(chunk);
-	}
+	return new Response(`data: ${JSON.stringify(frame)}\n\n`, {
+		headers: { "content-type": "text/event-stream" },
+	});
+}
+
+void test("Antigravity posts an authenticated SSE request and streams the response", async (t) => {
+	const calls: RecordedCall[] = [];
+	globalThis.fetch = routed({ [streamUrl]: streamResponse() }, calls);
+	const adapter = new AntigravityAdapter({
+		...adapterDefaults,
+		tokens: accountTokens(),
+		models: [],
+		discovery: false,
+		streamIdleTimeoutMs: 1000,
+		runtime,
+	});
+	const streamed = await Array.fromAsync(
+		adapter.streamAccount({ ...options([]), signal: t.signal }, "alice"),
+	);
 	assert.deepEqual(
 		streamed.map((chunk) => chunk.type),
 		["block-start", "text-delta", "block-end", "finish"],
 	);
-
-	const payload = toAntigravityRequest(
-		options([]),
-		[message("user", [{ type: "text", text: "hi" }])],
-		session.projectId,
-		false,
-		"gemini-3-flash",
-	);
-	for (const [stream, endpoint] of [
-		[true, "streamGenerateContent?alt=sse"],
-		[false, "generateContent"],
-	] as const) {
-		const url = `${runtime.baseURL}/v1internal:${endpoint}`;
-		const calls: RecordedCall[] = [];
-		globalThis.fetch = routed({ [url]: { response: {} } }, calls);
-		await requestAntigravityContent(session, payload, stream, runtime);
-		assert.equal(calls[0]?.url, url);
-		assert.equal(calls[0]?.init?.method, "POST");
-		assert.equal(
-			new Headers(calls[0]?.init?.headers).get("authorization"),
-			"Bearer access-token",
-		);
-	}
+	const [call] = calls;
+	assert.equal(call?.url, streamUrl);
+	assert.equal(call.init?.method, "POST");
+	const headers = new Headers(call.init?.headers);
+	assert.equal(headers.get("authorization"), "Bearer alice");
+	assert.equal(headers.get("accept"), "text/event-stream");
 });
 
-void test("local merge preserves explicit Hub UA for catalog, usage and generation", async () => {
+void test("local merge preserves explicit Hub UA for catalog, usage and generation", async (t) => {
 	const { antigravityQuotaSummary } = await import(
 		"../../fixtures/antigravity-quota-summary.js"
 	);
@@ -623,23 +629,23 @@ void test("local merge preserves explicit Hub UA for catalog, usage and generati
 			[`${runtime.baseURL}/v1internal:retrieveUserQuotaSummary`]:
 				antigravityQuotaSummary(),
 			[`${runtime.baseURL}/v1internal:loadCodeAssist`]: {},
-			[`${runtime.baseURL}/v1internal:generateContent`]: { response: {} },
+			[streamUrl]: streamResponse(),
 		},
 		calls,
 	);
-	await fetchAntigravityModels(session, hubRuntime);
-	await fetchAntigravityUsage(session, hubRuntime);
+	await fetchAntigravityModels(session, hubRuntime, undefined);
+	await fetchAntigravityUsage(session, hubRuntime, t.signal);
 	await requestAntigravityContent(
 		session,
 		toAntigravityRequest(
 			options([]),
 			[message("user", [{ type: "text", text: "hi" }])],
 			session.projectId,
-			false,
 			"gemini-3-flash",
+			undefined,
 		),
-		false,
 		hubRuntime,
+		t.signal,
 	);
 	assert.equal(calls.length, 4);
 	for (const call of calls) {
@@ -705,7 +711,7 @@ void test("Antigravity discovery retains valid output caps without confusing max
 			},
 		},
 	});
-	const models = await fetchAntigravityModels(session, runtime);
+	const models = await fetchAntigravityModels(session, runtime, undefined);
 	assert.equal(models[0]?.maxOutputTokens, 65535);
 	assert.equal(models[1]?.maxOutputTokens, 32768);
 	for (const model of models.slice(2)) {
@@ -749,8 +755,8 @@ void test("Antigravity resolves per-model output defaults and bounds configured 
 			{ ...options([]), model, maxTokens: info.defaultMaxTokens },
 			[],
 			session.projectId,
-			true,
 			model,
+			undefined,
 		);
 		assert.equal(payload.request.generationConfig?.maxOutputTokens, limit);
 	}
@@ -974,7 +980,7 @@ void test("Antigravity catalogs stay account-scoped and invalidate after account
 		200,
 	);
 	assert.deepEqual(
-		(await adapter.listOwnModels("antigravity", "alice")).map(
+		(await adapter.listOwnModels("antigravity", "alice", undefined, false)).map(
 			(model) => model.id,
 		),
 		["alice"],
@@ -1016,11 +1022,7 @@ void test("Antigravity retries a 401 with the selected account and refreshed pro
 		if (calls.length === 1) {
 			return new Response("", { status: 401 });
 		}
-		return new Response(
-			byteStream(
-				`data: ${JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] } })}\n\n`,
-			),
-		);
+		return streamResponse();
 	};
 	const adapter = new AntigravityAdapter({
 		...adapterDefaults,
@@ -1060,7 +1062,7 @@ void test("Antigravity discovery propagates cancellation instead of serving a fa
 		runtime,
 	});
 	await assert.rejects(
-		adapter.listOwnModels("antigravity", "alice", controller.signal),
+		adapter.listOwnModels("antigravity", "alice", controller.signal, false),
 		{ name: "AbortError" },
 	);
 });
@@ -1090,8 +1092,8 @@ void test("Antigravity preserves tool-result images after parallel tool response
 		options([]),
 		messages,
 		session.projectId,
-		false,
 		"gemini-3-flash",
+		undefined,
 	).request.contents.flatMap((content) => content.parts);
 	const responseIndex = parts.findIndex((part) => part.functionResponse);
 	const imageIndex = parts.findIndex((part) => part.inlineData);
@@ -1125,11 +1127,7 @@ void test("Antigravity fails over between accounts through the shared pool befor
 				headers: { "retry-after": "60" },
 			});
 		}
-		return new Response(
-			byteStream(
-				`data: ${JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] } })}\n\n`,
-			),
-		);
+		return streamResponse();
 	};
 	const adapter = new AntigravityAdapter({
 		...adapterDefaults,
@@ -1177,7 +1175,13 @@ void test("Antigravity fails over between accounts through the shared pool befor
 		"gemini-3-flash",
 	);
 	const chunks: StreamChunk[] = [];
-	for await (const chunk of adapter.stream(options([]))) {
+	const request = options([]);
+	const prepared = await pool.prepareCall(
+		request.provider,
+		request.model,
+		request.signal,
+	);
+	for await (const chunk of prepared.stream(request)) {
 		chunks.push(chunk);
 	}
 	assert.deepEqual(visited, ["Bearer alice", "Bearer bob"]);
@@ -1207,7 +1211,7 @@ void test("Antigravity uses JSON Schema for Gemini and a detached custom-tool su
 	];
 	const original = structuredClone(input.tools);
 	const gemini = firstDeclaration(
-		toAntigravityRequest(input, [], session.projectId, false, input.model),
+		toAntigravityRequest(input, [], session.projectId, input.model, undefined),
 	);
 	assert.equal(gemini.parameters, undefined);
 	const json = dictOf(gemini.parametersJsonSchema);
@@ -1223,8 +1227,8 @@ void test("Antigravity uses JSON Schema for Gemini and a detached custom-tool su
 			{ ...input, model: "claude-sonnet-4-6" },
 			[],
 			session.projectId,
-			false,
 			"claude-sonnet-4-6",
+			undefined,
 		),
 	);
 	assert.equal(claude.parametersJsonSchema, undefined);
@@ -1305,7 +1309,13 @@ void test("Antigravity custom tools widen alternatives instead of rejecting the 
 			tools: [{ name: "sheet", description: "", parameters }],
 		};
 		const declaration = firstDeclaration(
-			toAntigravityRequest(input, [], session.projectId, false, input.model),
+			toAntigravityRequest(
+				input,
+				[],
+				session.projectId,
+				input.model,
+				undefined,
+			),
 		);
 		const properties = (
 			declaration.parameters as { properties: Record<string, unknown> }
@@ -1351,8 +1361,8 @@ void test("Antigravity rejects unresolved and recursive tool references before p
 					},
 					[],
 					session.projectId,
-					false,
 					"gemini-3-flash",
+					undefined,
 				),
 			/reference/,
 		);
@@ -1376,8 +1386,8 @@ void test("Antigravity reasoning uses supported runtime budgets and rejects unsu
 			},
 			[],
 			session.projectId,
-			false,
 			model,
+			undefined,
 		);
 		assert.deepEqual(payload.request.generationConfig?.thinkingConfig, {
 			includeThoughts: true,
@@ -1395,8 +1405,8 @@ void test("Antigravity reasoning uses supported runtime budgets and rejects unsu
 				},
 				[],
 				session.projectId,
-				false,
 				"claude-sonnet-4-6",
+				undefined,
 			),
 		/thinking budget/,
 	);
@@ -1406,8 +1416,8 @@ void test("Antigravity reasoning uses supported runtime budgets and rejects unsu
 				{ ...options([]), reasoningEffort: ReasoningEffortId("ultra") },
 				[],
 				session.projectId,
-				false,
 				"gemini-3-flash",
+				undefined,
 			),
 		/does not support/,
 	);
@@ -1428,42 +1438,23 @@ void test("Antigravity reasoning uses supported runtime budgets and rejects unsu
 	assert.equal(info.reasoning?.defaultEffort, "high");
 });
 
-void test("Claude streaming caps maxOutputTokens at 64000 to avoid INVALID_ARGUMENT on high limits", () => {
-	const claudeStream = toAntigravityRequest(
-		{ ...options([]), model: "claude-opus-4-6-thinking", maxTokens: 65536 },
-		[],
-		session.projectId,
-		true,
-		"claude-opus-4-6-thinking",
-	);
-	assert.equal(claudeStream.request.generationConfig?.maxOutputTokens, 64000);
-	const claudeNonStream = toAntigravityRequest(
-		{ ...options([]), model: "claude-opus-4-6-thinking", maxTokens: 65536 },
-		[],
-		session.projectId,
-		false,
-		"claude-opus-4-6-thinking",
-	);
-	assert.equal(
-		claudeNonStream.request.generationConfig?.maxOutputTokens,
-		65536,
-	);
-	const geminiStream = toAntigravityRequest(
-		{ ...options([]), model: "gemini-3-flash", maxTokens: 65536 },
-		[],
-		session.projectId,
-		true,
-		"gemini-3-flash",
-	);
-	assert.equal(geminiStream.request.generationConfig?.maxOutputTokens, 65536);
-	const claudeStreamLow = toAntigravityRequest(
-		{ ...options([]), model: "claude-sonnet-4-6", maxTokens: 2048 },
-		[],
-		session.projectId,
-		true,
-		"claude-sonnet-4-6",
-	);
-	assert.equal(claudeStreamLow.request.generationConfig?.maxOutputTokens, 2048);
+void test("Claude requests at or above 65535 output tokens use 64000 without limiting Gemini", () => {
+	for (const [model, maxTokens, expected] of [
+		["claude-opus-4-6-thinking", 65536, 64000],
+		["claude-opus-4-6-thinking", 65535, 64000],
+		["claude-opus-4-6-thinking", 65534, 65534],
+		["claude-sonnet-4-6", 2048, 2048],
+		["gemini-3-flash", 65536, 65536],
+	] as const) {
+		const payload = toAntigravityRequest(
+			{ ...options([]), model, maxTokens },
+			[],
+			session.projectId,
+			model,
+			undefined,
+		);
+		assert.equal(payload.request.generationConfig?.maxOutputTokens, expected);
+	}
 });
 
 void test("Gemini 3 marks unsigned foreign tool-call steps during a model switch", () => {
@@ -1512,8 +1503,8 @@ void test("Gemini 3 marks unsigned foreign tool-call steps during a model switch
 		options([]),
 		messages,
 		session.projectId,
-		false,
 		"gemini-3-flash",
+		undefined,
 	)
 		.request.contents.flatMap((content) => content.parts)
 		.filter((part) => part.functionCall);
@@ -1528,8 +1519,8 @@ void test("Gemini 3 marks unsigned foreign tool-call steps during a model switch
 		{ ...options([]), model: "gemini-2.5-pro" },
 		messages,
 		session.projectId,
-		false,
 		"gemini-2.5-pro",
+		undefined,
 	);
 	assert.equal(
 		gemini2.request.contents
@@ -1566,8 +1557,8 @@ void test("Antigravity replays signed text and reasoning only for the same provi
 		options([]),
 		messages,
 		session.projectId,
-		false,
 		"gemini-3-flash",
+		undefined,
 	);
 	assert.deepEqual(payload.request.contents[0]?.parts, [
 		{ thought: true, text: "thought", thoughtSignature: "reasoning-signature" },
@@ -1577,29 +1568,34 @@ void test("Antigravity replays signed text and reasoning only for the same provi
 		{ ...options([]), model: "claude-sonnet-4-6" },
 		messages,
 		session.projectId,
-		false,
 		"claude-sonnet-4-6",
+		undefined,
 	);
 	assert.deepEqual(changed.request.contents[0]?.parts, [{ text: "answer" }]);
 });
 
-void test("Antigravity falls back from daily to production before streaming on endpoint failure", async () => {
+void test("Antigravity falls back from daily to production before streaming on endpoint failure", async (t) => {
 	const calls: string[] = [];
 	const payload = toAntigravityRequest(
 		options([]),
 		[],
 		session.projectId,
-		true,
 		"gemini-3-flash",
+		undefined,
 	);
 	globalThis.fetch = async (input, init) => {
 		calls.push(requestUrl(input));
 		assert.deepEqual(JSON.parse(requestBody(init)), payload);
 		return calls.length === 1
 			? new Response("unavailable", { status: 503 })
-			: new Response("ok");
+			: streamResponse();
 	};
-	const response = await requestAntigravityContent(session, payload, true, {});
+	const response = await requestAntigravityContent(
+		session,
+		payload,
+		{},
+		t.signal,
+	);
 	assert.equal(response.status, 200);
 	assert.deepEqual(calls, [
 		"https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
@@ -1607,13 +1603,13 @@ void test("Antigravity falls back from daily to production before streaming on e
 	]);
 });
 
-void test("Antigravity does not route around auth, quota, explicit endpoints, or cancellation", async () => {
+void test("Antigravity does not route around auth, quota, explicit endpoints, or cancellation", async (t) => {
 	const payload = toAntigravityRequest(
 		options([]),
 		[],
 		session.projectId,
-		false,
 		"gemini-3-flash",
+		undefined,
 	);
 	for (const status of [400, 401, 403, 429]) {
 		let calls = 0;
@@ -1624,8 +1620,8 @@ void test("Antigravity does not route around auth, quota, explicit endpoints, or
 		const response = await requestAntigravityContent(
 			session,
 			payload,
-			false,
 			{},
+			t.signal,
 		);
 		assert.equal(response.status, status);
 		assert.equal(calls, 1);
@@ -1636,7 +1632,7 @@ void test("Antigravity does not route around auth, quota, explicit endpoints, or
 		assert.ok(requestUrl(input).startsWith(runtime.baseURL));
 		return new Response("", { status: 503 });
 	};
-	await requestAntigravityContent(session, payload, false, runtime);
+	await requestAntigravityContent(session, payload, runtime, t.signal);
 	assert.equal(calls, 1);
 	const controller = new AbortController();
 	controller.abort();
@@ -1644,7 +1640,7 @@ void test("Antigravity does not route around auth, quota, explicit endpoints, or
 		assert.fail("cancelled request must not reach any endpoint");
 	};
 	await assert.rejects(
-		requestAntigravityContent(session, payload, true, {}, controller.signal),
+		requestAntigravityContent(session, payload, {}, controller.signal),
 		{ name: "AbortError" },
 	);
 });
@@ -1660,7 +1656,7 @@ void test("Antigravity catalog discovery shares endpoint fallback", async () => 
 			models: { "gemini-3-flash": { displayName: "Gemini" } },
 		});
 	};
-	const models = await fetchAntigravityModels(session, {});
+	const models = await fetchAntigravityModels(session, {}, undefined);
 	assert.equal(models[0]?.id, "gemini-3-flash");
 	assert.equal(calls.length, 2);
 	assert.ok(calls[1]?.startsWith("https://cloudcode-pa.googleapis.com/"));
@@ -1675,7 +1671,7 @@ void test("Antigravity OAuth selects defaults or one complete override source wi
 	try {
 		delete process.env.ANTIGRAVITY_CLIENT_ID;
 		delete process.env.ANTIGRAVITY_CLIENT_SECRET;
-		const defaults = resolveAntigravityOAuthConfig();
+		const defaults = resolveAntigravityOAuthConfig(undefined);
 		assert.match(defaults.clientId, /\.apps\.googleusercontent\.com$/);
 		assert.ok(defaults.clientSecret && defaults.clientSecret.length > 10);
 		assert.deepEqual(
@@ -1689,7 +1685,7 @@ void test("Antigravity OAuth selects defaults or one complete override source wi
 		);
 		process.env.ANTIGRAVITY_CLIENT_ID = " env-client ";
 		process.env.ANTIGRAVITY_CLIENT_SECRET = " env-secret ";
-		assert.deepEqual(resolveAntigravityOAuthConfig(), {
+		assert.deepEqual(resolveAntigravityOAuthConfig(undefined), {
 			clientId: "env-client",
 			clientSecret: "env-secret",
 		});
@@ -1699,7 +1695,7 @@ void test("Antigravity OAuth selects defaults or one complete override source wi
 			{ clientId: "pkce-client" },
 		);
 		delete process.env.ANTIGRAVITY_CLIENT_SECRET;
-		assert.deepEqual(resolveAntigravityOAuthConfig(), {
+		assert.deepEqual(resolveAntigravityOAuthConfig(undefined), {
 			clientId: "env-client",
 		});
 		assert.throws(
@@ -1709,7 +1705,7 @@ void test("Antigravity OAuth selects defaults or one complete override source wi
 		delete process.env.ANTIGRAVITY_CLIENT_ID;
 		process.env.ANTIGRAVITY_CLIENT_SECRET = "unpaired";
 		assert.throws(
-			() => resolveAntigravityOAuthConfig(),
+			() => resolveAntigravityOAuthConfig(undefined),
 			/requires ANTIGRAVITY_CLIENT_ID/,
 		);
 	} finally {
@@ -1758,8 +1754,8 @@ void test("replaying a tool call from another model to Gemini 4 carries the sign
 		{ ...options([]), model: "gemini-4-argon-low" },
 		messages,
 		"project-123",
-		false,
 		"gemini-4-argon-low",
+		undefined,
 	);
 	const parts =
 		payload.request.contents.find((content) => content.role === "model")
@@ -1799,8 +1795,8 @@ void test("the placeholder follows the model version, not the block shape", () =
 			{ ...options([]), model },
 			messages,
 			"project-123",
-			false,
 			model,
+			undefined,
 		);
 		const parts =
 			payload.request.contents.find((content) => content.role === "model")
@@ -1858,8 +1854,8 @@ void test("the model match is case-insensitive and ignores surrounding space", (
 			{ ...options([]), model },
 			messages,
 			"project-123",
-			false,
 			model,
+			undefined,
 		);
 		const parts =
 			payload.request.contents.find((content) => content.role === "model")
@@ -1921,8 +1917,8 @@ void test("Gemini 4 reuses a real signature only for the same provider and model
 		{ ...options([]), model: "gemini-4-argon-low" },
 		messages,
 		"project-123",
-		false,
 		"gemini-4-argon-low",
+		undefined,
 	);
 	const parts =
 		payload.request.contents.find((content) => content.role === "model")
@@ -1944,8 +1940,8 @@ void test("Gemini 4 reuses a real signature only for the same provider and model
 			{ ...options([]), model: "gemini-4-argon-low" },
 			foreign,
 			"project-123",
-			false,
 			"gemini-4-argon-low",
+			undefined,
 		);
 		const call = switched.request.contents
 			.flatMap((content) => content.parts)
@@ -1996,7 +1992,7 @@ void test("Antigravity uses the selectable roster, tier associations and native 
 	);
 });
 
-void test("group selections send the actual variant and advertised thinking config in both generation paths", async () => {
+void test("group selections send the actual variant and advertised thinking config when streaming", async () => {
 	const { antigravityCatalog } = await import(
 		"../../fixtures/antigravity-catalog.js"
 	);
@@ -2004,24 +2000,12 @@ void test("group selections send the actual variant and advertised thinking conf
 	const tokens = accountTokens();
 	await deleteAccountSession("antigravity", "bob");
 	const sent: ReturnType<typeof toAntigravityRequest>[] = [];
-	const event = {
-		response: {
-			candidates: [
-				{
-					content: { parts: [{ text: "ok", thoughtSignature: "signed" }] },
-					finishReason: "STOP",
-				},
-			],
-		},
-	};
 	globalThis.fetch = async (url, init) => {
 		if (requestUrl(url).endsWith("fetchAvailableModels")) {
 			return Response.json(antigravityCatalog());
 		}
 		sent.push(JSON.parse(requestBody(init)));
-		return requestUrl(url).includes("streamGenerateContent")
-			? new Response(byteStream(`data: ${JSON.stringify(event)}\n\n`))
-			: Response.json(event);
+		return streamResponse();
 	};
 	const adapter = new AntigravityAdapter({
 		...adapterDefaults,
@@ -2032,68 +2016,53 @@ void test("group selections send the actual variant and advertised thinking conf
 		runtime,
 		defaultEffortOf: () => "medium",
 	});
-	for (const effort of ["low", "medium", "high"]) {
-		const chunks: StreamChunk[] = [];
-		for await (const chunk of adapter.streamAccount(
-			{
-				...options([]),
-				model: "claude-opus-5-5",
-				reasoningEffort: ReasoningEffortId(effort),
-			},
-			"alice",
-		)) {
-			chunks.push(chunk);
-		}
-		assert.equal(sent.at(-1)?.model, `claude-opus-5-5-${effort}`);
+	for (const [model, effort, expected] of [
+		["claude-opus-5-5", "low", "low"],
+		["claude-opus-5-5", "medium", "medium"],
+		["claude-opus-5-5", "high", "high"],
+		["claude-opus-5-5", undefined, "medium"],
+		["claude-opus-5-5-low", "low", "low"],
+	] as const) {
+		const chunks = await Array.fromAsync(
+			adapter.streamAccount(
+				{
+					...options([]),
+					model,
+					...(effort === undefined
+						? {}
+						: { reasoningEffort: ReasoningEffortId(effort) }),
+				},
+				"alice",
+			),
+		);
+		const wireModel = `claude-opus-5-5-${expected}`;
+		assert.equal(sent.at(-1)?.model, wireModel);
 		assert.deepEqual(sent.at(-1)?.request.generationConfig?.thinkingConfig, {
 			includeThoughts: true,
-			thinkingLevel: effort.toUpperCase(),
+			thinkingLevel: expected.toUpperCase(),
 		});
 		const finish = chunks.at(-1);
 		assert.equal(finish?.type, "finish");
-		if (finish?.type === "finish") {
-			assert.equal(
-				dictOf(dictOf(finish.replayState).response).wireModel,
-				`claude-opus-5-5-${effort}`,
-			);
-		}
+		assert.equal(
+			dictOf(dictOf(finish.replayState).response).wireModel,
+			wireModel,
+		);
 	}
-	await adapter.generate({ ...options([]), model: "claude-opus-5-5" });
-	assert.equal(
-		sent.at(-1)?.model,
-		"claude-opus-5-5-medium",
-		"saved default applies without an explicit choice",
-	);
-	await adapter.generate({
-		...options([]),
-		model: "claude-opus-5-5",
-		reasoningEffort: ReasoningEffortId("high"),
-	});
-	assert.equal(
-		sent.at(-1)?.model,
-		"claude-opus-5-5-high",
-		"explicit choice overrides saved default",
-	);
 	const count = sent.length;
 	await assert.rejects(
-		adapter.generate({
-			...options([]),
-			model: "claude-opus-5-5",
-			reasoningEffort: ReasoningEffortId("max"),
-		}),
+		drainStream(
+			adapter.streamAccount(
+				{
+					...options([]),
+					model: "claude-opus-5-5",
+					reasoningEffort: ReasoningEffortId("max"),
+				},
+				"alice",
+			),
+		),
 		/does not support/,
 	);
 	assert.equal(sent.length, count, "invalid efforts fail before generation");
-	await adapter.generate({
-		...options([]),
-		model: "claude-opus-5-5-low",
-		reasoningEffort: ReasoningEffortId("low"),
-	});
-	assert.equal(
-		sent.at(-1)?.model,
-		"claude-opus-5-5-low",
-		"old concrete ids remain callable",
-	);
 });
 
 void test("grouped catalogs survive restart and do not route missing effort variants across accounts", async () => {
@@ -2106,7 +2075,7 @@ void test("grouped catalogs survive restart and do not route missing effort vari
 	const { ReasoningEffortId } = await import("@deepseek-ai/dsh-llm");
 	const tokens = accountTokens();
 	globalThis.fetch = async () => Response.json(antigravityCatalog());
-	const raw = await fetchAntigravityModels(session, runtime);
+	const raw = await fetchAntigravityModels(session, runtime, undefined);
 	const at = Date.now();
 	await catalogStore("antigravity").save({ at, models: raw });
 	await accountCatalogStore("antigravity", "bob").save({
@@ -2182,15 +2151,15 @@ void test("replay signatures follow the actual variant within a presentation gro
 		input,
 		messages,
 		session.projectId,
-		false,
 		"claude-opus-5-5-low",
+		undefined,
 	);
 	const changed = toAntigravityRequest(
 		input,
 		messages,
 		session.projectId,
-		false,
 		"claude-opus-5-5-high",
+		undefined,
 	);
 	assert.ok(JSON.stringify(same).includes("low-signature"));
 	assert.ok(!JSON.stringify(changed).includes("low-signature"));
@@ -2221,7 +2190,7 @@ void test("refresh removes unavailable efforts without silently substituting a n
 	globalThis.fetch = async (url) => {
 		if (!requestUrl(url).endsWith("fetchAvailableModels")) {
 			generated++;
-			return Response.json({});
+			return streamResponse();
 		}
 		return Response.json({
 			models: {
@@ -2262,11 +2231,16 @@ void test("refresh removes unavailable efforts without silently substituting a n
 		"a stale configured default cannot add an unavailable effort",
 	);
 	await assert.rejects(
-		adapter.generate({
-			...options([]),
-			model: "claude-opus-5-5",
-			reasoningEffort: ReasoningEffortId("low"),
-		}),
+		drainStream(
+			adapter.streamAccount(
+				{
+					...options([]),
+					model: "claude-opus-5-5",
+					reasoningEffort: ReasoningEffortId("low"),
+				},
+				"alice",
+			),
+		),
 		/does not support/,
 	);
 	assert.equal(generated, 0);
@@ -2295,14 +2269,14 @@ void test("failed catalog refresh retains the last verified roster instead of st
 		},
 	});
 	assert.deepEqual(
-		(await adapter.listOwnModels("antigravity", "alice")).map(
+		(await adapter.listOwnModels("antigravity", "alice", undefined, false)).map(
 			(model) => model.id,
 		),
 		["claude-opus-5-5"],
 	);
 });
 
-void test("usage prefers shared summary over model-by-model quota enumeration", async () => {
+void test("usage prefers shared summary over model-by-model quota enumeration", async (t) => {
 	const { antigravityQuotaSummary } = await import(
 		"../../fixtures/antigravity-quota-summary.js"
 	);
@@ -2317,13 +2291,13 @@ void test("usage prefers shared summary over model-by-model quota enumeration", 
 		},
 		calls,
 	);
-	const usage = await fetchAntigravityUsage(session, runtime);
+	const usage = await fetchAntigravityUsage(session, runtime, t.signal);
 	assert.equal(usage.plan, "Google AI Pro");
 	assert.equal(usage.windows?.length, 5);
 	assert.ok(!calls.some((call) => call.url.includes("fetchAvailableModels")));
 });
 
-void test("native two-group summary covers Argon without fetching duplicate effort quotas", async () => {
+void test("native two-group summary covers Argon without fetching duplicate effort quotas", async (t) => {
 	const calls: RecordedCall[] = [];
 	globalThis.fetch = routed(
 		{
@@ -2349,7 +2323,7 @@ void test("native two-group summary covers Argon without fetching duplicate effo
 		},
 		calls,
 	);
-	const usage = await fetchAntigravityUsage(session, runtime);
+	const usage = await fetchAntigravityUsage(session, runtime, t.signal);
 	assert.equal(usage.windows?.length, 4);
 	assert.ok(!calls.some((call) => call.url.includes("fetchAvailableModels")));
 	assert.deepEqual(
@@ -2358,7 +2332,7 @@ void test("native two-group summary covers Argon without fetching duplicate effo
 	);
 });
 
-void test("partial shared summary supplements only uncovered selectable model quotas", async () => {
+void test("partial shared summary supplements only uncovered selectable model quotas", async (t) => {
 	const { antigravityQuotaSummary } = await import(
 		"../../fixtures/antigravity-quota-summary.js"
 	);
@@ -2396,7 +2370,7 @@ void test("partial shared summary supplements only uncovered selectable model qu
 		},
 		calls,
 	);
-	const usage = await fetchAntigravityUsage(session, runtime);
+	const usage = await fetchAntigravityUsage(session, runtime, t.signal);
 	const fallback = usage.windows?.filter(
 		(window) => window.scope === "gemini-4-argon-high",
 	);
@@ -2419,7 +2393,7 @@ void test("partial shared summary supplements only uncovered selectable model qu
 	);
 });
 
-void test("partial summary survives supplemental quota fetch failure without retrying auth or throttling", async () => {
+void test("partial summary survives supplemental quota fetch failure without retrying auth or throttling", async (t) => {
 	for (const status of [401, 403, 429, 503]) {
 		const calls: RecordedCall[] = [];
 		globalThis.fetch = routed(
@@ -2440,7 +2414,7 @@ void test("partial summary survives supplemental quota fetch failure without ret
 			},
 			calls,
 		);
-		const usage = await fetchAntigravityUsage(session, runtime);
+		const usage = await fetchAntigravityUsage(session, runtime, t.signal);
 		assert.equal(usage.windows?.length, 1);
 		assert.equal(
 			calls.filter((call) => call.url.includes("fetchAvailableModels")).length,
@@ -2449,7 +2423,7 @@ void test("partial summary survives supplemental quota fetch failure without ret
 	}
 });
 
-void test("usage summary fallback excludes internal and non-selectable model quota windows", async () => {
+void test("usage summary fallback excludes internal and non-selectable model quota windows", async (t) => {
 	globalThis.fetch = routed({
 		[`${runtime.baseURL}/v1internal:retrieveUserQuotaSummary`]: new Response(
 			"",
@@ -2465,7 +2439,7 @@ void test("usage summary fallback excludes internal and non-selectable model quo
 			},
 		},
 	});
-	const usage = await fetchAntigravityUsage(session, runtime);
+	const usage = await fetchAntigravityUsage(session, runtime, t.signal);
 	assert.deepEqual(
 		usage.windows?.map((window) => window.scope),
 		["gemini-4-argon-high"],
@@ -2477,7 +2451,7 @@ void test("usage summary fallback excludes internal and non-selectable model quo
 	);
 });
 
-void test("usage cancellation and throttling do not trigger legacy fallback requests", async () => {
+void test("usage cancellation and throttling do not trigger legacy fallback requests", async (t) => {
 	for (const status of [401, 403, 429]) {
 		const calls: RecordedCall[] = [];
 		globalThis.fetch = routed(
@@ -2488,7 +2462,7 @@ void test("usage cancellation and throttling do not trigger legacy fallback requ
 			},
 			calls,
 		);
-		await assert.rejects(fetchAntigravityUsage(session, runtime));
+		await assert.rejects(fetchAntigravityUsage(session, runtime, t.signal));
 		assert.ok(!calls.some((call) => call.url.includes("fetchAvailableModels")));
 	}
 	const controller = new AbortController();

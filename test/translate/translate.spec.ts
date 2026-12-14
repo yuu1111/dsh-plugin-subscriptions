@@ -139,8 +139,9 @@ void test("toResponsesInput: first-class tool-role messages become function outp
 	const messages = await resolveImages(
 		[message("assistant", [toolCall("call-current", "bash", "{}")]), result],
 		undefined,
+		new AbortController().signal,
 	);
-	const { input } = toResponsesInput(messages);
+	const { input } = toResponsesInput(messages, undefined);
 	assert.deepEqual(input, [
 		{
 			type: "function_call",
@@ -154,7 +155,7 @@ void test("toResponsesInput: first-class tool-role messages become function outp
 			output: "current result",
 		},
 	]);
-	assert.deepEqual(toChatMessages(messages)[1], {
+	assert.deepEqual(toChatMessages(messages, undefined)[1], {
 		role: "tool",
 		tool_call_id: "call-current",
 		content: "current result",
@@ -176,6 +177,7 @@ void test("tool results without an association fail instead of dropping their co
 		resolveImages(
 			[{ role: "tool", content: [{ type: "text", text: "unpaired" }] }],
 			undefined,
+			new AbortController().signal,
 		),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "INVALID_REQUEST",
@@ -189,8 +191,9 @@ void test("tool results without an association fail instead of dropping their co
 			},
 		],
 		undefined,
+		new AbortController().signal,
 	);
-	assert.deepEqual(toResponsesInput(messages).input, [
+	assert.deepEqual(toResponsesInput(messages, undefined).input, [
 		{ type: "function_call_output", call_id: "", output: "empty id" },
 	]);
 });
@@ -216,6 +219,7 @@ void test("first-class parallel tool results preserve Claude error flags and cal
 			},
 		],
 		undefined,
+		new AbortController().signal,
 	);
 	assert.deepEqual(anthropicMessages(messages)[1], {
 		role: "user",
@@ -229,7 +233,7 @@ void test("first-class parallel tool results preserve Claude error flags and cal
 			{ type: "tool_result", tool_use_id: "second", content: "done" },
 		],
 	});
-	assert.deepEqual(toChatMessages(messages).slice(1), [
+	assert.deepEqual(toChatMessages(messages, undefined).slice(1), [
 		{ role: "tool", tool_call_id: "first", content: "failed" },
 		{ role: "tool", tool_call_id: "second", content: "done" },
 	]);
@@ -242,8 +246,11 @@ void test("developer messages from DSH 0.1.7 are not attributed to the assistant
 			content: [{ type: "text", text: "Tool inventory changed." }],
 		},
 	];
-	assert.equal(toResponsesInput(messages).input[0]?.role, "developer");
-	assert.deepEqual(toChatMessages(messages), [
+	assert.equal(
+		toResponsesInput(messages, undefined).input[0]?.role,
+		"developer",
+	);
+	assert.deepEqual(toChatMessages(messages, undefined), [
 		{ role: "developer", content: "Tool inventory changed." },
 	]);
 	assert.deepEqual(anthropicMessages(messages), [
@@ -276,8 +283,9 @@ void test("toResponsesInput: first-class tool images follow the function output"
 		{
 			readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
 		} as never,
+		new AbortController().signal,
 	);
-	const input = toResponsesInput(resolved).input;
+	const input = toResponsesInput(resolved, undefined).input;
 	assert.deepEqual(
 		input.map((item) => item.type),
 		["function_call_output", "message"],
@@ -313,18 +321,25 @@ void test("resolveImages preserves first-class tool call ids", async () => {
 		toolCallId: "call-image",
 		content: [{ type: "image", attachment: ref }],
 	};
-	const resolved = await resolveImages([result], {
-		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
-	} as never);
+	const resolved = await resolveImages(
+		[result],
+		{
+			readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
+		} as never,
+		new AbortController().signal,
+	);
 	assert.equal(resolved[0]?.content[0]?.type, "tool-result");
-	assert.equal(toResponsesInput(resolved).input[0]?.call_id, "call-image");
+	assert.equal(
+		toResponsesInput(resolved, undefined).input[0]?.call_id,
+		"call-image",
+	);
 });
 
 void test("toResponsesInput: system-role messages become instructions unless options.system wins", () => {
 	const systemMessage = message("system", [
 		{ type: "text", text: "from history" },
 	]);
-	const fromMessages = toResponsesInput([systemMessage]);
+	const fromMessages = toResponsesInput([systemMessage], undefined);
 	assert.equal(fromMessages.instructions, "from history");
 	assert.deepEqual(fromMessages.input, []);
 	const explicit = toResponsesInput([systemMessage], "explicit system");
@@ -454,8 +469,10 @@ void test("toResponsesInput: reasoningFor replays completed reasoning items ahea
 		toolOnly,
 	);
 	assert.deepEqual(
-		toResponsesInput([message("assistant", [toolCall("call-x", "bash", "{}")])])
-			.input,
+		toResponsesInput(
+			[message("assistant", [toolCall("call-x", "bash", "{}")])],
+			undefined,
+		).input,
 		toolOnly,
 	);
 });
@@ -479,15 +496,18 @@ void test("toResponsesTools maps to Responses function tools", () => {
 });
 
 void test("toResponsesInput: resolved image parts become input_image data URLs", () => {
-	const { input } = toResponsesInput([
-		{
-			role: "user",
-			content: [
-				{ type: "text", text: "what is this?" },
-				{ type: "image", mediaType: "image/png", dataBase64: "aGk=" },
-			],
-		},
-	]);
+	const { input } = toResponsesInput(
+		[
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "what is this?" },
+					{ type: "image", mediaType: "image/png", dataBase64: "aGk=" },
+				],
+			},
+		],
+		undefined,
+	);
 	assert.deepEqual(input, [
 		{
 			type: "message",
@@ -498,19 +518,24 @@ void test("toResponsesInput: resolved image parts become input_image data URLs",
 			],
 		},
 	]);
-	const unresolved = toResponsesInput([
-		{
-			role: "user",
-			content: [{ type: "image", attachment: { attachmentId: "x" } } as never],
-		},
-	]);
+	const unresolved = toResponsesInput(
+		[
+			{
+				role: "user",
+				content: [
+					{ type: "image", attachment: { attachmentId: "x" } } as never,
+				],
+			},
+		],
+		undefined,
+	);
 	assert.deepEqual(unresolved.input, []);
 });
 
 void test("resolveImages: passthrough, loud failure without attachments, and resolution", async () => {
 	const plain = [message("user", [{ type: "text", text: "hi" }])];
 	assert.equal(
-		await resolveImages(plain, undefined),
+		await resolveImages(plain, undefined, new AbortController().signal),
 		plain,
 		"no images → same array, no service needed",
 	);
@@ -530,7 +555,7 @@ void test("resolveImages: passthrough, loud failure without attachments, and res
 		]),
 	];
 	await assert.rejects(
-		() => resolveImages(withImage, undefined),
+		() => resolveImages(withImage, undefined, new AbortController().signal),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "UNSUPPORTED",
 	);
@@ -539,7 +564,11 @@ void test("resolveImages: passthrough, loud failure without attachments, and res
 		readImage: (ref: unknown) =>
 			Promise.resolve({ ref, data: new Uint8Array([104, 105]) }),
 	} as never;
-	const resolved = await resolveImages(withImage, attachments);
+	const resolved = await resolveImages(
+		withImage,
+		attachments,
+		new AbortController().signal,
+	);
 	const [first] = resolved;
 	assert.ok(first, "the message must survive resolution");
 	assert.deepEqual(first.content[0], {
@@ -593,9 +622,13 @@ void test("imported nested results retain each call's output, errors and attachm
 		},
 	] satisfies CompatibleMessage<TranslatableBlock>[];
 	const before = structuredClone(history);
-	const messages = await resolveImages(history, {
-		readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
-	} as never);
+	const messages = await resolveImages(
+		history,
+		{
+			readImage: async () => ({ ref, data: new Uint8Array([104, 105]) }),
+		} as never,
+		new AbortController().signal,
+	);
 	const results = anthropicMessages(messages)[1]?.content;
 	assert.deepEqual(results?.[0], {
 		type: "tool_result",
@@ -672,7 +705,7 @@ void test("tool-result images: resolve attachments and retain parallel results b
 			source: { type: "base64", media_type: "image/png", data: "aGk=" },
 		});
 	}
-	const responses = toResponsesInput(resolved).input;
+	const responses = toResponsesInput(resolved, undefined).input;
 	assert.deepEqual(
 		responses.map((item) => item.type),
 		[
@@ -690,7 +723,7 @@ void test("tool-result images: resolve attachments and retain parallel results b
 	).filter((part) => part.type === "input_image");
 	assert.equal(responseImages.length, 2);
 	assert.equal(responseImages[0]?.image_url, "data:image/png;base64,aGk=");
-	const chat = toChatMessages(resolved);
+	const chat = toChatMessages(resolved, undefined);
 	assert.deepEqual(
 		chat.map((item) => item.role),
 		["assistant", "tool", "tool", "user"],
@@ -704,17 +737,21 @@ void test("tool-result images: resolve attachments and retain parallel results b
 		2,
 	);
 	await assert.rejects(
-		() => resolveImages(messages, undefined),
+		() => resolveImages(messages, undefined, new AbortController().signal),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "UNSUPPORTED",
 	);
 	await assert.rejects(
 		() =>
-			resolveImages(messages, {
-				readImage: async () => {
-					throw new Error("read failed");
-				},
-			} as never),
+			resolveImages(
+				messages,
+				{
+					readImage: async () => {
+						throw new Error("read failed");
+					},
+				} as never,
+				new AbortController().signal,
+			),
 		/read failed/,
 	);
 });
@@ -757,7 +794,7 @@ void test("tool-result images: image-only errors, multiple images and separate t
 	assert.ok(erroredResult, "the errored tool result must be present");
 	assert.equal(erroredResult.is_error, true);
 	assert.equal((erroredResult.content as unknown[]).length, 2);
-	const responses = toResponsesInput(messages).input;
+	const responses = toResponsesInput(messages, undefined).input;
 	const [
 		imageOnlyOutput,
 		firstImages,
@@ -786,7 +823,7 @@ void test("tool-result images: image-only errors, multiple images and separate t
 	assert.equal(assistantTurn.role, "assistant");
 	assert.equal(captionOutput.output, "caption");
 	assert.equal((secondImages.content as unknown[]).length, 2);
-	const chat = toChatMessages(messages);
+	const chat = toChatMessages(messages, undefined);
 	assert.deepEqual(
 		chat.map((item) => item.role),
 		["tool", "user", "assistant", "tool", "user"],
@@ -1128,9 +1165,11 @@ void test("assembleAnthropicMessages: resolved image parts become base64 image b
 });
 
 void test("toAnthropicSystem: Claude Code identity first, then explicit and history system text", () => {
-	const blocks = toAnthropicSystem("explicit", [
-		message("system", [{ type: "text", text: "from history" }]),
-	]);
+	const blocks = toAnthropicSystem(
+		"explicit",
+		[message("system", [{ type: "text", text: "from history" }])],
+		"5m",
+	);
 	assert.deepEqual(blocks, [
 		{ type: "text", text: CLAUDE_CODE_IDENTITY },
 		{ type: "text", text: "explicit" },
@@ -1141,7 +1180,7 @@ void test("toAnthropicSystem: Claude Code identity first, then explicit and hist
 		},
 	]);
 	assert.equal(
-		toAnthropicSystem(undefined, []).length,
+		toAnthropicSystem(undefined, [], "5m").length,
 		1,
 		"the identity block is always present",
 	);
@@ -1154,7 +1193,7 @@ void test("toAnthropicSystem hoists only the system messages that precede the co
 		message("system", [{ type: "text", text: "mid-conversation" }]),
 	];
 	assert.deepEqual(
-		toAnthropicSystem("explicit", history),
+		toAnthropicSystem("explicit", history, "5m"),
 		[
 			{ type: "text", text: CLAUDE_CODE_IDENTITY },
 			{ type: "text", text: "explicit" },
@@ -1184,7 +1223,7 @@ void test("assembleAnthropicMessages: a mid-conversation system message rides in
 });
 
 void test("toAnthropicSystem marks its last block as the tools+system breakpoint", () => {
-	const blocks = toAnthropicSystem("explicit", []);
+	const blocks = toAnthropicSystem("explicit", [], "5m");
 	assert.deepEqual(blocks, [
 		{ type: "text", text: CLAUDE_CODE_IDENTITY },
 		{ type: "text", text: "explicit", cache_control: { type: "ephemeral" } },
@@ -1197,7 +1236,7 @@ void test("markMessageCache marks the tail and one block every stride backwards"
 		(_, index) => ({ type: "text", text: `b${index}` }),
 	);
 	const messages: AnthropicMessage[] = [{ role: "user", content }];
-	markMessageCache(messages);
+	markMessageCache(messages, "5m");
 	const marked = content.flatMap((block, index) =>
 		"cache_control" in block ? [index] : [],
 	);
@@ -1215,7 +1254,7 @@ void test("markMessageCache marks across messages and stops at the start of a sh
 		{ role: "user", content: first },
 		{ role: "assistant", content: second },
 	];
-	markMessageCache(messages);
+	markMessageCache(messages, "5m");
 	assert.deepEqual(
 		first,
 		[{ type: "text", text: "hi" }],
@@ -1228,7 +1267,7 @@ void test("markMessageCache marks across messages and stops at the start of a sh
 
 void test("markMessageCache leaves an empty conversation alone", () => {
 	assert.doesNotThrow(() => {
-		markMessageCache([]);
+		markMessageCache([], "5m");
 	});
 });
 
@@ -1254,7 +1293,7 @@ void test("an all-system history hoists everything and leaves no messages", () =
 		message("system", [{ type: "text", text: "first" }]),
 		message("system", [{ type: "text", text: "second" }]),
 	];
-	assert.deepEqual(toAnthropicSystem(undefined, history), [
+	assert.deepEqual(toAnthropicSystem(undefined, history, "5m"), [
 		{ type: "text", text: CLAUDE_CODE_IDENTITY },
 		{ type: "text", text: "first" },
 		{ type: "text", text: "second", cache_control: { type: "ephemeral" } },
@@ -1263,7 +1302,7 @@ void test("an all-system history hoists everything and leaves no messages", () =
 });
 
 void test("toAnthropicSystem marks the identity block when it is the only one", () => {
-	assert.deepEqual(toAnthropicSystem(undefined, []), [
+	assert.deepEqual(toAnthropicSystem(undefined, [], "5m"), [
 		{
 			type: "text",
 			text: CLAUDE_CODE_IDENTITY,
@@ -1277,7 +1316,7 @@ void test("markMessageCache marks a tool_result block when the turn ends on one"
 		{ type: "tool_result", tool_use_id: "c1", content: "ok" },
 		{ type: "tool_result", tool_use_id: "c2", content: "ok" },
 	];
-	markMessageCache([{ role: "user", content }]);
+	markMessageCache([{ role: "user", content }], "5m");
 	const [unmarked, marked] = content;
 	assert.ok(unmarked && marked, "both tool_result blocks must be present");
 	assert.equal(unmarked.cache_control, undefined);
@@ -1285,7 +1324,6 @@ void test("markMessageCache marks a tool_result block when the turn ends on one"
 });
 
 void test("cacheControl spells five minutes by omitting ttl, and one hour explicitly", () => {
-	assert.deepEqual(cacheControl(), { type: "ephemeral" });
 	assert.deepEqual(cacheControl("5m"), { type: "ephemeral" });
 	assert.deepEqual(cacheControl("1h"), { type: "ephemeral", ttl: "1h" });
 	assert.notEqual(

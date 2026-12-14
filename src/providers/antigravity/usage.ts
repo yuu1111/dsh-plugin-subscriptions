@@ -162,7 +162,7 @@ function usageWindow(
 interface UsageReadContext {
 	session: AntigravitySession;
 	runtime: AntigravityRuntimeConfig;
-	signal: AbortSignal | undefined;
+	signal: AbortSignal;
 }
 
 /**
@@ -299,7 +299,7 @@ async function readAntigravityWindows(
 export async function fetchAntigravityUsage(
 	session: AntigravitySession,
 	runtime: AntigravityRuntimeConfig = {},
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<ProviderUsage> {
 	const metadata = {
 		ideType: "ANTIGRAVITY",

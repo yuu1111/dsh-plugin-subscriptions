@@ -295,7 +295,7 @@ void test("login(claude): credentials found → instant import, session persiste
 	await inIsolatedHome(async () => {
 		installCredentials(FAKE_SESSION);
 		const controller = makeController();
-		const { authorizeUrl } = await controller.login("claude");
+		const { authorizeUrl } = await controller.login("claude", undefined);
 		assert.equal(authorizeUrl, "", "the import path opens no browser");
 
 		const [saved] = await listAccounts("claude");
@@ -310,7 +310,7 @@ void test("login(claude): the shipped controller reads the credential store by d
 		const dir = credentialsDir("claude-default-", VALID_BLOB);
 		await withEnv("CLAUDE_CONFIG_DIR", dir, async () => {
 			const controller = makeController();
-			const { authorizeUrl } = await controller.login("claude");
+			const { authorizeUrl } = await controller.login("claude", undefined);
 			assert.equal(
 				authorizeUrl,
 				"",
@@ -328,7 +328,7 @@ void test("login(claude): credentials absent → OAuth fallback with Claude Code
 	await inIsolatedHome(async () => {
 		const controller = makeController();
 		try {
-			const { authorizeUrl } = await controller.login("claude");
+			const { authorizeUrl } = await controller.login("claude", undefined);
 			assert.ok(
 				authorizeUrl.length > 0,
 				"the fallback returns an authorize URL",
@@ -383,7 +383,7 @@ void test("login(codex): status stays busy through the token exchange so the Set
 			},
 		});
 		try {
-			const { authorizeUrl } = await controller.login("codex");
+			const { authorizeUrl } = await controller.login("codex", undefined);
 			const attempt = flows.pending("codex");
 			assert.ok(attempt !== undefined);
 			assert.equal(
@@ -444,12 +444,12 @@ void test("login(claude): a later import cancels the OAuth attempt left in fligh
 		const controller = makeController(flows);
 
 		try {
-			const { authorizeUrl } = await controller.login("claude");
+			const { authorizeUrl } = await controller.login("claude", undefined);
 			assert.ok(authorizeUrl.length > 0);
 			assert.equal(flows.isBusy("claude"), true, "an attempt is in flight");
 
 			installCredentials(FAKE_SESSION);
-			const second = await controller.login("claude");
+			const second = await controller.login("claude", undefined);
 
 			assert.equal(second.authorizeUrl, "", "the second click imports");
 			assert.equal(
@@ -533,7 +533,7 @@ void test("login(claude): an import beats a token exchange that is still running
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
 		const controller = makeController(flows);
-		const { authorizeUrl } = await controller.login("claude");
+		const { authorizeUrl } = await controller.login("claude", undefined);
 		const finish = await deliverCallback(t, authorizeUrl);
 		assert.equal(
 			flows.pending("claude"),
@@ -543,7 +543,7 @@ void test("login(claude): an import beats a token exchange that is still running
 		assert.equal((await controller.status("claude")).busy, false);
 
 		installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
-		await controller.login("claude");
+		await controller.login("claude", undefined);
 		assert.equal(
 			(await listAccounts("claude"))[0]?.session.accessToken,
 			"imported-cli",
@@ -562,10 +562,10 @@ void test("login(claude): an import beats a token exchange that then fails", asy
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
 		const controller = makeController(flows);
-		const { authorizeUrl } = await controller.login("claude");
+		const { authorizeUrl } = await controller.login("claude", undefined);
 		const finish = await deliverCallback(t, authorizeUrl);
 		installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
-		await controller.login("claude");
+		await controller.login("claude", undefined);
 
 		await finish("network-failure");
 		const status = await controller.status("claude");
@@ -590,7 +590,7 @@ void test("login(claude): a logout beats a token exchange that is still running"
 	await inIsolatedHome(async () => {
 		const flows = new OAuthFlowManager();
 		const controller = makeController(flows);
-		const { authorizeUrl } = await controller.login("claude");
+		const { authorizeUrl } = await controller.login("claude", undefined);
 		const finish = await deliverCallback(t, authorizeUrl);
 		await controller.logout("claude", accountKeyOf("claude", FAKE_SESSION));
 		assert.equal(
@@ -613,7 +613,7 @@ void test("claude: an import and a logout fired together settle in call order", 
 	await inIsolatedHome(async () => {
 		installCredentials({ ...FAKE_SESSION, accessToken: "imported-cli" });
 		const controller = makeController();
-		const importing = controller.login("claude");
+		const importing = controller.login("claude", undefined);
 		const loggingOut = controller.logout(
 			"claude",
 			accountKeyOf("claude", FAKE_SESSION),
@@ -729,10 +729,16 @@ void test("login(antigravity): no client configuration opens the Google PKCE aut
 			withEnv("ANTIGRAVITY_CLIENT_SECRET", "", async () => {
 				const preferences = new ProviderSettingsStore();
 				const controller = makeController(undefined, { preferences });
-				await assert.rejects(controller.login("antigravity"), /disabled/);
+				await assert.rejects(
+					controller.login("antigravity", undefined),
+					/disabled/,
+				);
 				await preferences.setProviderEnabled("antigravity", true);
 				try {
-					const { authorizeUrl } = await controller.login("antigravity");
+					const { authorizeUrl } = await controller.login(
+						"antigravity",
+						undefined,
+					);
 					const url = new URL(authorizeUrl);
 					assert.equal(
 						url.origin + url.pathname,

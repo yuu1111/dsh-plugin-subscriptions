@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { ToolCallId } from "@deepseek-ai/dsh-llm";
-import { toAntigravityContents } from "../../src/translate/antigravity/translate.js";
+import { toAntigravityRequest } from "../../src/translate/antigravity/translate.js";
 
 const MODEL = "gemini-3.8-flash-tiered";
 
-type Messages = Parameters<typeof toAntigravityContents>[0];
+type Messages = Parameters<typeof toAntigravityRequest>[1];
 
 /**
  * 指定されたペイロードをそのまま本文とするツールの結果を 1 件作り、アダプターが送信する応答を取り出す
@@ -35,7 +35,13 @@ function responseFor(text: string, isError = false): unknown {
 			],
 		},
 	] satisfies Messages;
-	for (const entry of toAntigravityContents(messages, MODEL)) {
+	for (const entry of toAntigravityRequest(
+		{ provider: "antigravity", model: MODEL, messages: [] },
+		messages,
+		"project",
+		MODEL,
+		undefined,
+	).request.contents) {
 		for (const part of entry.parts) {
 			if (part.functionResponse !== undefined) {
 				return part.functionResponse.response;
@@ -123,7 +129,13 @@ void test("multiple tool results in one turn stay Struct compatible", () => {
 		},
 	] satisfies Messages;
 	const responses: unknown[] = [];
-	for (const entry of toAntigravityContents(messages, MODEL)) {
+	for (const entry of toAntigravityRequest(
+		{ provider: "antigravity", model: MODEL, messages: [] },
+		messages,
+		"project",
+		MODEL,
+		undefined,
+	).request.contents) {
 		for (const part of entry.parts) {
 			if (part.functionResponse !== undefined) {
 				responses.push(part.functionResponse.response);

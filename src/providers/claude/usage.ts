@@ -147,7 +147,7 @@ function claudeLimitKind(kind: string | undefined): UsageWindow["kind"] {
  */
 export async function fetchClaudeUsage(
 	session: ClaudeSession,
-	signal: AbortSignal | undefined,
+	signal: AbortSignal,
 	cliVersion: () => Promise<string>,
 ): Promise<ProviderUsage> {
 	const userAgent = claudeCliUserAgent(await cliVersion());
@@ -158,7 +158,7 @@ export async function fetchClaudeUsage(
 			"user-agent": userAgent,
 			accept: "application/json",
 		},
-		...(signal === undefined ? {} : { signal }),
+		signal,
 	});
 	if (!response.ok) {
 		throw await oauthEndpointError(response, "claude usage");

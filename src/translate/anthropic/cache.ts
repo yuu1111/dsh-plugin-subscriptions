@@ -58,13 +58,10 @@ export const DEFAULT_PROMPT_CACHE_TTL: PromptCacheTtl = "5m";
  * 5分は `ttl` の省略で表すため、明示的に変更しないリクエストは過去のリリースが送信したものとバイト単位で一致する
  *
  * @param ttl - キャッシュの有効期間
- *   既定値は5分
  * @returns 新しいマーカーオブジェクト
  *   呼び出し側では各マーカーを1ブロックに付ける
  */
-export function cacheControl(
-	ttl: PromptCacheTtl = DEFAULT_PROMPT_CACHE_TTL,
-): Record<string, unknown> {
+export function cacheControl(ttl: PromptCacheTtl): Record<string, unknown> {
 	return ttl === "1h"
 		? { type: "ephemeral", ttl: "1h" }
 		: { type: "ephemeral" };

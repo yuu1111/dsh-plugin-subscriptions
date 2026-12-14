@@ -261,7 +261,7 @@ void test("PoolHealthRegistry: earliestRecoveryRecord names the key and the reas
 	});
 });
 
-void test("PoolHealthRegistry: clear drops one account, or the whole provider when no account is given", (t) => {
+void test("PoolHealthRegistry: clear drops only the selected provider and account’s cooldowns", (t) => {
 	t.mock.timers.enable({ apis: ["Date"], now: 0 });
 	const registry = new PoolHealthRegistry();
 	registry.markUnavailable(memberKey("codex", "a1", "a"), 60_000, "AUTH");
@@ -271,7 +271,5 @@ void test("PoolHealthRegistry: clear drops one account, or the whole provider wh
 	registry.clear("codex", "a1");
 	assert.equal(registry.isMemberAvailable("codex", "a1", "a"), true);
 	assert.equal(registry.isMemberAvailable("codex", "a2", "a"), false);
-	registry.clear("codex");
-	assert.equal(registry.isMemberAvailable("codex", "a2", "a"), true);
 	assert.equal(registry.isMemberAvailable("claude", "a1", "c"), false);
 });

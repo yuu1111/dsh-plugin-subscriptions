@@ -68,7 +68,7 @@ export interface CachedFile {
 export function summarizeStored(
 	all: readonly WindowUsageEntry[],
 	total: PreTrackingStatus,
-	clearedAt?: number,
+	clearedAt: number | undefined,
 ): StoredSummary {
 	const cutoff = clearedAt ?? Number.NEGATIVE_INFINITY;
 	const accounts = new Set<string>();

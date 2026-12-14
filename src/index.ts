@@ -151,7 +151,7 @@ export function apply(ctx: Context, config: Config): void {
 		}
 	}
 
-	const { fullCatalogs, poolTierIds } = createPool(runtime, usage);
+	const { poolTierIds } = createPool(runtime, usage);
 
 	const speed = createSpeedController(runtime, speedState);
 	const modelDefaults = createModelDefaultsController(runtime, poolTierIds);
@@ -198,7 +198,6 @@ export function apply(ctx: Context, config: Config): void {
 		modelDefaults,
 		createProviderSettingsController(runtime, {
 			flows,
-			fullCatalogs,
 			poolTierIds,
 		}),
 		createUsageHistoryController(usageService, async (provider) =>

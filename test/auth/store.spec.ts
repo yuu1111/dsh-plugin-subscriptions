@@ -374,8 +374,11 @@ void test("queued account updates keep the home selected at call time", async ()
 	} finally {
 		process.env.DSH_HOME = home;
 	}
-	assert.deepEqual(await getAccountSession("codex"), CODEX);
-	assert.deepEqual(await getAccountSession("claude"), CLAUDE);
+	assert.deepEqual(await getAccountSession("codex", CODEX.accountId), CODEX);
+	assert.deepEqual(
+		await getAccountSession("claude", "alice@example.com"),
+		CLAUDE,
+	);
 });
 
 void test("writes to one path settle in call order", async () => {
@@ -410,11 +413,10 @@ void test("the first account is the default; deleting it shifts the badge", asyn
 		...CLAUDE,
 		emailAddress: "bob@example.com",
 	});
-	assert.equal((await listAccounts("claude"))[0]?.key, "alice@example.com");
-	assert.equal(
-		(await getAccountSession("claude"))?.accessToken,
-		CLAUDE.accessToken,
-	);
+	assert.deepEqual((await listAccounts("claude"))[0], {
+		key: "alice@example.com",
+		session: CLAUDE,
+	});
 
 	await setDefaultAccount("claude", "bob@example.com");
 	assert.equal((await listAccounts("claude"))[0]?.key, "bob@example.com");
@@ -484,7 +486,7 @@ void test("saveAccountSession rejects an empty-token session before it can poiso
 			),
 	);
 	assert.equal(
-		(await getAccountSession("codex"))?.accessToken,
+		(await getAccountSession("codex", "acct-1"))?.accessToken,
 		CODEX.accessToken,
 	);
 });

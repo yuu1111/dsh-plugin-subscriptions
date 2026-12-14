@@ -416,46 +416,11 @@ export class AccountPreferencesAdapter extends LlmAdapter {
 	}
 
 	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		if (!this.options.enabled()) {
-			throw this.disabledError();
-		}
-		const independent = parseAccountModelId(options.model);
-		if (independent) {
-			await this.requireAccount(
-				independent.account,
-				independent.model,
-				true,
-				options.signal,
-			);
-			options.signal?.throwIfAborted();
-			yield* streamAccountWithReplay(
-				this.options.adapter,
-				options,
-				independent.account,
-				independent.model,
-				this.options.onRequestEnd,
-			);
-			return;
-		}
-		const pool = this.options.pool();
-		if (
-			pool &&
-			(await withAbortSignal(
-				() => pool.owns(this.options.provider, options.model),
-				options.signal,
-			))
-		) {
-			yield* pool.stream(options);
-			return;
-		}
-		const account = await this.fallback(options.model, options.signal);
-		options.signal?.throwIfAborted();
-		yield* streamAccountWithReplay(
-			this.options.adapter,
-			options,
-			account,
+		const prepared = await this.prepareCall(
+			options.provider,
 			options.model,
-			this.options.onRequestEnd,
+			options.signal,
 		);
+		yield* prepared.stream(options);
 	}
 }

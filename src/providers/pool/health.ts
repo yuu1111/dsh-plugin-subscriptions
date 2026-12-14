@@ -262,9 +262,8 @@ export class PoolHealthRegistry {
 		return earliest;
 	}
 
-	clear(provider: ProviderId, account?: string): void {
-		const prefix =
-			account === undefined ? `${provider}/` : `${provider}/${account}/`;
+	clear(provider: ProviderId, account: string): void {
+		const prefix = `${provider}/${account}/`;
 		for (const key of this.records.keys()) {
 			if (key.startsWith(prefix)) {
 				this.records.delete(key);

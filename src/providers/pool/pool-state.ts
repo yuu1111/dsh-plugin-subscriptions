@@ -1,5 +1,4 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import { LlmAdapter } from "@deepseek-ai/dsh-llm";
 import type { PoolAdapterOptions } from "./adapter-options.js";
 import type {
 	ConcretePoolMember,
@@ -40,7 +39,7 @@ export function stickyKey(
 /**
  * セッション固定とプールのスナップショットを持つアダプターの基底
  */
-export abstract class PoolState extends LlmAdapter {
+export abstract class PoolState {
 	protected readonly sticky = new Map<string, string>();
 	protected readonly warned = new Set<string>();
 
@@ -50,9 +49,7 @@ export abstract class PoolState extends LlmAdapter {
 	protected poolsInflight: Promise<Map<string, PoolDefinition>> | undefined;
 	protected generation = 0;
 
-	constructor(protected readonly options: PoolAdapterOptions) {
-		super();
-	}
+	constructor(protected readonly options: PoolAdapterOptions) {}
 
 	invalidate(): void {
 		this.generation += 1;

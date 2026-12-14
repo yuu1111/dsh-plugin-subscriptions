@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import { resolveConfig } from "../../src/plugin/resolve-config.js";
+import { AccountPreferencesAdapter } from "../../src/providers/pool/account-preferences.js";
+import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 import { adapterDefaults } from "../support/adapter.js";
 import "../support/keep-alive.js";
 import type { Message } from "@deepseek-ai/dsh-llm";
@@ -61,8 +64,9 @@ void test("Codex projects current harness tool messages into correlated Response
 			},
 		],
 		undefined,
+		new AbortController().signal,
 	);
-	assert.deepEqual(toResponsesInput(messages).input, [
+	assert.deepEqual(toResponsesInput(messages, undefined).input, [
 		{ type: "function_call_output", call_id: "call-current", output: "done" },
 	]);
 });
@@ -178,7 +182,9 @@ void test("Codex provider budgets preserve saved context and static output overr
 		contextWindowOf: (model) => (model === "static" ? perModel : undefined),
 	});
 	assert.deepEqual(
-		(await adapter.listOwnModels("codex", "p")).map((row) => row.id),
+		(await adapter.listOwnModels("codex", "p", undefined, false)).map(
+			(row) => row.id,
+		),
 		["static", "new", "unknown-max"],
 	);
 	assert.equal(
@@ -459,18 +465,20 @@ void test("codex catalog version gates GPT-6 and supports an explicit compatibil
 	};
 	t.mock.method(globalThis, "fetch", fetchFn);
 	assert.deepEqual(
-		(await fetchCodexModels(codexSession, CODEX_CLIENT_VERSION)).map(
+		(await fetchCodexModels(codexSession, CODEX_CLIENT_VERSION, undefined)).map(
 			(model) => model.id,
 		),
 		["gpt-6-astra"],
 	);
 	assert.deepEqual(
-		(await fetchCodexModels(codexSession, "0.147.0")).map((model) => model.id),
+		(await fetchCodexModels(codexSession, "0.147.0", undefined)).map(
+			(model) => model.id,
+		),
 		["gpt-5.6-sol"],
 	);
 	assert.deepEqual(seen, ["0.153.4", "0.147.0"]);
 	await assert.rejects(
-		() => fetchCodexModels(codexSession, "0.153.4&bad=1"),
+		() => fetchCodexModels(codexSession, "0.153.4&bad=1", undefined),
 		/codexClientVersion/,
 	);
 	assert.equal(seen.length, 2, "invalid versions must not reach the network");
@@ -750,17 +758,17 @@ void test("grok discovery exposes catalog context tiers and clamps the requested
 		models.map((model) => model.id),
 		["grok-4.7", "grok-4.6", "grok-4.3"],
 	);
-	assert.deepEqual(await adapter.contextLimits("grok-4.7"), {
+	assert.deepEqual(await adapter.contextLimits("grok-4.7", "acct"), {
 		default: 256_000,
 		max: 500_000,
 		options: [256_000, 500_000],
 	});
-	assert.deepEqual(await adapter.contextLimits("grok-4.6"), {
+	assert.deepEqual(await adapter.contextLimits("grok-4.6", "acct"), {
 		default: 256_000,
 		max: 500_000,
 		options: [256_000, 500_000],
 	});
-	assert.deepEqual(await adapter.contextLimits("grok-4.3"), {
+	assert.deepEqual(await adapter.contextLimits("grok-4.3", "acct"), {
 		default: 256_000,
 		max: 256_000,
 	});
@@ -972,7 +980,11 @@ void test("fetchCodexModels tolerates entries without visibility or priority", a
 	mockJson(t, {
 		models: [{ slug: "bare", display_name: "Bare" }],
 	});
-	const models = await fetchCodexModels(codexSession, CODEX_CLIENT_VERSION);
+	const models = await fetchCodexModels(
+		codexSession,
+		CODEX_CLIENT_VERSION,
+		undefined,
+	);
 	assert.deepEqual(models, [{ id: "bare", name: "Bare" }]);
 });
 
@@ -1000,7 +1012,11 @@ void test("codex discovery flags models whose catalog advertises a fast service 
 			{ slug: "gpt-5.1-codex", display_name: "GPT-5.1 Codex", priority: 3 },
 		],
 	});
-	const models = await fetchCodexModels(codexSession, CODEX_CLIENT_VERSION);
+	const models = await fetchCodexModels(
+		codexSession,
+		CODEX_CLIENT_VERSION,
+		undefined,
+	);
 	assert.deepEqual(
 		models.map((model) => model.id),
 		["gpt-5.2-codex", "gpt-5.2-codex-spark", "gpt-5.1-codex"],
@@ -1286,6 +1302,9 @@ void test("claudeRequest ships the cache breakpoints and never exceeds four", ()
 		32_000,
 		{ type: "adaptive", display: "summarized" },
 		"high",
+		"5m",
+		true,
+		[],
 	).body;
 	const system = body.system as Record<string, unknown>[];
 	const messages = body.messages as { content: Record<string, unknown>[] }[];
@@ -1340,7 +1359,7 @@ function cacheMarkers(body: Record<string, unknown>): unknown[] {
 		.map((block) => block.cache_control);
 }
 
-void test("claudeRequest without a TTL is byte-identical to the five-minute request", () => {
+void test("the default Claude configuration is byte-identical to the five-minute request", () => {
 	const history = claudeHistory(16);
 	const options = {
 		provider: "claude",
@@ -1348,7 +1367,16 @@ void test("claudeRequest without a TTL is byte-identical to the five-minute requ
 		messages: history,
 		system: "explicit",
 	};
-	const implicit = claudeRequest(options, history, 32_000).body;
+	const implicit = claudeRequest(
+		options,
+		history,
+		32_000,
+		undefined,
+		undefined,
+		resolveConfig({}).claudePromptCacheTtl,
+		true,
+		[],
+	).body;
 	const explicit = claudeRequest(
 		options,
 		history,
@@ -1356,6 +1384,8 @@ void test("claudeRequest without a TTL is byte-identical to the five-minute requ
 		undefined,
 		undefined,
 		"5m",
+		true,
+		[],
 	).body;
 	assert.equal(
 		JSON.stringify(explicit),
@@ -1381,7 +1411,16 @@ void test("claudeRequest marks every breakpoint one-hour when asked, and only th
 		messages: history,
 		system: "explicit",
 	};
-	const short = claudeRequest(options, history, 32_000).body;
+	const short = claudeRequest(
+		options,
+		history,
+		32_000,
+		undefined,
+		undefined,
+		"5m",
+		true,
+		[],
+	).body;
 	const long = claudeRequest(
 		options,
 		history,
@@ -1389,6 +1428,8 @@ void test("claudeRequest marks every breakpoint one-hour when asked, and only th
 		undefined,
 		undefined,
 		"1h",
+		true,
+		[],
 	).body;
 	assert.deepEqual(
 		cacheMarkers(long),
@@ -1415,6 +1456,8 @@ void test("claudeRequest never puts a one-hour mark after a five-minute one", ()
 			undefined,
 			undefined,
 			ttl,
+			true,
+			[],
 		).body;
 		const ttls = new Set(
 			cacheMarkers(body).map(
@@ -1441,6 +1484,8 @@ void test("claudeRequest keeps auxiliary calls (compaction, session titles) on f
 			undefined,
 			undefined,
 			"1h",
+			true,
+			[],
 		).body;
 		assert.deepEqual(
 			cacheMarkers(body),
@@ -1461,6 +1506,8 @@ void test("claudeRequest keeps auxiliary calls (compaction, session titles) on f
 		undefined,
 		undefined,
 		"1h",
+		true,
+		[],
 	).body;
 	assert.deepEqual(
 		cacheMarkers(ordinary),
@@ -1521,6 +1568,11 @@ void test("claudeRequest omits tools, thinking and effort when the request carri
 		{ provider: "claude", model: "claude-opus-5", messages: history },
 		history,
 		32_000,
+		undefined,
+		undefined,
+		"5m",
+		true,
+		[],
 	).body;
 	assert.equal("tools" in body, false);
 	assert.equal("thinking" in body, false);
@@ -1824,7 +1876,7 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog fails"
 		onWarn: (message) => warnings.push(message),
 		catalogStore: store,
 	});
-	await adapter.listOwnModels("grok");
+	await adapter.listOwnModels("grok", undefined, undefined, false);
 	const resolved = await adapter.resolveModel("grok", "grok-4.6");
 	assert.deepEqual(
 		resolved.reasoning?.efforts.map((effort) => effort.id),
@@ -1875,7 +1927,7 @@ void test("grok discovery keeps last-known reasoning when the CLI catalog omits 
 		discovery: true,
 		catalogStore: store,
 	});
-	await adapter.listOwnModels("grok");
+	await adapter.listOwnModels("grok", undefined, undefined, false);
 	const g46 = await adapter.resolveModel("grok", "grok-4.6");
 	assert.deepEqual(
 		g46.reasoning?.efforts.map((effort) => effort.id),
@@ -1977,7 +2029,7 @@ void test("ModelCatalogCache keeps expired metadata after a failed refresh and r
 
 	const offline = new Error("offline");
 	await assert.rejects(
-		cache.get(() => Promise.reject(offline)),
+		cache.get(() => Promise.reject(offline), false),
 		(error) => error === offline,
 	);
 	assert.deepEqual(cache.lastKnown(), original);
@@ -1985,7 +2037,7 @@ void test("ModelCatalogCache keeps expired metadata after a failed refresh and r
 	assert.deepEqual(await cache.get(fetcher, true), original);
 	assert.equal(fetcher.mock.callCount(), 0);
 
-	assert.deepEqual(await cache.get(fetcher), updated);
+	assert.deepEqual(await cache.get(fetcher, false), updated);
 	assert.deepEqual(await cache.resolve(fetcher), updated);
 	assert.equal(fetcher.mock.callCount(), 1);
 });
@@ -2010,7 +2062,9 @@ void test("Codex refreshes at exactly five minutes without expiring the last-kno
 	const adapter = codexAdapter({ session: codexSession });
 	const wire = mockJson(t, { models: [{ slug: "a" }] });
 	const list = async () =>
-		(await adapter.listOwnModels("codex", "acct")).map((model) => model.id);
+		(await adapter.listOwnModels("codex", "acct", undefined, false)).map(
+			(model) => model.id,
+		);
 	assert.equal(await adapter.lastKnownOwnModels("codex", "acct"), undefined);
 	assert.deepEqual(await list(), ["a"]);
 	wire.mock.mockImplementation(async () =>
@@ -2037,11 +2091,13 @@ void test("ModelCatalogCache invalidate drops in-flight work so it cannot write 
 			new Promise((resolve) => {
 				finishFirst = resolve;
 			}),
+		false,
 	);
 	await settle();
 	cache.invalidate();
-	const second = cache.get(() =>
-		Promise.resolve([{ id: "good", name: "Good" }]),
+	const second = cache.get(
+		() => Promise.resolve([{ id: "good", name: "Good" }]),
+		false,
 	);
 	finishFirst([{ id: "expired", name: "Expired" }]);
 	assert.deepEqual(
@@ -2184,7 +2240,12 @@ void test("grok scheduled discovery retries a 401 after a forced refresh before 
 		discovery: true,
 		catalogStore: store,
 	});
-	const models = await adapter.listOwnModels("grok");
+	const models = await adapter.listOwnModels(
+		"grok",
+		undefined,
+		undefined,
+		false,
+	);
 	assert.deepEqual(
 		models.map((model) => model.id),
 		["grok-4.6", "grok-4.5", "grok-build-0.1"],
@@ -2229,7 +2290,12 @@ void test("grok scheduled discovery invalidates the catalog after a 401 that sur
 		discovery: true,
 		catalogStore: store,
 	});
-	const models = await adapter.listOwnModels("grok");
+	const models = await adapter.listOwnModels(
+		"grok",
+		undefined,
+		undefined,
+		false,
+	);
 	assert.deepEqual(
 		models.map((model) => model.id),
 		["grok-4"],
@@ -2361,7 +2427,7 @@ void test("copilot listModels maps the discovered catalog and filters unusable e
 
 void test("copilot discovery records the wire protocol per model", async (t) => {
 	mockJson(t, COPILOT_MODELS_PAYLOAD);
-	const discovered = await fetchCopilotModels(copilotSession);
+	const discovered = await fetchCopilotModels(copilotSession, undefined);
 	assert.deepEqual(
 		discovered.map((model) => [
 			model.id,
@@ -2381,7 +2447,7 @@ void test("copilot discovery records the wire protocol per model", async (t) => 
 
 void test("copilot discovery maps the supports.reasoning_effort array into efforts", async (t) => {
 	mockJson(t, COPILOT_MODELS_PAYLOAD);
-	const discovered = await fetchCopilotModels(copilotSession);
+	const discovered = await fetchCopilotModels(copilotSession, undefined);
 	assert.equal(discovered[0]?.reasoning, undefined);
 	const o4 = discovered[1]?.reasoning;
 	assert.deepEqual(
@@ -2420,7 +2486,7 @@ void test("copilot discovery tolerates duplicate, empty, and null effort entries
 			},
 		],
 	});
-	const models = await fetchCopilotModels(copilotSession);
+	const models = await fetchCopilotModels(copilotSession, undefined);
 	assert.deepEqual(
 		models[0]?.reasoning?.efforts.map((effort) => [effort.id, effort.name]),
 		[
@@ -2512,7 +2578,7 @@ void test("copilot discovery reads max_output_tokens and clamps defaultMaxTokens
 		],
 	};
 	mockJson(t, payload);
-	const discovered = await fetchCopilotModels(copilotSession);
+	const discovered = await fetchCopilotModels(copilotSession, undefined);
 	assert.equal(discovered[0]?.maxOutputTokens, 8_192);
 	assert.equal(discovered[1]?.maxOutputTokens, 64_000);
 	assert.equal(discovered[2]?.maxOutputTokens, undefined);
@@ -2605,12 +2671,15 @@ void test("a member adapter keeps catalog rows and delegates pooled / extra ids"
 				context: { contextWindow: 1000 },
 			});
 		},
-		stream: (options: { model: string }) => {
-			delegated.push(`stream:${options.model}`);
-			return (async function* () {
-				yield { type: "text-delta", index: 0, text: "pooled" } as const;
-			})();
-		},
+		prepareCall: async (provider: string, model: string) => ({
+			model: { provider, id: model, name: model },
+			stream: (options: { model: string }) => {
+				delegated.push(`stream:${options.model}`);
+				return (async function* () {
+					yield { type: "text-delta", index: 0, text: "pooled" } as const;
+				})();
+			},
+		}),
 	};
 	const adapter = new CodexAdapter({
 		...adapterDefaults,
@@ -2629,7 +2698,17 @@ void test("a member adapter keeps catalog rows and delegates pooled / extra ids"
 	const resolved = await adapter.resolveModel("codex", "gpt-5.1-codex");
 	assert.equal(resolved.context?.contextWindow, 1000);
 	const chunks: { type: string }[] = [];
-	for await (const chunk of adapter.stream({
+	const route = new AccountPreferencesAdapter({
+		provider: "codex",
+		adapter,
+		settings: new ProviderSettingsStore(),
+		accounts: async () => [{ key: "acct", label: "acct" }],
+		pool: () => fakePool as never,
+		enabled: () => true,
+		onRequestEnd: noop,
+	});
+	const prepared = await route.prepareCall("codex", "smart");
+	for await (const chunk of prepared.stream({
 		provider: "codex",
 		model: "smart",
 		messages: [],
@@ -2908,26 +2987,26 @@ void test("clearAccountCatalog drops a non-default account cache so the next lis
 		tokens: fixtureAccounts("codex", { plus, max }),
 		discovery: true,
 	});
-	const first = await adapter.listOwnModels("codex", "max");
+	const first = await adapter.listOwnModels("codex", "max", undefined, false);
 	assert.deepEqual(
 		first.map((model) => model.id),
 		["gpt-5.1-codex", "gpt-5.2-codex"],
 	);
-	await adapter.listOwnModels("codex", "max");
+	await adapter.listOwnModels("codex", "max", undefined, false);
 	assert.equal(wire.mock.callCount(), 1);
 	adapter.clearAccountCatalog("max");
-	await adapter.listOwnModels("codex", "max");
+	await adapter.listOwnModels("codex", "max", undefined, false);
 	assert.equal(wire.mock.callCount(), 2);
 });
 
 void test("clearAccountCatalog invalidates the default persisted catalog", async (t) => {
 	const wire = mockJson(t, CODEX_MODELS_PAYLOAD);
 	const adapter = codexAdapter({ session: codexSession });
-	await adapter.listOwnModels("codex", "acct");
-	await adapter.listOwnModels("codex", "acct");
+	await adapter.listOwnModels("codex", "acct", undefined, false);
+	await adapter.listOwnModels("codex", "acct", undefined, false);
 	assert.equal(wire.mock.callCount(), 1);
 	adapter.clearAccountCatalog("acct");
-	await adapter.listOwnModels("codex", "acct");
+	await adapter.listOwnModels("codex", "acct", undefined, false);
 	assert.equal(wire.mock.callCount(), 2);
 });
 
@@ -2952,7 +3031,12 @@ void test("listOwnModels rethrows abort instead of falling back to the static ca
 	mockHangingFetch(t);
 	const adapter = codexAdapter({ session: codexSession, warnings });
 	const controller = new AbortController();
-	const pending = adapter.listOwnModels("codex", "acct", controller.signal);
+	const pending = adapter.listOwnModels(
+		"codex",
+		"acct",
+		controller.signal,
+		false,
+	);
 	controller.abort();
 	await assert.rejects(pending);
 	assert.deepEqual(warnings, []);
@@ -2967,7 +3051,7 @@ void test("withTimeout returns undefined and aborts a hanging catalog fetch", as
 		return deadline.signal;
 	});
 	const pending = withTimeout(
-		(signal) => adapter.listOwnModels("codex", "acct", signal),
+		(signal) => adapter.listOwnModels("codex", "acct", signal, false),
 		20,
 	);
 	const signal = await started;
@@ -3014,7 +3098,7 @@ void test("codex discovery failure serves the last discovered catalog instead of
 			warnings.push(message);
 		},
 	});
-	const models = await adapter.listOwnModels("codex", "acct");
+	const models = await adapter.listOwnModels("codex", "acct", undefined, false);
 	assert.deepEqual(
 		models.map((model) => model.id),
 		["gpt-6-astra", "gpt-5.5"],
@@ -3047,7 +3131,10 @@ void test("codex hides an account whose token is rejected again after a forced r
 			warnings.push(message);
 		},
 	});
-	assert.deepEqual(await adapter.listOwnModels("codex", "acct"), []);
+	assert.deepEqual(
+		await adapter.listOwnModels("codex", "acct", undefined, false),
+		[],
+	);
 	assert.equal(
 		wire.mock.callCount(),
 		2,
@@ -3099,7 +3186,12 @@ void test("codex persists a non-default account catalog and reads it back when d
 		catalogStore: memoryCatalogStore(),
 		accountCatalogStore: storeFor,
 	});
-	const discovered = await live.listOwnModels("codex", "other");
+	const discovered = await live.listOwnModels(
+		"codex",
+		"other",
+		undefined,
+		false,
+	);
 	assert.equal(sent?.get("chatgpt-account-id"), "other");
 	assert.equal(sent?.get("authorization"), "Bearer other-token");
 	assert.ok(discovered.length > 0);
@@ -3139,7 +3231,9 @@ void test("codex persists a non-default account catalog and reads it back when d
 		},
 	});
 	assert.deepEqual(
-		(await restarted.listOwnModels("codex", "other")).map((model) => model.id),
+		(await restarted.listOwnModels("codex", "other", undefined, false)).map(
+			(model) => model.id,
+		),
 		discovered.map((model) => model.id),
 	);
 	const [warning] = warnings;
@@ -3157,7 +3251,7 @@ void test("codex lastKnownOwnModels is empty before any discovery and after logo
 		session: codexSession,
 	});
 	assert.equal(await adapter.lastKnownOwnModels("codex", "acct"), undefined);
-	await adapter.listOwnModels("codex", "acct");
+	await adapter.listOwnModels("codex", "acct", undefined, false);
 	const known = await adapter.lastKnownOwnModels("codex", "acct");
 	assert.ok(known);
 	assert.ok(known.length > 0);

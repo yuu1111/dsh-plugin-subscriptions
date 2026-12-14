@@ -270,22 +270,18 @@ function shouldImplyEnabled(
  * プロバイダー設定画面の操作を束ねるコントローラーを作る
  *
  * @param runtime - プラグインの実行時状態
- * @param deps - OAuth フロー・カタログ・プール階層の依存
+ * @param deps - OAuth フロー・プール階層の依存
  * @returns プロバイダー設定のコントローラー
  */
 export function createProviderSettingsController(
 	runtime: Runtime,
 	deps: {
 		flows: OAuthFlowManager;
-		fullCatalogs: ReadonlyMap<
-			ProviderId,
-			(provider: string) => Promise<readonly LlmModelInfo[]>
-		>;
 		poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>;
 	},
 ): ProviderSettingsController {
 	const { preferences, adapters, handles, accountTokens, resolved } = runtime;
-	const { flows, fullCatalogs, poolTierIds } = deps;
+	const { flows, poolTierIds } = deps;
 	return {
 		displayName: (provider) => preferences.get(provider).displayName,
 		visibleModels: (provider) => preferences.get(provider).visibleModels,
@@ -322,11 +318,7 @@ export function createProviderSettingsController(
 			if (force) {
 				invalidateForRefresh(runtime, provider, adapter);
 			}
-			const listFull = fullCatalogs.get(provider);
-			if (listFull === undefined) {
-				throw new BadRequest(`provider ${provider} is not configured`);
-			}
-			const models = await listFull(provider);
+			const models = await adapter.listModels(provider);
 			const accounts = (await accountTokens.get(provider)?.list()) ?? [];
 			const accountCatalogs = await Promise.all(
 				accounts.map(async (account) => ({

@@ -15,16 +15,17 @@ import { PoolHealthRegistry } from "../../../src/providers/pool/health.js";
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { ProviderSettingsStore } from "../../../src/settings/provider-settings.js";
 import { streamAntigravity } from "../../../src/translate/antigravity/stream.js";
-import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
+import { toAntigravityRequest } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { accountHome } from "../../support/accounts.js";
 import { noop } from "../../support/noop.js";
 
 for (const mode of ["independent", "pool"] as const) {
-	void test(`${mode} routes retain signed replay only for the originating account and model`, async () => {
+	void test(`${mode} routes retain signed replay only for the originating account and model`, async (t) => {
 		accountHome();
 		const model = "gemini-3-test";
-		let wire: ReturnType<typeof toAntigravityContents> = [];
+		let wire: ReturnType<typeof toAntigravityRequest>["request"]["contents"] =
+			[];
 
 		class Raw extends LlmAdapter {
 			listOwnModels = async (provider: string) => [
@@ -50,10 +51,13 @@ for (const mode of ["independent", "pool"] as const) {
 				options: GenerateOptions,
 				account: string,
 			): AsyncIterable<StreamChunk> {
-				wire = toAntigravityContents(
-					await resolveImages(options.messages, undefined),
+				wire = toAntigravityRequest(
+					options,
+					await resolveImages(options.messages, undefined, t.signal),
+					"project",
 					options.model,
-				);
+					undefined,
+				).request.contents;
 				const frame = {
 					response: {
 						candidates: [
@@ -76,6 +80,8 @@ for (const mode of ["independent", "pool"] as const) {
 				yield* streamAntigravity(
 					new Blob([`data: ${JSON.stringify(frame)}\n\n`]).stream(),
 					noop,
+					undefined,
+					t.signal,
 				);
 			}
 		}

@@ -167,7 +167,7 @@ export interface ProviderSettingsController {
  * モデルごとの既定 effort を扱う Settings 向けコントローラー
  */
 export interface ModelDefaultsController {
-	catalog(force?: boolean): Promise<ModelDefaultsCatalog[]>;
+	catalog(force: boolean): Promise<ModelDefaultsCatalog[]>;
 	set(
 		provider: ProviderId,
 		model: string,
@@ -189,7 +189,7 @@ export interface AuthController {
 
 	login(
 		provider: ProviderId,
-		method?: LoginMethod,
+		method: LoginMethod | undefined,
 	): Promise<{ authorizeUrl: string; userCode?: string }>;
 
 	manual(provider: ProviderId, input: string): Promise<void>;
@@ -201,7 +201,7 @@ export interface AuthController {
 		provider: ProviderId,
 		account: string,
 		signal: AbortSignal,
-		force?: boolean,
+		force: boolean,
 	): Promise<ProviderUsage>;
 
 	readImage(

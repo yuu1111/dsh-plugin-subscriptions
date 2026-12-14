@@ -23,7 +23,7 @@ export interface UsageDashboardViewProps {
 	t: Translate;
 	onAction: (action: UsageDashboardAction) => void;
 	onOpenClear: () => void;
-	embedded?: boolean;
+	embedded: boolean;
 }
 
 /**
@@ -34,7 +34,7 @@ export function UsageDashboardView({
 	t,
 	onAction,
 	onOpenClear,
-	embedded = false,
+	embedded,
 }: UsageDashboardViewProps) {
 	const { response, request, phase } = state;
 	const busy = phase === "loading";

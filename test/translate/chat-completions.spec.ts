@@ -87,7 +87,7 @@ void test("toChatMessages: system-role messages become a system message unless o
 	const systemMessage = message("system", [
 		{ type: "text", text: "from history" },
 	]);
-	const fromMessages = toChatMessages([systemMessage]);
+	const fromMessages = toChatMessages([systemMessage], undefined);
 	assert.deepEqual(fromMessages, [{ role: "system", content: "from history" }]);
 	const fromOptions = toChatMessages([systemMessage], "explicit");
 	assert.deepEqual(fromOptions, [{ role: "system", content: "explicit" }]);
@@ -103,7 +103,7 @@ void test("toChatMessages: resolved images become image_url parts, text first", 
 			],
 		},
 	];
-	const messages = toChatMessages(resolved);
+	const messages = toChatMessages(resolved, undefined);
 	assert.deepEqual(messages, [
 		{
 			role: "user",
@@ -119,9 +119,10 @@ void test("toChatMessages: resolved images become image_url parts, text first", 
 });
 
 void test("toChatMessages: an assistant message with only tool calls keeps empty content", () => {
-	const messages = toChatMessages([
-		message("assistant", [toolCall("call-9", "bash", "{}")]),
-	]);
+	const messages = toChatMessages(
+		[message("assistant", [toolCall("call-9", "bash", "{}")])],
+		undefined,
+	);
 	assert.deepEqual(messages, [
 		{
 			role: "assistant",

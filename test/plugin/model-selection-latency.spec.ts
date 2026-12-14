@@ -103,7 +103,7 @@ void test("native registry can list and resolve cached account models before a s
 	const llm = new LlmRuntime(ctx);
 	llm.registerAdapter(["antigravity"], route);
 	const refreshes = ["a", "b"].map((key) =>
-		raw.listOwnModels("antigravity", key),
+		raw.listOwnModels("antigravity", key, undefined, false),
 	);
 	const start = performance.now();
 	const selection = (async () => {
@@ -159,11 +159,13 @@ void test("non-default Antigravity catalogs survive restart and explicit refresh
 	const stores = { a: memoryStore(Date.now()), b: memoryStore(Date.now()) };
 	let release!: () => void;
 	let fetches = 0;
+	const started = Promise.withResolvers<void>();
 	const gate = new Promise<void>((resolve) => {
 		release = resolve;
 	});
 	t.mock.method(globalThis, "fetch", async () => {
 		fetches++;
+		started.resolve();
 		await gate;
 		return Response.json({ models: { fresh: {} } });
 	});
@@ -177,13 +179,11 @@ void test("non-default Antigravity catalogs survive restart and explicit refresh
 	};
 	const raw = new AntigravityAdapter({ ...adapterDefaults, ...options });
 	try {
-		const initial = raw.listOwnModels("antigravity", "b");
-		const result = await Promise.race([
-			initial,
-			pause(100).then(() => undefined),
-		]);
-		assert.ok(
-			result,
+		const initial = raw.listOwnModels("antigravity", "b", undefined, false);
+		const result = await Promise.race([initial, started.promise]);
+		assert.deepEqual(
+			result?.map((model) => model.id),
+			["gemini-cached"],
 			"the second account should seed its own saved catalog after restart",
 		);
 		assert.equal(fetches, 0);
@@ -191,11 +191,14 @@ void test("non-default Antigravity catalogs survive restart and explicit refresh
 		await pause(0);
 		assert.equal(await stores.b.load(), undefined);
 		let settled = false;
-		const forced = raw.listOwnModels("antigravity", "b").then((value) => {
-			settled = true;
-			return value;
-		});
-		await pause(20);
+		const forced = raw
+			.listOwnModels("antigravity", "b", undefined, false)
+			.then((value) => {
+				settled = true;
+				return value;
+			});
+		await Promise.race([started.promise, forced]);
+		assert.equal(fetches, 1);
 		assert.equal(settled, false);
 		release();
 		assert.deepEqual(
@@ -351,7 +354,7 @@ void test("scheduled discovery still retries rejected credentials and clears the
 		tokens,
 		catalogStore: store,
 	});
-	await raw.listOwnModels("antigravity", "a");
+	await raw.listOwnModels("antigravity", "a", undefined, false);
 	for (let i = 0; i < 100 && (await store.load()) !== undefined; i++) {
 		await pause(5);
 	}

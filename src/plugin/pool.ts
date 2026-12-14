@@ -1,4 +1,3 @@
-import type { LlmModelInfo } from "@deepseek-ai/dsh-llm";
 import type { AntigravitySession } from "../auth/session-types.js";
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../core/async.js";
 import type { ProviderId } from "../core/provider-id.js";
@@ -27,13 +26,9 @@ import type { UsageTracking } from "./usage.js";
 const POOL_USAGE_TIMEOUT_MS = DISCOVERY_TIMEOUT_MS;
 
 /**
- * プールのカタログとティア解決の集合
+ * プールのティア解決
  */
 export interface Pool {
-	fullCatalogs: Map<
-		ProviderId,
-		(provider: string) => Promise<readonly LlmModelInfo[]>
-	>;
 	poolTierIds: (provider: ProviderId) => Promise<ReadonlySet<string>>;
 }
 
@@ -248,7 +243,6 @@ function addConfiguredFamilies(
 export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 	const {
 		config,
-		preferences,
 		onWarn,
 		adapters,
 		memberAdapters,
@@ -316,19 +310,6 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 		});
 	}
 
-	const fullCatalogs = new Map<
-		ProviderId,
-		(provider: string) => Promise<readonly LlmModelInfo[]>
-	>();
-	for (const [provider, adapter] of adapters) {
-		const list = adapter.listModels.bind(adapter);
-		fullCatalogs.set(provider, list);
-		adapter.listModels = async (route) =>
-			(await list(route)).filter((model) =>
-				preferences.visible(provider, model.id),
-			);
-	}
-
 	async function poolTierIds(
 		provider: ProviderId,
 	): Promise<ReadonlySet<string>> {
@@ -344,5 +325,5 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 		return tierIds;
 	}
 
-	return { fullCatalogs, poolTierIds };
+	return { poolTierIds };
 }

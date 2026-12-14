@@ -208,14 +208,19 @@ try {
 	);
 	const visual = await buttons.first().evaluate((el) => {
 		const css = getComputedStyle(el);
+		const reference = document.createElement("div");
+		reference.style.cssText = "display:flex;justify-content:flex-start";
+		document.body.append(reference);
+		const start = getComputedStyle(reference).justifyContent;
+		reference.remove();
 		return {
-			justify: css.justifyContent,
+			startsAtLeft: css.justifyContent === start,
 			border: css.borderTopWidth,
 			align: css.textAlign,
 		};
 	});
 	assert.deepEqual(visual, {
-		justify: "flex-start",
+		startsAtLeft: true,
 		border: "0px",
 		align: "left",
 	});
@@ -416,6 +421,7 @@ try {
 			.getAttribute("aria-expanded"),
 		"true",
 	);
+	assert.equal(await page.evaluate(() => document.body.dataset.dirty), "true");
 	const result = await collect(page);
 	assert.ok(result !== undefined, "collect returns the validated settings");
 	assert.deepEqual(result.settings.visibleModels, ["beta", "alpha"]);

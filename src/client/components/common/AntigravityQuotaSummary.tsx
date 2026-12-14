@@ -5,10 +5,7 @@ import {
 import type { SubscriptionsKey } from "../../i18n/locales.js";
 import { withOccurrenceKeys } from "../../lib/stable-keys.js";
 import { usageBarColor } from "../../lib/usage/usage-bar.js";
-import {
-	type QuotaDisplayMode,
-	useQuotaDisplayMode,
-} from "../../state/usage-badge-preferences.js";
+import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import type { UsageWindow } from "../../types.js";
 import { quotaPercent, quotaText } from "./quota-display.js";
 
@@ -97,10 +94,8 @@ export function AntigravityQuotaSummary({
 }: {
 	windows: readonly UsageWindow[];
 	t: Translate;
-	mode?: QuotaDisplayMode | undefined;
+	mode: QuotaDisplayMode;
 }) {
-	const selectedMode = useQuotaDisplayMode();
-	const quotaMode = mode ?? selectedMode;
 	const titles: Record<
 		(typeof ANTIGRAVITY_QUOTA_SCOPES)[number],
 		SubscriptionsKey
@@ -130,7 +125,7 @@ export function AntigravityQuotaSummary({
 						<div style={{ display: "grid", gap: 14 }}>
 							{withOccurrenceKeys(rows, (row) => row.kind).map(
 								({ item: window, key }) => {
-									const percent = quotaPercent(window.usedPercent, quotaMode);
+									const percent = quotaPercent(window.usedPercent, mode);
 									const color = usageBarColor(window.usedPercent);
 									const label = t(
 										window.kind === "weekly"
@@ -160,7 +155,7 @@ export function AntigravityQuotaSummary({
 														color,
 													}}
 												>
-													{quotaText(window.usedPercent, quotaMode, t)}
+													{quotaText(window.usedPercent, mode, t)}
 													{window.resetsAt !== undefined && (
 														<span
 															style={{
@@ -189,7 +184,7 @@ export function AntigravityQuotaSummary({
 				windows.filter((window) => !antigravityQuotaScope(window.scope)),
 				(window) => `${window.scope ?? ""}:${window.kind}`,
 			).map(({ item: window, key }) => {
-				const percent = quotaPercent(window.usedPercent, quotaMode);
+				const percent = quotaPercent(window.usedPercent, mode);
 				const color = usageBarColor(window.usedPercent);
 				const label = t(windowLabelKey(window.kind));
 				return (
@@ -207,7 +202,7 @@ export function AntigravityQuotaSummary({
 						>
 							<span>{label}</span>
 							<span style={{ color }}>
-								{quotaText(window.usedPercent, quotaMode, t)}
+								{quotaText(window.usedPercent, mode, t)}
 							</span>
 						</div>
 						<div style={{ marginTop: 4 }}>

@@ -115,7 +115,7 @@ export class ModelCatalogCache {
 
 	async get(
 		fetcher: () => Promise<DiscoveredModel[]>,
-		preferCached = false,
+		preferCached: boolean,
 	): Promise<readonly DiscoveredModel[]> {
 		await this.ensureSeeded();
 		const fresh = this.cached();

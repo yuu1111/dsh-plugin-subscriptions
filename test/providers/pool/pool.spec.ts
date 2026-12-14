@@ -60,7 +60,7 @@ void test("prepared pools dispatch only members whose capabilities were resolved
 		{ codex: adapter },
 		{ familiesFn: async () => families },
 	);
-	const prepared = await pool.prepareCall("codex", "m");
+	const prepared = await pool.prepareCall("codex", "m", undefined);
 	families = new Map([
 		[
 			poolKey("codex", "m"),
@@ -68,7 +68,7 @@ void test("prepared pools dispatch only members whose capabilities were resolved
 		],
 	]);
 	pool.invalidate();
-	await collect(prepared.stream(OPTIONS));
+	await Array.fromAsync(prepared.stream(OPTIONS));
 	assert.deepEqual(adapter.accounts, ["a2"]);
 });
 
@@ -91,7 +91,7 @@ for (const withUsage of [false, true]) {
 			}
 		});
 		const { pool, endedAccounts } = makePool({ codex: adapter });
-		const chunks = await collect(pool.stream(OPTIONS));
+		const chunks = await collectPool(pool);
 		assert.deepEqual(endedAccounts, withUsage ? ["a1"] : []);
 		assert.deepEqual(adapter.accounts, ["a1", "a2"]);
 		assert.equal(chunks.at(-1)?.type, "finish");
@@ -119,7 +119,7 @@ void test("pool preserves external terminal failure code and provider facts", as
 		};
 	});
 	const { pool } = makePool({ codex: adapter });
-	await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+	await assert.rejects(collectPool(pool), (error: unknown) => {
 		assert.ok(error instanceof LlmError);
 		assert.equal(error.code, "EXTERNAL_PROVIDER_FAILURE");
 		assert.equal(error.failure.status, 418);
@@ -156,7 +156,7 @@ void test("pool canonicalizes legacy aliases before deduplication", async () => 
 		onWarn: noop,
 		onRequestEnd: noop,
 	});
-	await collect(pool.stream(OPTIONS));
+	await collectPool(pool);
 	assert.deepEqual(adapter.accounts, ["canonical"]);
 });
 
@@ -306,14 +306,16 @@ async function* serveEmpty(): AsyncIterable<StreamChunk> {
 	/* 最初のチャンクを返さずに終了するメンバーを再現する */
 }
 
-async function collect(
-	iterable: AsyncIterable<StreamChunk>,
+async function collectPool(
+	pool: PoolAdapter,
+	options: GenerateOptions = OPTIONS,
 ): Promise<StreamChunk[]> {
-	const chunks: StreamChunk[] = [];
-	for await (const chunk of iterable) {
-		chunks.push(chunk);
-	}
-	return chunks;
+	const prepared = await pool.prepareCall(
+		options.provider,
+		options.model,
+		options.signal,
+	);
+	return Array.fromAsync(prepared.stream(options));
 }
 
 /**
@@ -394,15 +396,18 @@ function source(
 }
 
 void test("unionAccountCatalogs keeps the first account's row and appends unique ids", async () => {
-	const models = await unionAccountCatalogs(["plus", "max"], (account) =>
-		Promise.resolve(
-			account === "plus"
-				? [{ provider: "claude", id: "sonnet", name: "Sonnet" }]
-				: [
-						{ provider: "claude", id: "sonnet", name: "Sonnet from Max" },
-						{ provider: "claude", id: "opus", name: "Opus" },
-					],
-		),
+	const models = await unionAccountCatalogs(
+		["plus", "max"],
+		(account) =>
+			Promise.resolve(
+				account === "plus"
+					? [{ provider: "claude", id: "sonnet", name: "Sonnet" }]
+					: [
+							{ provider: "claude", id: "sonnet", name: "Sonnet from Max" },
+							{ provider: "claude", id: "opus", name: "Opus" },
+						],
+			),
+		undefined,
 	);
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -412,56 +417,59 @@ void test("unionAccountCatalogs keeps the first account's row and appends unique
 });
 
 void test("unionAccountCatalogs reorders by catalog priority after the merge", async () => {
-	const models = await unionAccountCatalogs(["plus", "pro"], (account) =>
-		Promise.resolve(
-			account === "plus"
-				? [
-						{
-							provider: "codex",
-							id: "gpt-5.6-terra",
-							name: "Terra",
-							priority: 2,
-						} as LlmModelInfo,
-						{
-							provider: "codex",
-							id: "gpt-5.6-luna",
-							name: "Luna",
-							priority: 3,
-						} as LlmModelInfo,
-						{
-							provider: "codex",
-							id: "gpt-5.5",
-							name: "GPT-5.5",
-							priority: 7,
-						} as LlmModelInfo,
-						{
-							provider: "codex",
-							id: "gpt-5.4-mini",
-							name: "Mini",
-							priority: 23,
-						} as LlmModelInfo,
-					]
-				: [
-						{
-							provider: "codex",
-							id: "gpt-5.6-sol",
-							name: "Sol",
-							priority: 1,
-						} as LlmModelInfo,
-						{
-							provider: "codex",
-							id: "gpt-5.6-terra",
-							name: "Terra",
-							priority: 2,
-						} as LlmModelInfo,
-						{
-							provider: "codex",
-							id: "gpt-5.4",
-							name: "GPT-5.4",
-							priority: 8,
-						} as LlmModelInfo,
-					],
-		),
+	const models = await unionAccountCatalogs(
+		["plus", "pro"],
+		(account) =>
+			Promise.resolve(
+				account === "plus"
+					? [
+							{
+								provider: "codex",
+								id: "gpt-5.6-terra",
+								name: "Terra",
+								priority: 2,
+							} as LlmModelInfo,
+							{
+								provider: "codex",
+								id: "gpt-5.6-luna",
+								name: "Luna",
+								priority: 3,
+							} as LlmModelInfo,
+							{
+								provider: "codex",
+								id: "gpt-5.5",
+								name: "GPT-5.5",
+								priority: 7,
+							} as LlmModelInfo,
+							{
+								provider: "codex",
+								id: "gpt-5.4-mini",
+								name: "Mini",
+								priority: 23,
+							} as LlmModelInfo,
+						]
+					: [
+							{
+								provider: "codex",
+								id: "gpt-5.6-sol",
+								name: "Sol",
+								priority: 1,
+							} as LlmModelInfo,
+							{
+								provider: "codex",
+								id: "gpt-5.6-terra",
+								name: "Terra",
+								priority: 2,
+							} as LlmModelInfo,
+							{
+								provider: "codex",
+								id: "gpt-5.4",
+								name: "GPT-5.4",
+								priority: 8,
+							} as LlmModelInfo,
+						],
+			),
+		undefined,
 	);
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -477,12 +485,15 @@ void test("unionAccountCatalogs reorders by catalog priority after the merge", a
 });
 
 void test("unionAccountCatalogs sits out an account that throws so siblings still list", async () => {
-	const models = await unionAccountCatalogs(["expired", "ok"], (account) =>
-		account === "ok"
-			? Promise.resolve([
-					{ provider: "codex", id: "gpt-5.6-sol", name: "GPT-5.6 Sol" },
-				])
-			: Promise.reject(new Error("refresh failed")),
+	const models = await unionAccountCatalogs(
+		["expired", "ok"],
+		(account) =>
+			account === "ok"
+				? Promise.resolve([
+						{ provider: "codex", id: "gpt-5.6-sol", name: "GPT-5.6 Sol" },
+					])
+				: Promise.reject(new Error("refresh failed")),
+		undefined,
 	);
 	assert.deepEqual(
 		models.map((model) => model.id),
@@ -515,15 +526,19 @@ void test("unionAccountCatalogs stops waiting for a slow account after ten secon
 		return controller.signal;
 	});
 	let slow: AbortSignal | undefined;
-	const pending = unionAccountCatalogs(["plus", "max"], (account, signal) => {
-		if (account === "plus") {
-			return Promise.resolve([
-				{ provider: "claude", id: "sonnet", name: "Sonnet" },
-			]);
-		}
-		slow = signal;
-		return new Promise<never>(noop);
-	});
+	const pending = unionAccountCatalogs(
+		["plus", "max"],
+		(account, signal) => {
+			if (account === "plus") {
+				return Promise.resolve([
+					{ provider: "claude", id: "sonnet", name: "Sonnet" },
+				]);
+			}
+			slow = signal;
+			return new Promise<never>(noop);
+		},
+		undefined,
+	);
 	await new Promise<void>((resolve) => setImmediate(resolve));
 	assert.ok(slow);
 	t.mock.timers.tick(9_999);
@@ -652,9 +667,11 @@ void test("a model listed by one account is pinned to that account", async () =>
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool } = makePool({ codex }, { families: family });
 	assert.equal(await pool.owns("codex", "pro-only"), true);
-	const chunks = await collect(
-		pool.stream({ provider: "codex", model: "pro-only", messages: [] }),
-	);
+	const chunks = await collectPool(pool, {
+		provider: "codex",
+		model: "pro-only",
+		messages: [],
+	});
 	assert.equal((chunks[0] as { text: string }).text, "max");
 	assert.deepEqual(codex.accounts, ["max"]);
 });
@@ -707,7 +724,7 @@ void test("invalidate drops the pools snapshot so the next read reassembles", as
 void test("priority: the first healthy account serves", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool } = makePool({ codex });
-	const chunks = await collect(pool.stream(OPTIONS));
+	const chunks = await collectPool(pool);
 	assert.equal((chunks[0] as { text: string }).text, "a1");
 	assert.deepEqual(codex.accounts, ["a1"]);
 	assert.equal(codex.calls, 1);
@@ -730,7 +747,7 @@ void test("priority: a configured member without an account uses the default acc
 		{ codex },
 		{ families: family, defaultAccount: "alice" },
 	);
-	await collect(pool.stream(OPTIONS));
+	await collectPool(pool);
 	assert.deepEqual(codex.accounts, ["alice"]);
 });
 
@@ -738,7 +755,7 @@ void test("priority: a cooling account is skipped", async () => {
 	const codex = new FakeAdapter((_options, account) => serveOk(account));
 	const { pool, health } = makePool({ codex });
 	health.markUnavailable(memberKey("codex", "a1", "m"), 60_000, "QUOTA");
-	const chunks = await collect(pool.stream(OPTIONS));
+	const chunks = await collectPool(pool);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 	assert.deepEqual(codex.accounts, ["a2"]);
 });
@@ -748,10 +765,10 @@ void test("priority: a sticky session keeps its account after the leader recover
 	const { pool, health } = makePool({ codex });
 	const options = { ...OPTIONS, sessionId: SessionId("s1") };
 	health.markUnavailable(memberKey("codex", "a1", "m"), 60_000, "QUOTA");
-	await collect(pool.stream(options));
+	await collectPool(pool, options);
 	assert.deepEqual(codex.accounts, ["a2"]);
-	health.clear("codex");
-	const chunks = await collect(pool.stream(options));
+	health.clear("codex", "a1");
+	const chunks = await collectPool(pool, options);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 	assert.deepEqual(codex.accounts, ["a2", "a2"]);
 });
@@ -793,7 +810,7 @@ void test("quota_aware: the most urgent window (soon reset, plenty left) wins", 
 			}),
 		},
 	);
-	const chunks = await collect(pool.stream(OPTIONS));
+	const chunks = await collectPool(pool);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 });
 
@@ -842,7 +859,7 @@ for (const strategy of ["quota_aware", "quota_normalized"] as const) {
 				}),
 			},
 		);
-		const chunks = await collect(pool.stream(OPTIONS));
+		const chunks = await collectPool(pool);
 		assert.equal(
 			(chunks[0] as { text: string }).text,
 			strategy === "quota_aware" ? "a1" : "a2",
@@ -863,7 +880,7 @@ for (const strategy of ["quota_aware", "quota_normalized"] as const) {
 				}),
 			},
 		);
-		await collect(pool.stream(OPTIONS));
+		await collectPool(pool);
 		assert.deepEqual(codex.accounts, ["a1"]);
 	});
 }
@@ -887,9 +904,10 @@ for (const strategy of [
 				},
 			);
 			for (let i = 0; i < 3; i++) {
-				await collect(
-					pool.stream({ ...OPTIONS, sessionId: SessionId("credits") }),
-				);
+				await collectPool(pool, {
+					...OPTIONS,
+					sessionId: SessionId("credits"),
+				});
 			}
 			assert.deepEqual(codex.accounts, ["a2", "a2", "a2"]);
 		});
@@ -907,7 +925,7 @@ for (const strategy of [
 				}),
 			},
 		);
-		await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+		await assert.rejects(collectPool(pool), (error: unknown) => {
 			assert.ok(error instanceof LlmError);
 			assert.equal(error.code, "QUOTA");
 			assert.match(
@@ -942,7 +960,7 @@ for (const strategy of [
 				}),
 			},
 		);
-		await collect(pool.stream(OPTIONS));
+		await collectPool(pool);
 		assert.deepEqual(codex.accounts, ["a1"]);
 	});
 
@@ -962,7 +980,7 @@ for (const strategy of [
 				}),
 			},
 		);
-		await collect(pool.stream(OPTIONS));
+		await collectPool(pool);
 		assert.deepEqual(codex.accounts, ["a2"]);
 	});
 
@@ -984,10 +1002,10 @@ for (const strategy of [
 			...OPTIONS,
 			sessionId: SessionId("sticky-credits-yields"),
 		};
-		await collect(pool.stream(options));
+		await collectPool(pool, options);
 		data["codex/a2"] = windowUsage(96, 60_000);
 		usage.invalidate("codex", "a2");
-		await collect(pool.stream(options));
+		await collectPool(pool, options);
 		assert.deepEqual(codex.accounts, ["a1", "a2"]);
 	});
 
@@ -1022,13 +1040,14 @@ for (const strategy of [
 			...OPTIONS,
 			sessionId: SessionId("sticky-credits-holds"),
 		};
-		await collect(pool.stream(options));
+		await collectPool(pool, options);
 		data["codex/a1"] = funded;
 		usage.invalidate("codex", "a1");
-		await collect(pool.stream(options));
-		await collect(
-			pool.stream({ ...OPTIONS, sessionId: SessionId("fresh-credits") }),
-		);
+		await collectPool(pool, options);
+		await collectPool(pool, {
+			...OPTIONS,
+			sessionId: SessionId("fresh-credits"),
+		});
 		assert.deepEqual(codex.accounts, ["a2", "a2", "a1"]);
 	});
 
@@ -1044,16 +1063,17 @@ for (const strategy of [
 			},
 		);
 		const options = { ...OPTIONS, sessionId: SessionId("sticky-reset") };
-		await collect(pool.stream(options));
+		await collectPool(pool, options);
 		firstUsed = 100;
 		usage.invalidate("codex", "a1");
-		await collect(pool.stream(options));
+		await collectPool(pool, options);
 		assert.deepEqual(codex.accounts, ["a1", "a2"]);
 		firstUsed = 0;
 		usage.invalidate("codex", "a1");
-		await collect(
-			pool.stream({ ...OPTIONS, sessionId: SessionId("after-reset") }),
-		);
+		await collectPool(pool, {
+			...OPTIONS,
+			sessionId: SessionId("after-reset"),
+		});
 		assert.equal(codex.accounts.at(-1), "a1");
 	});
 }
@@ -1070,7 +1090,7 @@ void test("quota_aware: near-full accounts rank by remaining quota rather than p
 			}),
 		},
 	);
-	await collect(pool.stream(OPTIONS));
+	await collectPool(pool);
 	assert.deepEqual(codex.accounts, ["a2"]);
 });
 
@@ -1090,7 +1110,7 @@ void test("quota_aware: fallback failure never falls through to a known exhauste
 			}),
 		},
 	);
-	await assert.rejects(collect(pool.stream(OPTIONS)));
+	await assert.rejects(collectPool(pool));
 	assert.deepEqual(codex.accounts, ["a2"]);
 });
 
@@ -1115,7 +1135,7 @@ void test("quota_aware: an account without telemetry sinks behind a measured one
 			usage: usageFetchers({ "copilot/a2": windowUsage(90, 60 * 60_000) }),
 		},
 	);
-	await collect(pool.stream({ ...OPTIONS, provider: "copilot" }));
+	await collectPool(pool, { ...OPTIONS, provider: "copilot" });
 	assert.deepEqual(copilot.accounts, ["a2"]);
 });
 
@@ -1132,18 +1152,19 @@ void test("quota_aware: hysteresis holds the sticky account until the margin is 
 	);
 	const options = { ...OPTIONS, sessionId: SessionId("s1") };
 
-	await collect(pool.stream(options));
+	await collectPool(pool, options);
 	assert.deepEqual(codex.accounts, ["a2"]);
 
 	data["codex/a2"] = windowUsage(0, 100 * 60_000);
 	data["codex/a1"] = windowUsage(0, 60 * 60_000);
-	tracker.invalidate("codex");
-	const chunks = await collect(pool.stream(options));
+	tracker.invalidate("codex", "a2");
+	tracker.invalidate("codex", "a1");
+	const chunks = await collectPool(pool, options);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 
 	data["codex/a1"] = windowUsage(0, 30 * 60_000);
-	tracker.invalidate("codex");
-	const switched = await collect(pool.stream(options));
+	tracker.invalidate("codex", "a1");
+	const switched = await collectPool(pool, options);
 	assert.equal((switched[0] as { text: string }).text, "a1");
 });
 
@@ -1173,9 +1194,9 @@ void test("stream: a pre-chunk quota failure cools the whole account and fails o
 		},
 	);
 	const member = { provider: "codex" as const, account: "a1", model: "m" };
-	await usage.quotaFor(member);
+	await usage.quotaFor(member, false);
 	assert.equal(usageCalls.length, 1);
-	const chunks = await collect(pool.stream(OPTIONS));
+	const chunks = await collectPool(pool);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 	assert.deepEqual(codex.accounts, ["a1", "a2"]);
 	assert.equal(health.isMemberAvailable("codex", "a1", "m"), false);
@@ -1185,7 +1206,7 @@ void test("stream: a pre-chunk quota failure cools the whole account and fails o
 		warnings.some((message) => message.includes("trying the next member")),
 		true,
 	);
-	await usage.quotaFor(member);
+	await usage.quotaFor(member, false);
 	assert.equal(usageCalls.length, 2);
 });
 
@@ -1207,9 +1228,11 @@ void test("stream: a claude quota failure cools only the failing member", async 
 		],
 	]);
 	const { pool, health } = makePool({ claude }, { families: family });
-	await collect(
-		pool.stream({ provider: "claude", model: "claude-opus-5", messages: [] }),
-	);
+	await collectPool(pool, {
+		provider: "claude",
+		model: "claude-opus-5",
+		messages: [],
+	});
 	assert.equal(
 		health.isMemberAvailable("claude", "a1", "claude-opus-5"),
 		false,
@@ -1242,10 +1265,10 @@ void test("stream: a transient failure does not invalidate the usage snapshot", 
 		},
 	);
 	const member = { provider: "codex" as const, account: "a1", model: "m" };
-	await usage.quotaFor(member);
+	await usage.quotaFor(member, false);
 	assert.equal(usageCalls.length, 1);
-	await collect(pool.stream(OPTIONS));
-	await usage.quotaFor(member);
+	await collectPool(pool);
+	await usage.quotaFor(member, false);
 	assert.equal(usageCalls.length, 1);
 });
 
@@ -1273,9 +1296,9 @@ void test("stream: quota_aware selection never re-hits a usage endpoint still co
 			},
 		},
 	);
-	await collect(pool.stream(OPTIONS));
-	await collect(pool.stream(OPTIONS));
-	await collect(pool.stream(OPTIONS));
+	await collectPool(pool);
+	await collectPool(pool);
+	await collectPool(pool);
 	assert.equal(
 		usageCalls.length,
 		1,
@@ -1297,7 +1320,12 @@ void test("stream: a caller abandoning the stream closes the member stream", asy
 	}
 
 	const { pool } = makePool({ codex: new FakeAdapter(() => longServe()) });
-	const iterator = pool.stream(OPTIONS)[Symbol.asyncIterator]();
+	const prepared = await pool.prepareCall(
+		OPTIONS.provider,
+		OPTIONS.model,
+		OPTIONS.signal,
+	);
+	const iterator = prepared.stream(OPTIONS)[Symbol.asyncIterator]();
 	await iterator.next();
 	await iterator.return?.();
 	assert.equal(closed, true);
@@ -1311,7 +1339,7 @@ void test("stream: a post-chunk failure propagates without switching accounts", 
 	);
 	const { pool } = makePool({ codex });
 	await assert.rejects(
-		collect(pool.stream(OPTIONS)),
+		collectPool(pool),
 		(error: unknown) => error instanceof LlmError && error.code === "SERVER",
 	);
 	assert.deepEqual(codex.accounts, ["a1"]);
@@ -1325,7 +1353,7 @@ void test("stream: request-fault failures rethrow without trying other accounts"
 	);
 	const { pool, health } = makePool({ codex });
 	await assert.rejects(
-		collect(pool.stream(OPTIONS)),
+		collectPool(pool),
 		(error: unknown) =>
 			error instanceof LlmError && error.code === "CONTEXT_WINDOW_EXCEEDED",
 	);
@@ -1345,7 +1373,7 @@ void test("stream: an empty completion fails over without parking the member", a
 			: serveOk("a2"),
 	);
 	const { pool, health } = makePool({ codex });
-	const chunks = await collect(pool.stream(OPTIONS));
+	const chunks = await collectPool(pool);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 	assert.equal(health.isMemberAvailable("codex", "a1", "m"), true);
 });
@@ -1363,7 +1391,7 @@ void test("stream: empty completions in one session do not stall another session
 	);
 	const { pool } = makePool({ codex });
 	await assert.rejects(
-		collect(pool.stream({ ...OPTIONS, sessionId: SessionId("poison") })),
+		collectPool(pool, { ...OPTIONS, sessionId: SessionId("poison") }),
 		(error: unknown) => {
 			assert.ok(error instanceof LlmError);
 			assert.equal(error.code, "EMPTY_RESPONSE");
@@ -1371,9 +1399,10 @@ void test("stream: empty completions in one session do not stall another session
 			return true;
 		},
 	);
-	const chunks = await collect(
-		pool.stream({ ...OPTIONS, sessionId: SessionId("healthy") }),
-	);
+	const chunks = await collectPool(pool, {
+		...OPTIONS,
+		sessionId: SessionId("healthy"),
+	});
 	assert.equal((chunks[0] as { text: string }).text, "a1");
 	assert.deepEqual(codex.accounts, ["a1", "a2", "a1"]);
 });
@@ -1404,7 +1433,7 @@ for (const strategy of [
 					: serveOk(account);
 			});
 			const { pool, health } = makePool({ codex }, { strategy });
-			await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+			await assert.rejects(collectPool(pool), (error: unknown) => {
 				assert.ok(error instanceof LlmError);
 				assert.equal(error.code, "EMPTY_RESPONSE");
 				assert.equal(
@@ -1415,7 +1444,7 @@ for (const strategy of [
 				return true;
 			});
 			assert.equal(health.isMemberAvailable("codex", "a2", "m"), true);
-			const chunks = await collect(pool.stream(OPTIONS));
+			const chunks = await collectPool(pool);
 			assert.equal((chunks[0] as { text: string }).text, "a2");
 			assert.deepEqual(codex.accounts, ["a1", "a2", "a2"]);
 		}
@@ -1427,7 +1456,7 @@ void test("stream: an empty first stream counts as a transient failure", async (
 		account === "a1" ? serveEmpty() : serveOk("a2"),
 	);
 	const { pool } = makePool({ codex });
-	const chunks = await collect(pool.stream(OPTIONS));
+	const chunks = await collectPool(pool);
 	assert.equal((chunks[0] as { text: string }).text, "a2");
 });
 
@@ -1440,7 +1469,7 @@ void test("stream: an exhausted pool throws RATE_LIMIT with the earliest recover
 		),
 	);
 	const { pool } = makePool({ codex });
-	await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+	await assert.rejects(collectPool(pool), (error: unknown) => {
 		assert.ok(error instanceof LlmError);
 		assert.equal(error.code, "RATE_LIMIT");
 		const retryAfter = error.failure.providerRetryAfterMs;
@@ -1480,7 +1509,7 @@ void test("Codex stream overload preserves the reported seconds through pool exh
 	);
 	const { pool } = makePool({ codex });
 	for (const expected of [120000, 30000]) {
-		await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+		await assert.rejects(collectPool(pool), (error: unknown) => {
 			assert.ok(error instanceof LlmError);
 			assert.equal(error.code, "SERVER");
 			assert.equal(error.failure.providerRetryAfterMs, expected);
@@ -1504,7 +1533,7 @@ void test("stream: a transport failure on a single-member pool is reported as TR
 		],
 	]);
 	const { pool, health, warnings } = makePool({ codex }, { families: single });
-	await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+	await assert.rejects(collectPool(pool), (error: unknown) => {
 		assert.ok(error instanceof LlmError);
 		assert.equal(
 			error.code,
@@ -1538,7 +1567,7 @@ void test("stream: a pool whose every member is already cooling reports the cool
 	const { pool, health } = makePool({ codex });
 	health.markUnavailable(memberKey("codex", "a1", "m"), 90_000, "SERVER");
 	health.markUnavailable(accountKey("codex", "a2"), 24 * 3_600_000, "AUTH");
-	await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+	await assert.rejects(collectPool(pool), (error: unknown) => {
 		assert.ok(error instanceof LlmError);
 		assert.equal(
 			error.code,
@@ -1564,7 +1593,7 @@ void test("stream: a mixed failover keeps the last member's code with the coolin
 		),
 	);
 	const { pool } = makePool({ codex });
-	await assert.rejects(collect(pool.stream(OPTIONS)), (error: unknown) => {
+	await assert.rejects(collectPool(pool), (error: unknown) => {
 		assert.ok(error instanceof LlmError);
 		assert.equal(error.code, "TRANSPORT");
 		assert.ok(

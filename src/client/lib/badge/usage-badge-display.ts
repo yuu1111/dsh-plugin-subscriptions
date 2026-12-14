@@ -110,8 +110,8 @@ export function windowLabel(w: UsageWindow): string {
  */
 export function prioritizeWindows(
 	windows: readonly UsageWindow[],
-	model?: string,
-	provider?: SubscriptionProvider,
+	model: string | undefined,
+	provider: SubscriptionProvider,
 ): UsageWindow[] {
 	return model === undefined
 		? [...windows]
@@ -144,8 +144,8 @@ export const WINDOW_PREVIEW_LIMIT = 4;
  */
 export function previewWindows(
 	windows: readonly UsageWindow[],
-	model?: string,
-	provider?: SubscriptionProvider,
+	model: string | undefined,
+	provider: SubscriptionProvider,
 ) {
 	const ordered = prioritizeWindows(windows, model, provider);
 	const limit =
@@ -210,9 +210,9 @@ function compactPercentages(
  */
 export function compactSegment(
 	d: ProviderUsageDisplay,
-	model?: string,
-	t: Translate = fallbackTranslate,
-	mode: QuotaDisplayMode = "used",
+	model: string,
+	t: Translate,
+	mode: QuotaDisplayMode,
 ): string {
 	if (d.accounts.length > 1) {
 		return `${d.name} · ${t("quotaSignedIn", { count: d.accounts.length })}`;
@@ -226,19 +226,11 @@ export function compactSegment(
 		return `${d.name} · ${quotaUnavailableText(account.usage, account.loadFailed === true, t) ?? t("usageNoVisibleModels")}`;
 	}
 	if (d.provider === "antigravity") {
-		const matching =
-			model === undefined
-				? []
-				: windows.filter((w) => antigravityQuotaApplies(w.scope, model));
+		const matching = windows.filter((w) =>
+			antigravityQuotaApplies(w.scope, model),
+		);
 		if (matching.length === 0) {
-			return `${d.name} · ${t(
-				model === undefined
-					? "usageBadgeModelCount"
-					: "usageBadgeModelUnavailable",
-				{
-					count: new Set(windows.map((w) => w.scope).filter(Boolean)).size,
-				},
-			)}`;
+			return `${d.name} · ${t("usageBadgeModelUnavailable")}`;
 		}
 		return `${d.name} · ${compactPercentages(matching, t, mode)}`;
 	}

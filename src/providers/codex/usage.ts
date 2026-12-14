@@ -30,7 +30,7 @@ function parseResetDate(value: unknown): number | undefined {
  */
 export async function fetchCodexResetCredits(
 	session: CodexSession,
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<NonNullable<ProviderUsage["resetCredits"]>> {
 	const response = await proxiedFetch(CODEX_RESET_CREDITS_URL, {
 		headers: {
@@ -41,7 +41,7 @@ export async function fetchCodexResetCredits(
 			accept: "application/json",
 			...attributionHeaders(),
 		},
-		...(signal === undefined ? {} : { signal }),
+		signal,
 	});
 	if (!response.ok) {
 		throw await oauthEndpointError(response, "codex reset credits");
@@ -90,7 +90,7 @@ export async function consumeCodexResetCredit(
 	session: CodexSession,
 	creditId: string,
 	requestId: string,
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<void> {
 	const response = await proxiedFetch(`${CODEX_RESET_CREDITS_URL}/consume`, {
 		method: "POST",
@@ -104,7 +104,7 @@ export async function consumeCodexResetCredit(
 			...attributionHeaders(),
 		},
 		body: JSON.stringify({ redeem_request_id: requestId, credit_id: creditId }),
-		...(signal === undefined ? {} : { signal }),
+		signal,
 	});
 	if (!response.ok) {
 		throw await oauthEndpointError(response, "codex consume reset");
@@ -197,7 +197,7 @@ function codexCreditBalanceString(value: unknown): string | undefined {
  * @param value - 使用量レスポンスのクレジット欄
  * @returns 解釈したクレジット残高（形式が不正なら undefined）
  */
-export function codexCreditBalance(value: unknown): CreditBalance | undefined {
+function codexCreditBalance(value: unknown): CreditBalance | undefined {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		return undefined;
 	}
@@ -286,7 +286,7 @@ function codexUsageWindow(
  */
 export async function fetchCodexUsage(
 	session: CodexSession,
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<ProviderUsage> {
 	const response = await proxiedFetch(CODEX_USAGE_URL, {
 		headers: {
@@ -296,7 +296,7 @@ export async function fetchCodexUsage(
 			accept: "application/json",
 			...attributionHeaders(),
 		},
-		...(signal === undefined ? {} : { signal }),
+		signal,
 	});
 	if (!response.ok) {
 		throw await oauthEndpointError(response, "codex usage");

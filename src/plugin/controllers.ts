@@ -188,7 +188,7 @@ export function createModelDefaultsController(
 ): ModelDefaultsController {
 	const { ctx, handles } = runtime;
 	return {
-		async catalog(force = false): Promise<ModelDefaultsCatalog[]> {
+		async catalog(force: boolean): Promise<ModelDefaultsCatalog[]> {
 			if (force) {
 				invalidateModelCatalogs(runtime);
 			}

@@ -86,7 +86,7 @@ export interface AntigravityRuntimeConfig {
  * @returns 解決済みの OAuth クライアント設定
  */
 export function resolveAntigravityOAuthConfig(
-	config?: Partial<AntigravityOAuthConfig>,
+	config: Partial<AntigravityOAuthConfig> | undefined,
 ): AntigravityOAuthConfig {
 	const configuredId = config?.clientId?.trim();
 	const configuredSecret = config?.clientSecret?.trim();

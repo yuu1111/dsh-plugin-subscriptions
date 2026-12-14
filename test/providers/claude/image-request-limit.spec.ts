@@ -7,24 +7,19 @@ import { MessageId, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import type { CompatibleMessage } from "../../../src/core/compat.js";
 import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
-import {
-	CLAUDE_IMAGE_LIMIT,
-	CLAUDE_REQUEST_IMAGE_BUDGET,
-} from "../../../src/providers/claude/request.js";
 import type {
 	HostPathMapper,
-	ImageRequestLimit,
 	TranslatableMessage,
 } from "../../../src/translate/resolved.js";
 import {
+	resolveClaudeImages,
 	resolveImages,
-	resolveImagesWithOffloadCount,
 } from "../../../src/translate/resolved.js";
 import { fixtureAccounts } from "../../support/accounts.js";
 import { adapterDefaults } from "../../support/adapter.js";
 import { requestBody } from "../../support/request-info.js";
 
-const LIMIT = { maxEdge: 2000, maxBytes: 3_750_000 };
+const MiB = 1024 * 1024;
 const WIDE = {
 	attachmentId: "wide",
 	mediaType: "image/png",
@@ -66,7 +61,11 @@ void test("offloaded request images remain text without reading attachments or r
 	];
 	const { attachments, calls } = store();
 	for (const backend of [attachments, undefined]) {
-		const result = await resolveImages(messages, backend);
+		const result = await resolveImages(
+			messages,
+			backend,
+			new AbortController().signal,
+		);
 		assert.equal(
 			result[0]?.content.some((block) => block.type === "image"),
 			false,
@@ -106,7 +105,11 @@ void test("legacy nested tool images honor offload while retained occurrences st
 		},
 	];
 	const { attachments, calls } = store();
-	const result = await resolveImages(messages, attachments);
+	const result = await resolveImages(
+		messages,
+		attachments,
+		new AbortController().signal,
+	);
 	assert.deepEqual(calls, ["stored:small"]);
 	const block = result[0]?.content[0];
 	assert.equal(block?.type, "tool-result");
@@ -179,27 +182,25 @@ function store(
 const wideTarget = {
 	width: 2000,
 	height: 949,
-	maxBytes: 3_750_000,
+	maxBytes: 1_000_000,
 	maxImageBytes: 3_750_000,
-	imageTargetBytes: 3_750_000,
+	imageTargetBytes: 1_000_000,
 };
 
-async function projections(limit: ImageRequestLimit, ...refs: object[]) {
+async function projections(...refs: object[]) {
 	const { attachments, calls, targets } = store();
-	await resolveImagesWithOffloadCount(
+	await resolveClaudeImages(
 		withImages(...refs),
 		attachments,
+		new AbortController().signal,
 		undefined,
-		limit,
-		undefined,
-		CLAUDE_REQUEST_IMAGE_BUDGET,
 	);
 	return { calls, targets };
 }
 
 void test("image request targets fit the long edge and carry both host projection shapes", async () => {
 	const exact = { ...SMALL, attachmentId: "exact", width: 2000, height: 2000 };
-	const { calls, targets } = await projections(LIMIT, WIDE, TALL, exact, SMALL);
+	const { calls, targets } = await projections(WIDE, TALL, exact, SMALL);
 	assert.deepEqual(calls, [
 		"request:wide",
 		"request:tall",
@@ -213,16 +214,10 @@ void test("image request targets fit the long edge and carry both host projectio
 });
 
 void test("a soft byte target re-encodes heavy images at their own size and caps every target", async () => {
-	const heavy = { ...SMALL, attachmentId: "heavy", bytes: 3_000_000 };
+	const heavy = { ...SMALL, attachmentId: "heavy", bytes: 1_000_001 };
 	const exact = { ...SMALL, attachmentId: "exact", bytes: 1_000_000 };
 	const { bytes: _bytes, ...unknownSize } = SMALL;
-	const soft = await projections(
-		{ ...LIMIT, softBytes: 1_000_000 },
-		heavy,
-		exact,
-		unknownSize,
-		WIDE,
-	);
+	const soft = await projections(heavy, exact, unknownSize, WIDE);
 	assert.deepEqual(soft.calls, [
 		"request:heavy",
 		"stored:exact",
@@ -238,39 +233,19 @@ void test("a soft byte target re-encodes heavy images at their own size and caps
 		{ width: 800, height: 600, ...budget },
 		{ ...wideTarget, ...budget },
 	]);
-	assert.deepEqual(
-		(await projections(LIMIT, heavy)).calls,
-		["stored:heavy"],
-		"no soft target keeps the edge-only rule",
-	);
-	const capped = await projections(
-		{ ...LIMIT, softBytes: 5_000_000 },
-		heavy,
-		{ ...SMALL, bytes: 4_000_000 },
-		WIDE,
-	);
-	assert.deepEqual(capped.calls, [
-		"stored:heavy",
-		"request:small",
-		"request:wide",
-	]);
-	assert.deepEqual(capped.targets, [
-		{ ...wideTarget, width: 800, height: 600 },
-		wideTarget,
-	]);
+	const oversized = await projections({ ...SMALL, bytes: 4_000_000 });
+	assert.deepEqual(oversized.calls, ["request:small"]);
+	assert.deepEqual(oversized.targets, [{ width: 800, height: 600, ...budget }]);
 });
 
 void test("Claude re-encodes lossless screenshots over 1MB within the edge limit", async () => {
-	assert.equal(CLAUDE_IMAGE_LIMIT.softBytes, 1_000_000);
 	const { attachments, calls, targets } = store();
 	const heavy = { ...SMALL, attachmentId: "heavy", bytes: 3_000_000 };
-	const { offloadImages } = await resolveImagesWithOffloadCount(
+	const { offloadImages } = await resolveClaudeImages(
 		withImages(heavy, SMALL),
 		attachments,
+		new AbortController().signal,
 		undefined,
-		CLAUDE_IMAGE_LIMIT,
-		undefined,
-		CLAUDE_REQUEST_IMAGE_BUDGET,
 	);
 	assert.equal(offloadImages, 0);
 	assert.deepEqual(calls, ["request:heavy", "stored:small"]);
@@ -279,7 +254,7 @@ void test("Claude re-encodes lossless screenshots over 1MB within the edge limit
 			width: 800,
 			height: 600,
 			maxBytes: 1_000_000,
-			maxImageBytes: CLAUDE_IMAGE_LIMIT.maxBytes,
+			maxImageBytes: 3_750_000,
 			imageTargetBytes: 1_000_000,
 		},
 	]);
@@ -299,13 +274,11 @@ void test("offloaded images name a read-only copy when the filesystem maps the h
 		backend: AttachmentStore,
 		mapHostPath?: HostPathMapper,
 	) => {
-		const result = await resolveImagesWithOffloadCount(
+		const result = await resolveClaudeImages(
 			messages,
 			backend,
-			undefined,
-			CLAUDE_IMAGE_LIMIT,
+			new AbortController().signal,
 			mapHostPath,
-			CLAUDE_REQUEST_IMAGE_BUDGET,
 		);
 		assert.equal(result.offloadImages, 0);
 		const block = result.messages[0]?.content[0];
@@ -346,18 +319,43 @@ void test("offloaded images name a read-only copy when the filesystem maps the h
 	);
 });
 
+void test("Claude does not retry a cancelled projection with the stored image", async () => {
+	const controller = new AbortController();
+	const cancelled = new Error("cancelled");
+	const backend = {
+		async readImageRequest(
+			_ref: unknown,
+			_target: unknown,
+			signal: AbortSignal,
+		) {
+			controller.abort(cancelled);
+			signal.throwIfAborted();
+		},
+		async readImage() {
+			assert.fail("cancelled projection must not fall back");
+		},
+	};
+	await assert.rejects(
+		resolveClaudeImages(
+			withImages(WIDE),
+			backend as never,
+			controller.signal,
+			undefined,
+		),
+		(error) => error === cancelled,
+	);
+});
+
 void test("a limited route sends oversized images downscaled and leaves the rest as stored", async () => {
 	const { attachments, calls, targets } = store();
 	const {
 		messages: [message],
 		offloadImages,
-	} = await resolveImagesWithOffloadCount(
+	} = await resolveClaudeImages(
 		withImages(WIDE, SMALL),
 		attachments,
+		new AbortController().signal,
 		undefined,
-		LIMIT,
-		undefined,
-		CLAUDE_REQUEST_IMAGE_BUDGET,
 	);
 	assert.equal(offloadImages, 0);
 	assert.ok(message);
@@ -381,19 +379,21 @@ void test("a limited route sends oversized images downscaled and leaves the rest
 
 void test("without a limit, or on a host that cannot project, images are sent as stored", async () => {
 	const unlimited = store();
-	await resolveImages(withImages(WIDE), unlimited.attachments);
+	await resolveImages(
+		withImages(WIDE),
+		unlimited.attachments,
+		new AbortController().signal,
+	);
 	assert.deepEqual(unlimited.calls, ["stored:wide"]);
 	const unsupported = store({ projection: "unsupported" });
 	const {
 		messages: [message],
 		offloadImages,
-	} = await resolveImagesWithOffloadCount(
+	} = await resolveClaudeImages(
 		withImages(WIDE),
 		unsupported.attachments,
+		new AbortController().signal,
 		undefined,
-		LIMIT,
-		undefined,
-		CLAUDE_REQUEST_IMAGE_BUDGET,
 	);
 	assert.equal(offloadImages, 0);
 	assert.deepEqual(unsupported.calls, ["stored:wide"]);
@@ -450,7 +450,10 @@ async function claudeTurn(
 			messages,
 			maxTokens: 1_000,
 		};
-		for await (const _chunk of claudeAdapter(attachments).stream(options)) {
+		for await (const _chunk of claudeAdapter(attachments).streamAccount(
+			options,
+			"acct",
+		)) {
 			/* drain */
 		}
 		return { error: undefined, fetches };
@@ -504,40 +507,45 @@ function resolvedImages(...lengths: number[]): TranslatableMessage[] {
 }
 
 async function offloadCount(messages: TranslatableMessage[]) {
-	const result = await resolveImagesWithOffloadCount(
+	const result = await resolveClaudeImages(
 		messages,
 		undefined,
+		new AbortController().signal,
 		undefined,
-		CLAUDE_IMAGE_LIMIT,
-		undefined,
-		100,
 	);
 	return result.offloadImages;
 }
 
-void test("a request within the image budget needs no offload", async () => {
-	assert.equal(await offloadCount(resolvedImages(40, 60)), 0);
+void test("Claude offloads only above the 20 MiB base64 budget", async () => {
+	assert.equal(await offloadCount(resolvedImages(8 * MiB, 12 * MiB)), 0);
+	assert.equal(await offloadCount(resolvedImages(8 * MiB, 12 * MiB + 4)), 1);
 });
 
 void test("the oldest images are offloaded until the rest fit the budget", async () => {
-	assert.equal(await offloadCount(resolvedImages(50, 30, 40, 20)), 1);
-	assert.equal(await offloadCount(resolvedImages(10, 10, 90, 20)), 3);
+	assert.equal(
+		await offloadCount(resolvedImages(10 * MiB, 6 * MiB, 8 * MiB, 4 * MiB)),
+		1,
+	);
+	assert.equal(
+		await offloadCount(resolvedImages(2 * MiB, 2 * MiB, 18 * MiB, 4 * MiB)),
+		3,
+	);
 });
 
 void test("tool-result images count toward the budget and assistant images do not", async () => {
 	const messages: TranslatableMessage[] = [
-		{ role: "assistant", content: firstResolvedContent(500) },
+		{ role: "assistant", content: firstResolvedContent(24 * MiB) },
 		{
 			role: "user",
 			content: [
 				{
 					type: "tool-result",
 					toolCallId: ToolCallId("call"),
-					content: firstResolvedContent(80),
+					content: firstResolvedContent(16 * MiB),
 				},
 			],
 		},
-		...resolvedImages(80),
+		...resolvedImages(16 * MiB),
 	];
 	assert.equal(await offloadCount(messages), 1);
 });
@@ -563,7 +571,7 @@ void test("Claude asks the host to offload the oldest images instead of sending 
 	const base64 = Math.ceil(raw / 3) * 4;
 	assert.equal(
 		failure.failure?.offloadImages,
-		7 - Math.floor(CLAUDE_REQUEST_IMAGE_BUDGET / base64),
+		7 - Math.floor((20 * MiB) / base64),
 	);
 });
 
@@ -599,7 +607,7 @@ void test("Claude passes the host-path mapper to offloaded image placeholders", 
 			for await (const _chunk of claudeAdapter(
 				attachments,
 				(hostPath) => `/work/${hostPath}`,
-			).stream(options)) {
+			).streamAccount(options, "acct")) {
 				/* drain */
 			}
 		});

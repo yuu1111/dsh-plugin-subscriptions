@@ -168,6 +168,11 @@ const tokens = new AccountTokenManager({
 	onAccountRemoved: noop,
 });
 
+const account = await tokens.defaultAccount();
+if (account === undefined) {
+	throw new Error("No GitHub Copilot account is signed in");
+}
+
 const disk =
 	process.env.PROBE_LIVE_MODELS === "1"
 		? undefined
@@ -180,7 +185,7 @@ if (disk !== undefined && disk.models.length > 0) {
 	models = disk.models;
 	modelsSource = `durable catalog (${models.length} models, discovered ${new Date(disk.at).toISOString()})`;
 } else {
-	models = await fetchCopilotModels(await tokens.session());
+	models = await fetchCopilotModels(await tokens.session(account), undefined);
 	modelsSource = "live GET /models";
 }
 const effortsOf = (entry) =>
@@ -258,7 +263,7 @@ async function generate(options) {
 	const blocks = [];
 	let finish;
 	try {
-		for await (const chunk of adapter.stream(options)) {
+		for await (const chunk of adapter.streamAccount(options, account)) {
 			if (chunk.type === "block-end") {
 				blocks.push(chunk.block);
 			}

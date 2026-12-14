@@ -183,7 +183,7 @@ function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
  */
 export function toChatMessages(
 	messages: readonly TranslatableMessage[],
-	system?: string,
+	system: string | undefined,
 ): Record<string, unknown>[] {
 	const out: ChatMessage[] = [];
 	const systemTexts: string[] = [];

@@ -24,11 +24,11 @@ void test("matches render rows, including the single-match and all-match cases",
 });
 
 void test("saved visibility and display names are rows too, so they are never swallowed", () => {
-	assert.deepEqual(savedModelIds(["a"], { b: "Bee" }), ["a", "b"]);
-	assert.deepEqual(savedModelIds(["a", "a"], undefined), ["a"]);
-	assert.deepEqual(savedModelIds(undefined, undefined), []);
+	assert.deepEqual(savedModelIds(["a"], { b: "Bee" }, undefined), ["a", "b"]);
+	assert.deepEqual(savedModelIds(["a", "a"], undefined, undefined), ["a"]);
+	assert.deepEqual(savedModelIds(undefined, undefined, undefined), []);
 	const discovered: string[] = [];
-	const saved = savedModelIds(["saved-model"], undefined);
+	const saved = savedModelIds(["saved-model"], undefined, undefined);
 	assert.equal(
 		modelEditorState({
 			discovered: discovered.length,

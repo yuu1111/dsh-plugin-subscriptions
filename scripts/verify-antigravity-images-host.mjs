@@ -7,11 +7,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { AntigravityAdapter } from "../src/providers/antigravity/adapter.js";
-import {
-	parseAntigravityResponse,
-	streamAntigravity,
-} from "../src/translate/antigravity/stream.js";
-import { toAntigravityContents } from "../src/translate/antigravity/translate.js";
+import { streamAntigravity } from "../src/translate/antigravity/stream.js";
+import { toAntigravityRequest } from "../src/translate/antigravity/translate.js";
 import { resolveImages } from "../src/translate/resolved.js";
 import { adapterDefaults } from "../test/support/adapter.ts";
 
@@ -49,6 +46,15 @@ const frame = (parts, finishReason = "STOP") => ({
 		usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3 },
 	},
 });
+const signal = new AbortController().signal;
+const sseResponse = (event) =>
+	new Response(`data: ${JSON.stringify(event)}\n\n`, {
+		headers: { "content-type": "text/event-stream" },
+	});
+const readFrame = (event, store) =>
+	Array.fromAsync(
+		streamAntigravity(sseResponse(event).body, () => undefined, store, signal),
+	);
 const report = {
 	versions,
 	cases: [],
@@ -72,84 +78,75 @@ try {
 			},
 			thoughtSignature: "image-signature",
 		};
-		for (const transport of ["SSE", "JSON"]) {
-			for (const mixed of [false, true]) {
-				const store = new LocalAttachmentStore(new Context(), {
-					dshHome: home,
-				});
-				const parts = mixed
-					? [
-							{ text: "before" },
-							part,
-							{ text: "after", thoughtSignature: "after-signature" },
-						]
-					: [part];
-				const event = frame(parts);
-				const chunks =
-					transport === "JSON"
-						? await parseAntigravityResponse(event, store)
-						: await Array.fromAsync(
-								streamAntigravity(
-									new Response(`data: ${JSON.stringify(event)}\n\n`).body,
-									() => undefined,
-									store,
-								),
-							);
-				const accumulator = new AssistantStreamAccumulator();
-				for (const [i, chunk] of chunks.entries()) {
-					accumulator.push({ time: i, chunk });
-				}
-				const log = join(home, "stream.json");
-				await writeFile(log, JSON.stringify(accumulator.snapshot()));
-				const assembled = new BlockAssembler();
-				for (const { chunk } of expandAssistantStream(
-					JSON.parse(await readFile(log, "utf8")),
-				)) {
-					assembled.push(chunk);
-				}
-				assert.equal(assembled.finish.kind, "stop");
-				const message = assembled.message({
-					provider: "antigravity",
-					model,
-					replayState: assembled.replayState,
-				});
-				const saved = join(home, "message.json");
-				await writeFile(saved, JSON.stringify(message));
-				const restored = JSON.parse(await readFile(saved, "utf8"));
-				const reopened = new LocalAttachmentStore(new Context(), {
-					dshHome: home,
-				});
-				const image = restored.content.find((block) => block.type === "image");
-				const stored = await reopened.readImage(image.attachment);
-				assert.equal((await sharp(stored.data).metadata()).width, 3);
-				assert.equal((await sharp(stored.data).metadata()).height, 2);
-				const replay = toAntigravityContents(
-					await resolveImages([restored], reopened),
-					model,
-				)[0].parts;
-				assert.deepEqual(
-					replay.map((p) => p.text ?? "image"),
-					parts.map((p) => p.text ?? "image"),
-				);
-				assert.deepEqual(
-					replay.map((p) => p.thoughtSignature),
-					parts.map((p) => p.thoughtSignature),
-				);
-				assert.equal(
-					replay.find((p) => p.inlineData).inlineData.data,
-					Buffer.from(stored.data).toString("base64"),
-				);
-				assert.ok(!JSON.stringify(restored).includes(data.toString("base64")));
-				lastImage = image;
-				lastData = stored.data;
-				report.cases.push(
-					`${format}/${transport}/${mixed ? "mixed" : "image-only"}: persisted, reopened, assembled and replayed`,
-				);
+		for (const mixed of [false, true]) {
+			const store = new LocalAttachmentStore(new Context(), {
+				dshHome: home,
+			});
+			const parts = mixed
+				? [
+						{ text: "before" },
+						part,
+						{ text: "after", thoughtSignature: "after-signature" },
+					]
+				: [part];
+			const chunks = await readFrame(frame(parts), store);
+			const accumulator = new AssistantStreamAccumulator();
+			for (const [i, chunk] of chunks.entries()) {
+				accumulator.push({ time: i, chunk });
 			}
+			const log = join(home, "stream.json");
+			await writeFile(log, JSON.stringify(accumulator.snapshot()));
+			const assembled = new BlockAssembler();
+			for (const { chunk } of expandAssistantStream(
+				JSON.parse(await readFile(log, "utf8")),
+			)) {
+				assembled.push(chunk);
+			}
+			assert.equal(assembled.finish.kind, "stop");
+			const message = assembled.message({
+				provider: "antigravity",
+				model,
+				replayState: assembled.replayState,
+			});
+			const saved = join(home, "message.json");
+			await writeFile(saved, JSON.stringify(message));
+			const restored = JSON.parse(await readFile(saved, "utf8"));
+			const reopened = new LocalAttachmentStore(new Context(), {
+				dshHome: home,
+			});
+			const image = restored.content.find((block) => block.type === "image");
+			const stored = await reopened.readImage(image.attachment);
+			assert.equal((await sharp(stored.data).metadata()).width, 3);
+			assert.equal((await sharp(stored.data).metadata()).height, 2);
+			const replay = toAntigravityRequest(
+				{ provider: "antigravity", model, messages: [restored] },
+				await resolveImages([restored], reopened, signal),
+				"project",
+				model,
+				undefined,
+			).request.contents[0].parts;
+			assert.deepEqual(
+				replay.map((p) => p.text ?? "image"),
+				parts.map((p) => p.text ?? "image"),
+			);
+			assert.deepEqual(
+				replay.map((p) => p.thoughtSignature),
+				parts.map((p) => p.thoughtSignature),
+			);
+			assert.equal(
+				replay.find((p) => p.inlineData).inlineData.data,
+				Buffer.from(stored.data).toString("base64"),
+			);
+			assert.ok(!JSON.stringify(restored).includes(data.toString("base64")));
+			lastImage = image;
+			lastData = stored.data;
+			report.cases.push(
+				`${format}/SSE/${mixed ? "mixed" : "image-only"}: persisted, reopened, assembled and replayed`,
+			);
 		}
 		const store = new LocalAttachmentStore(new Context(), { dshHome: home });
 		await assert.rejects(
-			parseAntigravityResponse(
+			readFrame(
 				frame([
 					{
 						inlineData: {
@@ -163,7 +160,7 @@ try {
 			{ code: "IMAGE_OUTPUT_STORAGE" },
 		);
 		await assert.rejects(
-			parseAntigravityResponse(
+			readFrame(
 				frame([
 					{
 						inlineData: {
@@ -195,96 +192,88 @@ try {
 		},
 		thoughtSignature: "final-image-signature",
 	};
-	for (const transport of ["SSE", "JSON"]) {
-		for (const final of [false, true]) {
-			let activeStore = new LocalAttachmentStore(new Context(), {
+	for (const final of [false, true]) {
+		let activeStore = new LocalAttachmentStore(new Context(), {
+			dshHome: home,
+		});
+		const event = frame([sketch, ...(final ? [finalImage] : [])]);
+		let requestContents;
+		const fixtureFetch = async (url, init) => {
+			assert.equal(new URL(url).origin, "https://fixture.invalid");
+			requestContents = JSON.parse(init.body).request.contents;
+			return sseResponse(event);
+		};
+		const adapter = new AntigravityAdapter({
+			...adapterDefaults,
+			models: [{ id: model }],
+			discovery: false,
+			streamIdleTimeoutMs: 5000,
+			tokens: {
+				session: async (account) => {
+					assert.equal(account, "fixture");
+					return { accessToken: "fixture", projectId: "fixture" };
+				},
+			},
+			runtime: { baseURL: "https://fixture.invalid", onboard: false },
+			resolveAttachments: () => activeStore,
+		});
+		const run = async (messages) => {
+			const originalFetch = globalThis.fetch;
+			try {
+				globalThis.fetch = fixtureFetch;
+				const options = { provider: "antigravity", model, messages };
+				return await Array.fromAsync(adapter.streamAccount(options, "fixture"));
+			} finally {
+				globalThis.fetch = originalFetch;
+			}
+		};
+		const chunks = await run([]);
+		const acc = new AssistantStreamAccumulator();
+		for (const [time, chunk] of chunks.entries()) {
+			acc.push({ time, chunk });
+		}
+		const assembled = new BlockAssembler();
+		for (const { chunk } of expandAssistantStream(
+			JSON.parse(JSON.stringify(acc.snapshot())),
+		)) {
+			assembled.push(chunk);
+		}
+		assert.equal(
+			assembled.blocks().filter((b) => b.type === "image").length,
+			Number(final),
+		);
+		if (final) {
+			assert.equal(assembled.finish.kind, "stop");
+			const file = join(home, "thought-message.json");
+			await writeFile(
+				file,
+				JSON.stringify(
+					assembled.message({
+						provider: "antigravity",
+						model,
+						replayState: assembled.replayState,
+					}),
+				),
+			);
+			const message = JSON.parse(await readFile(file, "utf8"));
+			const reopened = new LocalAttachmentStore(new Context(), {
 				dshHome: home,
 			});
-			const event = frame([sketch, ...(final ? [finalImage] : [])]);
-			let requestContents;
-			const fixtureFetch = async (url, init) => {
-				assert.equal(new URL(url).origin, "https://fixture.invalid");
-				requestContents = JSON.parse(init.body).request.contents;
-				return new URL(url).pathname.includes("streamGenerateContent")
-					? new Response(`data: ${JSON.stringify(event)}\n\n`, {
-							headers: { "content-type": "text/event-stream" },
-						})
-					: Response.json(event);
-			};
-			const adapter = new AntigravityAdapter({
-				...adapterDefaults,
-				models: [{ id: model }],
-				discovery: false,
-				streamIdleTimeoutMs: 5000,
-				tokens: {
-					session: async () => ({
-						accessToken: "fixture",
-						projectId: "fixture",
-					}),
-				},
-				runtime: { baseURL: "https://fixture.invalid", onboard: false },
-				resolveAttachments: () => activeStore,
-			});
-			const run = async (messages) => {
-				const originalFetch = globalThis.fetch;
-				try {
-					globalThis.fetch = fixtureFetch;
-					const options = { provider: "antigravity", model, messages };
-					return transport === "JSON"
-						? await adapter.generate(options)
-						: await Array.fromAsync(adapter.stream(options));
-				} finally {
-					globalThis.fetch = originalFetch;
-				}
-			};
-			const chunks = await run([]);
-			const acc = new AssistantStreamAccumulator();
-			for (const [time, chunk] of chunks.entries()) {
-				acc.push({ time, chunk });
-			}
-			const assembled = new BlockAssembler();
-			for (const { chunk } of expandAssistantStream(
-				JSON.parse(JSON.stringify(acc.snapshot())),
-			)) {
-				assembled.push(chunk);
-			}
-			assert.equal(
-				assembled.blocks().filter((b) => b.type === "image").length,
-				Number(final),
+			activeStore = reopened;
+			await run([message]);
+			assert.deepEqual(
+				requestContents.find((content) => content.role === "model").parts,
+				[finalImage],
 			);
-			if (final) {
-				assert.equal(assembled.finish.kind, "stop");
-				const file = join(home, "thought-message.json");
-				await writeFile(
-					file,
-					JSON.stringify(
-						assembled.message({
-							provider: "antigravity",
-							model,
-							replayState: assembled.replayState,
-						}),
-					),
-				);
-				const message = JSON.parse(await readFile(file, "utf8"));
-				const reopened = new LocalAttachmentStore(new Context(), {
-					dshHome: home,
-				});
-				activeStore = reopened;
-				await run([message]);
-				assert.deepEqual(
-					requestContents.find((content) => content.role === "model").parts,
-					[finalImage],
-				);
-				lastImage = message.content.find((block) => block.type === "image");
-				lastData = (await reopened.readImage(lastImage.attachment)).data;
-			} else {
-				assert.equal(assembled.finish.kind, "error");
-				assert.equal(assembled.finish.failure.code, "EMPTY_RESPONSE");
-			}
-			report.cases.push(
-				`${transport}/thought image + final=${final}: ${Number(final)} visible image(s), ${assembled.finish.kind}`,
-			);
+			lastImage = message.content.find((block) => block.type === "image");
+			lastData = (await reopened.readImage(lastImage.attachment)).data;
+		} else {
+			assert.equal(assembled.finish.kind, "error");
+			assert.equal(assembled.finish.failure.code, "EMPTY_RESPONSE");
 		}
+		report.cases.push(
+			`SSE/thought image + final=${final}: ${Number(final)} visible image(s), ${assembled.finish.kind}`,
+		);
 	}
 	const large = await sharp(randomBytes(768 * 512 * 3), {
 		raw: { width: 768, height: 512, channels: 3 },
@@ -298,14 +287,14 @@ try {
 	const largeEvent = frame([
 		{ inlineData: { mimeType: "image/png", data: large.toString("base64") } },
 	]);
-	const largeChunks = await parseAntigravityResponse(
+	const largeChunks = await readFrame(
 		largeEvent,
 		new LocalAttachmentStore(new Context(), { dshHome: home }),
 	);
 	assert.equal(largeChunks.at(-1).reason.kind, "stop");
 	for (const limit of [{ maxImagePixels: 5 }, { maxImageDimension: 2 }]) {
 		await assert.rejects(
-			parseAntigravityResponse(
+			readFrame(
 				largeEvent,
 				new LocalAttachmentStore(new Context(), { dshHome: home, ...limit }),
 			),

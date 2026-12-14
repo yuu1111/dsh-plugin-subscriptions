@@ -159,7 +159,7 @@ function appendMessageItems(
  */
 export function toResponsesInput(
 	messages: readonly TranslatableMessage[],
-	system?: string,
+	system: string | undefined,
 	reasoningFor?: (callId: string) => readonly ReasoningReplayItem[] | undefined,
 ): ResponsesRequestInput {
 	const input: Record<string, unknown>[] = [];

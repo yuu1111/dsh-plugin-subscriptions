@@ -111,25 +111,25 @@ export function createSpeedLoader(
 export function createSpeedSetter(
 	connection: Pick<ConnectionHandle, "rpc">,
 	sessionId: string,
-	models?: () => ModelDirectoriesLike | undefined,
+	models: () => ModelDirectoriesLike | undefined,
 ): SpeedSelectInjected["setSpeed"] {
 	return async (tier, displayedModel) => {
 		try {
-			const directories = models?.();
+			const directories = models();
 			const current =
 				directories === undefined
 					? null
 					: (await directories.directoryFor(sessionId).load()).current;
-			if (models !== undefined && current?.provider !== "codex") {
+			if (current?.provider !== "codex") {
 				return false;
 			}
-			if (displayedModel !== undefined && current?.model !== displayedModel) {
+			if (displayedModel !== undefined && current.model !== displayedModel) {
 				return false;
 			}
 			await callSubscriptionsAuth(connection.rpc, "setSpeed", {
 				sessionId,
 				tier,
-				...(current?.provider === "codex" ? { model: current.model } : {}),
+				model: current.model,
 			});
 			return true;
 		} catch {

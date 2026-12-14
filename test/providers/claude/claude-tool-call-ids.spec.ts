@@ -94,7 +94,16 @@ function options(): GenerateOptions {
  * この会話履歴を Claude（サブスクリプション）に送るリクエストと、思考ブロックの対応情報
  */
 function claude(messages: readonly TranslatableMessage[]) {
-	return claudeRequest(options(), messages, 32_000, ADAPTIVE);
+	return claudeRequest(
+		options(),
+		messages,
+		32_000,
+		ADAPTIVE,
+		undefined,
+		"5m",
+		true,
+		[],
+	);
 }
 
 function wire(body: Record<string, unknown>): AnthropicMessage[] {
@@ -321,7 +330,11 @@ void test("every tool-result history format answers its normalized tool_use", as
 		toolMessage(ids[4], "fifth"),
 		user("summarize"),
 	];
-	const resolved = await resolveImages(history, undefined);
+	const resolved = await resolveImages(
+		history,
+		undefined,
+		new AbortController().signal,
+	);
 	const messages = withoutCacheMarks(wire(claude(resolved).body));
 	assertAccepted(messages);
 	assertPaired(messages);

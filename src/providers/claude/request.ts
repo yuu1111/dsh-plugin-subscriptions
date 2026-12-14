@@ -1,5 +1,8 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
-import type { PromptCacheTtl } from "../../translate/anthropic/cache.js";
+import {
+	DEFAULT_PROMPT_CACHE_TTL,
+	type PromptCacheTtl,
+} from "../../translate/anthropic/cache.js";
 import { requestBaseDigest } from "../../translate/anthropic/digest.js";
 import {
 	assembleAnthropicMessages,
@@ -11,34 +14,7 @@ import {
 	toAnthropicToolsDeferred,
 } from "../../translate/anthropic/tools.js";
 import type { ThinkingBinding } from "../../translate/anthropic/types.js";
-import type {
-	ImageRequestLimit,
-	TranslatableMessage,
-} from "../../translate/resolved.js";
-
-/**
- * 多数の画像を含むリクエストでは、1 辺でも 2000px を超える画像があると Anthropic が拒否する
- * 以降のターンでも履歴を送るため、上限を超えるスクリーンショットが 1 枚あるだけで
- * そのセッションを使い続けられなくなる（#110）
- *
- * 画像はこの上限内で送り、エンコードした画像を 3.75MB に抑えることで、画像ごとの base64 上限である 5MB を超えないようにする
- * 1MB を超える画像は寸法を変えずに再エンコードする
- *
- * そうしないと、2〜4MB の可逆圧縮のスクリーンショットは、下記の画像用の容量枠に 5〜6 枚しか収まらず、古い画像からテキスト化することになる
- */
-export const CLAUDE_IMAGE_LIMIT: ImageRequestLimit = {
-	maxEdge: 2000,
-	maxBytes: 3_750_000,
-	softBytes: 1_000_000,
-};
-
-/**
- * Claude のリクエストに埋め込める画像データの上限（base64 エンコード後のバイト数）
- * ターンごとに履歴を送るため、スクリーンショットが増えて API の本文上限 32MB を超えると、以降のターンも履歴の圧縮も HTTP 413 `request_too_large` で失敗する
- * 上限を超えた場合は、ホストが古い画像からテキストに置き換えて再試行する
- * 残りの 12MB はプロンプト、ツール、テキスト用に確保する
- */
-export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
+import type { TranslatableMessage } from "../../translate/resolved.js";
 
 /**
  * 再送した thinking ブロックのプレフィックスが一致しない場合の処理を指定し、破棄された全ブロックを `input_transformations` で報告させるベータ機能
@@ -143,17 +119,18 @@ export function claudeRequest(
 	options: GenerateOptions<string>,
 	messages: readonly TranslatableMessage[],
 	maxTokens: number,
-	thinking?: Record<string, unknown>,
-	effort?: string,
-	cacheTtl?: PromptCacheTtl,
-	replayThinking = true,
-	deferToolPatterns: readonly string[] = [],
+	thinking: Record<string, unknown> | undefined,
+	effort: string | undefined,
+	cacheTtl: PromptCacheTtl,
+	replayThinking: boolean,
+	deferToolPatterns: readonly string[],
 ): {
 	body: Record<string, unknown>;
 	binding: ThinkingBinding;
 	replayedThinking: number;
 } {
-	const ttl = options.purpose === undefined ? cacheTtl : undefined;
+	const ttl =
+		options.purpose === undefined ? cacheTtl : DEFAULT_PROMPT_CACHE_TTL;
 	const system = toAnthropicSystem(options.system, messages, ttl);
 	const tools = buildAnthropicTools(options.tools, deferToolPatterns);
 	const assembled = assembleAnthropicMessages(messages, {

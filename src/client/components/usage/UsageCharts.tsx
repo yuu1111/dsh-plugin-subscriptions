@@ -31,7 +31,7 @@ interface Props {
 	providerBreakdown: readonly DashboardProviderBreakdown[];
 	distributionMode: DistributionMode;
 	onDistributionMode: (mode: DistributionMode) => void;
-	onSelectDate?: (date: string) => void;
+	onSelectDate: (date: string) => void;
 	t: Translate;
 }
 
@@ -41,7 +41,7 @@ function DailyTrendChart({
 	t,
 }: {
 	daily: readonly DashboardDailyBucket[];
-	onSelectDate?: (date: string) => void;
+	onSelectDate: (date: string) => void;
 	t: Translate;
 }) {
 	const [hoveredIdx, setHoveredIdx] = useState<number | undefined>(undefined);
@@ -252,7 +252,7 @@ function DailyTrendChart({
 								padding: 0,
 								border: 0,
 								background: "transparent",
-								cursor: onSelectDate ? "pointer" : "default",
+								cursor: "pointer",
 							}}
 							onMouseEnter={() => setHoveredIdx(index)}
 							onMouseLeave={() =>
@@ -266,7 +266,7 @@ function DailyTrendChart({
 									current === index ? undefined : current,
 								)
 							}
-							onClick={() => onSelectDate?.(day.date)}
+							onClick={() => onSelectDate(day.date)}
 						/>
 					))}
 
@@ -342,11 +342,7 @@ export function UsageCharts({
 }: Props) {
 	return (
 		<div className="dsh-usage-charts-grid">
-			<DailyTrendChart
-				daily={daily}
-				{...(onSelectDate ? { onSelectDate } : {})}
-				t={t}
-			/>
+			<DailyTrendChart daily={daily} onSelectDate={onSelectDate} t={t} />
 			<DistributionChart
 				models={models}
 				providerBreakdown={providerBreakdown}

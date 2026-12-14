@@ -114,7 +114,7 @@ for (const provider of ["codex", "grok"] as const) {
 					},
 				],
 			};
-			await drainStream(adapter.stream(options));
+			await drainStream(adapter.streamAccount(options, "acct"));
 		}
 		assert.equal(calls.length, ids.length);
 		for (const [index, call] of calls.entries()) {

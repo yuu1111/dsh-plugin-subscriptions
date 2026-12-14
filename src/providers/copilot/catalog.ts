@@ -211,7 +211,7 @@ function toDiscoveredCopilotModel(
  */
 export async function fetchCopilotModels(
 	session: CopilotSession,
-	signal?: AbortSignal,
+	signal: AbortSignal | undefined,
 ): Promise<DiscoveredModel[]> {
 	const response = await proxiedFetch(COPILOT_MODELS_URL, {
 		headers: {

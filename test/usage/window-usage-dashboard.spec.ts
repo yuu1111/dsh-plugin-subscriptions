@@ -582,7 +582,7 @@ void test("summarizeStored handles very large entry arrays without call stack ov
 			}),
 		);
 	}
-	const summary = summarizeStored(many, { state: "unavailable" });
+	const summary = summarizeStored(many, { state: "unavailable" }, undefined);
 	assert.equal(summary.accounts, 5);
 	assert.equal(summary.from, START);
 	assert.equal(summary.to, START + 150_000 * 1000);

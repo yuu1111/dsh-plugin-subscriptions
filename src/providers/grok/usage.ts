@@ -123,7 +123,7 @@ function grokUsageWindows(config: unknown): UsageWindow[] {
  */
 export async function fetchGrokUsage(
 	session: GrokSession,
-	signal?: AbortSignal,
+	signal: AbortSignal,
 ): Promise<ProviderUsage> {
 	const response = await proxiedFetch(GROK_BILLING_URL, {
 		headers: {
@@ -132,7 +132,7 @@ export async function fetchGrokUsage(
 			accept: "application/json",
 			...attributionHeaders(),
 		},
-		...(signal === undefined ? {} : { signal }),
+		signal,
 	});
 	if (!response.ok) {
 		throw await oauthEndpointError(response, "grok billing");

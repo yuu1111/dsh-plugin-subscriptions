@@ -49,7 +49,10 @@ void test("explicit Gemini and Claude variants expose one model and only adverti
 	assert.equal(opus.contextWindow, 100000);
 	assert.equal(opus.maxOutputTokens, 8000);
 	assert.equal(selectAntigravityVariant(opus, "low").id, "claude-opus-5-5-low");
-	assert.equal(selectAntigravityVariant(opus).id, "claude-opus-5-5-high");
+	assert.equal(
+		selectAntigravityVariant(opus, undefined).id,
+		"claude-opus-5-5-high",
+	);
 	assert.throws(
 		() => selectAntigravityVariant(opus, "medium"),
 		/does not support/,

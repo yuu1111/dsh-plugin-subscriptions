@@ -21,12 +21,11 @@ import {
 import { PoolUsageTracker } from "../../../src/providers/pool/usage.js";
 import { streamAntigravity } from "../../../src/translate/antigravity/stream.js";
 import type { AntigravityPart } from "../../../src/translate/antigravity/translate.js";
-import { toAntigravityContents } from "../../../src/translate/antigravity/translate.js";
+import { toAntigravityRequest } from "../../../src/translate/antigravity/translate.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
 import { fixtureAccounts } from "../../support/accounts.js";
 import { adapterDefaults } from "../../support/adapter.js";
 import { noop } from "../../support/noop.js";
-import { requestUrl } from "../../support/request-info.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -155,11 +154,7 @@ function assemble(chunks: StreamChunk[]) {
 	return assembler;
 }
 
-function adapter(
-	frames: ReturnType<typeof frame>[],
-	store: Store | undefined,
-	calls: string[] = [],
-) {
+function adapter(body: string, store: Store | undefined, calls: string[] = []) {
 	const tokens = fixtureAccounts<AntigravitySession>(
 		"antigravity",
 		Object.fromEntries(
@@ -174,15 +169,11 @@ function adapter(
 			]),
 		),
 	);
-	globalThis.fetch = async (url, init) => {
+	globalThis.fetch = async (_url, init) => {
 		calls.push(new Headers(init?.headers).get("authorization") ?? "");
-		return requestUrl(url).includes("streamGenerateContent")
-			? new Response(bytes(sse(frames)), {
-					headers: { "content-type": "text/event-stream" },
-				})
-			: new Response(JSON.stringify(frames[0]), {
-					headers: { "content-type": "application/json" },
-				});
+		return new Response(bytes(body), {
+			headers: { "content-type": "text/event-stream" },
+		});
 	};
 	return new AntigravityAdapter({
 		...adapterDefaults,
@@ -194,69 +185,74 @@ function adapter(
 		resolveAttachments: () => store,
 	});
 }
-for (const transport of ["SSE", "JSON"]) {
-	for (const text of [false, true]) {
-		void test(`${transport}: ${text ? "text + image + text" : "image only"} survives adapter and host assembly`, async () => {
-			const store = new Store();
-			const parts = text
-				? [
-						{ text: "before" },
-						IMAGE,
-						{ text: "after", thoughtSignature: "after-signature" },
-					]
-				: [IMAGE];
-			const raw = adapter([frame(parts, "STOP")], store);
-			const chunks =
-				transport === "SSE"
-					? await collect(raw.stream(OPTIONS))
-					: await raw.generate(OPTIONS);
-			const result = assemble(chunks);
-			assert.deepEqual(
-				result.blocks().map((block) => block.type),
-				text ? ["text", "image", "text"] : ["image"],
-			);
-			assert.equal(result.finish.kind, "stop");
-			assert.deepEqual(result.usage, {
-				inputTokens: 8,
-				outputTokens: 7,
-				cacheReadTokens: 2,
-				reasoningTokens: 1,
-			});
-			assert.equal(chunks.at(-2)?.type, "usage");
-			assert.equal(chunks.at(-1)?.type, "finish");
-			assert.equal(chunks.filter((c) => c.type === "finish").length, 1);
-			const saved = JSON.parse(
-				JSON.stringify(
-					result.message({
-						provider: "antigravity",
-						model: OPTIONS.model,
-						replayState: result.replayState,
-					}),
-				),
-			);
-			const resolved = await resolveImages([saved], store);
-			const [replayContent] = toAntigravityContents(resolved, OPTIONS.model);
-			assert.ok(replayContent);
-			assert.deepEqual(replayContent.parts, parts);
-			const image = result.blocks().find((block) => block.type === "image");
-			assert.ok(image?.type === "image");
-			assert.equal(
-				Buffer.from((await store.readImage(image.attachment)).data).toString(
-					"base64",
-				),
-				PNG,
-			);
-			assert.ok(
-				!JSON.stringify(saved).includes(PNG),
-				"history contains references, never raw image bytes",
-			);
-		});
-	}
+
+function run(frames: ReturnType<typeof frame>[], store: Store | undefined) {
+	return collect(adapter(sse(frames), store).streamAccount(OPTIONS, "alice"));
 }
 
-for (const transport of ["SSE", "JSON"]) {
+for (const text of [false, true]) {
+	void test(`${text ? "text + image + text" : "image only"} survives adapter and host assembly`, async (t) => {
+		const store = new Store();
+		const parts = text
+			? [
+					{ text: "before" },
+					IMAGE,
+					{ text: "after", thoughtSignature: "after-signature" },
+				]
+			: [IMAGE];
+		const chunks = await run([frame(parts, "STOP")], store);
+		const result = assemble(chunks);
+		assert.deepEqual(
+			result.blocks().map((block) => block.type),
+			text ? ["text", "image", "text"] : ["image"],
+		);
+		assert.equal(result.finish.kind, "stop");
+		assert.deepEqual(result.usage, {
+			inputTokens: 8,
+			outputTokens: 7,
+			cacheReadTokens: 2,
+			reasoningTokens: 1,
+		});
+		assert.equal(chunks.at(-2)?.type, "usage");
+		assert.equal(chunks.at(-1)?.type, "finish");
+		assert.equal(chunks.filter((c) => c.type === "finish").length, 1);
+		const saved = JSON.parse(
+			JSON.stringify(
+				result.message({
+					provider: "antigravity",
+					model: OPTIONS.model,
+					replayState: result.replayState,
+				}),
+			),
+		);
+		const resolved = await resolveImages([saved], store, t.signal);
+		const [replayContent] = toAntigravityRequest(
+			OPTIONS,
+			resolved,
+			"project",
+			OPTIONS.model,
+			undefined,
+		).request.contents;
+		assert.ok(replayContent);
+		assert.deepEqual(replayContent.parts, parts);
+		const image = result.blocks().find((block) => block.type === "image");
+		assert.ok(image?.type === "image");
+		assert.equal(
+			Buffer.from((await store.readImage(image.attachment)).data).toString(
+				"base64",
+			),
+			PNG,
+		);
+		assert.ok(
+			!JSON.stringify(saved).includes(PNG),
+			"history contains references, never raw image bytes",
+		);
+	});
+}
+
+for (const split of [false, true]) {
 	for (const final of [false, true]) {
-		void test(`${transport}: intermediate sketches never count as final output (final=${final})`, async () => {
+		void test(`intermediate sketches never count as final output (final=${final}, split=${split})`, async (t) => {
 			const store = new Store({ maxImagesPerMessage: 1 });
 			const thought: AntigravityPart = {
 				thought: true,
@@ -267,18 +263,11 @@ for (const transport of ["SSE", "JSON"]) {
 				text: "planning",
 				thoughtSignature: "reasoning-signature",
 			};
-			const parts = [reasoning, thought, ...(final ? [IMAGE] : [])];
-			const raw = adapter(
-				transport === "SSE"
-					? [frame([reasoning, thought]), frame(final ? [IMAGE] : [], "STOP")]
-					: [frame(parts, "STOP")],
-				store,
-			);
-			const result = assemble(
-				transport === "SSE"
-					? await collect(raw.stream(OPTIONS))
-					: await raw.generate(OPTIONS),
-			);
+			const output = final ? [IMAGE] : [];
+			const frames = split
+				? [frame([reasoning, thought]), frame(output, "STOP")]
+				: [frame([reasoning, thought, ...output], "STOP")];
+			const result = assemble(await run(frames, store));
 			assert.equal(store.saved.length, Number(final));
 			assert.equal(
 				result.blocks().filter((b) => b.type === "image").length,
@@ -298,10 +287,13 @@ for (const transport of ["SSE", "JSON"]) {
 				model: OPTIONS.model,
 				replayState: result.replayState,
 			});
-			const replay = toAntigravityContents(
-				await resolveImages([msg], store),
+			const replay = toAntigravityRequest(
+				OPTIONS,
+				await resolveImages([msg], store, t.signal),
+				"project",
 				OPTIONS.model,
-			);
+				undefined,
+			).request.contents;
 			const [replayContent] = replay;
 			assert.ok(replayContent);
 			assert.deepEqual(replayContent.parts, [reasoning, IMAGE]);
@@ -317,7 +309,7 @@ void test("multiple images and interleaved text across SSE frames preserve order
 		frame([IMAGE, { text: "c" }]),
 		frame([], "STOP", false),
 	];
-	const chunks = await collect(adapter(frames, store).stream(OPTIONS));
+	const chunks = await run(frames, store);
 	const result = assemble(chunks);
 	assert.deepEqual(
 		result.blocks().map((b) => (b.type === "text" ? b.text : b.type)),
@@ -349,13 +341,11 @@ for (const [reason, expected] of [
 	["BLOCKLIST", "error"],
 ]) {
 	void test(`image output preserves ${reason} finish`, async () => {
-		const chunks = await adapter(
-			[frame([IMAGE], reason)],
-			new Store(),
-		).generate(OPTIONS);
+		const chunks = await run([frame([IMAGE], reason)], new Store());
 		assert.equal(assemble(chunks).finish.kind, expected);
 	});
 }
+
 void test("image followed by a tool call retains tool-calls completion and signed replay", async () => {
 	const parts = [
 		IMAGE,
@@ -364,9 +354,7 @@ void test("image followed by a tool call retains tool-calls completion and signe
 			thoughtSignature: "tool-signature",
 		},
 	];
-	const result = assemble(
-		await adapter([frame(parts, "STOP")], new Store()).generate(OPTIONS),
-	);
+	const result = assemble(await run([frame(parts, "STOP")], new Store()));
 	assert.deepEqual(
 		result.blocks().map((b) => b.type),
 		["image", "tool-call"],
@@ -393,48 +381,35 @@ const malformed: [string, unknown][] = [
 	["data URL", { mimeType: "image/png", data: `data:image/png;base64,${PNG}` }],
 ];
 for (const [name, inlineData] of malformed) {
-	for (const transport of ["SSE", "JSON"]) {
-		void test(`${transport}: rejects ${name} without image emission or success`, async () => {
-			const store = new Store();
-			const raw = adapter(
-				[frame([{ inlineData } as AntigravityPart], "STOP")],
-				store,
-			);
-			await assert.rejects(
-				transport === "SSE"
-					? collect(raw.stream(OPTIONS))
-					: raw.generate(OPTIONS),
-				{ code: "INVALID_IMAGE_RESPONSE" },
-			);
-			assert.equal(store.saved.length, 0);
-		});
-	}
+	void test(`rejects ${name} without saving an image`, async () => {
+		const store = new Store();
+		await assert.rejects(
+			run([frame([{ inlineData } as AntigravityPart], "STOP")], store),
+			{ code: "INVALID_IMAGE_RESPONSE" },
+		);
+		assert.equal(store.saved.length, 0);
+	});
 }
-for (const transport of ["SSE", "JSON"]) {
-	for (const [name, part] of [
-		["MIME mismatch", { inlineData: { mimeType: "image/jpeg", data: PNG } }],
-		[
-			"truncated raster",
-			{
-				inlineData: {
-					mimeType: "image/png",
-					data: Buffer.from(PNG, "base64").subarray(0, 30).toString("base64"),
-				},
+
+for (const [name, part] of [
+	["MIME mismatch", { inlineData: { mimeType: "image/jpeg", data: PNG } }],
+	[
+		"truncated raster",
+		{
+			inlineData: {
+				mimeType: "image/png",
+				data: Buffer.from(PNG, "base64").subarray(0, 30).toString("base64"),
 			},
-		],
-	] as const) {
-		void test(`${transport}: delegates ${name} rejection to attachment store`, async () => {
-			const store = new Store();
-			const raw = adapter([frame([part], "STOP")], store);
-			await assert.rejects(
-				transport === "SSE"
-					? collect(raw.stream(OPTIONS))
-					: raw.generate(OPTIONS),
-				{ code: "IMAGE_OUTPUT_STORAGE" },
-			);
-			assert.equal(store.saved.length, 0);
+		},
+	],
+] as const) {
+	void test(`delegates ${name} rejection to attachment store`, async () => {
+		const store = new Store();
+		await assert.rejects(run([frame([part], "STOP")], store), {
+			code: "IMAGE_OUTPUT_STORAGE",
 		});
-	}
+		assert.equal(store.saved.length, 0);
+	});
 }
 
 for (const limit of [
@@ -444,25 +419,26 @@ for (const limit of [
 ]) {
 	void test(`enforces admission budget ${JSON.stringify(limit)}`, async () => {
 		const store = new Store(limit);
-		await assert.rejects(
-			adapter([frame([IMAGE], "STOP")], store).generate(OPTIONS),
-			{ code: "IMAGE_OUTPUT_LIMIT" },
-		);
+		await assert.rejects(run([frame([IMAGE], "STOP")], store), {
+			code: "IMAGE_OUTPUT_LIMIT",
+		});
 		assert.equal(store.saved.length, 0);
 	});
 }
+
 void test("accepts exact byte limits", async () => {
 	const size = Buffer.from(PNG, "base64").length;
-	const result = await adapter(
+	const result = await run(
 		[frame([IMAGE], "STOP")],
 		new Store({
 			maxImageBytes: size,
 			maxMessageImageBytes: size,
 			maxImagesPerMessage: 1,
 		}),
-	).generate(OPTIONS);
+	);
 	assert.equal(assemble(result).finish.kind, "stop");
 });
+
 for (const limits of [
 	{ maxImagesPerMessage: 1 },
 	{ maxMessageImageBytes: Buffer.from(PNG, "base64").length * 2 - 1 },
@@ -473,9 +449,9 @@ for (const limits of [
 		await assert.rejects(
 			async () => {
 				for await (const c of adapter(
-					[frame([IMAGE]), frame([IMAGE], "STOP")],
+					sse([frame([IMAGE]), frame([IMAGE], "STOP")]),
 					store,
-				).stream(OPTIONS)) {
+				).streamAccount(OPTIONS, "alice")) {
 					seen.push(c);
 				}
 			},
@@ -488,24 +464,20 @@ for (const limits of [
 		);
 	});
 }
+
 void test("disabled host MIME, missing store, write error and cancellation fail explicitly", async () => {
 	await assert.rejects(
-		adapter(
-			[frame([IMAGE], "STOP")],
-			new Store({ mediaTypes: ["image/jpeg"] }),
-		).generate(OPTIONS),
+		run([frame([IMAGE], "STOP")], new Store({ mediaTypes: ["image/jpeg"] })),
 		{ code: "INVALID_IMAGE_RESPONSE" },
 	);
-	await assert.rejects(
-		adapter([frame([IMAGE], "STOP")], undefined).generate(OPTIONS),
-		{ code: "UNSUPPORTED" },
-	);
+	await assert.rejects(run([frame([IMAGE], "STOP")], undefined), {
+		code: "UNSUPPORTED",
+	});
 	const store = new Store();
 	store.fail = true;
-	await assert.rejects(
-		adapter([frame([IMAGE], "STOP")], store).generate(OPTIONS),
-		{ code: "IMAGE_OUTPUT_STORAGE" },
-	);
+	await assert.rejects(run([frame([IMAGE], "STOP")], store), {
+		code: "IMAGE_OUTPUT_STORAGE",
+	});
 	const abort = new AbortController();
 	abort.abort();
 	await assert.rejects(
@@ -520,16 +492,16 @@ void test("disabled host MIME, missing store, write error and cancellation fail 
 		{ name: "AbortError" },
 	);
 });
+
 for (const suffix of ["", "data: [DONE]\n\n", 'data: {"response":']) {
 	void test(`SSE truncated before finish is never a successful pure image (${suffix})`, async () => {
 		const seen: StreamChunk[] = [];
 		await assert.rejects(
 			async () => {
-				for await (const c of streamAntigravity(
-					bytes(sse([frame([IMAGE])]) + suffix),
-					noop,
+				for await (const c of adapter(
+					sse([frame([IMAGE])]) + suffix,
 					new Store(),
-				)) {
+				).streamAccount(OPTIONS, "alice")) {
 					seen.push(c);
 				}
 			},
@@ -541,7 +513,8 @@ for (const suffix of ["", "data: [DONE]\n\n", 'data: {"response":']) {
 		);
 	});
 }
-void test("unterminated image frame and malformed JSON cannot emit an image", async () => {
+
+void test("unterminated image frame and malformed JSON cannot emit an image", async (t) => {
 	const store = new Store();
 	await assert.rejects(
 		collect(
@@ -549,24 +522,25 @@ void test("unterminated image frame and malformed JSON cannot emit an image", as
 				bytes(sse([frame([IMAGE], "STOP")]).trimEnd()),
 				noop,
 				store,
+				t.signal,
 			),
 		),
 		{ code: "STREAM_CLOSED" },
 	);
 	await assert.rejects(
-		collect(streamAntigravity(bytes("data: {broken\n\n"), noop, store)),
+		collect(
+			streamAntigravity(bytes("data: {broken\n\n"), noop, store, t.signal),
+		),
 		{ code: "MALFORMED_RESPONSE" },
 	);
 	assert.equal(store.saved.length, 0);
-	await assert.rejects(adapter([frame([IMAGE])], store).generate(OPTIONS), {
-		code: "STREAM_CLOSED",
-	});
 });
-void test("SSE ignores subsequent image frames after finish", async () => {
+
+void test("SSE ignores subsequent image frames after finish", async (t) => {
 	const store = new Store();
 	const frames = [frame([IMAGE], "STOP"), frame([IMAGE], "STOP")];
 	const chunks = await collect(
-		streamAntigravity(bytes(sse(frames)), noop, store),
+		streamAntigravity(bytes(sse(frames)), noop, store, t.signal),
 	);
 	assert.deepEqual(
 		chunks.map((chunk) => chunk.type),
@@ -594,7 +568,7 @@ for (const mode of [
 		} else if (mode === "invalid") {
 			parts = [{ inlineData: { mimeType: "image/png", data: "!!!!" } }];
 		}
-		const raw = adapter([frame(parts, "STOP")], store, calls);
+		const raw = adapter(sse([frame(parts, "STOP")]), store, calls);
 		const health = new PoolHealthRegistry();
 		const warnings: string[] = [];
 		const pool = new PoolAdapter({
@@ -622,9 +596,17 @@ for (const mode of [
 			tiers: {},
 			onWarn: (value) => warnings.push(value),
 		});
+		const runPool = async () => {
+			const prepared = await pool.prepareCall(
+				OPTIONS.provider,
+				OPTIONS.model,
+				OPTIONS.signal,
+			);
+			return collect(prepared.stream(OPTIONS));
+		};
 		if (mode === "success") {
 			for (let i = 0; i < 2; i++) {
-				const result = assemble(await collect(pool.stream(OPTIONS)));
+				const result = assemble(await runPool());
 				assert.equal(result.finish.kind, "stop");
 				assert.equal(result.blocks()[0]?.type, "image");
 			}
@@ -632,7 +614,7 @@ for (const mode of [
 			assert.deepEqual(warnings, []);
 		} else {
 			await assert.rejects(
-				collect(pool.stream(OPTIONS)),
+				runPool(),
 				(error: unknown) =>
 					error instanceof LlmError &&
 					(mode !== "empty" || error.code === "EMPTY_RESPONSE"),

@@ -8,7 +8,6 @@ import type {
 import {
 	EMPTY_RESPONSE_CODE,
 	errorChain,
-	LlmAdapter,
 	LlmError,
 	ReasoningEffortId,
 } from "@deepseek-ai/dsh-llm";
@@ -19,16 +18,15 @@ import {
 	DEFAULT_RETRY,
 	subscriptionRetryPolicy,
 } from "../../core/rate-limit.js";
-import {
-	parseAntigravityEvent,
-	parseAntigravityResponse,
-	streamAntigravity,
-} from "../../translate/antigravity/stream.js";
+import { streamAntigravity } from "../../translate/antigravity/stream.js";
 import { antigravityReasoning } from "../../translate/antigravity/thinking.js";
 import { toAntigravityRequest } from "../../translate/antigravity/translate.js";
 import { resolveImages } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
-import { unionAccountCatalogs } from "../base/accounts.js";
+import {
+	type AccountAwareAdapter,
+	unionAccountCatalogs,
+} from "../base/accounts.js";
 import {
 	discoverOrRetryAuth,
 	isDiscoveryAborted,
@@ -96,11 +94,10 @@ function concreteModelSelection(
 /**
  * `antigravity` ルート用の DSH プロバイダーアダプター
  */
-export class AntigravityAdapter extends LlmAdapter {
+export class AntigravityAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;
 
 	constructor(private readonly options: AntigravityAdapterOptions) {
-		super();
 		this.catalogs = new AccountCatalogSet({
 			catalogStore: options.catalogStore,
 			accountCatalogStore: options.accountCatalogStore,
@@ -109,7 +106,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		});
 	}
 
-	override providerInfo(provider: string): LlmProviderInfo {
+	providerInfo(provider: string): LlmProviderInfo {
 		return { id: provider, name: "Google Antigravity" };
 	}
 
@@ -121,7 +118,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		return this.catalogs.catalogFor(account);
 	}
 
-	override providerRetryPolicy(provider: string) {
+	providerRetryPolicy(provider: string) {
 		return subscriptionRetryPolicy(
 			DEFAULT_RETRY,
 			this.options.rateLimit,
@@ -149,9 +146,7 @@ export class AntigravityAdapter extends LlmAdapter {
 			);
 	}
 
-	override async listModels(
-		provider: string,
-	): Promise<readonly LlmModelInfo[]> {
+	async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
 		const own = await this.listOwnModels(provider, undefined, undefined, true);
 		const pool = this.options.pool();
 		if (pool === undefined) {
@@ -164,9 +159,9 @@ export class AntigravityAdapter extends LlmAdapter {
 
 	async listOwnModels(
 		provider: string,
-		account?: string,
-		signal?: AbortSignal,
-		preferCached = false,
+		account: string | undefined,
+		signal: AbortSignal | undefined,
+		preferCached: boolean,
 	): Promise<readonly LlmModelInfo[]> {
 		if (account === undefined) {
 			const accounts = (await this.options.tokens.list()).map(
@@ -255,7 +250,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		});
 	}
 
-	override async resolveModel(
+	async resolveModel(
 		provider: string,
 		model: string,
 	): Promise<LlmResolvedModelInfo> {
@@ -319,28 +314,9 @@ export class AntigravityAdapter extends LlmAdapter {
 		};
 	}
 
-	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const pool = this.options.pool();
-		if (
-			pool !== undefined &&
-			(await pool.owns(options.provider as ProviderId, options.model))
-		) {
-			yield* pool.stream(options);
-			return;
-		}
-		yield* this.streamCore(options);
-	}
-
-	streamAccount(
-		options: GenerateOptions,
-		account: string,
-	): AsyncIterable<StreamChunk> {
-		return this.streamCore(options, account);
-	}
-
 	private async selectedOptions(
-		options: GenerateOptions,
-		account?: string,
+		options: GenerateOptions & { signal: AbortSignal },
+		account: string,
 	): Promise<{
 		options: GenerateOptions;
 		wireModel: string;
@@ -353,7 +329,7 @@ export class AntigravityAdapter extends LlmAdapter {
 		const models = await catalog.resolve(() =>
 			this.fetchCatalog(account, options.signal),
 		);
-		options.signal?.throwIfAborted();
+		options.signal.throwIfAborted();
 		if (models === undefined) {
 			throw new LlmError(
 				"Antigravity model catalog is unavailable; refresh the subscription model list",
@@ -384,9 +360,9 @@ export class AntigravityAdapter extends LlmAdapter {
 		};
 	}
 
-	private async *streamCore(
+	async *streamAccount(
 		options: GenerateOptions,
-		account?: string,
+		account: string,
 	): AsyncIterable<StreamChunk> {
 		const watchdog = idleWatchdog(
 			options.signal,
@@ -407,14 +383,12 @@ export class AntigravityAdapter extends LlmAdapter {
 				selected.options,
 				messages,
 				session.projectId,
-				true,
 				selected.wireModel,
 				selected.profile,
 			);
 			let response = await requestAntigravityContent(
 				session,
 				payload,
-				true,
 				this.options.runtime,
 				watchdog.signal,
 			);
@@ -429,14 +403,12 @@ export class AntigravityAdapter extends LlmAdapter {
 					selected.options,
 					messages,
 					session.projectId,
-					true,
 					selected.wireModel,
 					selected.profile,
 				);
 				response = await requestAntigravityContent(
 					session,
 					payload,
-					true,
 					this.options.runtime,
 					watchdog.signal,
 				);
@@ -465,40 +437,6 @@ export class AntigravityAdapter extends LlmAdapter {
 		} finally {
 			watchdog.stop();
 		}
-	}
-
-	async generate(options: GenerateOptions): Promise<StreamChunk[]> {
-		const session = await this.options.tokens.session();
-		const messages = await resolveImages(
-			options.messages,
-			this.options.resolveAttachments(),
-			options.signal,
-		);
-		const selected = await this.selectedOptions(options);
-		const response = await requestAntigravityContent(
-			session,
-			toAntigravityRequest(
-				selected.options,
-				messages,
-				session.projectId,
-				false,
-				selected.wireModel,
-				selected.profile,
-			),
-			false,
-			this.options.runtime,
-			options.signal,
-		);
-		if (!response.ok) {
-			throw await httpLlmError(response, "Antigravity API");
-		}
-		return (
-			await parseAntigravityResponse(
-				parseAntigravityEvent(await response.json()),
-				this.options.resolveAttachments(),
-				options.signal,
-			)
-		).map((chunk) => withWireModel(chunk, selected.wireModel));
 	}
 }
 

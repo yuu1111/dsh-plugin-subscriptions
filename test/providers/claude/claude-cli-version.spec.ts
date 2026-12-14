@@ -131,7 +131,7 @@ void test("Claude catalog and usage requests present the resolved Claude Code ve
 	);
 	const version = async () => "2.1.999";
 	await fetchClaudeModels(session, undefined, version);
-	await fetchClaudeUsage(session, undefined, version);
+	await fetchClaudeUsage(session, t.signal, version);
 	assert.deepEqual(requests, [
 		{ url: models, agent: "claude-cli/2.1.999 (external, cli)" },
 		{ url: usage, agent: "claude-cli/2.1.999 (external, cli)" },
@@ -174,7 +174,7 @@ void test("Claude turns present the resolved Claude Code version", async () => {
 			maxTokens: 1_000,
 		};
 		await assert.rejects(async () => {
-			for await (const _chunk of adapter.stream(options)) {
+			for await (const _chunk of adapter.streamAccount(options, "acct")) {
 				/* drain */
 			}
 		});

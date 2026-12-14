@@ -69,23 +69,20 @@ export async function listAccounts<K extends ProviderId>(
  * @typeParam K - プロバイダー ID
  * @param provider - プロバイダーのルート
  * @param account - アカウントキー
- *   既定値はプロバイダーの既定アカウント
  * @returns 保存済みセッション
  *   存在しなければ `undefined`
  */
 export async function getAccountSession<K extends ProviderId>(
 	provider: K,
-	account?: string,
+	account: string,
 ): Promise<SessionOf<K> | undefined> {
 	const entry = (await loadStore())[provider];
 	if (entry === undefined) {
 		return undefined;
 	}
-	const key = account ?? entry.default;
-	if (key === undefined) {
-		return undefined;
-	}
-	return entry.accounts[resolveAccount(entry, key)] as SessionOf<K> | undefined;
+	return entry.accounts[resolveAccount(entry, account)] as
+		| SessionOf<K>
+		| undefined;
 }
 
 /**

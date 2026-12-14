@@ -61,9 +61,6 @@ const TOOL_SEARCH_TOOL_TYPE = "tool_search_tool_regex_20251119";
  * @returns ツール名がパターンに一致する場合は true
  */
 function matchesDeferPattern(name: string, pattern: string): boolean {
-	if (pattern.length === 0) {
-		return false;
-	}
 	if (pattern.endsWith("*")) {
 		return name.startsWith(pattern.slice(0, -1));
 	}

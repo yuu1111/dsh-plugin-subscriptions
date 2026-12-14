@@ -106,24 +106,14 @@ function toolResultValue(
  */
 function replayBlocks(
 	message: TranslatableMessage,
-	model: string | undefined,
-	wireModel: string | undefined,
+	model: string,
+	wireModel: string,
 ): readonly AntigravityBlockReplay[] {
-	const source = (
-		message as TranslatableMessage & {
-			source?: { kind?: string; replayState?: unknown };
-		}
-	).source;
-	if (
-		model !== undefined &&
-		(message.source?.kind !== "model" ||
-			message.source.provider !== "antigravity" ||
-			message.source.model !== model)
-	) {
-		return [];
-	}
+	const source = message.source;
 	if (
 		source?.kind !== "model" ||
+		source.provider !== "antigravity" ||
+		source.model !== model ||
 		typeof source.replayState !== "object" ||
 		source.replayState === null
 	) {
@@ -144,12 +134,7 @@ function replayBlocks(
 	) {
 		return [];
 	}
-	if (
-		wireModel !== undefined &&
-		(response.wireModel ??
-			(message.source?.kind === "model" ? message.source.model : undefined)) !==
-			wireModel
-	) {
+	if ((response.wireModel ?? model) !== wireModel) {
 		return [];
 	}
 	return envelope.blocks.map((entry): AntigravityBlockReplay => {
@@ -171,9 +156,9 @@ function replayBlocks(
  * @param model - 対象モデル
  * @returns Gemini の関数宣言
  */
-export function toAntigravityTools(
+function toAntigravityTools(
 	tools: readonly ToolSchema[],
-	model = "gemini",
+	model: string,
 ): { functionDeclarations: Record<string, unknown>[] }[] {
 	if (tools.length === 0) {
 		return [];
@@ -205,8 +190,8 @@ const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
  *
  * 将来のバージョンやバージョンなしのエイリアスで同じ代替処理を有効にする前には、検証が必要
  */
-function requiresThoughtSignatures(model?: string): boolean {
-	return model !== undefined && /^gemini-[34](?:[.-]|$)/i.test(model.trim());
+function requiresThoughtSignatures(model: string): boolean {
+	return /^gemini-[34](?:[.-]|$)/i.test(model.trim());
 }
 
 type GeminiContent = { role: "user" | "model"; parts: AntigravityPart[] };
@@ -236,7 +221,7 @@ function appendContent(
  */
 interface BlockContext {
 	callNames: Map<string, string>;
-	model: string | undefined;
+	model: string;
 	sawFunctionCall: boolean;
 }
 
@@ -333,8 +318,8 @@ function blockToPart(
 function messageParts(
 	message: TranslatableMessage,
 	callNames: Map<string, string>,
-	model: string | undefined,
-	wireModel: string | undefined,
+	model: string,
+	wireModel: string,
 ): AntigravityPart[] {
 	const metadata = replayBlocks(message, model, wireModel);
 	const context: BlockContext = { callNames, model, sawFunctionCall: false };
@@ -359,10 +344,10 @@ function messageParts(
  * @param wireModel - 送信先のモデル ID
  * @returns Gemini の contents
  */
-export function toAntigravityContents(
+function toAntigravityContents(
 	messages: readonly TranslatableMessage[],
-	model?: string,
-	wireModel = model,
+	model: string,
+	wireModel: string,
 ): GeminiContent[] {
 	const out: GeminiContent[] = [];
 	const callNames = new Map<string, string>();
@@ -433,16 +418,11 @@ function resolveThinkingConfig(
  * 出力トークン上限を返す(ストリーミングの Claude は上限を丸める)
  *
  * @param options - 生成オプション
- * @param forStreaming - ストリーミング用なら true
  * @returns 出力トークン上限(未指定なら undefined)
  */
-function maxOutputTokensFor(
-	options: GenerateOptions,
-	forStreaming: boolean,
-): number | undefined {
+function maxOutputTokensFor(options: GenerateOptions): number | undefined {
 	const requested = options.maxTokens;
 	if (
-		forStreaming &&
 		requested !== undefined &&
 		options.model.startsWith("claude-") &&
 		requested >= 65535
@@ -480,13 +460,12 @@ function systemText(
 }
 
 /**
- * v1internal の generateContent/streamGenerateContent リクエストを1件組み立てる
- * forStreaming が true でモデルが Claude の場合、INVALID_ARGUMENT エラーを避けるために maxOutputTokens の上限を 64000 にする
+ * v1internal の streamGenerateContent リクエストを1件組み立てる
+ * モデルが Claude の場合、INVALID_ARGUMENT エラーを避けるために maxOutputTokens の上限を 64000 にする
  *
  * @param options - 生成オプション
  * @param messages - 解決済みメッセージ
  * @param projectId - プロジェクト ID
- * @param forStreaming - ストリーミング用なら true
  * @param wireModel - 送信先のモデル ID
  * @param profile - リクエストのプロファイル
  * @returns v1internal リクエスト
@@ -495,16 +474,17 @@ export function toAntigravityRequest(
 	options: GenerateOptions,
 	messages: readonly TranslatableMessage[],
 	projectId: string,
-	forStreaming: boolean,
 	wireModel: string,
-	profile?: {
-		thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
-		thinkingBudget?: number;
-	},
+	profile:
+		| {
+				thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
+				thinkingBudget?: number;
+		  }
+		| undefined,
 ): AntigravityRequest {
 	const tools = toAntigravityTools(options.tools ?? [], options.model);
 	const thinkingConfig = resolveThinkingConfig(options, wireModel, profile);
-	const maxOutputTokens = maxOutputTokensFor(options, forStreaming);
+	const maxOutputTokens = maxOutputTokensFor(options);
 	const generationConfig: Record<string, unknown> = {
 		...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
 		...(options.temperature === undefined

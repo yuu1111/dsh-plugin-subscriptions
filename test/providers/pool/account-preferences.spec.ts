@@ -447,6 +447,7 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 	assert.deepEqual(raw.calls, [
 		`resolve:primary:${family}`,
 		`stream:primary:${family}`,
+		`resolve:primary:${family}`,
 		`stream:primary:${family}`,
 	]);
 	const families = async () =>
@@ -518,6 +519,10 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 			/* drain */
 		}
 	}, /unavailable/);
+	await assert.rejects(Array.fromAsync(pooled.stream(request)), {
+		code: "TRANSPORT",
+		message: /Pool member unavailable under account preferences/,
+	});
 	assert.equal(raw.calls.length, callsBeforeRevokedDispatch);
 	const independent = await route.prepareCall(
 		"antigravity",
@@ -624,7 +629,10 @@ void test("independent entries use stable IDs, raw account capabilities and no d
 	raw.failAccount = "a:/账户";
 	const beforeFailure = raw.calls.length;
 	await assert.rejects(consume(route, id), /quota exhausted/);
-	assert.deepEqual(raw.calls.slice(beforeFailure), ["stream:a:/账户:m:/模型"]);
+	assert.deepEqual(raw.calls.slice(beforeFailure), [
+		"resolve:a:/账户:m:/模型",
+		"stream:a:/账户:m:/模型",
+	]);
 	delete raw.failAccount;
 	await consume(route, "m:/模型");
 	assert.ok(raw.calls.includes("stream:b:m:/模型"));
@@ -681,7 +689,7 @@ void test("singleton and explicit families/tiers enforce account and model exclu
 		onRequestEnd: noop,
 	});
 	for (const id of ["m:/模型", "tier"]) {
-		await assert.rejects(consume(route, id));
+		await assert.rejects(consume(route, id), /no usable member/);
 		await assert.rejects(route.resolveModel("codex", id), /no usable member/);
 	}
 	assert.equal(raw.calls.length, 0);

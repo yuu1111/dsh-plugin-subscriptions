@@ -48,7 +48,7 @@ export class PoolAdapter extends PoolSelection {
 		return (await this.pools()).has(poolKey(provider, model));
 	}
 
-	override async resolveModel(
+	async resolveModel(
 		provider: string,
 		model: string,
 		signal?: AbortSignal,
@@ -56,10 +56,10 @@ export class PoolAdapter extends PoolSelection {
 		return (await this.prepareCall(provider, model, signal)).model;
 	}
 
-	override async prepareCall(
+	async prepareCall(
 		provider: string,
 		model: string,
-		signal?: AbortSignal,
+		signal: AbortSignal | undefined,
 	): Promise<PreparedAdapterCall> {
 		const definition = (await withAbortSignal(() => this.pools(), signal)).get(
 			poolKey(provider, model),
@@ -129,20 +129,6 @@ export class PoolAdapter extends PoolSelection {
 			}
 		}
 		return { resolved, eligible, lastFailure };
-	}
-
-	async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-		const definition = (
-			await withAbortSignal(() => this.pools(), options.signal)
-		).get(poolKey(options.provider, options.model));
-		if (definition === undefined) {
-			throw new LlmError(`unknown pool model "${options.model}"`, "NO_ADAPTER");
-		}
-		const members = await withAbortSignal(
-			() => this.concrete(definition.members),
-			options.signal,
-		);
-		yield* this.streamMembers(options, members);
 	}
 
 	private async *streamMembers(

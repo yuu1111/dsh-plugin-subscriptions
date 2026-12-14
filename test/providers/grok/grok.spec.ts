@@ -73,7 +73,7 @@ const SessionId = (id: string): NonNullable<GenerateOptions["sessionId"]> =>
 	id as NonNullable<GenerateOptions["sessionId"]>;
 
 /**
- * `adapter.stream()` の呼び出しに必要な最小限の生成オプション
+ * `adapter.streamAccount()` の呼び出しに必要な最小限の生成オプション
  */
 const STREAM_OPTIONS: GenerateOptions = {
 	provider: "grok",
@@ -103,7 +103,7 @@ async function drain(
 	adapter: GrokAdapter,
 	options: GenerateOptions,
 ): Promise<void> {
-	await drainStream(adapter.stream(options));
+	await drainStream(adapter.streamAccount(options, "acct"));
 }
 
 void test("the request carries prompt_cache_key = sessionId when the harness supplies one", async () => {

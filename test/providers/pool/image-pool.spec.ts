@@ -14,7 +14,7 @@ function fixture() {
 				accountId: key,
 				accessToken: key,
 				refreshToken: key,
-				expiresAt: Date.now() + 3600000,
+				expiresAt: Date.now() + 2 * 3_600_000,
 			},
 		]),
 	);
@@ -40,7 +40,8 @@ const quota = () =>
 		{ status: 429 },
 	);
 
-void test("image pool: 429 switches accounts; generate/edit share affinity and cooldown; auth clears health", async () => {
+void test("image pool: 429 cooldown is shared, affinity lasts per session until auth changes", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
 	const { tokens, pool, warnings } = fixture();
 	const attempts: string[] = [];
 	const owner = {};
@@ -67,9 +68,15 @@ void test("image pool: 429 switches accounts; generate/edit share affinity and c
 	await pool.request(options);
 	await pool.request({ ...options, owner: {} });
 	assert.deepEqual(attempts, ["first", "second", "second", "second"]);
+	attempts.length = 0;
+	t.mock.timers.tick(61 * 60_000);
+	await pool.request(options);
+	await pool.request({ ...options, owner: {} });
+	assert.deepEqual(attempts, ["second", "first", "second"]);
+	attempts.length = 0;
 	pool.clear("codex", "first");
 	await pool.request(options);
-	assert.deepEqual(attempts.slice(-2), ["first", "second"]);
+	assert.deepEqual(attempts, ["first", "second"]);
 });
 
 void test("image pool: all accounts exhausted is bounded and later calls respect provider reset", async () => {
@@ -78,6 +85,7 @@ void test("image pool: all accounts exhausted is bounded and later calls respect
 	const options = {
 		provider: "codex" as const,
 		tokens,
+		owner: undefined,
 		signal,
 		rateLimitReset: codexRateLimitReset,
 		send: async () => {
@@ -103,6 +111,7 @@ void test("image pool: a 401 refreshes once, then switches if the account remain
 	await pool.request({
 		provider: "codex",
 		tokens,
+		owner: undefined,
 		signal,
 		rateLimitReset: codexRateLimitReset,
 		send: async (session) => {
@@ -122,6 +131,7 @@ void test("image pool: recovered 401 uses refreshed credentials without another 
 	await pool.request({
 		provider: "codex",
 		tokens,
+		owner: undefined,
 		signal,
 		rateLimitReset: codexRateLimitReset,
 		send: async (session) => {
@@ -143,6 +153,7 @@ for (const status of [400, 408, 500, 504]) {
 			pool.request({
 				provider: "codex",
 				tokens,
+				owner: undefined,
 				signal,
 				rateLimitReset: codexRateLimitReset,
 				send: async () => {
@@ -161,6 +172,7 @@ void test("image pool: transport failures and cancellation do not switch account
 	const options = {
 		provider: "codex" as const,
 		tokens,
+		owner: undefined,
 		signal,
 		rateLimitReset: codexRateLimitReset,
 		send: async () => {
@@ -187,6 +199,7 @@ void test("image pool: disabled pooling uses only default; removed sticky accoun
 			disabled.request({
 				provider: "codex",
 				tokens,
+				owner: undefined,
 				signal,
 				rateLimitReset: codexRateLimitReset,
 				send: async () => {
@@ -223,6 +236,7 @@ void test("image pool: independent provider cooldowns; empty account list has lo
 		pool.request({
 			provider: "codex",
 			tokens,
+			owner: undefined,
 			signal,
 			rateLimitReset: codexRateLimitReset,
 			send: async () => quota(),
@@ -233,6 +247,7 @@ void test("image pool: independent provider cooldowns; empty account list has lo
 			await pool.request({
 				provider: "grok",
 				tokens,
+				owner: undefined,
 				signal,
 				rateLimitReset: codexRateLimitReset,
 				send: async () => new Response("ok"),
@@ -247,6 +262,7 @@ void test("image pool: independent provider cooldowns; empty account list has lo
 			pool.request({
 				provider: "codex",
 				tokens,
+				owner: undefined,
 				signal,
 				rateLimitReset: codexRateLimitReset,
 				send: async () => {

@@ -433,7 +433,7 @@ function resolveProbe(
  */
 export async function proxyTestConnection(
 	target = DEFAULT_PROXY_TEST_URL,
-	draft?: ProxyDraft,
+	draft: ProxyDraft | undefined,
 ): Promise<ProxyTestResult> {
 	const parsed = parseTestTarget(target);
 	if ("error" in parsed) {

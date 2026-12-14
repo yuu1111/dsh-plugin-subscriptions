@@ -74,7 +74,7 @@ export interface Runtime {
 	usageFetchers: UsageFetchers;
 	imagePool: ImageAccountPool;
 	catalogChanged: () => void;
-	authChanged: (provider: ProviderId, account?: string) => void;
+	authChanged: (provider: ProviderId, account: string) => void;
 	register: (
 		provider: ProviderId,
 		adapter: AccountAwareAdapter,
