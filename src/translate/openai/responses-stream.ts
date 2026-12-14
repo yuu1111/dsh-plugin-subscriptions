@@ -45,14 +45,6 @@ function closeBlock(block: OpenBlock): ContentBlock {
 
 /**
  * プッシュ型の Responses SSE 変換処理
- *
- * パース済みのイベントオブジェクトを順に {@link push} に渡し、出力されるハーネスの StreamChunks を集める
- *
- * ブロックのインデックスは出現順に割り当てる
- *
- * 終端の `finish` より前に `usage` を出力し、その後は何も出力しない
- *
- * プロバイダー側の失敗で終了した場合は {@link LlmError} をスローする
  */
 class ResponsesStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();

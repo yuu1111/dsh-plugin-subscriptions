@@ -133,7 +133,6 @@ function isClientConnection(
 
 /**
  * スロット台帳に `settings.section` が宣言されてから Subscriptions セクションを登録する
- * シェルとこのプラグインの apply の順序には依存せず、`slots.inject()` でスロットへの依存関係を指定する
  *
  * @param ctx - クライアントのルートコンテキスト
  */

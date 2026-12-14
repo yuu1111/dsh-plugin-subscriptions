@@ -48,8 +48,6 @@ export const ANTIGRAVITY_CONTEXT_WINDOW = 1_024_000;
 
 /**
  * ローカルの参照クライアントで使われる Antigravity 用の OAuth スコープ
- *
- * Gemini CLI 用とは異なる
  */
 export const ANTIGRAVITY_SCOPES = [
 	"openid",
@@ -62,8 +60,6 @@ export const ANTIGRAVITY_SCOPES = [
 
 /**
  * OAuth クライアント設定
- *
- * クライアントを明示した場合は、同梱のデスクトップクライアントより優先する
  */
 export interface AntigravityOAuthConfig {
 	clientId: string;

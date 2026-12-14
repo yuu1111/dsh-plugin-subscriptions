@@ -11,7 +11,6 @@ import type { Aggregate, Held } from "./store-types.js";
 
 /**
  * `file` がクリア時刻 `cutoff` と同じ条件で保存された場合に、そのウィンドウの状態を返す
- * クリア前のスナップショットを除外することで、それを起点とするクリア前のウィンドウがクリア後に再び開かないようにする
  *
  * @param file - 開いたファイルの内容
  * @param cutoff - クリアの時刻
@@ -257,13 +256,6 @@ function clampNonNegativeDays(days: DaySums | undefined): DaySums | undefined {
 
 /**
  * 保持分の合計はディスク上で共有するが、各プロセスは独自のスナップショットを持つ
- * 統合するのは、モデル別・日別の未保存の増分だけ
- *
- * 別のプロセスがこの期間の保持分をすでに後続の開いているエントリに移していれば、古い状態を持つプロセスの増分をそのエントリに振り替え、ディスク上の系列を維持する
- *
- * そうでなく、このプロセスが保持分を追跡対象のエントリに昇格させた場合は、ディスク上の保持分の調整をその ID のエントリにだけ反映する
- *
- * 保存前にそのエントリが閉じていても、後で開いた無関係なウィンドウには振り替えない
  *
  * @param own - このプロセスのアカウントの状態
  * @param stored - ディスク上のアカウントの状態
@@ -310,8 +302,6 @@ export function mergeHeldAccounts(
 
 /**
  * {@link mergeHeldSeries} の入力
- *
- * 1 つの系列について、このプロセスが保持する状態とディスク上の状態を渡す
  */
 interface HeldSeriesInput {
 	series: SeriesState;

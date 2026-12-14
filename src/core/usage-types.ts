@@ -20,8 +20,6 @@ export interface ResetCredit {
 
 /**
  * `wham/usage` が返す、購入した Codex クレジットの残高
- *
- * {@link ResetCredit} とは異なり、消費できる残高であり、制限枠をリセットするカードではない
  */
 export interface CreditBalance {
 	hasCredits: boolean;

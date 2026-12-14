@@ -10,8 +10,6 @@ import { stringField } from "./wire.js";
 
 /**
  * RFC3339 形式のタイムスタンプをエポックミリ秒に変換する
- *
- * 値がないか解析できなければ undefined を返す
  */
 function grokResetsAt(value: unknown): number | undefined {
 	if (typeof value !== "string" || value.length === 0) {

@@ -22,8 +22,6 @@ import type {
 
 /**
  * レスポンスのパーツ
- *
- * `inlineData` は画像の保存処理で検証されるまで未検証のワイヤデータ
  */
 export interface AntigravityResponsePart
 	extends Omit<AntigravityPart, "inlineData"> {
@@ -94,8 +92,6 @@ function isCandidate(value: unknown): boolean {
 
 /**
  * 変換処理が読み取るフィールドを検証する
- *
- * `inlineData` は検証せず、不正な値は画像の保存処理が専用のエラーコードで拒否する
  */
 function isAntigravityResponseEvent(
 	value: unknown,

@@ -60,8 +60,6 @@ const CLAUDE_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**
  * Claude の通信アダプター
- *
- * `claude` プロバイダールートを 1 インスタンスで処理する
  */
 export class ClaudeAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;

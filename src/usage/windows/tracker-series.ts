@@ -427,8 +427,7 @@ function pairScore(
 }
 
 /**
- * `at` に初めて報告されたリセット時刻 R2 が、前のリセット時刻 R1 に始まった
- * ウィンドウを終えるものか、つまり R2 − R1 が 1 ウィンドウ分の長さかを判定する
+ * `at` に初めて報告されたリセット時刻 R2 が、前のリセット時刻 R1 に始まったウィンドウを終えるものか、つまり R2 − R1 が 1 ウィンドウ分の長さかを判定する
  */
 function adjacentResets(r1: number, r2: number, at: number): boolean {
 	return at >= r1 && at < r2 && (at - r1) * 2 < r2 - r1;

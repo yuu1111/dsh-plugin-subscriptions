@@ -48,8 +48,6 @@ import { grokRequestBody } from "./request.js";
 
 /**
  * Grok モデルごとの入力モダリティ
- *
- * チャットモデル（grok-4 ファミリー）は画像に対応し、コードモデルと埋め込みモデルはテキストのみを受け付ける
  */
 function grokModalities(id: string): readonly ("text" | "image")[] {
 	return /code|embed/i.test(id) ? ["text"] : ["text", "image"];
@@ -76,8 +74,6 @@ function grokContextBounds(
 
 /**
  * Grok の通信アダプター
- *
- * `grok` プロバイダールートを 1 インスタンスで処理する
  */
 export class GrokAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;

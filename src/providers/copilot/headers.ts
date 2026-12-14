@@ -1,6 +1,5 @@
 /**
  * VS Code Copilot Chat 拡張機能からのリクエストとして識別されるためのヘッダー一式
- * Copilot API は、エディターの識別情報がないリクエストを拒否する
  *
  * @param hasVision - リクエストに画像入力が含まれるかどうか
  * @param vscodeVersion - {@link latestVsCodeVersion} が返す Editor-Version の値

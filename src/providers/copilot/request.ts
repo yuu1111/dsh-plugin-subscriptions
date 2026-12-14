@@ -14,8 +14,6 @@ import {
 /**
  * 1 リクエスト分のチャット用ツール定義
  *
- * Gemini モデル向けの補正を施す
- *
  * @param options - ハーネスの生成オプション
  * @returns 送信用のツール定義
  *   リクエストにツールがなければ undefined
@@ -32,10 +30,6 @@ function copilotChatTools(options: GenerateOptions) {
 
 /**
  * 1 回の生成に使う Chat Completions のリクエスト本文
- *
- * 出力上限には `max_completion_tokens` を使う
- * Copilot の新しい OpenAI 系モデルは旧来の `max_tokens` を拒否する（HTTP 400 "Unsupported parameter"）
- * 残りのモデルも新しい方のパラメーター名を受け付ける
  *
  * @param options - ハーネスの生成オプション
  * @param messages - 通信形式に変換したメッセージ（画像は解決済み）
@@ -65,7 +59,6 @@ export function copilotChatRequestBody(
 
 /**
  * 1 回の生成に使う Responses のリクエスト本文（`/responses` にのみ対応するモデル群の通信形式）
- * 使用量は `response.completed` で届く
  *
  * @param options - ハーネスの生成オプション
  * @param resolved - 通信形式に変換した指示と入力（画像は解決済み）

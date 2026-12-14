@@ -47,8 +47,6 @@ export interface ClearResult {
 
 /**
  * 1 プロバイダーの使用量の状態をまとめたスナップショット
- *
- * 同じファイルを何度も読み込まないよう、1 度の読み込みで作る
  */
 export interface ProviderUsageSnapshot {
 	provider: TrackedProvider;

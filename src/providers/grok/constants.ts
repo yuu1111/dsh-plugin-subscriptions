@@ -42,10 +42,6 @@ export const GROK_PREEMPT_MS = 2 * 60_000;
 
 /**
  * Grok Build CLI のチャットプロキシにある課金エンドポイント
- *
- * CLI の `/usage` の "Usage limit"
- * パネルもこの情報を使う（xai-org/grok-build の `extensions/billing.rs` を参照）
- * バックエンドの `GetGrokCreditsConfig` に転送する
  */
 export const GROK_BILLING_URL =
 	"https://cli-chat-proxy.grok.com/v1/billing?format=credits";
@@ -57,9 +53,5 @@ export const GROK_MODELS_URL = "https://api.x.ai/v1/models";
 
 /**
  * Grok Build CLI のチャットプロキシにあるモデルカタログ
- *
- * Grok で推論機能を公開する唯一のエンドポイント
- * `api.x.ai/v1/models` と `/v1/language-models` の応答には価格、コンテキスト、別名しか含まれない
- * そのため推論強度のメタデータは、公式 CLI のモデル選択欄と同じく、このカタログから取得する
  */
 export const GROK_CLI_MODELS_URL = "https://cli-chat-proxy.grok.com/v1/models";

@@ -18,8 +18,6 @@ const DEVICE_CODE_ATTEMPTS = 3;
 
 /**
  * デバイスコードのリクエストを再試行する際の基本待機時間
- *
- * 再試行回数に比例して延びる
  */
 const DEVICE_CODE_BACKOFF_MS = 400;
 
@@ -61,8 +59,6 @@ interface DeviceCodeWire {
 
 /**
  * 未加工のトークンポーリング応答の型（一部のフィールドのみ）
- *
- * 成功または RFC 8628 のエラーコード
  */
 interface DeviceTokenWire {
 	access_token?: string;
@@ -114,8 +110,6 @@ function parseDeviceToken(value: unknown): DeviceTokenWire {
 
 /**
  * `ms` ミリ秒待機する
- *
- * シグナルが中止された場合は待機を切り上げて拒否する
  */
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {

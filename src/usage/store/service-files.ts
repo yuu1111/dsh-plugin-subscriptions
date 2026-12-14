@@ -46,8 +46,6 @@ export const SERVICE_ERRORS = {
 
 /**
  * 1 ファイル分の解析済みデータ
- *
- * ファイルの stat キーが変わらない間は有効
  */
 export interface CachedFile {
 	key: string;
@@ -57,8 +55,6 @@ export interface CachedFile {
 
 /**
  * 読み込み済みのエントリから削除確認用の概要を作る
- *
- * スプレッド構文で引数を展開するとスタックの上限に達することがあるため、その方法は使わない
  *
  * @param all - 読み込み済みの全エントリ
  * @param total - 追跡開始前の合計

@@ -22,17 +22,11 @@ export type SubscriptionsRpcHandler = (
 
 /**
  * 共有の `/api` チャネルにおけるエンドポイント名のプレフィックス
- *
- * エンドポイント `status` の提供先は `/api/subscriptions-auth.status`
- * ブラウザー側では `rpc.call('/api', 'subscriptions-auth.status', payload)` を呼び出す
  */
 export const SUBSCRIPTIONS_AUTH_PREFIX = "subscriptions-auth.";
 
 /**
  * {@link dispatch} が応答する全エンドポイント
- *
- * それぞれに完全一致の Fetch ルートを 1 つ割り当てる
- * ルートテーブルと switch 文の対応がずれないように、一覧を 1 か所で定義する
  */
 export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"providerSettings",
@@ -79,8 +73,6 @@ export interface VideoBytesResult {
 
 /**
  * `speed` エンドポイントの値
- *
- * セッションで選択した速度と表示対象の一覧
  */
 export interface SpeedState {
 	tier: SpeedTier;

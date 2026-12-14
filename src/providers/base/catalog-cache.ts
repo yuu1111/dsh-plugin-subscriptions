@@ -26,18 +26,6 @@ export interface CatalogPersistence {
 
 /**
  * 1 プロバイダーで検出したモデルカタログのキャッシュ
- *
- * TTL は更新する時期だけを決め、キャッシュの内容は削除しない
- * 推論の努力度を選択したセッションでは、対応する能力のメタデータ（推論の努力度）を維持する必要がある
- * 維持しないと、キャッシュの期限が切れた時点で、会話の途中でも `UNSUPPORTED_REASONING_EFFORT` が発生する
- * `get` は最新の情報を待つ
- *
- * ただし、モデル選択やルーティングでキャッシュだけを参照するよう呼び出し元が指定した場合は待たない
- * 自動更新は起動時と 1 時間ごとのジョブが担当する
- *
- * `resolveModel` が使う {@link resolve} は、最後に取得できたカタログを返し、まだ一度も取得できていない場合に限り、取得を待つ
- * 再起動後に前回の取得結果を復元し、以後も取得に成功するたびに保存する
- * トークンを強制更新しても再び 401 が返る場合は、{@link invalidate} を呼び出す必要がある
  */
 export class ModelCatalogCache {
 	private entry: CatalogSnapshot | undefined;
@@ -192,8 +180,6 @@ export function isDiscoveryAborted(
 
 /**
  * アクセストークンの拒否がモデル検出の失敗原因かどうかを判定する
- * {@link discoverOrRetryAuth} の後で該当するのは、強制更新の直後にもトークンが拒否された場合である
- * サーバー側ではログインが取り消されているが、トークンの更新リクエスト自体には応答があるため、ストアにはセッションが残る
  *
  * @param error - 発見時に投げられたエラー
  * @returns アクセストークンが拒否されたなら true
@@ -207,10 +193,6 @@ export function isDiscoveryAuthFailure(error: unknown): boolean {
 
 /**
  * カタログを取得する
- *
- * 初回が 401 または `AUTH` で失敗した場合は、トークンを強制更新して 1 回再試行する
- * 再試行も認証エラーになった場合に限り、{@link ModelCatalogCache.invalidate} を呼び出す
- * これにより、更新の競合で最後に取得できた能力のメタデータが失われることを防ぐ
  *
  * @typeParam T - 取得結果の型
  * @param session - 強制更新つきでセッションを取得する関数

@@ -3,8 +3,6 @@ import { CODEX_CLIENT_VERSION } from "./constants.js";
 
 /**
  * 公開メタデータ専用
- *
- * このエンドポイントにはサブスクリプションの認証情報を送らない
  */
 const CODEX_VERSION_URL = "https://registry.npmjs.org/@openai%2fcodex/latest";
 

@@ -159,8 +159,6 @@ export const REAL_MERGE: MergeRule = {
 
 /**
  * ウィンドウ 0 のエントリは `[countedFrom, endedAt)` が重なるときに統合する
- *
- * 開いているものには終了時刻がない
  */
 export const WINDOW0_MERGE: MergeRule = {
 	interval: (group) => [

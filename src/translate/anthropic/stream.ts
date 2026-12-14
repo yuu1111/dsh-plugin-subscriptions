@@ -162,14 +162,6 @@ function appendSignature(block: OpenBlock, fragment: string | undefined): void {
 
 /**
  * プッシュ型の Anthropic SSE 変換処理
- *
- * パース済みのイベントオブジェクトを順に {@link push} に渡し、出力されるハーネスの StreamChunks を集める
- *
- * ブロックのインデックスは出現順に割り当てる
- *
- * 終端の `finish` より前に `usage` を出力し、その後は何も出力しない
- *
- * `error` イベントでは {@link LlmError} をスローする
  */
 class AnthropicStreamTranslator {
 	private blocks = new Map<number, OpenBlock>();

@@ -167,8 +167,6 @@ export function groupAntigravityModels(
 /**
  * このアカウントが提示する派生モデルだけを選ぶ
  *
- * 以前からある個別のモデル ID も引き続き呼び出せる
- *
  * @param group - モデル群
  * @param effort - 要求された推論の努力度
  * @returns 選択した派生モデル(無ければ undefined)

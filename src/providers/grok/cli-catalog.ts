@@ -27,8 +27,6 @@ interface GrokCliWireModel {
 
 /**
  * 想定した型で返された CLI カタログのフィールドだけを残す
- *
- * エントリーがオブジェクトでなければ undefined を返す
  */
 function parseCliWireModel(value: unknown): GrokCliWireModel | undefined {
 	if (!isRecord(value)) {
@@ -79,14 +77,6 @@ export type GrokCliModelMeta = Partial<
 
 /**
  * 既知の推論強度 ID の順位
- *
- * 弱い順に並べる
- *
- * ハーネスは `LlmModelReasoningInfo.efforts` を弱い順として扱い
- * （Claude と Codex のカタログもこの順）、配列内の位置で段階を表示する選択欄ではこの順序が必要になる
- * 一方、CLI カタログは強い順に並べている
- *
- * 未知の ID が `constructor` などの `Object.prototype` のキーに一致しないよう、オブジェクトリテラルではなく Map を使う
  */
 const EFFORT_STRENGTH: ReadonlyMap<string, number> = new Map([
 	["off", 0],
@@ -100,8 +90,6 @@ const EFFORT_STRENGTH: ReadonlyMap<string, number> = new Map([
 
 /**
  * 推論強度 ID の順位
- *
- * 未知の ID は既知のどの段階よりも後ろに並ぶ
  */
 function effortStrength(id: string): number {
 	return EFFORT_STRENGTH.get(id) ?? Number.MAX_SAFE_INTEGER;
@@ -109,8 +97,6 @@ function effortStrength(id: string): number {
 
 /**
  * CLI カタログの 1 エントリーから推論設定を変換する
- *
- * 未対応の場合は undefined を返す
  */
 function grokCliReasoning(
 	entry: GrokCliWireModel,
@@ -149,8 +135,6 @@ function grokCliReasoning(
 
 /**
  * CLI カタログの 1 エントリーから、選べるコンテキストウィンドウのサイズを小さい順に返す
- *
- * 選択肢がなければ [] を返す
  */
 function grokCliContextWindows(entry: GrokCliWireModel): number[] {
 	if (!Array.isArray(entry.context_windows)) {

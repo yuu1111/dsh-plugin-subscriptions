@@ -6,8 +6,6 @@ import type { HostTokenUsage } from "./host-events.js";
 /**
  * DSH が報告したトークンの集計区分だけをコピーする
  *
- * メッセージやリクエストのデータは保持しない
- *
  * @param usage - ホストのトークン使用量
  * @returns 許可されたバケットだけの集計
  */

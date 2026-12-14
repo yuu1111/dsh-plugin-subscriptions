@@ -48,8 +48,6 @@ function isNumber(value: number | undefined): value is number {
 
 /**
  * 全メンバーに共通の推論の努力度
- *
- * 共通する ID だけを、先頭メンバーと同じ順に並べる
  */
 function intersectReasoning(
 	resolved: readonly LlmResolvedModelInfo[],
@@ -78,8 +76,6 @@ function intersectReasoning(
 
 /**
  * 全メンバーが受け付けるモダリティ
- *
- * モダリティが不明なメンバーが 1 件でもあれば `undefined`
  */
 function intersectModalities(
 	resolved: readonly LlmResolvedModelInfo[],

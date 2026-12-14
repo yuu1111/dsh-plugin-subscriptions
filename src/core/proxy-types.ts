@@ -11,8 +11,6 @@ export interface ProxyConfig {
 
 /**
  * クライアントに返すプロキシ設定
- *
- * 機密情報は有無を示すフラグに置き換える
  */
 export interface ProxyConfigView {
 	enabled: boolean;

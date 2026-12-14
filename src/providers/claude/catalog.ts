@@ -9,8 +9,6 @@ import { CLAUDE_DEFAULT_MAX_TOKENS, CLAUDE_MODELS_URL } from "./constants.js";
 
 /**
  * 未検証のペイロードで `path` に沿って入れ子のオブジェクトをたどる
- *
- * 途中にオブジェクト以外の値があれば undefined を返す
  */
 function nested(value: unknown, ...path: string[]): unknown {
 	let current = value;
@@ -41,8 +39,6 @@ function claudeThinkingType(
 
 /**
  * 推論強度の表示順
- *
- * 各モデルには、対応していると公開された段階だけを表示する
  */
 const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
@@ -61,8 +57,6 @@ function claudeReasoning(capabilities: unknown): DiscoveredModel["reasoning"] {
 
 /**
  * エンドポイントが返したトークン上限
- *
- * 値がないか形式が不正なら undefined を返す
  */
 function positiveTokenCount(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
@@ -72,7 +66,6 @@ function positiveTokenCount(value: unknown): number | undefined {
 
 /**
  * サブスクリプションのエンドポイントから最新のモデルカタログを取得する
- * `signal` で取得を中断できる
  *
  * @param session - Claude のセッション
  * @param signal - リクエストの中断用シグナル
@@ -142,9 +135,6 @@ function claudeDiscoveredModel(m: unknown): DiscoveredModel | undefined {
 
 /**
  * モデルごとの出力上限
- *
- * 設定で既定値を引き下げられるが、サーバーが公開した上限は超えない
- * ほかに値がなければ組み込みの定数を使う
  *
  * @param configured - 設定されたモデルエントリ
  * @param disc - 発見済みのモデル

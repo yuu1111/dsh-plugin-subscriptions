@@ -5,8 +5,6 @@ const MAX_REF_DEPTH = 32;
 
 /**
  * `root` を基準にローカル JSON Pointer（`#/...`）を解決する
- *
- * 解決できなければ undefined
  */
 function lookupLocalRef(root: Schema, ref: string): Schema | undefined {
 	if (!ref.startsWith("#/")) {
@@ -192,7 +190,6 @@ function preprocessEntry(
 
 /**
  * ローカルの `$ref` ポインターを解決し（循環参照や解決できない参照は除外する）、真偽値のサブスキーマを変換し、JSON Schema のメタキーワード、$defs、x-* を取り除く
- * `properties` 内のプロパティ名は変更しない
  *
  * @param value - 前処理するスキーマ
  * @param root - $ref の解決元になるルートスキーマ

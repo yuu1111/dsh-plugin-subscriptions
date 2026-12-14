@@ -19,15 +19,11 @@ export function parseToolInput(raw: string): Record<string, unknown> {
 
 /**
  * Messages API が `tool_use.id` と `tool_result.tool_use_id` で受け付ける ID
- * それ以外の ID は HTTP 400 で拒否する
- * "messages.N.content.M.tool_use.id: String should match pattern '^[a-zA-Z0-9_-]+$'".
  */
 const ANTHROPIC_TOOL_ID = /^[a-zA-Z0-9_-]+$/;
 
 /**
  * {@link generatedToolId} が生成する ID の最大長
- *
- * Anthropic 自身の ID はそれより短い
  */
 const GENERATED_TOOL_ID_MAX_LENGTH = 64;
 
@@ -39,13 +35,6 @@ const GENERATED_TOOL_ID_DIGEST = 16;
 /**
  * 拒否される ID の代わりに送る、受理される形式の ID
  *
- * 元の ID に含まれる無効な文字の連続部分をそれぞれ `_` に置き換えて短く切り詰め、元の ID 全体のダイジェストを付ける
- * 履歴の ID と見比べやすく、許可された文字だけを使い（base64url も使用可）、元の ID と試行回数だけで決まる
- *
- * 送信済みのリクエストはこの形式そのものに依存する
- *
- * 変更するとキャッシュのプレフィックスが変わり、プロバイダーを切り替えたセッションに記録された
- * 推論が再送されなくなる
  * @param id - API に拒否される保存済みの ID
  * @param attempt - 0、または今回のリクエストですでに使用されていた候補の数
  */
@@ -81,30 +70,6 @@ function storedToolIds(messages: readonly TranslatableMessage[]): Set<string> {
 
 /**
  * 1件のリクエスト内の全ツール呼び出しとツール結果のワイヤ ID
- *
- * セッションの途中でプロバイダーが切り替わると、別ルートで生成されたツール呼び出しのうち、Messages API が拒否する ID が履歴に残っていることがある
- *
- * OpenAI Codex ルートは `call_…|fc_…` を記録する
- *
- * こうした ID はリクエスト内でだけ書き換え、保存済みの履歴は変更しない
- *
- * - 受理される ID はそのまま送る
- * すべての ID が受理されるリクエストは、この処理を
- *   経由しない場合とバイト単位で一致する
- * - 拒否される ID には {@link generatedToolId} を使う
- * 最初の候補は元の ID だけで決まる
- *   ため、同じセッションでは毎回同じ ID を送信し、キャッシュのプレフィックスと推論の
- *   プレフィックス検証は引き続き一致する
- *
- * 後から追加された呼び出しがまったく同じ候補
- *   （96ビットのダイジェストが一致する ID）を先に持っている場合に限って変更する
- *   この場合はキャッシュミスが1回起こるが、リクエストは拒否されない
- * - 異なる ID に同じワイヤ ID は割り当てない
- * 受理される ID をすべて先に確保し、
- *   生成した ID がすでに使われている場合は生成し直す
- *
- * 呼び出しとそれに応答する結果は
- *   同じ保存済み ID を持つので、どの履歴形式で呼び出しを表していても対応が保たれる
  *
  * @param messages - リクエストのメッセージ
  * @returns 保存済みのツール呼び出し ID に対応するワイヤ ID

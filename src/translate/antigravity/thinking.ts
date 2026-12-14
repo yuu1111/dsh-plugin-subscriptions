@@ -4,8 +4,6 @@ import { LlmError, ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 /**
  * 既知の Antigravity 実行時モデルファミリーが対応する努力度
  *
- * 未知のモデルでは上流の既定値を維持する
- *
  * @param model - 実行時のモデル名
  * @returns 対応する推論設定(未知のモデルなら undefined)
  */
@@ -118,8 +116,6 @@ function assertSupportedEffort(model: string, effort: string): void {
 
 /**
  * v1internal の思考設定を組み立てる
- *
- * DSH の努力度の文字列を無条件に転送しない
  *
  * @param model - 実行時のモデル名
  * @param effort - 推論の努力度

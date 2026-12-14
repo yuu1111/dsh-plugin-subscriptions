@@ -75,7 +75,7 @@ export function createImageLoader(rpc: ConnectionHandle["rpc"]): ImageLoader {
 
 /**
  * 単独描画時にロケール情報が渡されない場合に使う英語の代替辞書
- * フレームワークは常に名前空間に紐づく翻訳関数を渡す
+ *
  * @param key - 辞書のキー
  * @param params - `{name}` 形式のテンプレートパラメーター
  * @returns パラメーターの値を埋め込んだテンプレート文字列

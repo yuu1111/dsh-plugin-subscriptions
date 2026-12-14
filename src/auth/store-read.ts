@@ -25,10 +25,6 @@ function isNotFound(error: unknown): boolean {
 /**
  * ストア全体を読み取る
  *
- * ファイルがなければ空のストアとして扱う
- *
- * 不正な JSON や未対応の単一アカウント形式を空のストアとして扱うと、次の書き込みで認証情報を失うため例外にする
- *
  * @param path - ストアファイルのパス
  *   既定値は {@link authFilePath}
  * @returns 解析済みのセッションマップ
@@ -48,16 +44,6 @@ export async function loadStore(path = authFilePath()): Promise<SessionMap> {
 
 /**
  * 認証ストアの JSON を解析し、保存済みのアカウントキーは変更しない
- *
- * アカウントのエントリーに限り、トークンが空または欠落して形式が不正なら、例外にせずスキップする
- *
- * この破損は、キーチェーンからのインポートに失敗した場合に実際に観測された
- * 1 件の不正なエントリーで全プロバイダーの状態を確認できなくなるのを避けるためだ
- *
- * トークンのないセッションは使えないため、スキップしても有用なデータは失われない
- * 次回の書き込みではスキップしたエントリーを含めずに保存する
- *
- * 不正な JSON やトップレベルがオブジェクトでない場合など、ファイル自体が壊れていると分かる構造上の異常では、引き続き例外を投げる
  */
 function parseStore(text: string, path: string): SessionMap {
 	let parsed: unknown;
@@ -87,8 +73,6 @@ function parseStore(text: string, path: string): SessionMap {
 
 /**
  * 読み込んだストアのプロバイダーエントリー 1 件を正規化する
- *
- * スキップする場合は undefined を返す
  *
  * @param provider - エントリーを所有するプロバイダー ID
  * @param entry - ストアファイルから読み取った未加工のエントリー

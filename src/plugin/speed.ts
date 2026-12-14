@@ -18,8 +18,6 @@ export interface SpeedState {
 /**
  * コンポーザーでモデルごとに選んだ速度
  *
- * サブエージェントの既定値とは別に管理する
- *
  * @param ctx - プラグインコンテキスト
  * @param preferences - プロバイダー設定ストア
  * @returns 速度状態

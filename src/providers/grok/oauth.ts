@@ -24,8 +24,6 @@ export interface GrokDiscovery {
 
 /**
  * ディスカバリーで取得した URL は x.ai またはそのサブドメインの HTTPS に限る
- *
- * それ以外なら悪意のあるディスカバリー文書とみなす
  */
 function assertXaiEndpoint(url: string, field: string): string {
 	let parsed: URL;
@@ -49,8 +47,6 @@ let discoveryCache: GrokDiscovery | undefined;
 
 /**
  * xAI の OIDC エンドポイントを解決する
- *
- * 取得結果は初回からキャッシュする
  *
  * @returns 検証済みの認可エンドポイントとトークンエンドポイント
  */
@@ -82,7 +78,6 @@ export async function grokDiscovery(): Promise<GrokDiscovery> {
 
 /**
  * OAuth フローエンジンに渡す Grok 固有の設定を組み立てる
- * 認可 URL を OIDC ディスカバリーで取得するため、非同期で処理する
  *
  * @returns 1 回の認可リクエストに使うフロー仕様
  */
@@ -144,8 +139,6 @@ function parseTokenResponse(value: unknown): GrokTokenResponse {
 
 /**
  * xAI が OAuth アクセストークンに付ける数値の `tier` クレームの表示名
- * `prod_auth.SubscriptionTier` は proto の列挙型で、対応表は grok-build の `jwt_tier_claim` と同じ
- * 将来追加されるプランも空欄にしないよう、未知の値は数値をそのまま表示する
  */
 const GROK_TIER_NAMES: Record<number, string> = {
 	0: "Free",
@@ -160,7 +153,6 @@ const GROK_TIER_NAMES: Record<number, string> = {
 
 /**
  * Grok のアクセストークンの `tier` クレームに含まれるサブスクリプションのプラン
- * ほかのクレームを読み取るときと同様、検証は行わない
  *
  * @param accessToken - 保存済みのアクセストークン
  * @returns プランの表示名
@@ -221,11 +213,6 @@ function grokSession(
 
 /**
  * 認可コードを Grok のセッションに交換する
- *
- * xAI のフローに従い、PKCE の検証子に加えて
- * チャレンジも送り返す（グラントはフォームエンコード形式）
- *
- * この処理で 403 が返った場合、X の契約プランに API の OAuth 利用資格がない
  *
  * @param code - コールバックで受け取った認可コード
  * @param verifier - この認可リクエスト用に生成した PKCE 検証子

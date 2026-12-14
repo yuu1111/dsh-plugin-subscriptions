@@ -67,8 +67,6 @@ function Chevron({ direction }: { direction: -1 | 1 }) {
 /**
  * プロバイダー設定とアカウント設定で共用する横並びのタブ
  *
- * タブはフォーカスを受けると切り替わる
- *
  * @typeParam T - タブのキーを表す文字列型
  */
 export function SubscriptionTabs<T extends string>({

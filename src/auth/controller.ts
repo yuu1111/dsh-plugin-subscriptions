@@ -49,8 +49,6 @@ import {
 /**
  * `/subscriptions-auth` RPC チャネルが提供する認証操作
  *
- * バックグラウンドで OAuth の認証試行を開始・完了するほか、貼り付けたコードの受け付け、キャンセル、ログアウト、使用量の照会を処理する
- *
  * @internal
  */
 export class SubscriptionsAuthController implements AuthController {

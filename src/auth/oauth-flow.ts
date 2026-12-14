@@ -4,15 +4,11 @@ import { createPkce, type PkcePair, randomHex, randomToken } from "./pkce.js";
 
 /**
  * 試行の既定の有効期間
- *
- * ユーザーがログインを完了するまで 3 分間待つ
  */
 export const DEFAULT_FLOW_TIMEOUT_MS = 180_000;
 
 /**
  * 一時コールバックサーバーの待ち受け先
- *
- * ポート 0 を指定すると、OS が一時ポートを割り当てる
  */
 export interface ListenSpec {
 	host: string;
@@ -69,9 +65,6 @@ function failurePage(detail: string): string {
 
 /**
  * 1 つの待ち受けホストに対応するループバックアドレス
- *
- * クライアントによって `localhost` は ::1 または 127.0.0.1 に解決されるが、Node は listen を 1 回呼び出すごとに、そのうち片方だけにバインドする
- * ブラウザーが待ち受けていない側を選ぶと接続が拒否されてログインがタイムアウトするため、両方のアドレスファミリーでコールバックを受け付ける
  */
 function listenHosts(host: string): readonly string[] {
 	return host === "localhost" ? ["127.0.0.1", "::1"] : [host];
@@ -79,8 +72,6 @@ function listenHosts(host: string): readonly string[] {
 
 /**
  * コールバック用にバインドした 1 つのポート
- *
- * 全サーバーが同じポートで同じハンドラーを使って応答する
  */
 interface BoundServers {
 	servers: Server[];
@@ -89,8 +80,6 @@ interface BoundServers {
 
 /**
  * このマシンにアドレスファミリーが存在しない場合に true
- *
- * ポートが使用中の場合とは異なり、そのアドレスファミリーはスキップしてよい
  */
 function familyUnavailable(error: unknown): boolean {
 	const code =
@@ -182,9 +171,6 @@ async function bindCandidate(
 
 /**
  * 指定されたポートのうち、すべてのループバックアドレスファミリーで空いている最初のポートで待ち受ける
- *
- * すべての候補ポートで失敗した場合は Promise を拒否する
- * 一時ポート（0）を指定した場合は、最初のファミリーに割り当てられたポートに各ファミリーをバインドできるように再試行する
  */
 async function listen(
 	handler: RequestListener,
@@ -251,7 +237,6 @@ function paramsCodeAndState(params: URLSearchParams): {
 
 /**
  * 進行中のログイン試行をプロバイダー別に管理する
- * 同時に進められる試行はプロバイダーごとに 1 件で、結果が確定した試行は自ら一覧から外れる
  */
 export class OAuthFlowManager {
 	private attempts = new Map<string, OAuthAttempt>();

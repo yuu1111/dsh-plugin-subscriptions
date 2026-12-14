@@ -2,11 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 
 /**
  * 空でないセッション ID が指定されたとき、Codex のセッションヘッダーを同じ値に保つ
- * 既存の UUID はそのまま使い、それ以外の ID は SHA-256 から UUIDv8 を生成する（独自の決定的な配置）
- * UUID 形式はクライアント側の取り決めであり、ゲートウェイが検証することやプロンプトキャッシュに必ず
- * ヒットすることを意味しない
- *
- * ID の指定がないか空の場合は、セッションを識別できないため新しい UUIDv4 を割り当てる
  *
  * @param sessionId - DSH のセッション ID
  * @returns Codex のセッションヘッダーに使う UUID

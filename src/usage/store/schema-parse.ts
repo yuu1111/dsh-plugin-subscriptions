@@ -13,8 +13,6 @@ import {
 /**
  * `pre-tracking.json` を解析する
  *
- * 有効な合計でなければ `undefined` を返す
- *
  * @param value - パース対象の値
  * @returns パースした合計、不正なら undefined
  */
@@ -40,8 +38,6 @@ export function parsePreTracking(value: unknown): PreTrackingTotal | undefined {
 /**
  * `meta.json` を解析する
  *
- * 有効なメタデータファイルでなければ `undefined` を返す
- *
  * @param value - パース対象の値
  * @returns パースしたメタ情報、不正なら undefined
  */
@@ -66,8 +62,6 @@ export function parseMeta(value: unknown): UsageMeta | undefined {
 
 /**
  * `<provider>/open.json` を解析する
- *
- * 不正なエントリやアカウントだけを個別に除外して件数を記録するため、1 件の破損でほかのレコードが失われることはない
  *
  * @param provider - 対象プロバイダー
  * @param value - パース対象の値
@@ -101,8 +95,6 @@ export function parseOpenFile(
 
 /**
  * エントリを保存する終了済みファイルの年
- *
- * `startsAt` の UTC 年を使い、なければ `countedFrom` の UTC 年を使う
  *
  * @param entry - 対象エントリ
  * @returns UTC の年

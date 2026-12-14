@@ -52,8 +52,6 @@ interface ChatCompletionsUsage {
 /**
  * Chat Completions の使用量を、重複のないハーネスの集計値に変換する
  *
- * キャッシュ済みの入力は `inputTokens` から差し引き、`cacheReadTokens` に計上する
- *
  * @param usage - 終端チャンクで受け取った使用量
  * @returns ハーネス形式のトークン使用量
  */
@@ -101,8 +99,6 @@ function closeBlock(block: OpenBlock): ContentBlock {
 /**
  * 差分から推論テキストを読み取る
  *
- * Copilot の Gemini モデルは `reasoning_text` を使用する
- *
  * @param delta - 選択肢の差分
  * @returns 推論テキスト
  *   差分に含まれなければ undefined
@@ -121,23 +117,6 @@ function reasoningOf(delta: {
 
 /**
  * プッシュ型の Chat Completions SSE 変換処理
- *
- * パース済みのチャンクオブジェクトを順に {@link push} に渡し、出力されるハーネスの StreamChunks を集める
- *
- * 終端の `finish_reason` チャンクですべてのブロックを閉じるが、finish チャンクは送信待ちにする
- * だけ
- *
- * 使用量は終端の finish より先に出力する必要があり、使用量を含むチャンクは上流によって異なる
- *
- * OpenAI 形式のストリームは末尾に使用量だけのチャンクを送る
- * （stream_options.include_usage）
- *
- * 一方、Copilot の Gemini モデルは使用量オブジェクトを全チャンクに付けるが、実際の値は finish チャンクにだけ入り、ほかはゼロになる
- * したがって `usage` の存在だけでチャンクの処理を打ち切らず、差分は常に処理する
- * finish が送信待ちになり、使用量も受信したら、終端の2チャンクを順に出力する
- * （finish が送信待ちの後に使用量だけのチャンクが届いた場合も同様）
- *
- * `flush()` はストリームで `[DONE]`（または EOF）を受け取った時点で残っているものを出力する
  */
 class ChatCompletionsStreamTranslator {
 	private blocks = new Map<string, OpenBlock>();

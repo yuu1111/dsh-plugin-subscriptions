@@ -4,9 +4,6 @@ import type { Runtime } from "./runtime.js";
 /**
  * 有効な全プロバイダーのモデルカタログを最新に保つ
  *
- * 起動時にキャッシュが 5 分以内のものかを確認し、以降は各更新処理の完了から 1 時間後に次の処理を実行する
- * モデル選択画面で読み取るだけでは更新を予約しない
- *
  * @param runtime - 共有ランタイム
  */
 export function startCatalogRefreshEffect(runtime: Runtime): void {
@@ -38,8 +35,6 @@ export function startCatalogRefreshEffect(runtime: Runtime): void {
 
 /**
  * キーチェーンに紐づく Claude アカウントを 5 分ごとに読み直す
- *
- * セッションがリクエストの間にアイドル状態でも、このプラグインの外で更新された認証情報を取り込めるようにするため OAuth 専用アカウントは必要に応じて更新するため、ここでは対象にしない
  *
  * @param runtime - 共有ランタイム
  */

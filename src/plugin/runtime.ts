@@ -33,8 +33,6 @@ import type { UsageTracking } from "./usage.js";
 
 /**
  * `apply` がプラグイン設定から解決した値一式
- *
- * 先に一度だけ検証し、これらの値から組み立てる各コンポーネントに範囲外の値が渡らないようにする
  */
 export interface ResolvedConfig {
 	providers: ProviderId[];
@@ -50,12 +48,6 @@ export interface ResolvedConfig {
 
 /**
  * プラグインの各部分で共有する状態
- *
- * アダプターとトークンマネージャーはプロバイダーの組み立て時に設定し、プールはその後で組み立てる
- *
- * そのため、各値は使う時点で参照し（`runtime.poolAdapter?.…`）、事前に値として取り込まない
- *
- * 取り込んだ時点で未設定なら、そのコピーはずっと `undefined` のままになる
  */
 export interface Runtime {
 	ctx: Context;
@@ -93,8 +85,6 @@ export interface Runtime {
 
 /**
  * 共有状態を組み立てる
- *
- * プール、アダプター、トークンマネージャーを代入するのはプロバイダーを組み立てる段階であり、コールバックが動くのはその後に認証やカタログが変わったときなので、コールバックは実行時に `runtime` を参照する
  *
  * @param ctx - プラグインコンテキスト
  * @param config - プラグイン設定

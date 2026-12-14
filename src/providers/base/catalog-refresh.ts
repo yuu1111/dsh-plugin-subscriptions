@@ -6,8 +6,6 @@ const CATALOG_REFRESH_INTERVAL_MS = 60 * 60_000;
 /**
  * 更新が重複せず、停止できるループを開始する
  *
- * 失敗した場合は次の実行時刻まで待つ
- *
  * @param refresh - カタログを更新する処理
  * @param onError - 更新失敗の通知先
  * @returns ループを止める破棄用オブジェクト

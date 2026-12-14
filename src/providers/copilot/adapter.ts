@@ -59,11 +59,6 @@ import { copilotRequestWire } from "./wire.js";
 
 /**
  * Copilot モデルごとの出力上限
- *
- * 設定で既定値を引き下げられるが、サーバーが公開した
- * `max_output_tokens` は超えない
- *
- * ほかに値がなければ組み込みの定数を使う
  */
 function copilotMaxTokens(
 	configured: ModelEntry | undefined,
@@ -79,8 +74,6 @@ function copilotMaxTokens(
 
 /**
  * リクエスト内のいずれかのメッセージに画像入力があるか
- *
- * 直下とツール結果内の両方を調べる
  */
 function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
 	return messages.some((message) =>
@@ -95,8 +88,6 @@ function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
 
 /**
  * 再送用に記録した一組のデータ
- *
- * 1 応答分の完了済み推論アイテムを含む
  */
 interface ReasoningReplayEntry {
 	items: ReasoningReplayItem[];
@@ -105,8 +96,6 @@ interface ReasoningReplayEntry {
 
 /**
  * Copilot の通信アダプター
- *
- * `copilot` プロバイダールートを 1 インスタンスで処理する
  */
 export class CopilotAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;

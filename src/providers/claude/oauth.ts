@@ -69,8 +69,6 @@ function parseTokenResponse(value: unknown): ClaudeTokenResponse {
 
 /**
  * アカウントのプロフィールは取得できるときだけ使う
- *
- * 取得できなくてもログインは失敗させない
  */
 async function fetchClaudeProfile(
 	accessToken: string,

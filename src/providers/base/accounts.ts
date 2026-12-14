@@ -30,8 +30,6 @@ interface TimedSession {
 
 /**
  * 名前で指定したアカウントを使ってストリーミングできるアダプター
- *
- * プールはこのインターフェースを介してアダプターを呼び出す
  */
 export interface AccountAwareAdapter
 	extends Pick<
@@ -72,8 +70,6 @@ function catalogPriority(model: LlmModelInfo): number {
 
 /**
  * アカウント別のカタログを統合し、モデル ID ごとに最初の項目を残す
- * 数値の `priority` を持つ項目（Codex のモデル検出結果）は、その値で並べる
- * これにより、2 番目のアカウントにしかない `gpt-5.6-sol` のようなモデルも、既定アカウントの古いモデルの後ろに追加されず、同世代のモデルと並ぶ
  *
  * @param accounts - 対象アカウント
  * @param listOne - 1 アカウントのカタログを取得する関数

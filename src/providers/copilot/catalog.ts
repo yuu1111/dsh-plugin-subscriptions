@@ -93,8 +93,6 @@ function copilotEffortName(effort: string): string {
 
 /**
  * カタログエントリーの `supports.reasoning_effort` 配列を、選択可能な推論強度に変換する
- * エンドポイントは既定値を公開しないため、こちらでも指定せず、プロバイダーの既定値を使う
- * ハーネスは推論強度 ID の重複を受け付けないため、重複と文字列以外の要素を除外する
  */
 function copilotReasoning(
 	entry: CopilotWireModel,
@@ -190,20 +188,6 @@ function toDiscoveredCopilotModel(
 
 /**
  * 最新の Copilot モデル一覧を取得する
- *
- * 選択欄で非表示のモデル、ポリシーで無効なモデル、アダプターが扱うどちらのプロトコルにも対応しないモデルは除外する
- *
- * `/chat/completions` を掲載する
- * モデルでは Chat Completions 形式を使う
- *
- * `/responses` だけを掲載するモデル（gpt-5.6 などの新しい GPT ファミリー）では Responses 形式を使う
- *
- * リクエストを対応するエンドポイントに送れるよう、選んだ通信形式を検出済みエントリーに記録する
- *
- * 両エンドポイントを掲載するモデルでは `/responses` への対応も記録し、ツールと推論強度を併用するリクエストの送信先を {@link copilotRequestWire} が切り替える際に使う
- * カタログの画像認識対応をモデルの入力モダリティに反映し、空でない `supports.reasoning_effort` 配列は選択可能な推論強度に変換する
- *
- * エンドポイントは既定値を公開しないため、こちらでも指定しない
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
  * @param signal - 呼び出し元の中断シグナル（プール構築のタイムアウト）

@@ -3,8 +3,6 @@ import type { ProviderId } from "../../core/provider-id.js";
 
 /**
  * プールメンバー 1 件
- *
- * プロバイダー、アカウント、モデルを特定したルート
  */
 export interface PoolMemberRef {
 	provider: ProviderId;
@@ -19,8 +17,6 @@ export type ConcretePoolMember = PoolMemberRef & { account: string };
 
 /**
  * プール 1 件
- *
- * メンバーと、モデル選択欄に表示するメタデータを持つ
  */
 export interface PoolDefinition {
 	members: PoolMemberRef[];
@@ -47,8 +43,6 @@ interface ProviderPoolSource {
 
 /**
  * 1 プロバイダーの 1 モデル分のプールを識別するマップキー
- *
- * モデル ID だけではプロバイダー間で重複する
  *
  * @param provider - プロバイダー ID
  * @param model - モデル ID
@@ -92,13 +86,6 @@ function groupMembersByModel(
 
 /**
  * プロバイダーごとにアカウントルートを作る
- *
- * モデル ID ごとに、そのモデルを提供するアカウントをまとめる
- * 2 つ以上ならフェイルオーバーし、1 つだけならそのアカウントに固定する
- * たとえば、Max 専用のモデルを Plus アカウントに送ることはない
- * モデル選択欄には統合したカタログを表示する
- *
- * ログアウトによって提供元が 1 つになっても、同じモデル ID を使い続け、残ったアカウントに固定する
  *
  * @param sources - アカウント別のカタログ
  *   アカウントのないプロバイダーには項目がなく、

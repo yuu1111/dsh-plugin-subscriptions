@@ -119,8 +119,6 @@ function readFileRaw(): string | undefined {
 /**
  * 現在の Claude Code セッションを正規の保存先から読み取る
  *
- * macOS のキーチェーンを優先し、取得できなければ認証情報ファイルを参照する
- *
  * @returns 取得した認証情報、見つからなければ undefined
  */
 export function readClaudeCodeCredentials(): ClaudeSession | undefined {
@@ -178,11 +176,6 @@ function mergeIntoBlob(
 
 /**
  * 更新したセッションを Claude Code 自身の認証情報ストアに書き戻す
- *
- * これにより、`claude` CLI や同じアカウントを使うほかのクライアントも、更新したトークンを参照できる
- * 別のクライアントが先に更新し、保存されているデータが更新前と一致しない場合は何もしない
- *
- * 呼び出し元はすでに readClaudeCodeCredentials でその更新を取得している
  *
  * @param next - 保存する更新済みセッション
  * @param expectedPriorAccessToken - 今回の更新を始めた時点のアクセストークン
@@ -253,10 +246,7 @@ export function writeBackClaudeCodeCredentials(
 }
 
 /**
- * Claude セッションを更新する
- *
- * OAuth エンドポイントを呼び出す前に、`claude` CLI やほかのクライアントが更新した新しいトークンが Claude Code 自身の認証情報ストアにないか確かめる
- * 自分で更新した場合は同じストアへ書き戻し、同じアカウントを使うすべてのクライアントで認証情報を揃える
+ * ストア側の更新を優先して Claude セッションを更新し、結果を同じストアへ書き戻す
  *
  * @param session - TokenManager が更新を求めるセッション
  * @param doRefresh - OAuth のリフレッシュトークングラントを実行するネットワーク呼び出し

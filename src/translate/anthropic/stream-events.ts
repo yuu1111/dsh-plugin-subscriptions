@@ -78,8 +78,6 @@ function parseUsage(
 /**
  * デコード済みの SSE ペイロードを、変換処理が読み取るイベントフィールドに絞る
  *
- * オブジェクトでなければ undefined を返す
- *
  * @param value - デコード済みの SSE ペイロード
  * @returns 絞り込んだイベント(オブジェクトでなければ undefined)
  */

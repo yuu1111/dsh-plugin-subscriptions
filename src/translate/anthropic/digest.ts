@@ -41,8 +41,6 @@ function canonicalJson(value: unknown): string {
 
 /**
  * プレフィックス検証で参照する形式のワイヤブロック
- *
- * キャッシュマーカーはプレフィックスに含めない
  */
 function prefixView(block: Record<string, unknown>): Record<string, unknown> {
 	if (!("cache_control" in block)) {
@@ -64,7 +62,6 @@ export function isThinkingBlock(block: Record<string, unknown>): boolean {
 
 /**
  * 各推論ブロックのプレフィックスのうち、リクエスト単位の部分のダイジェスト
- * `system` ブロックと、集合として比較する `tools`（検証では順序を問わない）が対象で、キャッシュマーカーは含めない
  *
  * @param system - リクエストの `system` ブロック
  * @param tools - リクエストで送信する `tools` があればその値
@@ -93,7 +90,6 @@ export function prefixHash(base: string): Hash {
 
 /**
  * ブロック 1 つをロール付きでプレフィックスハッシュへ取り込む
- * cache_control は取り込まない
  *
  * @param hash - 更新対象のプレフィックスハッシュ
  * @param role - ブロックのロール
@@ -109,7 +105,6 @@ export function hashBlock(
 
 /**
  * プレフィックスハッシュの現在値をダイジェスト文字列にする
- * ハッシュ自体は更新されない
  *
  * @param hash - 対象のプレフィックスハッシュ
  * @returns 32 文字のダイジェスト文字列
@@ -139,7 +134,7 @@ export function toolUseWireBlock(
 
 /**
  * アシスタントメッセージの非推論ブロックを送信するときのワイヤブロック
- * その位置で Messages API が受け付けないブロックなら undefined
+ *
  * @param toolId - 送信するツール呼び出し ID
  *   リクエストでは {@link anthropicToolIds} を使い、
  * レスポンス内容のダイジェストを求めるときは保存済みの ID を使う
@@ -171,9 +166,6 @@ function assistantWireBlock(
 
 /**
  * 1件のアシスタント応答に含まれる、推論以外の内容をワイヤ形式で表したダイジェスト
- * 同じレスポンスのテキストやツール呼び出しの後に続く推論ブロックは、その内容にも関連付けられる
- *
- * したがって、再送には保存されたレスポンスが変わっていないことも必要
  *
  * @param blocks - 1 つのアシスタント応答のコンテンツブロック
  * @returns 非 thinking コンテンツのダイジェスト文字列

@@ -3,8 +3,6 @@ import { proxiedFetch } from "../../core/http.js";
 
 /**
  * 安定版の `major.minor.patch` のみを扱う
- *
- * プレリリースやプラットフォームのタグはクライアントのバージョンに含めない
  */
 const STABLE_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 
@@ -27,8 +25,6 @@ export function compareVersions(a: string, b: string): number {
 
 /**
  * 提示する CLI バージョンの取得元
- *
- * 古い値を判別できるよう、設定画面に表示する
  */
 export type CliVersionSource = "npm" | "local" | "fallback" | "config";
 
@@ -51,8 +47,6 @@ export interface NpmCliVersionOptions {
 
 /**
  * 公式 CLI の最新の安定版を npm から必要になった時点で取得し、結果をプラグイン内で共有する
- * サブスクリプションのエンドポイントは、提示されたクライアントのバージョンで新しいモデルの利用可否を決める
- * 公開済みの CLI のバージョンを提示すれば、CLI の更新ごとにプラグインをリリースしなくても新しいモデルを使える
  */
 export class NpmCliVersionCache {
 	private presented: CliVersion | undefined;

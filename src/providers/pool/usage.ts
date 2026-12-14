@@ -12,9 +12,6 @@ export const QUOTA_FULL_PERCENT = 95;
 
 /**
  * サブスクリプションのクォータを使い切ったウィンドウには振り分けない
- * ただし、Codex が購入済みクレジットの残高を報告していれば振り分けられる
- *
- * 残高が不明かゼロなら使わない
  */
 export const QUOTA_EXHAUSTED_PERCENT = 100;
 
@@ -57,16 +54,6 @@ interface SnapshotEntry {
 
 /**
  * 取得失敗のキャッシュ
- *
- * 成功時に使う {@link SnapshotEntry} に対応するネガティブキャッシュ
- * これがなければ、失敗した Promise の結果が `entries` に残らず、エンドポイントから 429 が返るかタイムアウトするたびに、次の `quotaFor` / `snapshotFor` 呼び出しで再試行することになる
- * ウィンドウ内でのアクセスのたびに次のアクセス許可時刻を繰り下げるエンドポイントでは、再試行の繰り返しが一時的な不調で済まず、アクセスできない状態が続く
- *
- * 直近の取得成功結果があれば、`lastSnapshot` に引き継ぐ
- *
- * これにより、失敗前に実測値を使っていた
- * メンバーや表示では、クールダウン中も古い値を使い続けられる
- * データなし・緊急度ゼロの状態には切り替わらない
  */
 interface FailureEntry {
 	snapshot?: undefined;
@@ -81,12 +68,6 @@ type CacheEntry = SnapshotEntry | FailureEntry;
 
 /**
  * アカウント単位の使用量スナップショット
- *
- * 同時の取得は 1 回にまとめ、更新中は期限切れのスナップショットを返す
- *
- * 使用量エンドポイントのないプロバイダー（copilot）は取得関数がなく、緊急度は常にゼロとなるため、測定されたすべてのメンバーより後に並ぶ
- * 取得関数はプロバイダーとアカウントの組み合わせごとに必要になった時点で解決する
- * 起動後に追加されたアカウントも、初めてスコアを求めたときに追跡対象となる
  */
 export class PoolUsageTracker {
 	private readonly entries = new Map<string, CacheEntry>();
@@ -340,8 +321,6 @@ export class PoolUsageTracker {
 
 /**
  * Codex アカウントがサブスクリプションに含まれるクォータを使い切った後も、処理を続けられるか判定する
- * 無制限フラグがあるか、残高が正の値として報告されている場合に限り継続できる
- * スナップショットがない場合、残高がゼロの場合、超過利用をブロックされている場合は継続できない
  *
  * @param snapshot - 使用量スナップショット
  * @param provider - 対象プロバイダー
@@ -370,10 +349,6 @@ export function codexCreditsFunded(
 
 /**
  * 取得失敗をルーティングにどう反映するかを表す
- *
- * ログアウト済みのメンバーには振り分けられない
- * それ以外の失敗（ネットワーク障害やエンドポイントのレート制限）で振り分けを止めてはならない
- * そのメンバーはスコア 0 で引き続き利用でき、選択は通常の優先順に従う
  */
 function degradedQuota(error: unknown): MemberQuota {
 	return isMissingOrInvalidCredential(error)
@@ -383,8 +358,6 @@ function degradedQuota(error: unknown): MemberQuota {
 
 /**
  * 失敗をネガティブキャッシュに保持する時間
- *
- * エンドポイントの `retry-after` があればその値を、なければ既定の TTL を使う
  */
 function cooldownFor(error: unknown): number {
 	return error instanceof OAuthEndpointError && error.retryAfterMs !== undefined
@@ -394,8 +367,6 @@ function cooldownFor(error: unknown): number {
 
 /**
  * クォータを考慮する戦略で使う無次元の緊急度
- *
- * 時刻情報がなければ、リセットまでの時間に応じた加点はない
  *
  * @param window - 対象の使用量窓
  * @param now - 現在のエポックミリ秒

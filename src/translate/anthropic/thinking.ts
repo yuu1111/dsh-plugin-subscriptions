@@ -5,13 +5,6 @@ import type { AnthropicReplayResponse, ThinkingBinding } from "./types.js";
 
 /**
  * 1件のリクエストで推論を再送するための情報
- *
- * 送信先のルートと具体的なモデル、および当該リクエストの `system` と `tools` の {@link requestBaseDigest} を含む
- *
- * このプラグインでは安全側に倒し、推論が生成されたときと同一のプロバイダー、アカウント、モデルにだけ再送する
- *
- * アカウントは {@link streamAccountWithReplay} で扱う
- * モデルをまたいだ推論の再送に対応するモデルもあるが、このプラグインでは有効にしない
  */
 export interface ThinkingReplayContext {
 	provider: string;
@@ -32,8 +25,6 @@ interface ThinkingCandidate {
 
 /**
  * このルートとモデルの保存済みレスポンス1件
- *
- * エンベロープを読み取れるものに限る
  */
 interface StoredResponse {
 	binding: Partial<ThinkingBinding>;
@@ -196,7 +187,6 @@ function registerCandidates(
 
 /**
  * 履歴に保存されたリプレイメタデータを読み取る
- * 対象はリクエスト自身のルートとモデルの応答だけ
  *
  * @param messages - 履歴のメッセージ
  * @param replay - リクエストのルートとモデル
@@ -233,8 +223,6 @@ export function replayHistory(
 
 /**
  * 候補を引き続き送信できるかどうか
- *
- * レスポンスが拒否応答より前のものでなく、内容が変わっておらず、プレフィックスが今回のリクエストと一致するときに送信できる
  *
  * @param history - 履歴のリプレイ用メタデータ
  * @param barrier - 拒否が記録された最新のレスポンスのインデックス
@@ -286,14 +274,6 @@ function findPredecessor(
 /**
  * 送信する推論ブロックを選ぶ
  *
- * API が再送ブロックを受理するには、そのプレフィックスが生成時と同じであり、直前に送った推論ブロックも生成時の直前のブロックと一致する必要がある
- *
- * 残すブロックは元の並びの中で途切れず連続していなければならない
- *
- * 最初や最後は省けるが、途中は省けない
- * 後続のブロックは省いたブロックなしで生成されているため、一度省いたブロックは戻せない
- * そこで、プレフィックスがまだ一致する最新のブロックから、記録された直前のブロックを順にさかのぼり、欠落したブロック、変更されたブロック、または拒否応答より前のブロックに突き当たったところで止める
- *
  * @param history - 履歴のリプレイ用メタデータ
  * @param replay - リクエストのルートとモデル
  * @returns 送信する候補のインデックス
@@ -330,11 +310,6 @@ export function selectThinking(
 
 /**
  * HTTP の失敗が、再送した推論ブロックを API に拒否されたためかどうかを判定する
- * 対象は "messages.N.content.M: Invalid signature in thinking block"（検証できない署名、または別のプレフィックスに関連付けられた署名）か、無効な `redacted_thinking`
- * ペイロード
- *
- * 同じ本文を再送しても同じ失敗が起きるが、再送対象の推論を除けば
- * 同じ失敗は起きない
  *
  * @param error - 判定対象の失敗
  * @returns 再送した thinking ブロックの拒否なら true

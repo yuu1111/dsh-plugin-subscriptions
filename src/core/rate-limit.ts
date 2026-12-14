@@ -39,8 +39,6 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
  * レート制限の待機時間の既定上限
- *
- * 6 時間あれば 5 時間のセッション枠を余裕を持ってカバーできる
  */
 export const DEFAULT_RATE_LIMIT_MAX_WAIT_MS = 6 * 60 * 60 * 1_000;
 
@@ -208,8 +206,6 @@ export function jsonBody(body: string): unknown {
 
 /**
  * {@link resetFromFields} が探索する深さ
- *
- * 観測したペイロードはいずれも 1 段または 2 段のネスト
  */
 const MAX_BODY_DEPTH = 4;
 

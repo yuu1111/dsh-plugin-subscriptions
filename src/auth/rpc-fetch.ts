@@ -47,9 +47,6 @@ function serverResponse(
 /**
  * エンドポイントの RPC ハンドラーを完全一致の Fetch ルートで包む
  *
- * ブラウザー側の RPC 呼び出し元が POST した `client-request` エンベロープをデコードし、ハンドラーを実行して、対応する `server-response` エンベロープを返す
- * 以前の専用チャネルのブリッジと同じ通信仕様をここで再現するため、ブラウザー側の `rpc.call('/api', 'subscriptions-auth.<endpoint>', payload)` は変更せずに使える
- *
  * @param endpoint - エンドポイント名
  * @param handler - エンドポイントのハンドラー
  * @returns 登録するルート

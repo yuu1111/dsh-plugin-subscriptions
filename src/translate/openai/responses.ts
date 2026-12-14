@@ -15,13 +15,6 @@ export interface ResponsesRequestInput {
 
 /**
  * レスポンスから取り出した完了済みの推論出力アイテム1件
- *
- * 同じ会話の後続リクエストで完全なアイテムとして再送する
- *
- * Responses の入力スキーマでは推論アイテムの `id` と `summary` は省略できず、`{ type, encrypted_content }` だけでは有効な入力にならない
- * そのため、ゲートウェイのアイテム ID（done イベントで届いた値）、要約の各要素、ステータス、暗号化ペイロードを記録する
- *
- * ここで必須なのは `encrypted_content` だけで、これを持たないアイテムは記録しない
  */
 export interface ReasoningReplayItem {
 	type: "reasoning";
@@ -133,20 +126,6 @@ function appendMessageItems(
 
 /**
  * ハーネスのメッセージを Responses の `instructions` と `input` アイテムに変換する
- * システムロールのメッセージは `instructions` になる
- *
- * 明示的な `system` 引数もある場合はそちらを優先する
- *
- * 推論ブロックはテキストのまま再送しない
- *
- * ツール呼び出しの後も処理を続ける Responses モデルには、プロバイダーの完了済み推論アイテム（ID、要約、暗号化済み
- * ペイロード）を返す必要がある
- *
- * そのため `reasoningFor` で呼び出しごとに記録したアイテムを取得し、対応する function_call アイテムの前に再送できる
- *
- * 画像はあらかじめ解決済みでなければならない（{@link TranslatableMessage}）
- *
- * 未解決の ImageBlock はここで画像のバイト列を取得できないため、スキップする
  *
  * @param messages - 会話順に並んだメッセージ
  *   画像は解決済み
@@ -183,12 +162,6 @@ export function toResponsesInput(
 
 /**
  * ハーネスのツールスキーマを Responses の関数ツールに変換する
- *
- * OpenAI Responses は `strict` を省略すると、スキーマを厳格モードに正規化することがある
- * Codex と Copilot では、ハーネスの任意パラメーターを維持するために正規化を無効にする
- * モデルが自発的に任意のフィールドを渡すことは妨げない
- *
- * ほかのプロバイダーでは、明示的に無効化しない限り従来の既定値を使う
  *
  * @param tools - リクエストのツールスキーマ
  * @param options - 厳格モードへのスキーマ正規化を無効にするプロバイダー別のオプション

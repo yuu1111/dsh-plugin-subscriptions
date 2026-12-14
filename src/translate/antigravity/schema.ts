@@ -17,8 +17,6 @@ function object(value: unknown): value is Schema {
 
 /**
  * 定義を取り除く前にローカル参照を解決する
- *
- * 循環参照やリモート参照は拒否する
  */
 function resolve(
 	value: unknown,
@@ -80,8 +78,6 @@ const NUMERIC = new Set(["integer", "number"]);
 
 /**
  * 代替スキーマ1件が許容する文字列（`enum` または `const`）
- *
- * 制約がなければ undefined
  */
 function stringChoices(schema: Schema): string[] | undefined {
 	if (typeof schema.const === "string") {
@@ -159,14 +155,6 @@ function widenObject(members: readonly Schema[]): Schema {
 /**
  * 代替スキーマを、このブリッジで表現でき、どの代替スキーマよりも狭くならない1つの形にまとめる
  *
- * どれか1つを選ぶと他の代替スキーマの値ではツールを呼べなくなる
- * それよりは制約を緩め、ツール側で引き続き検証するほうがよい
- *
- * オブジェクトでは全代替スキーマのプロパティを残し、すべてで必須のフィールドだけを必須にする
- * 同じスカラー型なら型を保ち、文字列なら許容値の和集合も保つ
- *
- * 型が混在する場合は制約を付けない
- *
  * @param variants - 代替スキーマの一覧
  * @returns まとめたスキーマ
  */
@@ -193,8 +181,6 @@ function widen(variants: readonly unknown[]): Schema {
 
 /**
  * `extra` を `schema` に統合する
- *
- * properties と required は追加し、他のキーワードは上書きする
  */
 function absorb(schema: Schema, extra: Schema): void {
 	const { properties, required, ...rest } = extra;
@@ -319,8 +305,6 @@ function custom(value: unknown): unknown {
 
 /**
  * ツール1件のルートオブジェクトを切り離して正規化する
- *
- * 登録元のスキーマは変更しない
  *
  * @param parameters - ツールの引数スキーマ
  * @param schemaField - 関数宣言の格納先（Claude・GPT-OSS 向けの `parameters` ではキーワードを制限する）

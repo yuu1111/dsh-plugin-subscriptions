@@ -22,8 +22,6 @@ function parseResetDate(value: unknown): number | undefined {
 /**
  * 貯めておいたリセットクレジットのうち、利用できるものを取得する
  *
- * このエンドポイントは非公開で、意図的に読み取り専用としている
- *
  * @param session - Codex セッション
  * @param signal - 中断シグナル
  * @returns 取得したリセットクレジット情報
@@ -79,8 +77,6 @@ export async function fetchCodexResetCredits(
 /**
  * 貯めておいたリセットクレジットを 1 つ消費する
  *
- * 呼び出し元は、クレジットがまだ利用可能であることを事前に確認しておく
- *
  * @param session - Codex セッション
  * @param creditId - 消費するクレジットの ID
  * @param requestId - 重複消費を防ぐリクエスト ID
@@ -135,9 +131,6 @@ const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 
 /**
  * wham/usage のウィンドウを、応答に記載された期間で分類する
- *
- * バックエンドが週次ウィンドウを `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されている
- * スロットの位置だけでは判定できないため、呼び出し元は期間がない場合に限り位置で判定する
  */
 
 function codexWindowKind(
@@ -173,8 +166,6 @@ interface CodexCreditBalance {
 
 /**
  * 有限の十進数で表された残高だけを残す
- *
- * 空欄や数値でない値は除外する
  */
 function codexCreditBalanceString(value: unknown): string | undefined {
 	if (typeof value === "number" && Number.isFinite(value)) {
@@ -191,8 +182,6 @@ function codexCreditBalanceString(value: unknown): string | undefined {
 
 /**
  * `wham/usage` の購入済みクレジットのオブジェクトを変換する
- *
- * フィールドが応答になければ undefined を返し、欠落を残高ゼロとして報告しない
  *
  * @param value - 使用量レスポンスのクレジット欄
  * @returns 解釈したクレジット残高（形式が不正なら undefined）
@@ -228,8 +217,6 @@ function codexCreditBalance(value: unknown): CreditBalance | undefined {
 
 /**
  * wham/usage のウィンドウ 1 件を {@link UsageWindow} に変換する
- *
- * 使用できなければ undefined を返す
  */
 function codexUsageWindow(
 	value: unknown,
@@ -272,13 +259,6 @@ function codexUsageWindow(
 
 /**
  * ChatGPT バックエンドの wham/usage エンドポイントから Codex サブスクリプションの使用量を取得する
- * Codex CLI の `/status` にあるレート制限の表示もこの情報を使う
- *
- * ウィンドウの分類にはスロットではなく応答に記載された期間（`limit_window_seconds`）を使う
- *
- * バックエンドが週次ウィンドウを `primary_window` として返し、セカンダリーウィンドウを省くケースが確認されているため、スロット順を使うのは期間がない場合に限る
- *
- * この照会自体はレート制限の枠を消費しない
  *
  * @param session - 保存済みのセッション（ここでは更新せず、そのまま使う）
  * @param signal - RPC トランスポートから受け取る呼び出し元の中断シグナル

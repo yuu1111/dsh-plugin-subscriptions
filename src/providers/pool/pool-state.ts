@@ -10,15 +10,11 @@ import { memberKey } from "./health.js";
 
 /**
  * セッション固定の記録件数の上限
- *
- * 超過したら古い項目から削除する
  */
 const STICKY_SESSION_LIMIT = 1000;
 
 /**
  * プールのスナップショットを有効とみなす期間
- *
- * 認証が変わった場合は直ちに無効化する
  */
 const POOLS_CACHE_TTL_MS = 5_000;
 

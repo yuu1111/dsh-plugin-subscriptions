@@ -18,7 +18,6 @@ import { serialize, writeStore } from "./store-write.js";
 
 /**
  * 永続化されていた旧形式のアカウントキーを、正規のアカウントキーに解決する
- * Codex では、キーにもエイリアスにも一致しない参照を、一意に一致するログイン用メールアドレスまたはワークスペース ID でも解決する（{@link resolveCodexReference} を参照）
  *
  * @param provider - 対象のプロバイダー
  * @param account - 永続化されていたアカウントキー
@@ -88,12 +87,6 @@ export async function getAccountSession<K extends ProviderId>(
 /**
  * ほかのアカウントを変更せず、アカウント 1 件のセッションを書き込む
  *
- * プロバイダーの最初のアカウントを既定にする
- *
- * 不正なエントリーを保存すると、以降のストア全体の読み取りが毎回失敗し、全プロバイダーの状態を取得できなくなる
- *
- * そのため、書き込む前に、読み取り時と同じ厳密さでセッションを検証する
- *
  * @typeParam K - プロバイダー ID
  * @param provider - プロバイダーのルート
  * @param account - アカウントキー（{@link accountKeyOf} を参照）
@@ -135,8 +128,6 @@ export async function saveAccountSession<K extends ProviderId>(
 
 /**
  * アカウント 1 件のセッションを削除する（ログアウト）
- *
- * 既定のアカウントを削除すると、残りのうち次のアカウントに既定のバッジが移る
  *
  * @param provider - プロバイダーのルート
  * @param account - アカウントキー

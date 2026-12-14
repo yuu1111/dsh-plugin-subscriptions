@@ -33,8 +33,6 @@ const VIDEO_NAME_PATTERN = /^[\w.-]+\.mp4$/;
 
 /**
  * 使用量の照会で指定できる種別
- *
- * アカウントがその種別を報告するかはコントローラーが確認する
  */
 const USAGE_QUERY_KINDS: readonly string[] = VIEW_KINDS;
 

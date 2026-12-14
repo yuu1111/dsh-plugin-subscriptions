@@ -11,11 +11,6 @@ const COPILOT_CALL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 /**
  * リクエスト単位でツール呼び出し ID を正規化する
- *
- * 既に割り当てた ID は変えず、重複も起こさない
- * `^[a-zA-Z0-9_-]+$` に一致し、`maxLength` 以内で未使用の ID はそのまま使う
- * これにより、すべての ID が有効な履歴ではプロンプトキャッシュのプレフィックスが変わらない
- * 不正、空、長すぎる、または重複する ID には、過去の割り当てを変えずに SHA-256 から決定的に送信用 ID を生成する
  */
 function createCopilotCallIdNormalizer(
 	maxLength: number,
@@ -57,9 +52,6 @@ function createCopilotCallIdNormalizer(
 
 /**
  * Chat Completions のツール呼び出しの `function.arguments` を、JSON オブジェクトを表す有効な文字列にする
- * 有効な文字列はプロンプトキャッシュのバイト列を保つため、そのまま返す
- *
- * 空、空白のみ、形式が不正、またはオブジェクトを表さない場合は `'{}'` に置き換え、Copilot の Gemini/Claude ブリッジで JSON の解析に失敗しないようにする
  */
 function normalizeChatToolArguments(raw: unknown): string {
 	if (typeof raw !== "string") {
@@ -304,23 +296,6 @@ function regroupToolMessages(
 
 /**
  * Copilot `/chat/completions` のメッセージをリクエスト単位で補正し、呼び出しと結果の対応を整える
- * 保存済みの履歴と、副作用のない `toChatMessages` の変換は変更しない
- *
- * 送信直前に補正することで、プロバイダーをまたいだ履歴（Codex → Copilot Gemini/Claude など）を Copilot ゲートウェイの要件に合わせる
- * 1. 空のテキストしか含まない `assistant`（`tool_calls` なし）および `user` メッセージを除外する
- *    （Responses 由来の無出力を示す `{ type: 'text', text: '' }` ブロックなど）
- * 2. `developer` メッセージを `user` に置き換える
- * 手前での除外を行わないホストでも、
- *    OpenAI 系以外の Copilot モデルが拒否しないようにするため
- * 3. `tool_calls[].function.arguments` を JSON オブジェクトを表す有効な文字列に正規化する
- * 4. `tool_call_id`（`^[a-zA-Z0-9_-]+$`、40 文字以下）を決定的に正規化する
- * 既存の割り当ては変えず、重複も起こさない
- * 5. 一連の `assistant.tool_calls` に応答する `role: 'tool'` を、対応するアシスタントメッセージの直後に集める
- *    途中に差し込まれた `tool` 以外のメッセージ（`goal` や `model-selection` のコンテキスト注入など）は、
- *    連続する `tool` メッセージの後へ移す
- *
- * 結果がない呼び出し ID には結果不明の `role: 'tool'` を補い、
- *    呼び出し元がないか重複している `role: 'tool'` は除外する
  *
  * @param messages - 通信形式に変換した Chat Completions メッセージ
  * @returns Copilot `/chat/completions` に送信できる補正済みのメッセージ
@@ -372,8 +347,6 @@ function collectResponsesCallIds(items: ResponsesRequestInput["input"]): {
 /**
  * 各呼び出しに出力が 1 つだけ対応するようにする
  *
- * 呼び出し元がないか重複している出力を除外し、出力がない呼び出しの直後には結果不明の出力を挿入する
- *
  * @param items - 正規化済みの Responses 入力項目
  * @param calls - 呼び出しの ID
  * @param missing - 出力がない呼び出しの ID
@@ -418,10 +391,6 @@ function balanceResponsesItems(
 
 /**
  * Copilot `/responses` の入力項目をリクエスト単位で正規化し、ツール呼び出しと出力の対応を整える
- * `call_id` を `^[a-zA-Z0-9_-]+$` に一致する 64 文字以下の値に補正する
- *
- * 既存の割り当ては変えず、重複も起こさない
- * 出力がない `function_call` の直後に結果不明の `function_call_output` を挿入し、呼び出し元がないか重複している `function_call_output` を除外する
  *
  * @param input - 通信形式に変換した Responses の入力項目
  * @returns 補正し、呼び出しと出力の対応を整えた Responses の入力項目

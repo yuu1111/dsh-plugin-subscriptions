@@ -1,6 +1,5 @@
 /**
  * VS Code Copilot Chat の GitHub App のクライアント ID（pi-mono と copilot2api-go も同じ値を使う）
- * このアプリには Copilot の内部トークンを交換する権限があらかじめあるが、独自に登録した OAuth App にはない
  */
 export const COPILOT_CLIENT_ID = "Iv1.b507a08c87ecfe98";
 
@@ -63,8 +62,6 @@ export const COPILOT_PREEMPT_MS = 5 * 60_000;
 
 /**
  * VS Code の更新フィードは、最新の安定版を先頭に、バージョン文字列の JSON 配列を返す
- * Editor-Version が古すぎると Copilot API が `401 IDE token expired` でリクエストを拒否する
- * 固定値が古くなるとすべてのリクエストが失敗するため、フィードから取得して 1 日間キャッシュする
  */
 export const VSCODE_RELEASES_URL =
 	"https://update.code.visualstudio.com/api/releases/stable";
@@ -76,8 +73,6 @@ export const FALLBACK_VSCODE_VERSION = "1.107.0";
 
 /**
  * 補ったツール出力の結果が不明であることを示す文言
- *
- * モデルは再試行の前に結果を確認する必要がある
  */
 export const COPILOT_UNKNOWN_TOOL_OUTCOME =
 	"The tool call has no recorded result. Its outcome is unknown; verify external state before retrying any operation that may have side effects.";

@@ -18,18 +18,12 @@ import type { TranslatableMessage } from "../../translate/resolved.js";
 
 /**
  * 再送した thinking ブロックのプレフィックスが一致しない場合の処理を指定し、破棄された全ブロックを `input_transformations` で報告させるベータ機能
- * Claude Code もこの指定を送る
- * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#preserved-thinking-controls
  */
 export const CLAUDE_THINKING_BINDING_BETA =
 	"thinking-binding-controls-2026-08-01";
 
 /**
  * 再送した thinking ブロックのプレフィックスをモデルが検査するかを判定する
- *
- * 対象は Claude 5.1 以降
- * ID ではバージョンを `-<major>-<minor>`（`claude-opus-5-5`、`claude-fable-5-1`）で表す
- * メジャー番号だけの ID（`claude-opus-5`）や日付を添えた ID は x.0 と扱う
  *
  * @param model - モデル ID
  * @returns プレフィックスを検査するなら true
@@ -46,18 +40,6 @@ function checksThinkingPrefix(model: string): boolean {
 
 /**
  * 再送ブロックのプレフィックスが一致しないときに、リクエストを拒否せずブロックを破棄するよう、`block_binding` を設定したリクエストの `thinking` パラメーター
- *
- * 記録済みのプレフィックスが今も一致するブロックだけを再送するため、この指定はプラグインで検出できない不一致に備えるもの
- *
- * 指定しないと、2026-08-31 以降に作成されたアカウントでは不一致時に HTTP 400 になる
- *
- * 検査するモデル（{@link checksThinkingPrefix}）にのみ、{@link CLAUDE_THINKING_BINDING_BETA} と一緒に送る
- *
- * このベータ指定がなければ API はフィールドを拒否する
- *
- * また、適応型 thinking の場合だけ送る
- *
- * Sonnet と Haiku 5.5 ではこの指定に適応型 thinking が必要である
  *
  * @param model - 対象のモデル
  * @param thinking - モデルが受け付ける thinking パラメーター（対応している場合）

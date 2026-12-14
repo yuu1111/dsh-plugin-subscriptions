@@ -27,8 +27,6 @@ interface ResolvedImagePart {
 
 /**
  * 変換処理への入力ブロック
- *
- * 画像を事前に解決したハーネスのブロック
  */
 type TranslatableLeaf = ContentBlock | ResolvedImagePart;
 
@@ -90,11 +88,6 @@ function toolResultImageBlocks(
 
 /**
  * ツール出力がテキスト専用のワイヤ形式では、画像を後続のユーザーターンに入れる
- * 連続するすべてのユーザーメッセージを処理するまでそのターンを送らない
- *
- * 並列実行した
- * ツールの結果は別々のハーネスメッセージで届くことがあり、画像入りのユーザー
- * メッセージをツール呼び出しと結果の対応の途中に挟んではならないため
  *
  * @param messages - 変換対象のメッセージ
  * @returns 画像を後続のユーザーターンへ移したメッセージ
@@ -129,8 +122,6 @@ export function withToolResultImages(
 
 /**
  * 変換処理への入力メッセージ
- *
- * ロールと、画像を解決済みのブロックで構成する
  */
 export interface TranslatableMessage {
 	id?: NonNullable<CompatibleMessage["id"]>;
@@ -141,13 +132,6 @@ export interface TranslatableMessage {
 
 /**
  * 多数の画像を含むリクエストでは、1 辺でも 2000px を超える画像があると Anthropic が拒否する
- * 以降のターンでも履歴を送るため、上限を超えるスクリーンショットが 1 枚あるだけで
- * そのセッションを使い続けられなくなる（#110）
- *
- * 画像はこの上限内で送り、エンコードした画像を 3.75MB に抑えることで、画像ごとの base64 上限である 5MB を超えないようにする
- * 1MB を超える画像は寸法を変えずに再エンコードする
- *
- * そうしないと、2〜4MB の可逆圧縮のスクリーンショットは、下記の画像用の容量枠に 5〜6 枚しか収まらず、古い画像からテキスト化することになる
  */
 const CLAUDE_IMAGE_LIMIT = {
 	maxEdge: 2000,
@@ -157,9 +141,6 @@ const CLAUDE_IMAGE_LIMIT = {
 
 /**
  * Claude のリクエストに埋め込める画像データの上限（base64 エンコード後のバイト数）
- * ターンごとに履歴を送るため、スクリーンショットが増えて API の本文上限 32MB を超えると、以降のターンも履歴の圧縮も HTTP 413 `request_too_large` で失敗する
- * 上限を超えた場合は、ホストが古い画像からテキストに置き換えて再試行する
- * 残りの 12MB はプロンプト、ツール、テキスト用に確保する
  */
 export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
 
@@ -170,11 +151,6 @@ export type HostPathMapper = (hostPath: string) => string | undefined;
 
 /**
  * 解決済みリクエストの画像データを `CLAUDE_REQUEST_IMAGE_BUDGET` に収めるために、引き続きインラインで送信している画像のうち古いものから何件オフロードする必要があるかを求める
- *
- * 収まっていればゼロ
- *
- * アシスタントメッセージを除き、リクエスト内を深さ優先でたどって数える
- * この順序は、ホストの実行処理が画像を選ぶ順序と同じ
  *
  * @param messages - {@link resolveImages} で解決済みのリクエスト
  * @returns オフロードが必要な画像の数
@@ -221,13 +197,6 @@ interface ImageRequestProjection {
 
 /**
  * サイズが上限を超えた画像1件のリクエスト用の射影
- *
- * 収まる場合は undefined
- * 画像の長辺が `maxEdge` を超えるか、保存済みのバイト数が `softBytes` を超えると上限超過と判定する
- *
- * 後者では画像の縦横のサイズを維持して再エンコードだけ行う
- *
- * DSH 0.2.2 系は `maxBytes` を、0.2.3 系は `maxImageBytes` と `imageTargetBytes` を使うため、両方の形式を返す
  *
  * @param ref - 画像参照
  * @returns リクエスト用の射影、収まる場合は undefined
@@ -281,9 +250,6 @@ function offloadedImageAccess(
 
 /**
  * すべての ImageBlock の添付参照をインラインの base64 バイト列に解決する
- * 画像を含まないメッセージは変更せずに渡す
- *
- * 画像を含むリクエストで添付サービスを利用できない場合は、通知なしに画像を除くのではなく、明示的にエラーにする
  *
  * @param messages - リクエストの会話メッセージ
  * @param attachments - デプロイ先で設定された添付サービス

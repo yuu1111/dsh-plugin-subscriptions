@@ -11,8 +11,6 @@ type UsageFetcher = (
 
 /**
  * プロバイダー別・アカウント別に使用量を取得する
- *
- * 使用量のエンドポイントがないプロバイダー（copilot）は含まれない
  */
 
 export type UsageFetchers = Partial<Record<ProviderId, UsageFetcher>>;
@@ -29,13 +27,6 @@ export type SnapshotObserver = (
 
 /**
  * `fetchers` にある取得関数をその場でラップし、成功した取得結果を処理の完了後に `observe` に渡す
- *
- * 取得に失敗した場合は報告しない
- * 観測処理の例外は取得関数の呼び出し元には伝えない
- * 呼び出し元には常に取得関数自身のスナップショットを返す
- * 同じテーブルには一度だけ適用する
- *
- * 二度呼ぶとラッパーを再度ラップし、取得結果が毎回二重に観測される
  *
  * @param fetchers - ラップ対象の取得関数テーブル
  * @param observe - スナップショットの観測関数

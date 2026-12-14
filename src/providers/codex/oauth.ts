@@ -107,12 +107,6 @@ export interface CodexProfileClaims {
 /**
  * Codex の ID トークンからユーザー識別情報のクレームをデコードする
  *
- * 副作用のない軽量な処理で、{@link accountIdOf} と同様に検証は行わない
- *
- * クレームのパスは codex-rs の `login/src/token_data.rs` に従う
- * メールアドレスは最上位の `email` を優先し、なければ `https://api.openai.com/profile`.email を使う
- * プランは `https://api.openai.com/auth`.chatgpt_plan_type にある
- *
  * @param idToken - 保存済みまたは発行直後の ID トークン（あれば）
  * @returns トークンに含まれていたクレーム
  *   デコードできなければ空
@@ -140,8 +134,6 @@ export function codexProfileClaims(
 /**
  * トークン応答の有効期限をエポックミリ秒で返す
  *
- * expires_in を優先し、なければ JWT の exp を使う
- *
  * @param tokens - トークンエンドポイントの応答
  * @param accessToken - 代替の有効期限に使う JWT の exp を含むアクセストークン
  * @returns 有効期限
@@ -160,8 +152,6 @@ function codexExpiresAt(
 
 /**
  * トークン応答からセッションを組み立てる
- *
- * 有効期限は expires_in を優先し、なければ JWT の exp を使う
  */
 function codexSession(
 	tokens: CodexTokenResponse,

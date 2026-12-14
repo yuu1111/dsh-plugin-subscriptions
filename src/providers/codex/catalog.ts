@@ -97,8 +97,6 @@ function parseServiceTiers(value: unknown): CodexWireModel["service_tiers"] {
 
 /**
  * 想定した型で返されたカタログのフィールドだけを残す
- *
- * エントリーがオブジェクトでなければ undefined を返す
  */
 function parseWireModel(value: unknown): CodexWireModel | undefined {
 	if (!isRecord(value)) {
@@ -140,8 +138,6 @@ function parseWireModel(value: unknown): CodexWireModel | undefined {
 
 /**
  * カタログエントリーが高速ティアに対応しているかを判定する
- *
- * codex-rs の `ModelPreset::supports_fast_mode` と同様に、`service_tiers` に高速ティアの送信用の値と一致する ID があるか、旧形式の `additional_speed_tiers` に "fast" があれば対応とみなす
  */
 function supportsFastTier(entry: CodexWireModel): boolean {
 	return (
@@ -153,10 +149,6 @@ function supportsFastTier(entry: CodexWireModel): boolean {
 
 /**
  * カタログエントリーの推論強度のうち、API に送信できるもの
- *
- * "ultra" は Codex クライアントのモード
- * （最大の推論強度とサブエージェントへの自動委譲）であり、送信用の値ではない
- * Responses API に送ると HTTP 400 で拒否される
  *
  * @param entry - 解析済みのカタログエントリー
  * @returns 選択可能な推論強度

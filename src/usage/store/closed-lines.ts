@@ -9,8 +9,6 @@ import { sanitizeEntry } from "./schema-sanitize.js";
 
 /**
  * 終了済みエントリのファイルの 1 行
- *
- * 有効なエントリなら解析し、それ以外は原文のまま保持する
  */
 export interface ClosedLine {
 	text: string;
@@ -20,9 +18,6 @@ export interface ClosedLine {
 
 /**
  * 終了済みエントリのファイルの空白でない各行を、行番号付きで返す
- * 有効なエントリは解析し、許可された項目だけを残す
- *
- * それ以外の行は `entry` を付けず、原文のまま保持する
  *
  * @param provider - 追跡対象のプロバイダー
  * @param text - 閉じたファイルの全文

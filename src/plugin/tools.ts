@@ -8,10 +8,6 @@ import type { Runtime } from "./runtime.js";
 /**
  * `web` の機能拡張ポイントが利用可能な場合、ホスト標準の web_search ツールのプロバイダーとして Codex を登録する
  *
- * Codex の設定はツール自体ではなく、このプロバイダーの `available()` を切り替える
- *
- * 無効にすると別の登録済みプロバイダーが選ばれるが、エージェント単位でツールを禁止すると、同じ構成にあるほかのプロバイダーでも web_search が使えなくなる
- *
  * @param runtime - プラグインのランタイム
  */
 export function registerCodexWebSearch(runtime: Runtime): void {
@@ -56,8 +52,6 @@ function registerGrokTools(
 
 /**
  * image_generate を登録する
- *
- * Codex を優先し、使えなければ Grok に切り替える
  *
  * @param runtime - プラグインのランタイム
  * @param registry - ホストのツールレジストリ
@@ -133,9 +127,6 @@ function disabledTools(
 
 /**
  * オプションの `tools` サービスが利用可能になった時点で、x_search、video_generate、image_generate を登録する
- *
- * x_search と video_generate は Grok プロバイダーを使う
- * image_generate は Codex を優先し、使えなければ Grok に切り替える
  *
  * @param runtime - プラグインのランタイム
  */

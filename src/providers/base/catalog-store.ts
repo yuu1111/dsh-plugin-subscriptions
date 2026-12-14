@@ -20,8 +20,6 @@ function modelsFilePath(): string {
 
 /**
  * ファイル上の未検証の構造
- *
- * プロバイダーごとに既定アカウントのスナップショットを 1 件持ち、それ以外のアカウントは `accounts[provider][account]` に格納する
  */
 type CatalogFile = Partial<Record<ProviderId, unknown>> & {
 	accounts?: unknown;
@@ -29,8 +27,6 @@ type CatalogFile = Partial<Record<ProviderId, unknown>> & {
 
 /**
  * ファイル内のアカウント別セクション
- *
- * 存在しないか形式が不正なら `undefined`
  */
 function accountSection(
 	store: CatalogFile,
@@ -84,8 +80,6 @@ function sanitizeEffort(
 
 /**
  * 永続化した推論設定 1 件を検証する
- *
- * 形式が不正なら `undefined` を返す
  */
 function sanitizeReasoning(
 	value: unknown,
@@ -251,8 +245,6 @@ function present<K extends string, V>(
 
 /**
  * 永続化したモデル 1 件を検証する
- *
- * 形式が不正なら `undefined` を返す
  */
 function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 	if (!isRecord(value)) {
@@ -309,10 +301,6 @@ function sanitizeModel(value: unknown): DiscoveredModel | undefined {
 /**
  * 永続化したスナップショット 1 件を厳密に検証する
  *
- * 不正なフィールドが 1 つでもあれば、修復せずにスナップショット全体を破棄する
- *
- * 次にモデル検出に成功したときに項目を書き直せるためである
- *
  * @param value - ファイル内のプロバイダー別の検証前の項目
  * @returns 検証済みのスナップショット
  *   利用できない場合は `undefined`
@@ -343,8 +331,6 @@ function sanitizeSnapshot(value: unknown): CatalogSnapshot | undefined {
 
 /**
  * ファイル全体を読む
- *
- * ファイルが存在しないか解析できない場合は、空のキャッシュとして扱う
  */
 async function readCatalogFile(path: string): Promise<CatalogFile> {
 	let text: string;
@@ -416,7 +402,6 @@ function updateCatalogFile(
 
 /**
  * 共有の `models.json` ファイルを使い、1 プロバイダーのカタログキャッシュを永続化する
- * スナップショットの変更は、プロバイダーやアカウントをまたいで直列化する
  *
  * @param provider - ファイル内の項目のキーとなるプロバイダールート
  * @returns {@link ModelCatalogCache} の永続化フック
@@ -447,9 +432,6 @@ export function catalogStore(provider: ProviderId): CatalogPersistence {
 
 /**
  * 既定ではない 1 アカウントのカタログキャッシュを永続化する
- *
- * プロバイダーの項目は既定アカウント用であり、それ以外のアカウントのスナップショットは `accounts[provider][account]` に個別に保存する
- * そのため、既定のログインが使えなくても、有効な別アカウントのカタログは再起動やネットワーク障害で失われない
  *
  * @param provider - プロバイダールート
  * @param account - 正規のアカウントキー

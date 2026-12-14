@@ -25,10 +25,6 @@ export const CODEX_PREEMPT_MS = 5 * 60_000;
 
 /**
  * 高速ティア（Codex CLI の "fast mode"）
- *
- * Responses の `service_tier` で優先処理を指定する値で、codex-rs の `ServiceTier::Fast.request_value()` に従う
- *
- * 旧カタログでは `additional_speed_tiers` の "fast" がこれに対応する
  */
 export const CODEX_FAST_SERVICE_TIER = "priority";
 
@@ -50,9 +46,5 @@ export const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
 
 /**
  * /models カタログのリクエストで送るクライアントバージョン
- *
- * バックエンドはこの値で表示対象のモデルを切り替える
- * 2026-09-05 の確認では、同じアカウントで 0.147.0 のときは GPT-6 Astra が表示されず、安定版 CLI 0.153.4 では表示された
- * このバージョンでアクセス権が保証されるわけではなく、最終的な判断はサーバーが行う
  */
 export const CODEX_CLIENT_VERSION = "0.153.4";

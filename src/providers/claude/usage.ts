@@ -8,8 +8,6 @@ import { CLAUDE_USAGE_URL } from "./constants.js";
 
 /**
  * RFC3339 形式の `resets_at` をエポックミリ秒に変換する
- *
- * 値がないか解析できなければ undefined を返す
  */
 function claudeResetsAt(value: unknown): number | undefined {
 	if (typeof value !== "string" || value.length === 0) {
@@ -21,8 +19,6 @@ function claudeResetsAt(value: unknown): number | undefined {
 
 /**
  * 旧形式の `{utilization, resets_at}` バケットを 1 件変換する
- *
- * null または使用できない場合は undefined を返す
  */
 function claudeLegacyWindow(
 	value: unknown,
@@ -78,8 +74,6 @@ interface ClaudeLimitEntry {
 
 /**
  * 新形式の `limits` 配列を変換する
- *
- * 配列がないか使用できる要素がなければ空になる
  */
 function claudeLimitsWindows(value: unknown): UsageWindow[] {
 	if (!Array.isArray(value)) {

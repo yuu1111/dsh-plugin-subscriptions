@@ -7,8 +7,6 @@ import type { PoolUsageTracker } from "./usage.js";
 
 /**
  * メンバーの選択戦略
- *
- * 優先順でのフェイルオーバーか、クォータを考慮したスケジューリングを選ぶ
  */
 export type PoolStrategy = "priority" | "quota_aware" | "quota_normalized";
 

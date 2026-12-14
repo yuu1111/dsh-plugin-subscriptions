@@ -53,8 +53,6 @@ export function errorCode(error: unknown): string | undefined {
 /**
  * ファイルの内容を文字列で返す
  *
- * ファイルがなければ `undefined` を返す
- *
  * @param path - 読むファイルのパス
  * @returns ファイルの内容(無ければ `undefined`)
  */
@@ -71,10 +69,6 @@ export async function readOptional(path: string): Promise<string | undefined> {
 
 /**
  * `path` の内容を `data` でアトミックに置き換える
- *
- * 同じディレクトリに一時ファイルを書き込んでからリネームするため、読み込み中や異常終了後に書きかけのファイルが見えることはない
- *
- * 書き込みに失敗したら一時ファイルを削除する
  *
  * @param path - 書き込み先のパス
  * @param data - 書き込む内容
@@ -102,10 +96,6 @@ interface LockRecord {
 
 /**
  * 排他的に作成する、有効時間の上限付きロックファイル
- *
- * DSH ホームを共有する
- * 複数のプロセスが 1 ファイルを同時に読み込み・統合・書き込みしないようにする
- * 同じプロセス内では、ストアがすでに保存を 1 件ずつ実行している
  */
 export class UsageLock {
 	private readonly path: string;
@@ -192,8 +182,6 @@ export class UsageLock {
 /**
  * `<dir>/meta.json` の内容
  *
- * ファイルがなければ `undefined` を返す
- *
  * @param dir - 使用量ディレクトリ
  * @returns メタ情報(無ければ `undefined`)
  * @throws ファイルが存在しても、有効なメタデータファイルでなければ例外を投げる
@@ -229,9 +217,6 @@ function isLockRecord(value: unknown): value is LockRecord {
 
 /**
  * `ms` が経過すると待機が完了する
- *
- * 待機中にプロセスが終了しないよう、タイマーを参照付きにする
- * ロックの待機には上限があり、終了時にタイマーを `unref` すると、保留中の合計を保存も報告もしないまま、待機中に Node が終了しうる
  *
  * @param ms - 待機するミリ秒
  * @returns 待機処理と、待機を即座に完了させてタイマーを解除する `cancel`

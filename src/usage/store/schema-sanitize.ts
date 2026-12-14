@@ -62,8 +62,6 @@ const END_REASONS: readonly EndReason[] = ["detected", "redemption"];
 /**
  * 許可された集計区分だけを含むモデル別の合計
  *
- * 重複しない 5 区分に加え、Claude に限ってキャッシュ書き込みの保持期間別の 2 区分を含む
- *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値
  * @returns いずれかの区分が欠けているか、値が非負の安全な整数でなければ `undefined`
@@ -156,8 +154,6 @@ function sanitizeBuckets(
 
 /**
  * 検証済みの UTC 日付とトークン数だけを残す
- *
- * 古い合計に日付を補わない
  */
 function sanitizeDays(
 	provider: TrackedProvider,
@@ -203,7 +199,6 @@ export function sanitizeDaysWith(
 
 /**
  * `value` のコピーに {@link WindowUsageEntry} のキーだけを残す
- * `provider` の有効なエントリでなければ `undefined` を返す
  *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値
@@ -275,8 +270,6 @@ export function sanitizeEntry(
 
 /**
  * 系列の保持分
- *
- * 集計に関する時刻と合計だけを含む
  */
 function sanitizeHeld(
 	provider: TrackedProvider,
@@ -308,8 +301,6 @@ function sanitizeHeld(
 
 /**
  * 1 系列のコピーに {@link SeriesState} のキーだけを残す
- *
- * 不正なら `undefined` を返す
  */
 function sanitizeSeries(
 	provider: TrackedProvider,
@@ -360,8 +351,6 @@ function sanitizeSeries(
 
 /**
  * 1 アカウントの追跡状態のコピーに {@link AccountState} のキーだけを残す
- *
- * 不正なら `undefined` を返す
  *
  * @param provider - 対象プロバイダー
  * @param value - 検証する値

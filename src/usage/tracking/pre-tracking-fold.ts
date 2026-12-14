@@ -38,7 +38,6 @@ interface Route {
 
 /**
  * 最新の使用量サンプルが属する (turn, step) スロットと、その集計先
- * 同じスロットで後から受け取ったサンプルで置き換える
  */
 interface Slot {
 	turn: number;
@@ -76,10 +75,6 @@ function routeOf(value: unknown): Route | undefined {
 
 /**
  * DSH のトークン使用量
- *
- * 値がなければ `undefined` を返す
- *
- * 集計区分は呼び出し元が検証するため、必須の区分が欠けた使用量オブジェクトは、読み飛ばさず無効なサンプルとして数える
  */
 function usageOf(value: unknown): HostTokenUsage | undefined {
 	if (!isObject(value)) {
@@ -103,8 +98,6 @@ function usageOf(value: unknown): HostTokenUsage | undefined {
 
 /**
  * 数値以外を 0 に変換しない
- *
- * 不正な使用量を 0 として加算する代わりに、NaN を渡して `validCounts` でサンプルを無効とする
  */
 function bucketOf(value: unknown): number {
 	return typeof value === "number" ? value : Number.NaN;
@@ -139,10 +132,6 @@ function isTurnStep(data: Json): data is Json & { turn: number; step: number } {
 
 /**
  * `value` がエポックからのミリ秒を表す有限の非負数かを判定する
- * 保存済みのログには以前の DSH が書き込んだ値がそのまま入っているため、イベントの時刻が `null`（数値との比較ではどの数値よりも小さいとみなされる）だったり、日付に変換できない
- * 別の値だったりすることがある
- *
- * その場合は 1970 年の日付に計上せず、イベントを読み飛ばす
  */
 function isEventTime(value: unknown): value is number {
 	return typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -150,11 +139,6 @@ function isEventTime(value: unknown): value is number {
 
 /**
  * イベント時刻の UTC 日付を 'YYYY-MM-DD' 形式で返す
- *
- * 日付に変換できない値なら
- * `undefined` を返す
- *
- * そのサンプルは丸ごと集計から外すため、日別の合計を足し合わせると、必ずモデル別の合計と一致する
  */
 function utcDay(time: unknown): string | undefined {
 	if (!isEventTime(time)) {
@@ -174,8 +158,6 @@ interface FoldState {
 
 /**
  * 再試行の開始イベントを受けた後の slot を返す
- *
- * dsh-token-meter と同じく、再試行は slot を閉じ、再試行された試行が加算される
  *
  * @param slot - 直前の slot
  * @param data - 再試行開始イベントのデータ
@@ -198,26 +180,6 @@ function slotAfterRetry(
 
 /**
  * DSH のセッションログから、`trackingStartedAt` より前の使用量をプロバイダー別・モデル別に集計する（PRE-FOLD）
- *
- * 時計も I/O も使わない
- * ログを 1 件ずつ追加するため、スキャン中にメモリに置くログは最大 1 件
- *
- * 集計対象のイベント：
- * - `assistant/message`：`usage` を使い、なければストリームの最後の使用量チャンクを使う
- *   経路は `message.source` から、なければ最新の `request/context` から取得する
- * - `assistant/attempt`：ストリームの最後の使用量チャンクを使い、経路は
- *   最新の `request/context` から取得する
- * - `compaction/summary`：イベント自身の `usage` と経路を使う
- * 他のイベント種別はすべて無視するため、未知の種別があってもスキャンは失敗しない
- *
- * 集計するのは `trackingStartedAt` より前のイベントだけ
- *
- * その時刻ちょうどのイベントはウィンドウのエントリに計上する（PRE-STRADDLE）
- *
- * フォークの先頭から `inheritedEventCount` 件のイベントは親に属し、親のログで集計する
- *
- * ただし、その中の `request/context` は子自身のイベントの経路を決める際にも使う
- * DSH は経路が変わったときにしかこのイベントを記録しないため
  */
 export class PreTrackingFolder {
 	private readonly totals = Object.fromEntries(

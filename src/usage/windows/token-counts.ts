@@ -66,8 +66,6 @@ export function overflows(
 /**
  * `counts` を `models[model]` に直接加算する
  *
- * 追跡開始前の集計からも使えるように公開する
- *
  * @param models - モデルごとの集計
  * @param model - 加算先のモデル
  * @param counts - 加算する集計

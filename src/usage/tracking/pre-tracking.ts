@@ -35,8 +35,6 @@ const FAILURE_REASON = {
 
 /**
  * 警告で `error` の理由として表示する値
- *
- * コードが単純な識別子ならそのコードを使い、それ以外は固定の文言を使う
  */
 function failureReason(error: unknown): string {
 	const code = errorCode(error);
@@ -47,9 +45,6 @@ function failureReason(error: unknown): string {
 
 /**
  * `work` の結果を待つか、`signal` が中断された時点でその理由で拒否する
- * どちらのホストでも `readSession` はシグナルを受け取らないため、この処理がないと、スキャンを中断しても不要になった読み取りを待ち続ける
- *
- * 読み取り自体は最後まで実行し、結果は破棄する
  */
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
@@ -86,20 +81,6 @@ export interface PreTrackingOptions {
 
 /**
  * 一度限りのスキャンと、保存する集計結果
- *
- * - `sessionQuery` が設定され、クリアされたことのない追跡対象プロバイダーのうち
- *   今回の追跡開始時刻に対応する合計がないものがあれば、スキャンを始める
- *
- * 全セッションを
- *   読み込んで集計した後、プロバイダーごとに 1 ファイルをアトミックに書き込む
- *   読み込めないセッションは警告を出してスキップする
- *
- * スキャンが失敗するか中断されたら
- *   何も書き込まないため、次の起動時に同じ `trackingStartedAt` まで再スキャンする（PRE-ONCE）
- * - 各ファイルはプロバイダーのロックを取得し、`meta.json` を読み直してから書き込む
- *   クリア処理は同じロックの下で `clearedAt` を記録してから削除するため、
- *   クリア後に合計を書き込むことはなく、直前に書き込んだ合計も削除される（PRE-CLEAR）
- * - すべての合計を保存したら、セッションを再び読み込むことはない
  */
 export class PreTracking {
 	private readonly dir: string;

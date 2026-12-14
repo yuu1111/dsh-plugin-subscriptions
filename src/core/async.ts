@@ -47,8 +47,6 @@ export async function withAbortSignal<T>(
 /**
  * 中止シグナル付きで `work` を実行する
  *
- * タイムアウト時は fetch を中止して undefined で解決し、ほかの失敗は呼び出し元に伝える
- *
  * @typeParam T - 処理の結果の型
  * @param work - 中断シグナルを受け取る非同期処理
  * @param timeoutMs - タイムアウトまでのミリ秒

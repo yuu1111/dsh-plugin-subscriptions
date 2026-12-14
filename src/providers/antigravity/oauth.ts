@@ -204,8 +204,6 @@ async function onboardAntigravityProject(
 /**
  * 表示用にアカウントのメールアドレスを取得する
  *
- * 取得に失敗した場合は `undefined` のままにする
- *
  * @param accessToken - アクセストークン
  * @returns メールアドレス、取得できなければ undefined
  */
@@ -238,8 +236,6 @@ async function fetchAntigravityEmail(
 
 /**
  * Antigravity のプロジェクトとアカウントを取得する
- *
- * 初期化が有効な場合は、初期化も行う
  *
  * @param accessToken - アクセストークン
  * @param runtime - 実行時設定

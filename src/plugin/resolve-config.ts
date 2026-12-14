@@ -13,10 +13,6 @@ import type { ResolvedConfig } from "./runtime.js";
 /**
  * プラグイン設定を検証して既定値を解決する
  *
- * テストや `--patch` による上書きではプレーンオブジェクトで `apply` を呼ぶこともある
- *
- * そのため、設定スキーマと同じ検証をここでも行う
- *
  * @param config - プラグイン設定
  * @returns 既定値を解決した設定
  */

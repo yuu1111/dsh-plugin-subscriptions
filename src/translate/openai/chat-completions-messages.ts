@@ -27,9 +27,6 @@ function developerRoleMessage(
 /**
  * ユーザーロールのメッセージをワイヤメッセージに変換する
  *
- * ユーザーロールのメッセージに含まれるツール結果はそれぞれ独立した `tool` メッセージにし、通常のブロックはユーザー
- * メッセージ1件にまとめる
- *
  * @param message - ユーザーロールのメッセージ
  * @returns 順序を保ったワイヤメッセージ
  */
@@ -86,8 +83,6 @@ function userRoleMessages(message: TranslatableMessage): ChatMessage[] {
 
 /**
  * アシスタントメッセージをワイヤメッセージに変換する
- *
- * テキストは本文に、ツール呼び出しは tool_calls 配列に入れる
  *
  * @param message - アシスタントメッセージ
  * @returns ワイヤメッセージ
@@ -161,21 +156,6 @@ function nonSystemMessages(message: TranslatableMessage): ChatMessage[] {
 /**
  * ハーネスのメッセージを Chat Completions の `messages` に変換する
  *
- * システムロールのメッセージは先頭の `system` メッセージ1件にまとめる
- *
- * 明示的な `system` 引数もある場合はそちらを優先する
- *
- * 推論ブロックは Responses の変換と同様に再送しない
- *
- * 画像は事前に解決
- * しておく必要があり、未解決の ImageBlock はここで画像のバイト列を取得できないため
- * スキップする
- *
- * 一部のエンドポイントではコンテンツパーツの配列がまだ拒否されるため、テキストだけのユーザーメッセージの本文は単一の文字列にまとめる
- *
- * ツール結果は独立した
- * `tool` メッセージに変換する
- *
  * @param messages - 会話順に並んだメッセージ
  *   画像は解決済み
  * @param system - 優先して使う明示的なシステムプロンプト
@@ -203,13 +183,7 @@ export function toChatMessages(
 }
 
 /**
- * 入力を変更せず、Chat Completions ゲートウェイ向けにパラメータースキーマを最小限
- * 整える
- *
- * トップレベルの JSON Schema メタキーワード（`$schema`、`$id`）を除き、ルートに `type` がなければ `'object'` を補う
- *
- * これにより、厳格なバックエンド
- * （Copilot 経由の Gemini や Claude）でも有効なツール定義が拒否されない
+ * 入力を変更せず、Chat Completions ゲートウェイ向けにパラメータースキーマを最小限だけ整える
  */
 function sanitizeChatToolParameters(
 	parameters: Record<string, unknown>,

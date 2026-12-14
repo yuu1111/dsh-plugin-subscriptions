@@ -1,7 +1,5 @@
 /**
  * Subscription Usage ダッシュボードを開くサイドバーのアイコン
- *
- * サイズはホストのシェルで指定する
  */
 export function UsageNavIcon({ size }: { size: number; active: boolean }) {
 	return (

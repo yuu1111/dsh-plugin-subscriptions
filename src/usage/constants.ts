@@ -43,8 +43,6 @@ export const NOMINAL_LENGTH_MS: Readonly<Partial<Record<WindowKind, number>>> =
 
 /**
  * プロバイダーが報告するウィンドウ種別と、追跡に使う種別の対応
- *
- * `other` は期間の長さで分類する
  */
 export const REPORTED_KIND: Readonly<
 	Record<Exclude<UsageWindow["kind"], "other">, WindowKind>

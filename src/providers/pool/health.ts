@@ -36,8 +36,6 @@ export const DEFAULT_QUOTA_COOLDOWN_MS = 5 * 60_000;
 
 /**
  * 認証失敗は 1 日後に再確認する
- *
- * 再ログインした場合は直ちに記録を削除する
  */
 export const AUTH_COOLDOWN_MS = 24 * 60 * 60_000;
 
@@ -48,8 +46,6 @@ export const TRANSIENT_COOLDOWN_MS = 60_000;
 
 /**
  * 失敗によるクールダウンの範囲
- *
- * メンバー 1 件か、アカウントのクォータ全体かを表す
  */
 export type PoolFailureScope = "member" | "account";
 
@@ -68,14 +64,6 @@ export type PoolFailureAction =
 
 /**
  * クォータウィンドウがモデル別のプロバイダー
- *
- * あるモデルがクォータを使い切っても、同じアカウントの他モデルには影響しない
- * Claude の Opus と Sonnet は別枠であり、Antigravity もモデルごとにクォータを持つ
- * Antigravity の 429 には使い切ったモデル名が含まれ、リセットまで 35 時間と通知される場合もあるが、その間、同じアカウントの別の Gemini モデルをクールダウンさせてはならない
- * その他のプロバイダーはアカウント全体で使用量を計測する
- *
- * 1 メンバーが上限に達すると、同じアカウントの他メンバーも上限に達するため、アカウント全体をクールダウンさせる
- * 同じプロバイダーの別アカウントには影響しない
  */
 const MODEL_SCOPED_QUOTA_PROVIDERS: ReadonlySet<ProviderId> = new Set([
 	"claude",
@@ -84,8 +72,6 @@ const MODEL_SCOPED_QUOTA_PROVIDERS: ReadonlySet<ProviderId> = new Set([
 
 /**
  * アダプターが `httpLlmError` 経由で伝えた `retry-after` の値
- *
- * 通知された場合のみ取得できる
  */
 function retryAfterMs(error: LlmError): number | undefined {
 	return error.failure.providerRetryAfterMs;
@@ -93,15 +79,6 @@ function retryAfterMs(error: LlmError): number | undefined {
 
 /**
  * メンバーの失敗を分類する
- *
- * クォータ超過とレート制限ではクールダウンさせる
- * プロバイダーが `retry-after` を返した場合は、固定の推定値より正確なため、その値を使う
- * アカウント単位で計測するプロバイダーではアカウント全体を、モデル単位の場合はメンバーだけを対象にする
- * 認証情報はアカウント単位なので、認証失敗では再ログインまでアカウントをクールダウンさせる
- * サーバーエラーとタイムアウトでは、失敗したメンバーを短時間だけクールダウンさせる
- * 通信障害や空の生成結果では、クールダウンを記録せずに切り替える
- * 空の結果はリクエストに起因する場合があり、クールダウンを共有すると、そのリクエストを送っていないセッションまで止めてしまう
- * それ以外、特に CONTEXT_WINDOW_EXCEEDED と ABORTED はリクエスト側の問題として、例外をそのまま再送出する
  *
  * @param error - メンバーのアダプターのストリームが送出したエラー
  * @param provider - 失敗したメンバーのプロバイダー（クォータの範囲を決める）
@@ -180,8 +157,6 @@ interface HealthRecord {
 
 /**
  * レジストリキーで識別するクールダウン記録 1 件
- *
- * プールに利用可能なメンバーがいない場合の診断に使う
  */
 export interface CoolingRecord {
 	key: string;
@@ -191,9 +166,6 @@ export interface CoolingRecord {
 
 /**
  * {@link memberKey} をキーとするクールダウンのレジストリ
- *
- * 期限が切れたメンバーは再び選択できる
- * バックグラウンドで動作確認はせず、次の実際のリクエストで復旧を確認する
  */
 export class PoolHealthRegistry {
 	private readonly records = new Map<string, HealthRecord>();

@@ -9,8 +9,6 @@ type ResetCredit = NonNullable<ProviderUsage["resetCredits"]>[number];
 /**
  * リセットクレジット 1 件の行
  *
- * 期限が最も近いクレジットには使用ボタンを表示する
- *
  * @param props - クレジットと使用ボタンの状態
  * @returns クレジットの行
  */

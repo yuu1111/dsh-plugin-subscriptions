@@ -14,8 +14,6 @@ const MEDIA_TYPES: readonly string[] = [
 
 /**
  * レスポンス単位で画像の受け入れを管理する
- *
- * ホスト向けの画像ブロックを出力する前にバイト列を永続化する
  */
 export class AntigravityOutputImages {
 	private count = 0;

@@ -65,8 +65,6 @@ const CODEX_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
 
 /**
  * Codex の通信アダプター
- *
- * `codex` プロバイダールートを 1 インスタンスで処理する
  */
 export class CodexAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;

@@ -49,9 +49,6 @@ interface CopilotTokenPair {
 
 /**
  * 有効期間の長い GitHub OAuth トークンを、有効期間の短い Copilot API トークンに交換する
- * 401 または 403 は、GitHub トークンが失効したか、アカウントの Copilot サブスクリプションが失われたことを示す
- *
- * 一時的な失敗ではないため、再ログインが必要になる
  *
  * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
  * @returns Copilot API トークンとその有効期限
@@ -92,7 +89,6 @@ async function exchangeCopilotToken(
 
 /**
  * GitHub トークンを Copilot API トークンに交換して、デバイスフローでのログインを完了する
- * ステータス表示に使う GitHub ログイン名も取得する
  *
  * @param githubToken - デバイスフローで取得した GitHub OAuth トークン
  * @returns 保存するセッション

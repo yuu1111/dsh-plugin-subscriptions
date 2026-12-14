@@ -9,12 +9,6 @@ let vscodeVersionInflight: Promise<string> | undefined;
 /**
  * Editor-Version として提示する VS Code のバージョンを解決する
  *
- * 更新フィードから最新の安定版を取得し、1 日間キャッシュする
- *
- * フィードから取得できなければ固定のバージョンを使う
- *
- * 並行する解決処理は 1 回の取得にまとめる
- *
  * @param forceRefresh - キャッシュを使わずに取得する（401 `IDE token expired` 後の再試行用）
  * @returns `major.minor.patch` 形式のバージョン文字列
  */

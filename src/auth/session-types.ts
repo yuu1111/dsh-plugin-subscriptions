@@ -42,10 +42,6 @@ export interface GrokSession {
 
 /**
  * 保存済みの GitHub Copilot サブスクリプションセッション
- *
- * 発行段階の異なる 2 種類のトークンを使う
- * デバイスフローで取得した長寿命の GitHub OAuth トークンは `refreshToken` に保存し、そのトークンと交換した短寿命（約 30 分）の Copilot API トークンは `accessToken` に保存する
- * したがって「更新」は OAuth グラントではなく、`copilot_internal/v2/token` での再交換を指す
  */
 export interface CopilotSession {
 	accessToken: string;
@@ -70,8 +66,6 @@ export interface AntigravitySession {
 /**
  * 1 つのプロバイダーのアカウント情報
  *
- * アカウントキーからセッションへの対応と、既定のアカウントを保持する
- *
  * @typeParam S - アカウントごとに保存するセッションの型
  */
 export interface ProviderAccounts<S> {
@@ -82,8 +76,6 @@ export interface ProviderAccounts<S> {
 
 /**
  * 永続化する認証ストアの構造
- *
- * プロバイダーごとにアカウントを保持する
  */
 export interface SessionMap {
 	codex?: ProviderAccounts<CodexSession>;

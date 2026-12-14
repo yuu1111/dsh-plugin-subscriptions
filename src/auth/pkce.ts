@@ -2,8 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 
 /**
  * PKCE の検証子とチャレンジの組
- *
- * トークン交換までは検証子をローカルに保持する
  */
 export interface PkcePair {
 	verifier: string;
