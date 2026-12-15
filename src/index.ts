@@ -33,6 +33,7 @@ import { createGrokProvider } from "./plugin/providers/grok.js";
 import { resolveConfig } from "./plugin/resolve-config.js";
 import { createRuntime } from "./plugin/runtime.js";
 import { createSpeedState } from "./plugin/speed.js";
+import { registerSwitchCompaction } from "./plugin/switch-compaction.js";
 import {
 	registerCodexWebSearch,
 	registerSubscriptionTools,
@@ -102,6 +103,7 @@ export function apply(ctx: Context, config: Config): void {
 	);
 	const preferences = new ProviderSettingsStore();
 	const resolved = resolveConfig(config);
+	registerSwitchCompaction(ctx, resolved.providers);
 	const flows = new OAuthFlowManager();
 	const deviceFlows = new DeviceFlowManager();
 	void loadModelDefaults().then((warning) => {
