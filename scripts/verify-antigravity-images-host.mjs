@@ -10,6 +10,7 @@ import { AntigravityAdapter } from "../src/providers/antigravity/adapter.js";
 import { streamAntigravity } from "../src/translate/antigravity/stream.js";
 import { toAntigravityRequest } from "../src/translate/antigravity/translate.js";
 import { resolveImages } from "../src/translate/resolved.js";
+import "../test/setup.ts";
 import { adapterDefaults } from "../test/support/adapter.ts";
 
 const hostRoot = process.argv[2];
@@ -313,6 +314,7 @@ try {
 		hostRequire.resolve("@deepseek-ai/dsh-client-ui-attachment/client"),
 		"utf8",
 	);
+	const primitives = await import("@deepseek-ai/dsh-client-ui-primitives/client");
 	let plugin;
 	runInNewContext(bundle, {
 		window: {
@@ -320,7 +322,8 @@ try {
 				load: ({ factory }) => {
 					plugin = factory((name) =>
 						name === "@deepseek-ai/dsh-client-ui-primitives"
-							? {}
+							|| name === "@deepseek-ai/dsh-client-ui-primitives/client"
+							? primitives
 							: projectRequire(name),
 					);
 				},
@@ -339,7 +342,11 @@ try {
 	const src = `data:${lastImage.attachment.mediaType};base64,${Buffer.from(lastData).toString("base64")}`;
 	const loadImage = Object.assign(async () => src, { peek: () => src });
 	const renderFactorySlot = (name, props) =>
-		React.createElement(factories.get(name), { ...props, t: (key) => key });
+		React.createElement(factories.get(name), {
+			...props,
+			t: (key) => key,
+			useContextMenu: () => ({ getTriggerProps: () => ({}) }),
+		});
 	const markup = renderToStaticMarkup(
 		React.createElement(slots.get("conversation.chat.message.images"), {
 			images: [lastImage],
