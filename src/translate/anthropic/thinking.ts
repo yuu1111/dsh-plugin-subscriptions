@@ -58,7 +58,6 @@ interface ReadableEnvelope {
  * @param message - 履歴内のメッセージ1件
  * @param replay - リクエストのルートとモデル
  * @returns 読み取れるエンベロープ
- *   メッセージに含まれなければ undefined
  */
 function readEnvelope(
 	message: TranslatableMessage,
@@ -118,7 +117,6 @@ function readEnvelope(
  * @param entry - ブロックの保存済みリプレイ用エントリ
  * @param text - 受信時の推論テキスト
  * @returns ワイヤブロックとそのダイジェスト
- *   署名がないブロックなら undefined
  */
 function replayWire(
 	entry: Record<string, unknown> | null | undefined,
@@ -146,12 +144,10 @@ function replayWire(
  * 1件のレスポンスのうち、再送可能な推論ブロックを候補として登録する
  *
  * @param history - 組み立て中の履歴
- *   元のオブジェクトに追加する
  * @param message - アシスタントメッセージ
  * @param envelope - メッセージから読み取ったエンベロープ
  * @param responseIndex - メッセージのレスポンス記録のインデックス
  * @returns 再送可能な各ブロックの候補インデックス
- *   キーはコンテンツ内の位置
  */
 function registerCandidates(
 	history: ReplayHistory,
@@ -226,7 +222,6 @@ export function replayHistory(
  *
  * @param history - 履歴のリプレイ用メタデータ
  * @param barrier - 拒否が記録された最新のレスポンスのインデックス
- *   なければ -1
  * @param index - 候補のインデックス
  * @returns 候補を送信できる場合は true
  */
@@ -256,7 +251,6 @@ function usableCandidate(
  * @param at - この候補より前を探索する
  * @param predecessor - 探すダイジェスト
  * @returns 候補のインデックス
- *   一致する候補がなければ -1
  */
 function findPredecessor(
 	history: ReplayHistory,

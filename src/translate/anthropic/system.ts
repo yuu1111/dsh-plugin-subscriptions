@@ -22,10 +22,7 @@ export function conversationStart(
  * 必須の Claude Code 識別ブロック、明示的なシステムプロンプト、システムロールのメッセージの順に Anthropic の `system` 配列を作る
  *
  * @param system - 明示的なシステムプロンプト
- *   指定されている場合のみ使用する
  * @param messages - 会話メッセージ
- *   会話開始前のシステムロールのテキストは末尾に追加し、
- * 開始後のシステムロールのメッセージは {@link assembleAnthropicMessages} に任せる
  * @param ttl - ツールとシステムのマーカーに使うキャッシュの有効期間
  * @returns システムのコンテンツブロック
  */
