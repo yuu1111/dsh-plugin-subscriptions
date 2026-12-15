@@ -15,6 +15,7 @@ import {
 	observeUsageFetchers,
 	type SnapshotObserver,
 } from "../usage/tracking/snapshot-hook.js";
+import { hostLocale } from "./locale.js";
 import type { Runtime } from "./runtime.js";
 import type { UsageTracking } from "./usage.js";
 
@@ -37,10 +38,8 @@ type PoolSources = Parameters<typeof buildAccountPools>[0];
  *
  * @typeParam T - 取得処理の組み立てに使う値の型
  * @param value - 取得処理の組み立てに使う値
- *   プロバイダーが未設定の場合は undefined
  * @param make - 値から取得処理を組み立てる関数
  * @returns 使用量の取得処理
- *   値がなければ undefined
  */
 function whenDefined<T>(
 	value: T | undefined,
@@ -56,7 +55,6 @@ function whenDefined<T>(
  * @param provider - アカウントが属するプロバイダー
  * @param account - アカウントキー
  * @returns 使用量の取得処理
- *   プロバイダーが提供していない場合は undefined
  */
 function rawUsageFetcher(
 	runtime: Runtime,
@@ -112,7 +110,6 @@ function rawUsageFetcher(
  * @param adapter - プロバイダーのアダプター
  * @param account - アカウントキー
  * @returns アカウントとプールに組み入れられるモデル
- *   探索がタイムアウトした場合は undefined
  */
 async function accountCatalog(
 	runtime: Runtime,
@@ -173,7 +170,7 @@ async function discoverProviderSource(
 			sources[provider] = { catalogs };
 		}
 	} catch {
-		/* このプロバイダーの検出失敗を理由に、ほかのプール候補は除外しない */
+		// このプロバイダーの検出失敗を理由に、ほかのプール候補は除外しない
 	}
 }
 
@@ -280,7 +277,9 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 			return pools;
 		};
 		runtime.poolAdapter = new PoolAdapter({
-			locale: Intl.DateTimeFormat().resolvedOptions().locale,
+			get locale() {
+				return hostLocale(runtime.ctx);
+			},
 			adapters: Object.fromEntries(memberAdapters),
 			health: runtime.poolHealth,
 			usage: runtime.poolUsage,
@@ -309,7 +308,7 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 				tierIds = new Set(tiers.map((tier) => tier.id));
 			}
 		} catch {
-			/* 一時的な取得失敗で、保持しているティア一覧は破棄しない */
+			// 一時的な取得失敗で、保持しているティア一覧は破棄しない
 		}
 		return tierIds;
 	}

@@ -123,7 +123,7 @@ export abstract class PoolSelection extends PoolState {
 	}
 
 	protected quotaExhausted(poolId: string, codexOnly: boolean): LlmError {
-		const language = this.options.locale?.split("-")[0];
+		const language = this.options.locale?.toLowerCase().split("-")[0];
 		const messages =
 			subscriptionsLocales[
 				language === "ja" || language === "zh" ? language : "en"
