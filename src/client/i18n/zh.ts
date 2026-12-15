@@ -4,6 +4,10 @@ import type { en } from "./en.js";
  * 中国語の文言
  */
 export const zh = {
+	poolQuotaExhausted:
+		"“{pool}”的所有可用账号均已用完订阅额度。请在额度重置后重试。",
+	poolCodexQuotaExhausted:
+		"“{pool}”的所有可用账号均已用完订阅额度。Codex 积分也已用完。请等待额度重置或补充积分。使用重置卡后，请在“设置 → 订阅”中刷新用量。",
 	accountsManage: "管理",
 	accountsTitle: "管理 {provider}",
 	subscriptionDisplayName: "订阅显示名",

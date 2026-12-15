@@ -23,6 +23,7 @@ export interface PoolAdapterOptions {
 	resolveAccount: (provider: ProviderId, account: string) => Promise<string>;
 	families: () => Promise<Map<string, PoolDefinition>>;
 	tiers: Record<string, PoolMemberRef[]>;
+	locale?: string;
 	onWarn: (message: string) => void;
 	onRequestEnd: RequestEndObserver;
 }

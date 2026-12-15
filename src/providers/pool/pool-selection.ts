@@ -1,5 +1,6 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
+import { subscriptionsLocales } from "../../client/i18n/locales.js";
 import type { ConcretePoolMember } from "./family.js";
 import { accountKey, classifyPoolFailure, memberKey } from "./health.js";
 import type { MemberFailure } from "./member-report.js";
@@ -80,7 +81,10 @@ export abstract class PoolSelection extends PoolState {
 		);
 		const eligible = usable.filter((member) => !quotas.get(member)?.exhausted);
 		if (eligible.length === 0) {
-			throw this.quotaExhausted(poolId);
+			throw this.quotaExhausted(
+				poolId,
+				usable.every((member) => member.provider === "codex"),
+			);
 		}
 		const included = eligible.filter(
 			(member) => quotas.get(member)?.creditFunded !== true,
@@ -118,11 +122,15 @@ export abstract class PoolSelection extends PoolState {
 		);
 	}
 
-	protected quotaExhausted(poolId: string): LlmError {
-		const message =
-			`pool "${poolId}": all currently usable accounts have exhausted subscription quota (>=100% in an applicable window) and have no remaining Codex credits.` +
-			" Request stopped. Wait for a quota reset, add credits, or refresh this account’s usage in Settings > Subscriptions after using a reset card." +
-			" 订阅额度已耗尽且没有剩余 Codex credits，已停止请求。补充 credits 或使用重置卡后，请在设置 → 订阅中刷新对应账号的用量。";
+	protected quotaExhausted(poolId: string, codexOnly: boolean): LlmError {
+		const language = this.options.locale?.split("-")[0];
+		const messages =
+			subscriptionsLocales[
+				language === "ja" || language === "zh" ? language : "en"
+			];
+		const message = (
+			codexOnly ? messages.poolCodexQuotaExhausted : messages.poolQuotaExhausted
+		).replace("{pool}", () => poolId);
 		this.options.onWarn(message);
 		return new LlmError(message, QUOTA_EXCEEDED_CODE);
 	}

@@ -2,6 +2,10 @@
  * 英語の文言
  */
 export const en = {
+	poolQuotaExhausted:
+		'pool "{pool}": all currently usable accounts have exhausted subscription quota. Retry after the quota resets.',
+	poolCodexQuotaExhausted:
+		'pool "{pool}": all currently usable accounts have exhausted subscription quota and have no remaining Codex credits. Wait for a quota reset or add credits. After using a reset card, refresh usage in Settings > Subscriptions.',
 	accountsManage: "Manage",
 	accountsTitle: "Manage {provider}",
 	subscriptionDisplayName: "Subscription display name",

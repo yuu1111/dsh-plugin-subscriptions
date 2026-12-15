@@ -321,6 +321,36 @@ async function collectPool(
 /**
  * カタログの同じモデルを使う 2 つの Codex アカウント（既定のアカウントプール構成）
  */
+for (const [locale, notice] of [
+	["ja-JP", /利用上限/],
+	["zh-CN", /订阅额度/],
+] as const) {
+	void test(`${locale} Claude quota notice omits Codex billing`, async () => {
+		const { pool } = makePool(
+			{ claude: new FakeAdapter(() => serveOk("unexpected")) },
+			{
+				locale,
+				families: new Map([
+					[
+						poolKey("claude", "m"),
+						{ members: [{ provider: "claude", account: "a1", model: "m" }] },
+					],
+				]),
+				usage: usageFetchers({ "claude/a1": windowUsage(100, 60000) }),
+			},
+		);
+		await assert.rejects(
+			collectPool(pool, { ...OPTIONS, provider: "claude" }),
+			(error: unknown) => {
+				assert.ok(error instanceof LlmError);
+				assert.match(error.message, notice);
+				assert.doesNotMatch(error.message, /Codex|subscription quota/);
+				return true;
+			},
+		);
+	});
+}
+
 const freshAccounts = (): Map<string, PoolDefinition> =>
 	new Map([
 		[
@@ -346,6 +376,7 @@ function makePool(
 	adapters: Partial<Record<ProviderId, FakeAdapter>>,
 	options: {
 		strategy?: "priority" | "quota_aware" | "quota_normalized";
+		locale?: string;
 		switchMargin?: number;
 		usage?: (
 			provider: ProviderId,
@@ -368,6 +399,7 @@ function makePool(
 		adapters,
 		health,
 		usage,
+		locale: options.locale ?? "en",
 		strategy: options.strategy ?? "priority",
 		switchMargin: options.switchMargin ?? 2,
 		defaultAccount: () => Promise.resolve(options.defaultAccount ?? "a1"),
@@ -934,6 +966,7 @@ for (const strategy of [
 			);
 			assert.match(error.message, /no remaining Codex credits/);
 			assert.match(error.message, /Settings > Subscriptions/);
+			assert.doesNotMatch(error.message, /订阅/);
 			return true;
 		});
 		assert.deepEqual(codex.accounts, []);

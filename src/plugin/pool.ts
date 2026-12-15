@@ -280,6 +280,7 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 			return pools;
 		};
 		runtime.poolAdapter = new PoolAdapter({
+			locale: Intl.DateTimeFormat().resolvedOptions().locale,
 			adapters: Object.fromEntries(memberAdapters),
 			health: runtime.poolHealth,
 			usage: runtime.poolUsage,

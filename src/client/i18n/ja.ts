@@ -4,6 +4,10 @@ import type { en } from "./en.js";
  * 日本語の文言
  */
 export const ja = {
+	poolQuotaExhausted:
+		"「{pool}」で利用できるすべてのアカウントが利用上限に達しました。利用枠がリセットされてから再試行してください。",
+	poolCodexQuotaExhausted:
+		"「{pool}」で利用できるすべてのアカウントが利用上限に達しました。Codex クレジットも残っていません。利用枠のリセットを待つか、クレジットを追加してください。リセットカードを使用した場合は「設定」→「サブスクリプション」で使用量を更新してください。",
 	accountsManage: "管理",
 	accountsTitle: "{provider} を管理",
 	subscriptionDisplayName: "サブスクリプションの表示名",
@@ -92,7 +96,8 @@ export const ja = {
 	modelsUnavailable: "現在は利用できません",
 	nav: "サブスクリプション",
 	providerTabs: "サブスクリプションのプロバイダー",
-	intro: "「ログイン」を押すと、新しいタブでプロバイダーの認可ページが開きます。",
+	intro:
+		"「ログイン」を押すと、新しいタブでプロバイダーの認可ページが開きます。",
 	unavailable: "接続できないため、サブスクリプションの状態を読み込めません。",
 	checking: "確認中…",
 	loginInProgress: "ログイン中…",
@@ -400,8 +405,7 @@ export const ja = {
 	quotaRetryAt: "再試行できる時刻: {date}",
 	quotaSignedIn: "サインイン済みのアカウント {count} 件",
 	quotaDefaultAccount: "既定のアカウント",
-	quotaAccountsHint:
-		"サインイン済みのアカウントの一覧です。",
+	quotaAccountsHint: "サインイン済みのアカウントの一覧です。",
 	quotaExpiredWindow: "リセット時刻を過ぎました。更新を待っています",
 	usageBadgeTitle: "サブスクリプションの使用量",
 	usageBadgeDisplay: "ステータスバーのクォータ表示",
