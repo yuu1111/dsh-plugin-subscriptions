@@ -92,8 +92,7 @@ export const ja = {
 	modelsUnavailable: "現在は利用できません",
 	nav: "サブスクリプション",
 	providerTabs: "サブスクリプションのプロバイダー",
-	intro:
-		"サブスクリプションのプロバイダーにログイン、またはログアウトします。ログインするとプロバイダーの認可ページが新しいタブで開きます。ヘッドレス環境では、代わりにコールバック URL またはコードを貼り付けられます。",
+	intro: "「ログイン」を押すと、新しいタブでプロバイダーの認可ページが開きます。",
 	unavailable: "接続できないため、サブスクリプションの状態を読み込めません。",
 	checking: "確認中…",
 	loginInProgress: "ログイン中…",
@@ -402,7 +401,7 @@ export const ja = {
 	quotaSignedIn: "サインイン済みのアカウント {count} 件",
 	quotaDefaultAccount: "既定のアカウント",
 	quotaAccountsHint:
-		"サインイン済みのアカウントの一覧です。モデルプールの構成や、このセッションが使うアカウントとは限りません。",
+		"サインイン済みのアカウントの一覧です。",
 	quotaExpiredWindow: "リセット時刻を過ぎました。更新を待っています",
 	usageBadgeTitle: "サブスクリプションの使用量",
 	usageBadgeDisplay: "ステータスバーのクォータ表示",
