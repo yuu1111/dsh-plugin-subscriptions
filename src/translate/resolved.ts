@@ -1,6 +1,7 @@
 import type {
 	AttachmentStore,
 	ImageAttachmentRef,
+	ImageRequestTarget,
 } from "@deepseek-ai/dsh-attachment";
 import type { ContentBlock } from "@deepseek-ai/dsh-llm";
 import {
@@ -185,17 +186,6 @@ function requiredImageOffloadCount(
 }
 
 /**
- * DSH 0.2.2 系と 0.2.3 系が受け取れるリクエスト画像の変換設定
- */
-interface ImageRequestProjection {
-	width: number;
-	height: number;
-	maxBytes: number;
-	maxImageBytes: number;
-	imageTargetBytes: number;
-}
-
-/**
  * サイズが上限を超えた画像1件のリクエスト用の射影
  *
  * @param ref - 画像参照
@@ -205,10 +195,9 @@ function imageRequestTarget(ref: {
 	width: number;
 	height: number;
 	bytes?: number;
-}): ImageRequestProjection | undefined {
+}): ImageRequestTarget | undefined {
 	const { maxEdge, maxBytes, softBytes } = CLAUDE_IMAGE_LIMIT;
 	const budget = {
-		maxBytes: softBytes,
 		maxImageBytes: maxBytes,
 		imageTargetBytes: softBytes,
 	};

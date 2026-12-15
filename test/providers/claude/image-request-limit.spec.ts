@@ -182,7 +182,6 @@ function store(
 const wideTarget = {
 	width: 2000,
 	height: 949,
-	maxBytes: 1_000_000,
 	maxImageBytes: 3_750_000,
 	imageTargetBytes: 1_000_000,
 };
@@ -198,7 +197,7 @@ async function projections(...refs: object[]) {
 	return { calls, targets };
 }
 
-void test("image request targets fit the long edge and carry both host projection shapes", async () => {
+void test("image request targets fit the long edge and set the byte limit and encoding target", async () => {
 	const exact = { ...SMALL, attachmentId: "exact", width: 2000, height: 2000 };
 	const { calls, targets } = await projections(WIDE, TALL, exact, SMALL);
 	assert.deepEqual(calls, [
@@ -225,7 +224,6 @@ void test("a soft byte target re-encodes heavy images at their own size and caps
 		"request:wide",
 	]);
 	const budget = {
-		maxBytes: 1_000_000,
 		maxImageBytes: 3_750_000,
 		imageTargetBytes: 1_000_000,
 	};
@@ -253,7 +251,6 @@ void test("Claude re-encodes lossless screenshots over 1MB within the edge limit
 		{
 			width: 800,
 			height: 600,
-			maxBytes: 1_000_000,
 			maxImageBytes: 3_750_000,
 			imageTargetBytes: 1_000_000,
 		},

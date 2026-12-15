@@ -4,7 +4,7 @@ Fork of [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subsc
 
 ## Requirements
 
-DeepSeek Harness `0.2.2-rc.2` or later.
+DeepSeek Harness `0.3.0-rc.2` or later.
 
 ## Upgrading from older versions
 
