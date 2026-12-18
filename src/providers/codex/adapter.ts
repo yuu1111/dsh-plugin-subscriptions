@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
 	GenerateOptions,
 	LlmModelInfo,
@@ -49,6 +50,7 @@ import {
 	CODEX_WEBSOCKET_UNCERTAIN,
 	codexRateLimitReset,
 } from "./errors.js";
+import { isNativeCheckpoint, resolveCheckpoint } from "./native-checkpoint.js";
 import { isBasicCompaction, streamNativeSummary } from "./native-compaction.js";
 import type { CodexAdapterOptions } from "./options.js";
 import { codexRequestBody } from "./request.js";
@@ -63,6 +65,16 @@ const CODEX_EFFORTS = [
 	{ id: ReasoningEffortId("xhigh"), name: "Extra High" },
 ] as const;
 const CODEX_DEFAULT_EFFORT = ReasoningEffortId("high");
+
+function checkpointBinding(
+	account: string,
+	session: CodexSession,
+	model: string,
+) {
+	return createHash("sha256")
+		.update(JSON.stringify([account, session.accountId, model]))
+		.digest("hex");
+}
 
 /**
  * gpt-5.x の Codex モデルはすべて画像入力に対応する
@@ -388,24 +400,59 @@ export class CodexAdapter implements AccountAwareAdapter {
 		);
 		try {
 			let session = await this.options.tokens.session(account);
-			const body = await this.requestBody(options, watchdog.signal);
+			const binding = checkpointBinding(account, session, options.model);
+			const log =
+				options.sessionId === undefined
+					? undefined
+					: this.options.getSession?.(options.sessionId);
+			const prepared = await this.prepareCheckpointHistory(
+				options,
+				account,
+				binding,
+			);
+			const checkpoints = new Map<string, readonly Record<string, unknown>[]>();
+			for (const message of prepared.messages.filter(isNativeCheckpoint)) {
+				const checkpoint =
+					log === undefined ? undefined : await resolveCheckpoint(log, message);
+				if (checkpoint?.binding !== binding || message.id === undefined) {
+					throw new LlmError(
+						"Codex checkpoint could not be restored for the selected account",
+						"INVALID_REQUEST",
+					);
+				}
+				checkpoints.set(message.id, checkpoint.items);
+			}
+			const body = await this.requestBody(
+				prepared,
+				watchdog.signal,
+				checkpoints,
+			);
 			const send = async (input: typeof body.input, native: boolean) => {
 				let response = await this.request(
 					options,
 					session,
 					watchdog.signal,
 					{ ...body, input },
-					native,
+					native || checkpoints.size !== 0,
 				);
 				if (response.status === 401 && !native) {
 					await response.body?.cancel();
 					session = await this.options.tokens.session(account, true);
+					if (
+						checkpoints.size > 0 &&
+						checkpointBinding(account, session, options.model) !== binding
+					) {
+						throw new LlmError(
+							"Codex account changed while restoring the checkpoint",
+							"AUTH",
+						);
+					}
 					response = await this.request(
 						options,
 						session,
 						watchdog.signal,
 						{ ...body, input },
-						false,
+						checkpoints.size !== 0,
 					);
 				}
 				if (!response.ok) {
@@ -422,8 +469,12 @@ export class CodexAdapter implements AccountAwareAdapter {
 				}
 				return response.body;
 			};
-			if (this.options.nativeCompaction?.() && isBasicCompaction(options)) {
-				yield* streamNativeSummary(body.input, send, watchdog);
+			if (
+				log !== undefined &&
+				this.options.nativeCompaction?.() &&
+				isBasicCompaction(options)
+			) {
+				yield* streamNativeSummary(body.input, send, watchdog, binding);
 			} else {
 				const socket = await this.openWebSocket(
 					options,
@@ -520,6 +571,7 @@ export class CodexAdapter implements AccountAwareAdapter {
 	private async requestBody(
 		options: GenerateOptions<string>,
 		signal: AbortSignal,
+		checkpoints: ReadonlyMap<string, readonly Record<string, unknown>[]>,
 	) {
 		const messages = await resolveImages(
 			options.messages,
@@ -529,7 +581,9 @@ export class CodexAdapter implements AccountAwareAdapter {
 		const fast = await this.options.speedFor(options.sessionId, options.model);
 		return codexRequestBody(
 			options,
-			toResponsesInput(messages, options.system),
+			toResponsesInput(messages, options.system, undefined, (message) =>
+				message.id === undefined ? undefined : checkpoints.get(message.id),
+			),
 			fast,
 		);
 	}
@@ -565,5 +619,34 @@ export class CodexAdapter implements AccountAwareAdapter {
 			"session-id": deterministicSessionId(options.sessionId),
 			...attributionHeaders(),
 		};
+	}
+
+	private async prepareCheckpointHistory(
+		options: GenerateOptions<string>,
+		account: string,
+		binding: string,
+	) {
+		const recover = this.options.recoverHistory;
+		if (recover === undefined || !options.messages.some(isNativeCheckpoint)) {
+			return options;
+		}
+		const info = await this.resolveOwnModel(
+			options.provider,
+			options.model,
+			account,
+		);
+		return recover(
+			options,
+			{
+				binding,
+				...(info.context?.contextWindow === undefined
+					? {}
+					: { contextWindow: info.context.contextWindow }),
+				...(info.defaultMaxTokens === undefined
+					? {}
+					: { defaultMaxTokens: info.defaultMaxTokens }),
+			},
+			(summary) => this.streamAccount(summary, account),
+		);
 	}
 }

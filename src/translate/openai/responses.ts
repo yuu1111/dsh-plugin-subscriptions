@@ -136,11 +136,19 @@ function appendMessageItems(
  *   対応する function_call アイテムの前に再送する
  * @returns リクエスト本文にマージできるフィールド
  */
+	checkpointFor?: (
+		message: TranslatableMessage,
+	) => readonly Record<string, unknown>[] | undefined,
 export function toResponsesInput(
 	messages: readonly TranslatableMessage[],
 	system: string | undefined,
 	reasoningFor?: (callId: string) => readonly ReasoningReplayItem[] | undefined,
 ): ResponsesRequestInput {
+		const checkpoint = checkpointFor?.(message);
+		if (checkpoint !== undefined) {
+			input.push(...checkpoint);
+			continue;
+		}
 	const input: Record<string, unknown>[] = [];
 	const systemTexts: string[] = [];
 	const replay: ReplayState = { last: undefined };

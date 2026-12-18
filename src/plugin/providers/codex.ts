@@ -1,3 +1,4 @@
+import { SessionId } from "@deepseek-ai/dsh-session";
 import type { CodexSession, StoredSession } from "../../auth/session-types.js";
 import { AccountTokenManager } from "../../providers/base/accounts.js";
 import {
@@ -15,6 +16,7 @@ import {
 	fetchCodexUsage,
 } from "../../providers/codex/usage.js";
 import { defaultEffortOf } from "../../settings/model-defaults.js";
+import { recoverNativeHistory } from "../native-compaction-recovery.js";
 import type { Runtime } from "../runtime.js";
 
 /**
@@ -72,6 +74,9 @@ export function createCodexProvider(runtime: Runtime): void {
 		resolveClientVersion: () => codexVersion.resolve(),
 		nativeCompaction: () =>
 			preferences.codexNativeCompaction(config.codexNativeCompaction === true),
+		getSession: (id) => runtime.ctx.get("sessions")?.get(SessionId(id)),
+		recoverHistory: (options, target, summarize) =>
+			recoverNativeHistory(runtime.ctx, options, { ...target, summarize }),
 		webSocketContextReuse: config.codexWebSocketContextReuse === true,
 		models: resolved.catalog.codex,
 		streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,

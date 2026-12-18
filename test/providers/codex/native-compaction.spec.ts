@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
+import type {
+	GenerateOptions,
+	StreamChunk,
+	UserMessage,
+} from "@deepseek-ai/dsh-llm";
 import { LlmError, MessageId } from "@deepseek-ai/dsh-llm";
+import type { SessionEvent } from "@deepseek-ai/dsh-session";
+import {
+	deriveEventMessage,
+	SessionId,
+	SessionSeq,
+} from "@deepseek-ai/dsh-session";
 import { isRecord } from "../../../src/core/is-record.js";
 import { CodexAdapter } from "../../../src/providers/codex/adapter.js";
 import { fixtureAccounts } from "../../support/accounts.js";
@@ -24,10 +34,7 @@ const prompt = [
 	"",
 ].join("\n");
 
-function user(
-	text: string,
-	index: number,
-): GenerateOptions["messages"][number] {
+function user(text: string, index: number): UserMessage {
 	return {
 		id: MessageId(String(index)),
 		role: "user",
@@ -63,8 +70,6 @@ function summaryResponse() {
 for (const mode of [
 	"accepted",
 	"rejected",
-	"replay-failed",
-	"replay-truncated",
 	"native-failed",
 	"native-unavailable",
 	"rate-limited",
@@ -84,6 +89,8 @@ for (const mode of [
 				accountId: "synthetic-account",
 			},
 		});
+		let events: SessionEvent[] = [];
+		const log = { readEvents: async () => events, deriveEventMessage };
 		const adapter = new CodexAdapter({
 			...adapterDefaults,
 			tokens,
@@ -92,6 +99,7 @@ for (const mode of [
 			streamIdleTimeoutMs: 1000,
 			resolveClientVersion: async () => "0.153.4",
 			nativeCompaction: () => mode !== "disabled",
+			getSession: () => log,
 		});
 		const inputs: unknown[][] = [];
 		t.mock.method(
@@ -126,22 +134,6 @@ for (const mode of [
 							);
 					}
 				}
-				if (
-					mode === "replay-truncated" &&
-					input.some((part) => part.type === "compaction")
-				) {
-					return sse({
-						type: "response.output_text.delta",
-						item_id: "m",
-						delta: "Incomplete summary",
-					});
-				}
-				if (
-					mode === "replay-failed" &&
-					input.some((part) => part.type === "compaction")
-				) {
-					return sse(completed(5, 0));
-				}
 				return summaryResponse();
 			},
 		);
@@ -149,6 +141,7 @@ for (const mode of [
 			provider: "codex",
 			model: "test-model",
 			purpose: "compaction",
+			sessionId: SessionId("fixture-session"),
 			messages: [user("Existing user request", 0), user(prompt, 1)],
 		};
 		const chunks: StreamChunk[] = [];
@@ -161,8 +154,6 @@ for (const mode of [
 			accepted: undefined,
 			rejected: undefined,
 			disabled: undefined,
-			"replay-failed": "CODEX_COMPACTION_UNCERTAIN",
-			"replay-truncated": "CODEX_COMPACTION_UNCERTAIN",
 			"native-failed": "CODEX_COMPACTION_UNCERTAIN",
 			"native-unavailable": "CODEX_COMPACTION_UNCERTAIN",
 			"rate-limited": "RATE_LIMIT",
@@ -190,31 +181,99 @@ for (const mode of [
 			...(mode === "disabled"
 				? []
 				: [[previous, { type: "compaction_trigger" }]]),
-			...(["accepted", "replay-failed", "replay-truncated"].includes(mode)
-				? [[previous, item, instruction]]
-				: []),
 			...(["disabled", "rejected"].includes(mode)
 				? [[previous, instruction]]
 				: []),
 		]);
-		assert.deepEqual(
-			chunks
-				.filter((chunk) => chunk.type === "block-end")
-				.map((chunk) => chunk.block),
-			expectedFailure === undefined
-				? [{ type: "text", text: "Portable summary" }]
-				: [],
+		const blocks = chunks.flatMap((chunk) =>
+			chunk.type === "block-end" ? [chunk.block] : [],
 		);
+		if (mode === "accepted") {
+			assert.deepEqual(
+				blocks.map((block) => block.type),
+				["text", "reasoning"],
+			);
+			assert.match(JSON.stringify(blocks[1]), /synthetic-ciphertext/);
+			const checkpoint = {
+				...user("", 2),
+				content: blocks.filter((block) => block.type === "text"),
+			};
+			Object.assign(checkpoint, {
+				source: { kind: "compact-checkpoint", compactionId: "compact-1" },
+			});
+			events = [
+				{
+					type: "user/message",
+					seq: SessionSeq(0),
+					time: 0,
+					data: user("Existing user request", 0),
+					surfaceOp: "append",
+				},
+				{
+					type: "compaction/start",
+					seq: SessionSeq(1),
+					time: 0,
+					data: { compactionId: "compact-1" },
+				},
+				{
+					type: "compaction/summary",
+					seq: SessionSeq(2),
+					time: 0,
+					data: {
+						compactionId: "compact-1",
+						shadowedSeqs: [0],
+						rawOutput: blocks,
+					},
+				},
+				{
+					type: "user/message",
+					seq: SessionSeq(3),
+					time: 0,
+					data: checkpoint,
+					surfaceOp: {
+						op: "replace",
+						startSeq: SessionSeq(0),
+						endSeq: SessionSeq(0),
+					},
+					sourceEventSeqs: [1, 2, 0].map(SessionSeq),
+				},
+			] as SessionEvent[];
+			await Array.fromAsync(
+				adapter.streamAccount(
+					{
+						provider: request.provider,
+						model: request.model,
+						sessionId: SessionId("fixture-session"),
+						messages: [checkpoint, user("Continue", 3)],
+					},
+					"acct",
+				),
+			);
+			assert.deepEqual(inputs.at(-1), [
+				previous,
+				item,
+				{
+					type: "message",
+					role: "user",
+					content: [{ type: "input_text", text: "Continue" }],
+				},
+			]);
+		} else {
+			assert.deepEqual(
+				blocks,
+				expectedFailure === undefined
+					? [{ type: "text", text: "Portable summary" }]
+					: [],
+			);
+		}
 		assert.deepEqual(
 			chunks
 				.filter((chunk) => chunk.type === "usage")
 				.map((chunk) => chunk.usage),
 			{
-				accepted: [{ inputTokens: 28, outputTokens: 7 }],
+				accepted: [{ inputTokens: 20, outputTokens: 3 }],
 				rejected: [{ inputTokens: 8, outputTokens: 4 }],
 				disabled: [{ inputTokens: 8, outputTokens: 4 }],
-				"replay-failed": [{ inputTokens: 25, outputTokens: 3 }],
-				"replay-truncated": [{ inputTokens: 20, outputTokens: 3 }],
 				"native-failed": [{ inputTokens: 9, outputTokens: 2 }],
 				"native-unavailable": [],
 				"rate-limited": [],

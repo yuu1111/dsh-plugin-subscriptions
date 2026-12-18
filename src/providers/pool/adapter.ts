@@ -170,7 +170,9 @@ export class PoolAdapter extends PoolSelection {
 			tried += 1;
 			let started: StartedMember;
 			try {
-				started = await startMember(adapter, options, member, this.options);
+				const recovered =
+					(await this.options.recoverHistory?.(options, member)) ?? options;
+				started = await startMember(adapter, recovered, member, this.options);
 			} catch (error: unknown) {
 				if (
 					error instanceof LlmError &&

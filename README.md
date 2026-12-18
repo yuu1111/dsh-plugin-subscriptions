@@ -18,7 +18,7 @@ In Subscriptions settings, a manual reset uses the exact credit shown at confirm
 
 In Settings → Subscriptions, find **Codex compaction method** below the usage badge display settings and select **Native compaction**. The change takes effect for the next Basic Compaction summary routed to Codex. The saved choice overrides the `llm-subscriptions` YAML setting `codexNativeCompaction`, which defaults to `false`.
 
-The plugin asks Codex to compress the selected history, then requests a text summary on the same account and model. Only the text is kept in the session so that it remains usable after changing models, accounts, or providers. An explicit request rejection can fall back to the normal text summary; an uncertain or unusable response is not silently replayed as a second standard request.
+The plugin saves the native result with the session checkpoint and reuses it on the same Codex account and model, without requesting a second summary. For a different route, it restores the original messages from the session log and requests a text summary only if needed to fit the target context. When safe restoration is not possible, it stops rather than continuing with missing history. Keep the plugin enabled when using sessions with native checkpoints; switching the compression setting to Standard only affects new checkpoints.
 
 ## Codex WebSocket context reuse
 

@@ -2,6 +2,7 @@ import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../core/async.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type { ProviderUsage } from "../core/usage-types.js";
 import { fetchClaudeUsage } from "../providers/claude/usage.js";
+import { isNativeCheckpoint } from "../providers/codex/native-checkpoint.js";
 import { fetchGrokUsage } from "../providers/grok/usage.js";
 import { accountAllowsPool } from "../providers/pool/account-preferences.js";
 import { PoolAdapter } from "../providers/pool/adapter.js";
@@ -14,6 +15,7 @@ import {
 	type SnapshotObserver,
 } from "../usage/tracking/snapshot-hook.js";
 import { hostLocale } from "./locale.js";
+import { recoverNativeHistory } from "./native-compaction-recovery.js";
 import type { Runtime } from "./runtime.js";
 import type { UsageTracking } from "./usage.js";
 
@@ -279,6 +281,34 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 				return hostLocale(runtime.ctx);
 			},
 			adapters: Object.fromEntries(memberAdapters),
+			async recoverHistory(options, member) {
+				if (
+					member.provider === "codex" ||
+					!options.messages.some(isNativeCheckpoint)
+				) {
+					return options;
+				}
+				const adapter = memberAdapters.get(member.provider);
+				if (adapter === undefined) {
+					return options;
+				}
+				const info = await adapter.resolveOwnModel(
+					member.provider,
+					member.model,
+					member.account,
+				);
+				return recoverNativeHistory(
+					runtime.ctx,
+					{ ...options, provider: member.provider, model: member.model },
+					{
+						contextWindow: info.context?.contextWindow,
+						defaultMaxTokens: info.defaultMaxTokens,
+						cacheScope: member.account,
+						summarize: (summary) =>
+							adapter.streamAccount(summary, member.account),
+					},
+				);
+			},
 			health: runtime.poolHealth,
 			usage: runtime.poolUsage,
 			strategy: poolConfig?.strategy ?? "quota_aware",

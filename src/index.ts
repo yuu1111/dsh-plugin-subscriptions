@@ -28,6 +28,7 @@ import {
 	googleOAuthSettingsAllowed,
 	openGoogleOAuthSettings,
 } from "./plugin/google-oauth-settings.js";
+import { registerNativeCompactionRecovery } from "./plugin/native-compaction-recovery.js";
 import { createPool } from "./plugin/pool.js";
 import { createProviderSettingsController } from "./plugin/provider-settings.js";
 import { createChatSubscriptionProvider } from "./plugin/providers/chat-subscription.js";
@@ -129,6 +130,7 @@ function applyWithGoogle(
 	const preferences = new ProviderSettingsStore();
 	const resolved = resolveConfig(config, googleUltraCredentials !== undefined);
 	registerSwitchCompaction(ctx, resolved.providers);
+	registerNativeCompactionRecovery(ctx);
 	const flows = new OAuthFlowManager();
 	const deviceFlows = new DeviceFlowManager();
 	void loadModelDefaults().then((warning) => {

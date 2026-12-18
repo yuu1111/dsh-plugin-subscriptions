@@ -6,7 +6,6 @@ import type {
 } from "@deepseek-ai/dsh-llm";
 import {
 	CONTEXT_WINDOW_EXCEEDED_CODE,
-	EMPTY_RESPONSE_CODE,
 	LlmError,
 	QUOTA_EXCEEDED_CODE,
 } from "@deepseek-ai/dsh-llm";
@@ -20,6 +19,7 @@ import {
 import { streamResponses } from "../../translate/openai/responses-stream.js";
 import { parseSse } from "../../translate/sse.js";
 import { CODEX_COMPACTION_UNCERTAIN } from "./errors.js";
+import { checkpointBlocks } from "./native-checkpoint.js";
 
 // Never replace a custom summarizer’s final message with a native trigger.
 const BASIC_DIRECTIVE_SHA256 =
@@ -179,28 +179,14 @@ async function sendNative(send: Send, input: Input, signal: AbortSignal) {
 	}
 }
 
-function usableSummary(chunks: StreamChunk[]): boolean {
-	const finish = chunks.at(-1);
-	return (
-		finish?.type === "finish" &&
-		finish.reason.kind === "stop" &&
-		chunks.some(
-			(chunk) =>
-				chunk.type === "block-end" &&
-				chunk.block.type === "text" &&
-				chunk.block.text.trim() !== "",
-		)
-	);
-}
-
 async function tryNativeSummary(
 	input: Input,
 	send: Send,
 	watchdog: Watchdog,
 	recordUsage: (usage: TokenUsage) => void,
+	binding: string,
 ) {
-	const directive = input.at(-1);
-	if (directive === undefined) {
+	if (input.length < 2) {
 		return undefined;
 	}
 	const history = input.slice(0, -1);
@@ -213,42 +199,17 @@ async function tryNativeSummary(
 		return undefined;
 	}
 	const item = await readCompaction(body, watchdog.pulse, recordUsage);
-	// A ciphertext-only checkpoint would lose its meaning after a route change.
 	const retained = history.filter(
 		(entry) => entry.type === "message" && entry.role === "user",
 	);
-	const replay = await sendNative(
-		send,
-		[...retained, item, directive],
-		watchdog.signal,
-	);
-	if (replay === undefined) {
-		return undefined;
-	}
-	const chunks: StreamChunk[] = [];
-	for await (const chunk of streamResponses(replay, watchdog.pulse, (event) => {
-		if (isFailedResponse(event)) {
-			recordResponseUsage(event, recordUsage);
-		}
-		return event;
-	})) {
-		if (chunk.type === "usage") {
-			recordUsage(chunk.usage);
-		} else {
-			chunks.push(chunk);
-		}
-	}
-	const terminal = chunks.at(-1);
-	if (terminal?.type === "finish" && terminal.reason.kind === "error") {
-		throw LlmError.fromFailure(terminal.reason.failure);
-	}
-	if (!usableSummary(chunks)) {
-		throw new LlmError(
-			"Codex native compaction returned no portable summary",
-			EMPTY_RESPONSE_CODE,
-		);
-	}
-	return chunks;
+	return checkpointBlocks(binding, [
+		...retained,
+		{
+			type: "compaction",
+			encrypted_content: item.encrypted_content,
+			...(typeof item.id === "string" ? { id: item.id } : {}),
+		},
+	]);
 }
 
 function nativeFailure(error: unknown) {
@@ -278,6 +239,7 @@ export async function* streamNativeSummary(
 	input: Input,
 	send: Send,
 	watchdog: Watchdog,
+	binding: string,
 ): AsyncGenerator<StreamChunk> {
 	let usage: TokenUsage | undefined;
 	const recordUsage = (current: TokenUsage) => {
@@ -289,12 +251,22 @@ export async function* streamNativeSummary(
 			send,
 			watchdog,
 			recordUsage,
+			binding,
 		).catch((error: unknown) => {
 			throw nativeFailure(error);
 		});
 		watchdog.signal.throwIfAborted();
-		const chunks =
-			native ?? streamResponses(await send(input, false), watchdog.pulse);
+		if (native !== undefined) {
+			for (const [index, block] of native.entries()) {
+				yield { type: "block-end", index, block };
+			}
+			if (usage !== undefined) {
+				yield { type: "usage", usage };
+			}
+			yield { type: "finish", reason: { kind: "stop" } };
+			return;
+		}
+		const chunks = streamResponses(await send(input, false), watchdog.pulse);
 		for await (const chunk of chunks) {
 			if (chunk.type === "usage") {
 				recordUsage(chunk.usage);
