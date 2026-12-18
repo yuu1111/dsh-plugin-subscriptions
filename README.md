@@ -6,10 +6,6 @@ Fork of [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subsc
 
 DeepSeek Harness `0.3.0-rc.2` or later.
 
-## Install from a release
-
-Download the `.tgz` asset from the [fork’s GitHub Releases](https://github.com/yuu1111/dsh-plugin-subscriptions/releases), then run `dsh plugin add ./dsh-plugin-subscriptions-0.11.1-fork.1.tgz` for the intended profile. Use the `.tgz` asset, not GitHub’s source archive, which does not include the built plugin.
-
 ## Pool cooldowns
 
 `pool.cooldown` defaults to `true`. The switch in Subscriptions settings saves an override for both chat and image request pools. Turning it off stops carrying cooldowns across requests; it does not disable failover within a request or override a provider’s retry delay.

@@ -1,6 +1,6 @@
 {
 	"name": "dsh-plugin-subscriptions",
-	"version": "0.11.1-fork.1",
+	"version": "0.11.1",
 	"description": "Use Codex, Claude, Grok, GitHub Copilot, Google, Kimi Code, GLM Coding Plan, and Qwen subscriptions as DeepSeek Harness LLM providers",
 	"private": true,
 	"license": "MIT",
@@ -10,10 +10,6 @@
 	},
 	"type": "module",
 	"packageManager": "pnpm@10.26.2",
-	"files": [
-		"dist",
-		"cordis.patch.yml"
-	],
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
