@@ -20,6 +20,8 @@ export interface TokenManagerOptions<S extends TimedSession> {
 	load(): Promise<S | undefined>;
 	save(session: S): Promise<void>;
 	remove(): Promise<void>;
+	saveIfCurrent?(session: S, attempted: S): Promise<boolean>;
+	removeIfCurrent?(attempted: S): Promise<boolean>;
 	refresh(session: S): Promise<S>;
 	isPermanent(error: unknown): boolean;
 	onRemoved(): void;
@@ -61,21 +63,42 @@ export class TokenManager<S extends TimedSession> {
 				const attempted = this.attempted;
 				const stored = await this.options.load();
 				if (
+					this.options.removeIfCurrent !== undefined &&
+					attempted !== undefined
+				) {
+					if (await this.options.removeIfCurrent(attempted)) {
+						this.options.onRemoved();
+					} else {
+						const replacement = await this.options.load();
+						if (replacement !== undefined) {
+							return replacement;
+						}
+					}
+				} else if (
 					stored !== undefined &&
 					attempted !== undefined &&
 					stored.refreshToken !== attempted.refreshToken
 				) {
 					return stored;
+				} else {
+					await this.options.remove();
+					this.options.onRemoved();
 				}
-				await this.options.remove();
-				this.options.onRemoved();
 				throw new LlmError(
 					`${this.options.displayName} login expired or was revoked; log in again via Settings → Subscriptions`,
 					"INVALID_CREDENTIAL",
 					{ cause: error },
 				);
 			}
-			if (!forceRefresh && session.expiresAt > Date.now()) {
+			if (
+				!forceRefresh &&
+				session.expiresAt > Date.now() &&
+				!(
+					error instanceof LlmError &&
+					error.code === "MISSING_CREDENTIAL" &&
+					this.options.saveIfCurrent !== undefined
+				)
+			) {
 				return session;
 			}
 			throw error instanceof LlmError
@@ -100,7 +123,18 @@ export class TokenManager<S extends TimedSession> {
 		const attempted = current ?? session;
 		this.attempted = attempted;
 		const next = await this.options.refresh(attempted);
-		await this.options.save(next);
+		if (this.options.saveIfCurrent === undefined) {
+			await this.options.save(next);
+		} else if (!(await this.options.saveIfCurrent(next, attempted))) {
+			const replacement = await this.options.load();
+			if (replacement === undefined) {
+				throw new LlmError(
+					`${this.options.displayName} login was removed`,
+					"MISSING_CREDENTIAL",
+				);
+			}
+			return replacement;
+		}
 		return next;
 	}
 }

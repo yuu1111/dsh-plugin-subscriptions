@@ -53,7 +53,18 @@ for (const mode of ["independent", "pool"] as const) {
 			): AsyncIterable<StreamChunk> {
 				wire = toAntigravityRequest(
 					options,
-					await resolveImages(options.messages, undefined, t.signal),
+					await resolveImages(
+						options.messages.map((message) =>
+							message.role === "assistant" && message.source
+								? {
+										...message,
+										source: { ...message.source, provider: "antigravity" },
+									}
+								: message,
+						),
+						undefined,
+						t.signal,
+					),
 					"project",
 					options.model,
 					undefined,
@@ -88,7 +99,7 @@ for (const mode of ["independent", "pool"] as const) {
 
 		const raw = new Raw();
 		const settings = new ProviderSettingsStore();
-		await settings.set("antigravity", {
+		await settings.set("copilot", {
 			accounts: {
 				a: { independentEntry: true },
 				b: { independentEntry: true },
@@ -97,7 +108,7 @@ for (const mode of ["independent", "pool"] as const) {
 		let member = "a";
 		const pool = new PoolAdapter({
 			onRequestEnd: noop,
-			adapters: { antigravity: raw },
+			adapters: { copilot: raw },
 			health: new PoolHealthRegistry(),
 			usage: new PoolUsageTracker(() => undefined),
 			strategy: "priority",
@@ -107,8 +118,8 @@ for (const mode of ["independent", "pool"] as const) {
 			families: async () =>
 				new Map([
 					[
-						poolKey("antigravity", "tier"),
-						{ members: [{ provider: "antigravity", account: member, model }] },
+						poolKey("copilot", "tier"),
+						{ members: [{ provider: "copilot", account: member, model }] },
 					],
 				]),
 			tiers: {},
@@ -117,21 +128,21 @@ for (const mode of ["independent", "pool"] as const) {
 		const route = new AccountPreferencesAdapter({
 			onRequestEnd: noop,
 			enabled: () => true,
-			provider: "antigravity",
+			provider: "copilot",
 			adapter: raw,
 			settings,
 			accounts: async () => ["a", "b"].map((key) => ({ key, label: key })),
 			pool: () => (mode === "pool" ? pool : undefined),
 		});
 		const llm = new LlmRuntime(new Context());
-		const dispose = llm.registerAdapter(["antigravity"], route);
+		const dispose = llm.registerAdapter(["copilot"], route);
 		const selected = mode === "pool" ? "tier" : accountModelId("a", model);
 		const history: Message[] = [];
 		try {
 			const content: Message["content"][number][] = [];
 			let replayState: Extract<StreamChunk, { type: "finish" }>["replayState"];
 			for await (const chunk of llm.stream({
-				provider: "antigravity",
+				provider: "copilot",
 				model: selected,
 				messages: [],
 			})) {
@@ -148,7 +159,7 @@ for (const mode of ["independent", "pool"] as const) {
 				id: MessageId("signed"),
 				source: {
 					kind: "model",
-					provider: "antigravity",
+					provider: "copilot",
 					model: selected,
 					replayState,
 				},
@@ -156,7 +167,7 @@ for (const mode of ["independent", "pool"] as const) {
 			});
 			const saved = structuredClone(history);
 			for await (const _ of llm.stream({
-				provider: "antigravity",
+				provider: "copilot",
 				model: selected,
 				messages: history,
 			})) {
@@ -172,7 +183,7 @@ for (const mode of ["independent", "pool"] as const) {
 			pool.invalidate();
 			const next = mode === "pool" ? "tier" : accountModelId("b", model);
 			for await (const _ of llm.stream({
-				provider: "antigravity",
+				provider: "copilot",
 				model: next,
 				messages: history,
 			})) {

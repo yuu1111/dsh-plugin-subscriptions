@@ -23,9 +23,13 @@ import {
 	createResetRedemption,
 	createSpeedController,
 } from "./plugin/controllers.js";
+import {
+	type GoogleOAuthSettings,
+	googleOAuthSettingsAllowed,
+	openGoogleOAuthSettings,
+} from "./plugin/google-oauth-settings.js";
 import { createPool } from "./plugin/pool.js";
 import { createProviderSettingsController } from "./plugin/provider-settings.js";
-import { createAntigravityProvider } from "./plugin/providers/antigravity.js";
 import { createChatSubscriptionProvider } from "./plugin/providers/chat-subscription.js";
 import { createClaudeProvider } from "./plugin/providers/claude.js";
 import { createCodexProvider } from "./plugin/providers/codex.js";
@@ -42,7 +46,7 @@ import {
 } from "./plugin/tools.js";
 import { createUsageTracking } from "./plugin/usage.js";
 import { presentedVersion } from "./providers/base/presented-version.js";
-import { approvedGoogleAiUltraCredentials } from "./providers/google-ai-ultra/config.js";
+import type { GoogleAiUltraCredentials } from "./providers/google-ai-ultra/config.js";
 import { loadModelDefaults } from "./settings/model-defaults.js";
 import { PoolCooldown } from "./settings/pool-cooldown.js";
 import { ProviderSettingsStore } from "./settings/provider-settings.js";
@@ -97,7 +101,23 @@ export const inject = ["llm"];
  * @param ctx - プラグインのコンテキスト
  * @param config - プラグインの設定
  */
-export function apply(ctx: Context, config: Config): void {
+export function apply(ctx: Context, config: Config): void | Promise<void> {
+	if (!googleOAuthSettingsAllowed(config.providers)) {
+		return applyWithGoogle(ctx, config);
+	}
+	return openGoogleOAuthSettings(ctx, config.googleAiUltra).then(
+		({ credentials, controller }) => {
+			applyWithGoogle(ctx, config, credentials, controller);
+		},
+	);
+}
+
+function applyWithGoogle(
+	ctx: Context,
+	config: Config,
+	googleUltraCredentials?: GoogleAiUltraCredentials,
+	googleOAuthSettings?: GoogleOAuthSettings,
+): void {
 	const cooldown = new PoolCooldown(config.pool?.cooldown !== false);
 	const previousAttemptTimeout = ensureConnectAttemptTimeout();
 	ctx.effect(
@@ -107,10 +127,6 @@ export function apply(ctx: Context, config: Config): void {
 		"dsh-plugin-subscriptions: connect attempt timeout",
 	);
 	const preferences = new ProviderSettingsStore();
-	const googleUltraCredentials =
-		config.providers?.includes("google-ai-ultra") === true
-			? approvedGoogleAiUltraCredentials()
-			: undefined;
 	const resolved = resolveConfig(config, googleUltraCredentials !== undefined);
 	registerSwitchCompaction(ctx, resolved.providers);
 	const flows = new OAuthFlowManager();
@@ -160,9 +176,6 @@ export function apply(ctx: Context, config: Config): void {
 				break;
 			case "copilot":
 				createCopilotProvider(runtime);
-				break;
-			case "antigravity":
-				createAntigravityProvider(runtime);
 				break;
 			case "google-ai-ultra":
 				if (googleUltraCredentials) {
@@ -214,6 +227,7 @@ export function apply(ctx: Context, config: Config): void {
 			resetRedemption,
 			(provider) => preferences.providerEnabled(provider),
 			googleUltraCredentials,
+			config.glm?.station,
 		),
 		speed,
 		{
@@ -236,6 +250,7 @@ export function apply(ctx: Context, config: Config): void {
 			get: cooldown.get,
 			set: (enabled) => cooldown.set(enabled, applyCooldown),
 		},
+		googleOAuthSettings,
 	);
 
 	startCatalogRefreshEffect(runtime);

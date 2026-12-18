@@ -243,7 +243,6 @@ try {
 		"Zulu",
 		"GitHub Copilot",
 		"GLM Coding Plan",
-		"Google Antigravity",
 		"Grok (X Premium)",
 		"Kimi Code",
 		"Qwen",
@@ -441,7 +440,6 @@ try {
 		"Zulu",
 		"GitHub Copilot",
 		"GLM Coding Plan",
-		"Google Antigravity",
 		"Kimi Code",
 		"Qwen",
 	]);
@@ -705,7 +703,6 @@ try {
 	for (const name of [
 		"GitHub Copilot",
 		"GLM Coding Plan",
-		"Google Antigravity",
 		"Grok (X Premium)",
 		"Kimi Code",
 		"Qwen",

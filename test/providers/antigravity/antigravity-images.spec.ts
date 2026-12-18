@@ -573,7 +573,7 @@ for (const mode of [
 		const warnings: string[] = [];
 		const pool = new PoolAdapter({
 			onRequestEnd: noop,
-			adapters: { antigravity: raw },
+			adapters: { copilot: raw },
 			health,
 			usage: new PoolUsageTracker(() => undefined),
 			strategy: "priority",
@@ -583,10 +583,10 @@ for (const mode of [
 			families: async () =>
 				new Map([
 					[
-						poolKey("antigravity", OPTIONS.model),
+						poolKey("copilot", OPTIONS.model),
 						{
 							members: ["alice", "bob"].map((account) => ({
-								provider: "antigravity" as const,
+								provider: "copilot" as const,
 								model: OPTIONS.model,
 								account,
 							})),
@@ -596,13 +596,14 @@ for (const mode of [
 			tiers: {},
 			onWarn: (value) => warnings.push(value),
 		});
+		const options = { ...OPTIONS, provider: "copilot" };
 		const runPool = async () => {
 			const prepared = await pool.prepareCall(
-				OPTIONS.provider,
+				options.provider,
 				OPTIONS.model,
 				OPTIONS.signal,
 			);
-			return collect(prepared.stream(OPTIONS));
+			return collect(prepared.stream(options));
 		};
 		if (mode === "success") {
 			for (let i = 0; i < 2; i++) {
@@ -622,11 +623,11 @@ for (const mode of [
 			assert.equal(calls.length, mode === "empty" ? 2 : 1);
 		}
 		assert.equal(
-			health.isAvailable(memberKey("antigravity", "alice", OPTIONS.model)),
+			health.isAvailable(memberKey("copilot", "alice", OPTIONS.model)),
 			true,
 		);
 		assert.equal(
-			health.isAvailable(memberKey("antigravity", "bob", OPTIONS.model)),
+			health.isAvailable(memberKey("copilot", "bob", OPTIONS.model)),
 			true,
 		);
 	});

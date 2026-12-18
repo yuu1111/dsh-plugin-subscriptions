@@ -136,16 +136,61 @@ export async function deleteAccountSession(
 	provider: ProviderId,
 	account: string,
 ): Promise<void> {
+	await removeAccountSession(provider, account);
+}
+
+export async function deleteMatchingAccountSession<K extends ProviderId>(
+	provider: K,
+	account: string,
+	matches: (session: SessionOf<K>) => boolean,
+): Promise<boolean> {
+	return removeAccountSession(provider, account, matches);
+}
+
+export async function updateMatchingAccountSession<K extends ProviderId>(
+	provider: K,
+	account: string,
+	session: SessionOf<K>,
+	matches: (current: SessionOf<K>) => boolean,
+): Promise<boolean> {
+	assertSessionShape(provider, account, session);
 	const path = authFilePath();
 	return serialize(path, async () => {
 		const store = await loadStore(path);
-		const entry = store[provider];
-		if (entry === undefined) {
-			return;
+		const entry = store[provider] as ProviderAccounts<SessionOf<K>> | undefined;
+		const current =
+			entry && Object.hasOwn(entry.accounts, account)
+				? entry.accounts[account]
+				: undefined;
+		if (entry === undefined || current === undefined || !matches(current)) {
+			return false;
 		}
-		account = resolveAccount(entry, account);
-		if (!Object.hasOwn(entry.accounts, account)) {
-			return;
+		entry.accounts[account] = session;
+		await writeStore(store, path);
+		return true;
+	});
+}
+
+async function removeAccountSession<K extends ProviderId>(
+	provider: K,
+	account: string,
+	matches?: (session: SessionOf<K>) => boolean,
+): Promise<boolean> {
+	const path = authFilePath();
+	return serialize(path, async () => {
+		const store = await loadStore(path);
+		const entry = store[provider] as ProviderAccounts<SessionOf<K>> | undefined;
+		if (entry === undefined) {
+			return false;
+		}
+		if (matches === undefined) {
+			account = resolveAccount(entry, account);
+		}
+		const current = Object.hasOwn(entry.accounts, account)
+			? entry.accounts[account]
+			: undefined;
+		if (current === undefined || (matches !== undefined && !matches(current))) {
+			return false;
 		}
 		const accounts = { ...entry.accounts };
 		delete accounts[account];
@@ -163,6 +208,7 @@ export async function deleteAccountSession(
 			});
 		}
 		await writeStore(store, path);
+		return true;
 	});
 }
 

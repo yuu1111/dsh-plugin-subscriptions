@@ -1101,7 +1101,7 @@ void test("Antigravity preserves tool-result images after parallel tool response
 	assert.equal(parts[imageIndex]?.inlineData?.data, "aW1hZ2U=");
 });
 
-void test("Antigravity fails over between accounts through the shared pool before emitting content", async () => {
+void test("The isolated legacy adapter fails over between accounts through the shared pool before emitting content", async () => {
 	const tokens = accountTokens();
 	const { PoolAdapter } = await import(
 		"../../../src/providers/pool/adapter.js"
@@ -1140,7 +1140,7 @@ void test("Antigravity fails over between accounts through the shared pool befor
 	});
 	pool = new PoolAdapter({
 		onRequestEnd: noop,
-		adapters: { antigravity: adapter },
+		adapters: { grok: adapter },
 		health: new PoolHealthRegistry(),
 		usage: new PoolUsageTracker(() => undefined),
 		strategy: "priority",
@@ -1152,16 +1152,16 @@ void test("Antigravity fails over between accounts through the shared pool befor
 		families: async () =>
 			new Map([
 				[
-					poolKey("antigravity", "gemini-3-flash"),
+					poolKey("grok", "gemini-3-flash"),
 					{
 						members: [
 							{
-								provider: "antigravity",
+								provider: "grok",
 								model: "gemini-3-flash",
 								account: "alice",
 							},
 							{
-								provider: "antigravity",
+								provider: "grok",
 								model: "gemini-3-flash",
 								account: "bob",
 							},
@@ -1171,11 +1171,11 @@ void test("Antigravity fails over between accounts through the shared pool befor
 			]),
 	});
 	assert.equal(
-		(await adapter.resolveModel("antigravity", "gemini-3-flash")).id,
+		(await adapter.resolveModel("grok", "gemini-3-flash")).id,
 		"gemini-3-flash",
 	);
 	const chunks: StreamChunk[] = [];
-	const request = options([]);
+	const request = { ...options([]), provider: "grok" };
 	const prepared = await pool.prepareCall(
 		request.provider,
 		request.model,

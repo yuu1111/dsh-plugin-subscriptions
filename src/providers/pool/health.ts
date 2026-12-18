@@ -1,6 +1,7 @@
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
 import { ACCOUNT_SUSPENDED_CODE } from "../../core/errors.js";
 import type { ProviderId } from "../../core/provider-id.js";
+import { GOOGLE_ALLOWANCE_LIMIT_CODE } from "../google-ai-ultra/errors.js";
 
 /**
  * プールメンバー 1 件を識別するレジストリキー
@@ -62,7 +63,7 @@ export type PoolFailureAction =
 			reason: string;
 			scope: PoolFailureScope;
 	  }
-	| { action: "switch" }
+	| { action: "switch"; scope?: PoolFailureScope }
 	| { action: "throw" };
 
 /**
@@ -102,6 +103,17 @@ export function classifyPoolFailure(
 		return { action: "throw" };
 	}
 	switch (error.code) {
+		case GOOGLE_ALLOWANCE_LIMIT_CODE: {
+			const cooldownMs = retryAfterMs(error);
+			return cooldownMs === undefined
+				? { action: "switch", scope: "account" }
+				: {
+						action: "switch",
+						scope: "account",
+						cooldownMs,
+						reason: error.code,
+					};
+		}
 		case QUOTA_EXCEEDED_CODE:
 		case "RATE_LIMIT": {
 			const modelScoped = MODEL_SCOPED_QUOTA_PROVIDERS.has(provider);
@@ -214,6 +226,17 @@ export class PoolHealthRegistry {
 
 	isAvailable(key: string, now = Date.now()): boolean {
 		return this.activeRecord(key, now) === undefined;
+	}
+
+	accountAllowanceRecovery(
+		provider: ProviderId,
+		account: string,
+		now: number,
+	): number | undefined {
+		const record = this.activeRecord(accountKey(provider, account), now);
+		return record?.reason === GOOGLE_ALLOWANCE_LIMIT_CODE
+			? record.retryUntil
+			: undefined;
 	}
 
 	private activeRecord(key: string, now: number): HealthRecord | undefined {

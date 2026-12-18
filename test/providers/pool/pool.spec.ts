@@ -13,6 +13,7 @@ import type { ProviderId } from "../../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../../src/core/usage-types.js";
 import type { AccountAwareAdapter } from "../../../src/providers/base/accounts.js";
 import { unionAccountCatalogs } from "../../../src/providers/base/accounts.js";
+import { GOOGLE_ALLOWANCE_LIMIT_CODE } from "../../../src/providers/google-ai-ultra/errors.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import type {
 	PoolDefinition,
@@ -786,39 +787,60 @@ void test("modelsForProvider lists only extra tiers, not account pools", async (
 	assert.deepEqual(await pool.modelsForProvider("claude"), []);
 });
 
-void test("configured tiers never dispatch Google AI Ultra or change tier ownership", async () => {
-	const codex = new FakeAdapter(() => {
-		if (codex.accounts.length > 1) {
-			throw new LlmError("fixture cooldown", "RATE_LIMIT");
-		}
-		return serveOk();
-	});
-	const ultra = new FakeAdapter(() => serveOk());
-	const codexMember = { provider: "codex", account: "a1", model: "m" } as const;
-	const ultraMember = {
-		provider: "google-ai-ultra",
-		account: "google-fixture",
-		model: "gemini-fixture",
-	} as const;
-	const { pool } = makePool(
-		{ codex, "google-ai-ultra": ultra },
-		{
-			tiers: {
-				"google-tier": [ultraMember, codexMember],
-				"codex-tier": [codexMember, ultraMember],
+for (const delay of [undefined, 3 * 60 * 60_000]) {
+	void test(`Google AI Ultra tier skips exhausted account across sibling models (delay=${delay})`, async (t) => {
+		t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+		const provider = "google-ai-ultra";
+		const ultra = new FakeAdapter((_options, account) => {
+			if (account === "a2" && ultra.accounts.length === 2) {
+				return serveOk("second account");
+			}
+			throw LlmError.fromFailure({
+				code: GOOGLE_ALLOWANCE_LIMIT_CODE,
+				message: "fixture allowance exhausted",
+				status: 429,
+				...(delay === undefined ? {} : { providerRetryAfterMs: delay }),
+			});
+		});
+		const member = (account: string, model: string): PoolMemberRef => ({
+			provider,
+			account,
+			model,
+		});
+		const { pool } = makePool(
+			{ [provider]: ultra },
+			{
+				tiers: {
+					"google-tier": [
+						member("a1", "one"),
+						member("a1", "two"),
+						member("a2", "one"),
+					],
+				},
 			},
-		},
-	);
-
-	assert.equal(await pool.owns("google-ai-ultra", "google-tier"), false);
-	assert.equal(await pool.owns("codex", "google-tier"), false);
-	await collectPool(pool, { ...OPTIONS, model: "codex-tier" });
-	await assert.rejects(collectPool(pool, { ...OPTIONS, model: "codex-tier" }), {
-		code: "RATE_LIMIT",
+		);
+		const options = { ...OPTIONS, provider, model: "google-tier" };
+		assert.equal(await pool.owns(provider, options.model), true);
+		await collectPool(pool, options);
+		assert.deepEqual(ultra.accounts, ["a1", "a2"]);
+		if (delay !== undefined) {
+			t.mock.timers.tick(60 * 60_000);
+			await assert.rejects(collectPool(pool, options), {
+				code: GOOGLE_ALLOWANCE_LIMIT_CODE,
+			});
+			assert.deepEqual(ultra.accounts, ["a1", "a2", "a2"]);
+			await assert.rejects(collectPool(pool, options), (error: unknown) => {
+				assert.ok(error instanceof LlmError);
+				assert.equal(error.code, GOOGLE_ALLOWANCE_LIMIT_CODE);
+				assert.equal(error.failure.status, 429);
+				assert.equal(error.failure.providerRetryAfterMs, 2 * 60 * 60_000);
+				assert.match(error.message, /monthly Google AI Ultra allowance/);
+				return true;
+			});
+			assert.deepEqual(ultra.accounts, ["a1", "a2", "a2"]);
+		}
 	});
-	assert.deepEqual(codex.accounts, ["a1", "a1"]);
-	assert.deepEqual(ultra.accounts, []);
-});
+}
 
 void test("a model listed by one account is pinned to that account", async () => {
 	const family = new Map<string, PoolDefinition>([

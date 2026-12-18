@@ -43,6 +43,7 @@ export function useSubscriptionStatus(
 		Partial<Record<SubscriptionProvider, ProviderStatus>>
 	>({});
 	const [statusReady, setStatusReady] = useState(false);
+	const [googleOAuthSettings, setGoogleOAuthSettings] = useState(false);
 	const [selectedProvider, setSelectedProvider] =
 		useState<SubscriptionProvider>();
 	const tabRefs = useRef<
@@ -153,6 +154,7 @@ export function useSubscriptionStatus(
 		focusToRestore.current = captureProviderFocus();
 		statusPreviews.set(rpc, response.providers);
 		setStatuses(response.providers);
+		setGoogleOAuthSettings(response.googleOAuthSettings === true);
 		confirmStatusCooldown(version, writeVersion, response.poolCooldown);
 		setStatusReady(true);
 		setSelectedProvider(
@@ -252,6 +254,7 @@ export function useSubscriptionStatus(
 	return {
 		statuses,
 		statusReady,
+		googleOAuthSettings,
 		poolCooldown,
 		cooldownSaving,
 		cooldownSaveFailed,

@@ -26,6 +26,7 @@ export interface AccountRowProps {
 	t: SectionTranslate;
 	onSetDefault: () => void;
 	onLogout: (display: string) => void;
+	onRevokeGoogleGrant?: ((display: string) => void) | undefined;
 	onRefreshUsage: () => void;
 	onPrepareReset: () => void;
 }
@@ -76,6 +77,14 @@ export function AccountRow(props: AccountRowProps) {
 				>
 					{t("logout")}
 				</button>
+				{props.onRevokeGoogleGrant && (
+					<button
+						type="button"
+						onClick={() => props.onRevokeGoogleGrant?.(display)}
+					>
+						{t("revokeGoogleGrant")}
+					</button>
+				)}
 			</div>
 			{showUsage && <AccountUsage {...props} />}
 		</div>

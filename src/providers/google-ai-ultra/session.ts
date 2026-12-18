@@ -13,3 +13,13 @@ export interface GoogleAiUltraSession {
 	dpopNonce?: string;
 	refreshTokenExpiresAt?: number;
 }
+
+export function sameGoogleGrant(
+	a: GoogleAiUltraSession,
+	b: GoogleAiUltraSession,
+): boolean {
+	// A rotated refresh token is not a new grant; a new sign-in uses a different DPoP key.
+	return (
+		a.clientId === b.clientId && a.sub === b.sub && a.dpopKey.d === b.dpopKey.d
+	);
+}

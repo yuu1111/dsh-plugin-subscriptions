@@ -380,13 +380,13 @@ void test("account preferences validate, persist and distinguish absent and empt
 	}
 });
 
-void test("Antigravity routes admit exact family IDs but not saved variant IDs after grouped discovery", async () => {
+void test("Pooled routes admit exact family IDs but not saved variant IDs after grouped discovery", async () => {
 	const dir = join(accountHome(), "plugins", "subscriptions");
 	await mkdir(dir, { recursive: true });
 	const path = join(dir, "provider-settings.json");
 	const saved = JSON.stringify({
 		providers: {
-			antigravity: {
+			claude: {
 				accounts: {
 					primary: {
 						independentEntry: true,
@@ -422,22 +422,22 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 	let pool: PoolAdapter | undefined;
 	const route = new AccountPreferencesAdapter({
 		...routeDefaults,
-		provider: "antigravity",
+		provider: "claude",
 		adapter: raw,
 		settings,
 		accounts: async () => accounts,
 		pool: () => pool,
 	});
 	const request: GenerateOptions = {
-		provider: "antigravity",
+		provider: "claude",
 		model: family,
 		messages: [],
 	};
 	assert.deepEqual(
-		(await route.listModels("antigravity")).map((model) => model.id),
+		(await route.listModels("claude")).map((model) => model.id),
 		[family, accountModelId("primary", family)],
 	);
-	const prepared = await route.prepareCall("antigravity", family);
+	const prepared = await route.prepareCall("claude", family);
 	for await (const _ of prepared.stream(request)) {
 		/* drain */
 	}
@@ -452,15 +452,15 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 	]);
 	const families = async () =>
 		buildAccountPools({
-			antigravity: {
+			claude: {
 				catalogs: await Promise.all(
 					accounts.map(async ({ key }) => {
-						const models = await raw.listOwnModels("antigravity", key);
+						const models = await raw.listOwnModels("claude", key);
 						return {
 							account: key,
 							models: models.filter((model) =>
 								accountAllowsPool(
-									settings.get("antigravity").accounts?.[key],
+									settings.get("claude").accounts?.[key],
 									model.id,
 								),
 							),
@@ -469,12 +469,12 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 				),
 			},
 		});
-	assert.deepEqual((await families()).get(`antigravity/${family}`)?.members, [
-		{ provider: "antigravity", account: "primary", model: family },
+	assert.deepEqual((await families()).get(`claude/${family}`)?.members, [
+		{ provider: "claude", account: "primary", model: family },
 	]);
 	pool = new PoolAdapter({
 		resolveAccount: async (_provider, account) => account,
-		adapters: { antigravity: route.poolMember() },
+		adapters: { claude: route.poolMember() },
 		health: new PoolHealthRegistry(),
 		usage: new PoolUsageTracker(() => undefined),
 		strategy: "priority",
@@ -485,7 +485,7 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 		onWarn: noop,
 		onRequestEnd: noop,
 	});
-	const pooled = await route.prepareCall("antigravity", family);
+	const pooled = await route.prepareCall("claude", family);
 	for await (const _ of pooled.stream(request)) {
 		/* drain */
 	}
@@ -499,20 +499,17 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 		saved,
 		"routing does not rewrite saved account preferences",
 	);
-	const revoked = settings.get("antigravity");
+	const revoked = settings.get("claude");
 	const revokedPrimary = revoked.accounts?.primary;
 	assert.ok(revokedPrimary, "the saved primary account exists");
 	revokedPrimary.poolModels = ["claude-sonnet-5-5-high"];
-	await settings.set("antigravity", revoked);
+	await settings.set("claude", revoked);
 	pool.invalidate();
 	assert.deepEqual(
-		(await route.listModels("antigravity")).map((model) => model.id),
+		(await route.listModels("claude")).map((model) => model.id),
 		[accountModelId("primary", family)],
 	);
-	await assert.rejects(
-		route.resolveModel("antigravity", family),
-		/No eligible/,
-	);
+	await assert.rejects(route.resolveModel("claude", family), /No eligible/);
 	const callsBeforeRevokedDispatch = raw.calls.length;
 	await assert.rejects(async () => {
 		for await (const _ of prepared.stream(request)) {
@@ -525,7 +522,7 @@ void test("Antigravity routes admit exact family IDs but not saved variant IDs a
 	});
 	assert.equal(raw.calls.length, callsBeforeRevokedDispatch);
 	const independent = await route.prepareCall(
-		"antigravity",
+		"claude",
 		accountModelId("primary", family),
 	);
 	for await (const _ of independent.stream({

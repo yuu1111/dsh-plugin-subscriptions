@@ -154,10 +154,10 @@ export function codexWireEffort(effort: string): string {
  * @returns Responses API のリクエスト本文
  */
 export function codexRequestBody(
-	options: GenerateOptions,
+	options: GenerateOptions<string>,
 	resolved: ResponsesRequestInput,
 	fast: boolean,
-): Record<string, unknown> {
+): Record<string, unknown> & { input: ResponsesRequestInput["input"] } {
 	return {
 		model: options.model,
 		instructions: resolved.instructions ?? DEFAULT_CODEX_INSTRUCTIONS,

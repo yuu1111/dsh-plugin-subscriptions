@@ -48,10 +48,15 @@ interface FakeStore {
 async function mount(
 	t: TestContext,
 	attachments?: FakeStore,
+	config: import("../../src/index.js").Config = { providers: ["codex"] },
+	registeredProviders: string[] = [],
 ): Promise<ConnectionRpcHandler> {
 	const ctx = new Context();
 	ctx.provide("llm", {
-		registerAdapter: () => Object.assign(noop, { replace: noop }),
+		registerAdapter: (providers: string[]) => {
+			registeredProviders.push(...providers);
+			return Object.assign(noop, { replace: noop });
+		},
 	});
 	const fake = createFakeConnection();
 	ctx.provide("connection", fake.connection);
@@ -76,7 +81,7 @@ async function mount(
 		unexpectedRequests.push(`${method} ${url}`);
 		throw new Error("Unexpected request in RPC fixture");
 	};
-	const runtime = ctx.plugin(plugin, { providers: ["codex"] });
+	const runtime = ctx.plugin(plugin, config);
 	t.after(async () => {
 		try {
 			await runtime.dispose();
@@ -101,6 +106,92 @@ const REF = {
 	width: 1,
 	height: 1,
 };
+
+void test("GLM login status exposes the YAML default, and an explicit login selection overrides it", async (t) => {
+	const handler = await mount(t, undefined, {
+		providers: ["glm"],
+		glm: { station: "zai" },
+	});
+	const signal = new AbortController().signal;
+	const status = await handler("status", {}, signal);
+	assert.ok(status.ok);
+	assert.equal(
+		(status.value as { providers: { glm: { glmStation?: string } } }).providers
+			.glm.glmStation,
+		"zai",
+	);
+	const requests: unknown[] = [];
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			assert.equal(
+				new URL(requestUrl(input)).pathname,
+				"/api/v1/oauth/cli/init",
+			);
+			requests.push(JSON.parse(String(init?.body)));
+			return Response.json({
+				code: 0,
+				data: {
+					flow_id: "glm-fixture",
+					authorize_url: "https://example.invalid/glm",
+					poll_interval_sec: 60,
+				},
+			});
+		},
+	);
+	for (const input of [undefined, "bigmodel"]) {
+		const result = await handler(
+			"login",
+			{ provider: "glm", ...(input === undefined ? {} : { input }) },
+			signal,
+		);
+		assert.equal(result.ok, true, JSON.stringify(result));
+		assert.equal(
+			(await handler("cancel", { provider: "glm" }, signal)).ok,
+			true,
+		);
+	}
+	assert.deepEqual(requests, [{ provider: "zai" }, { provider: "bigmodel" }]);
+});
+
+void test("legacy Antigravity configuration does not expose an active provider", async (t) => {
+	const routes: string[] = [];
+	const handler = await mount(
+		t,
+		undefined,
+		{
+			providers: ["antigravity", "codex"],
+			antigravity: { onboard: false },
+		},
+		routes,
+	);
+	const signal = new AbortController().signal;
+	assert.deepEqual(routes, ["codex"]);
+	const status = await handler("status", {}, signal);
+	assert.ok(status.ok);
+	assert.ok(
+		status.value &&
+			typeof status.value === "object" &&
+			"providers" in status.value,
+	);
+	assert.ok(
+		status.value.providers && typeof status.value.providers === "object",
+	);
+	assert.equal(Object.hasOwn(status.value.providers, "antigravity"), false);
+	for (const [endpoint, extra] of [
+		["login", {}],
+		["setProviderEnabled", { enabled: true }],
+	] as const) {
+		const result = await handler(
+			endpoint,
+			{ provider: "antigravity", ...extra },
+			signal,
+		);
+		assert.equal(result.ok, false);
+		assert.equal(result.error.code, "bad-request");
+	}
+});
 
 void test("pool cooldown only changes after the override is saved", async (t) => {
 	const path = join(

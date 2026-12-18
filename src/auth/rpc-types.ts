@@ -39,6 +39,7 @@ export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"manual",
 	"cancel",
 	"logout",
+	"revokeGoogleGrant",
 	"setDefault",
 	"usage",
 	"image",
@@ -48,6 +49,8 @@ export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"speed",
 	"setSpeed",
 	"setPoolCooldown",
+	"googleOAuthGet",
+	"googleOAuthSet",
 	"proxyGet",
 	"proxySet",
 	"proxyTest",
@@ -110,6 +113,7 @@ export interface AccountStatus {
  * 設定ページに表示する、プロバイダー 1 件のログイン状態
  */
 export interface ProviderStatus {
+	glmStation?: "bigmodel" | "zai";
 	visibleModels?: string[];
 	displayName?: string;
 	enabled?: boolean;
@@ -198,6 +202,7 @@ export interface AuthController {
 	manual(provider: ProviderId, input: string): Promise<void>;
 	cancel(provider: ProviderId): Promise<void>;
 	logout(provider: ProviderId, account: string): Promise<void>;
+	revokeGoogleGrant?(account: string, signal: AbortSignal): Promise<void>;
 	setDefault(provider: ProviderId, account: string): Promise<void>;
 
 	usage(

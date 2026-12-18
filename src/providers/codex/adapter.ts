@@ -45,6 +45,7 @@ import { discoverAcrossAccounts, mergeReasoning } from "../base/models.js";
 import { codexClientVersion, fetchCodexModels } from "./catalog.js";
 import { CODEX_API_URL } from "./constants.js";
 import { codexRateLimitReset } from "./errors.js";
+import { isBasicCompaction, streamNativeSummary } from "./native-compaction.js";
 import type { CodexAdapterOptions } from "./options.js";
 import { codexRequestBody } from "./request.js";
 import { deterministicSessionId } from "./session-id.js";
@@ -369,7 +370,7 @@ export class CodexAdapter implements AccountAwareAdapter {
 	}
 
 	async *streamAccount(
-		options: GenerateOptions,
+		options: GenerateOptions<string>,
 		account: string,
 	): AsyncIterable<StreamChunk> {
 		const watchdog = idleWatchdog(
@@ -378,26 +379,45 @@ export class CodexAdapter implements AccountAwareAdapter {
 		);
 		try {
 			let session = await this.options.tokens.session(account);
-			let response = await this.request(options, session, watchdog.signal);
-			if (response.status === 401) {
-				session = await this.options.tokens.session(account, true);
-				response = await this.request(options, session, watchdog.signal);
-			}
-			if (!response.ok) {
-				throw await httpLlmError(response, "codex API", {
-					rateLimitReset: codexRateLimitReset,
-					onWarn: this.options.onWarn,
-				});
-			}
-			if (response.body === null) {
-				throw new LlmError(
-					"codex API returned no response body",
-					EMPTY_RESPONSE_CODE,
+			const body = await this.requestBody(options, watchdog.signal);
+			const send = async (input: typeof body.input, native: boolean) => {
+				let response = await this.request(
+					options,
+					session,
+					watchdog.signal,
+					{ ...body, input },
+					native,
 				);
+				if (response.status === 401 && !native) {
+					await response.body?.cancel();
+					session = await this.options.tokens.session(account, true);
+					response = await this.request(
+						options,
+						session,
+						watchdog.signal,
+						{ ...body, input },
+						false,
+					);
+				}
+				if (!response.ok) {
+					throw await httpLlmError(response, "codex API", {
+						rateLimitReset: codexRateLimitReset,
+						onWarn: this.options.onWarn,
+					});
+				}
+				if (response.body === null) {
+					throw new LlmError(
+						"codex API returned no response body",
+						EMPTY_RESPONSE_CODE,
+					);
+				}
+				return response.body;
+			};
+			if (this.options.nativeCompaction && isBasicCompaction(options)) {
+				yield* streamNativeSummary(body.input, send, watchdog);
+			} else {
+				yield* streamResponses(await send(body.input, false), watchdog.pulse);
 			}
-			yield* streamResponses(response.body, () => {
-				watchdog.pulse();
-			});
 		} catch (error: unknown) {
 			throw mapFetchFailure("codex API", error, watchdog, options.signal);
 		} finally {
@@ -405,28 +425,37 @@ export class CodexAdapter implements AccountAwareAdapter {
 		}
 	}
 
-	private async request(
-		options: GenerateOptions,
-		session: CodexSession,
+	private async requestBody(
+		options: GenerateOptions<string>,
 		signal: AbortSignal,
-	): Promise<Response> {
+	) {
 		const messages = await resolveImages(
 			options.messages,
 			this.options.resolveAttachments(),
 			signal,
 		);
 		const fast = await this.options.speedFor(options.sessionId, options.model);
-		const body = codexRequestBody(
+		return codexRequestBody(
 			options,
 			toResponsesInput(messages, options.system),
 			fast,
 		);
+	}
+
+	private request(
+		options: GenerateOptions<string>,
+		session: CodexSession,
+		signal: AbortSignal,
+		body: ReturnType<typeof codexRequestBody>,
+		native: boolean,
+	): Promise<Response> {
 		return proxiedFetch(CODEX_API_URL, {
 			method: "POST",
 			headers: {
 				authorization: `Bearer ${session.accessToken}`,
 				"chatgpt-account-id": session.accountId,
 				originator: "codex_cli_rs",
+				...(native ? { "openai-beta": "responses=experimental" } : {}),
 				"session-id": deterministicSessionId(options.sessionId),
 				accept: "text/event-stream",
 				"content-type": "application/json",

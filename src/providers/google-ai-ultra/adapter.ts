@@ -1,3 +1,4 @@
+import timers from "node:timers/promises";
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type {
 	GenerateOptions,
@@ -93,12 +94,12 @@ export class GoogleAiUltraAdapter implements AccountAwareAdapter {
 		return this.listOwnModels(provider);
 	}
 
-	async listOwnModels(provider: string): Promise<readonly LlmModelInfo[]> {
-		const account = await this.options.tokens.defaultAccount();
-		if (
-			account === undefined ||
-			!(await this.options.tokens.hasSession(account))
-		) {
+	async listOwnModels(
+		provider: string,
+		account?: string,
+	): Promise<readonly LlmModelInfo[]> {
+		const key = account ?? (await this.options.tokens.defaultAccount());
+		if (key === undefined || !(await this.options.tokens.hasSession(key))) {
 			return [];
 		}
 		return this.options.models.map(({ id, name, inputModalities }) => ({
@@ -109,8 +110,8 @@ export class GoogleAiUltraAdapter implements AccountAwareAdapter {
 		}));
 	}
 
-	clearAccountCatalog(): void {
-		// The catalog is fixed. Sign-in transitions clear quota cooldowns independently.
+	clearAccountCatalog(account?: string): void {
+		this.cooldowns.clear(account);
 	}
 
 	resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
@@ -184,6 +185,8 @@ export class GoogleAiUltraAdapter implements AccountAwareAdapter {
 		const tokens = this.options.tokens;
 		let session: GoogleAiUltraSession;
 		let didRefresh = false;
+		let rpmRetries = 0;
+		let transientRetries = 0;
 		try {
 			const messages = await resolveImages(
 				options.messages,
@@ -195,6 +198,7 @@ export class GoogleAiUltraAdapter implements AccountAwareAdapter {
 			);
 			session = await withAbortSignal(() => tokens.session(key), signal);
 			for (;;) {
+				signal.throwIfAborted();
 				if (session.clientId !== this.options.clientId) {
 					throw new LlmError(
 						"Sign in with the current approved Google AI Ultra client",
@@ -295,6 +299,22 @@ export class GoogleAiUltraAdapter implements AccountAwareAdapter {
 							signal,
 						);
 						continue;
+					}
+					if (!emitted) {
+						let delay: number | undefined;
+						if (decision.kind === "rate_limited" && rpmRetries < 2) {
+							rpmRetries += 1;
+							delay =
+								(decision.waitSeconds ?? 15) * 1000 + Math.random() * 2000;
+						} else if (decision.kind === "transient" && transientRetries < 2) {
+							delay = 2000 * 2 ** transientRetries;
+							transientRetries += 1;
+						}
+						if (delay !== undefined) {
+							watchdog.pause();
+							await timers.setTimeout(delay, undefined, { signal });
+							continue;
+						}
 					}
 					throw googleAiUltraLlmError(decision);
 				}

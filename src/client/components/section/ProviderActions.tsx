@@ -5,6 +5,7 @@ import { SubscriptionLoginInput } from "./SubscriptionLoginInput.js";
 import type { SectionTranslate } from "./translate.js";
 
 interface ProviderActionsProps {
+	defaultGlmStation: "bigmodel" | "zai";
 	id: SubscriptionProvider;
 	providerDisabled: boolean;
 	busy: boolean;
@@ -30,6 +31,7 @@ function AddAccountButtons(props: ProviderActionsProps) {
 		return (
 			<SubscriptionLoginInput
 				provider={id}
+				defaultGlmStation={props.defaultGlmStation}
 				t={t}
 				onLogin={(input) => onLogin(undefined, input)}
 			/>

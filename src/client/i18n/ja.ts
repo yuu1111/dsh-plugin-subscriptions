@@ -139,6 +139,9 @@ export const ja = {
 	cancel: "キャンセル",
 	logout: "ログアウト",
 	logoutAccountConfirm: "{provider} の {account} からログアウトしますか?",
+	revokeGoogleGrant: "Google の認可を取り消す",
+	revokeGoogleGrantConfirm:
+		"{account} の Google AI Ultra へのアクセス許可を Google 側で取り消し、保存済みのログイン情報を削除しますか？",
 	manualSummary:
 		"ブラウザでうまくいかない場合は、コールバック URL またはコードを貼り付けてください",
 	manualPlaceholder: "コールバック URL またはコードを貼り付け",
@@ -471,6 +474,19 @@ export const ja = {
 	commandFast: "対応する Codex・Claude モデルの速度を切り替える（標準 / Fast）",
 	commandFastUnavailable:
 		"このモデルは Fast モードに対応していません。/fast を使うには、対応する Codex または Claude モデルに切り替えてください。",
+	googleOAuthTitle: "Google AI Ultra の OAuth",
+	googleOAuthSourceSettings: "設定画面",
+	googleOAuthSourceYaml: "YAML",
+	googleOAuthSourceEnvironment: "環境変数",
+	googleOAuthConfigured: "設定済み · {source}",
+	googleOAuthUnconfigured: "承認済み OAuth クライアントが設定されていません。",
+	googleOAuthReload:
+		"保存しました。新しい設定を使うにはプラグインを再読み込みしてください。",
+	googleOAuthError: "OAuth 設定を読み込めないか、保存できませんでした。",
+	googleOAuthClientId: "クライアント ID",
+	googleOAuthClientSecret: "クライアントシークレット",
+	googleOAuthSave: "クライアントを保存",
+	googleOAuthClear: "上書き設定を削除",
 	proxyTitle: "プロキシ",
 	proxyStatusNone:
 		"プラグインのプロキシは無効です。DSH のネットワーク設定を使います。",

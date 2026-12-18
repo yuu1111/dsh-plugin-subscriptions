@@ -15,6 +15,7 @@ import {
 	catalogStore,
 } from "../../src/providers/base/catalog-store.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
+import { GrokAdapter } from "../../src/providers/grok/adapter.js";
 import { AccountPreferencesAdapter } from "../../src/providers/pool/account-preferences.js";
 import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 import { accountHome, fixtureAccounts } from "../support/accounts.js";
@@ -242,7 +243,7 @@ void test("the installed plugin route resolves pooled models without waiting for
 	const llm = new LlmRuntime(ctx);
 	const connection = createFakeConnection();
 	ctx.provide("connection", connection.connection);
-	const prototypes = [CodexAdapter.prototype, AntigravityAdapter.prototype];
+	const prototypes = [CodexAdapter.prototype, GrokAdapter.prototype];
 	const originals = prototypes.map((prototype) => ({
 		prototype,
 		descriptor: Object.getOwnPropertyDescriptor(prototype, "fetchCatalog"),
@@ -261,7 +262,7 @@ void test("the installed plugin route resolves pooled models without waiting for
 			writable: true,
 		});
 	}
-	const runtime = ctx.plugin(plugin, { providers: ["codex", "antigravity"] });
+	const runtime = ctx.plugin(plugin, { providers: ["codex", "grok"] });
 	let selection: Promise<unknown> | undefined;
 	try {
 		await saveAccountSession("codex", "c", {
@@ -271,23 +272,23 @@ void test("the installed plugin route resolves pooled models without waiting for
 			accountId: "c",
 		});
 		for (const key of ["a", "b"]) {
-			await saveAccountSession("antigravity", key, {
+			await saveAccountSession("grok", key, {
 				accessToken: key,
 				refreshToken: key,
 				expiresAt: Date.now() + 3600_000,
 				account: key,
-				projectId: key,
+				tokenEndpoint: "https://auth.x.ai/token",
 			});
 		}
 		await catalogStore("codex").save({
 			at: 1,
 			models: [{ id: "c", name: "C" }],
 		});
-		await catalogStore("antigravity").save({
+		await catalogStore("grok").save({
 			at: 1,
 			models: [{ id: "m", name: "M", contextWindow: 1000 }],
 		});
-		await accountCatalogStore("antigravity", "b").save({
+		await accountCatalogStore("grok", "b").save({
 			at: 1,
 			models: [{ id: "m", name: "M", contextWindow: 900 }],
 		});
@@ -295,22 +296,12 @@ void test("the installed plugin route resolves pooled models without waiting for
 			await pause(5);
 		}
 		assert.ok(connection.registered());
-		assert.equal(
-			(
-				await connection.handler(
-					"setProviderEnabled",
-					{ provider: "antigravity", enabled: true },
-					new AbortController().signal,
-				)
-			).ok,
-			true,
-		);
 		const start = performance.now();
 		selection = (async () => {
 			assert.ok(
-				(await llm.listModels("antigravity")).some((model) => model.id === "m"),
+				(await llm.listModels("grok")).some((model) => model.id === "m"),
 			);
-			const result = await llm.resolveModelInfo("antigravity", "m");
+			const result = await llm.resolveModelInfo("grok", "m");
 			assert.equal(
 				result.context?.contextWindow,
 				900,

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { test } from "node:test";
+import { Context } from "@deepseek-ai/cordis";
 import type { StreamChunk } from "@deepseek-ai/dsh-llm";
-import { LlmError } from "@deepseek-ai/dsh-llm";
+import { LlmError, LlmRuntime } from "@deepseek-ai/dsh-llm";
 import { createPkce } from "../../../src/auth/pkce.js";
 import { sortedSubscriptionProviders } from "../../../src/client/lib/section/providers.js";
 import { isRecord } from "../../../src/core/is-record.js";
+import * as plugin from "../../../src/index.js";
 import { resolveConfig } from "../../../src/plugin/resolve-config.js";
 import { GoogleAiUltraAdapter } from "../../../src/providers/google-ai-ultra/adapter.js";
 import { approvedGoogleAiUltraCredentials } from "../../../src/providers/google-ai-ultra/config.js";
@@ -16,6 +18,8 @@ import {
 	googleAiUltraFlow,
 	refreshGoogleAiUltra,
 } from "../../../src/providers/google-ai-ultra/oauth.js";
+import { fixtureAccounts } from "../../support/accounts.js";
+import { createFakeConnection } from "../../support/fake-connection.js";
 
 const client = {
 	clientId: "fixture.apps.googleusercontent.com",
@@ -28,6 +32,94 @@ const attempt = {
 };
 const provider = "google-ai-ultra";
 const tokenUrl = "https://oauth2.googleapis.com/token";
+
+void test("the registered Ultra default route uses the automatic account pool", async (t) => {
+	const session = await exchangeGoogleAiUltraCode(
+		"fixture",
+		attempt,
+		client,
+		async () => tokenFixture(),
+	);
+	fixtureAccounts(provider, {
+		a: { ...session, sub: "a", accessToken: "fixture-a" },
+		b: { ...session, sub: "b", accessToken: "fixture-b" },
+	});
+	const settings = {
+		GOOGLE_AI_ULTRA_APPROVED_CLIENT: "1",
+		GOOGLE_AI_ULTRA_CLIENT_ID: client.clientId,
+		GOOGLE_AI_ULTRA_CLIENT_SECRET: client.clientSecret,
+	};
+	for (const [key, value] of Object.entries(settings)) {
+		const previous = process.env[key];
+		process.env[key] = value;
+		t.after(() => {
+			if (previous === undefined) {
+				delete process.env[key];
+			} else {
+				process.env[key] = previous;
+			}
+		});
+	}
+	const requests: (string | null)[] = [];
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (url: RequestInfo | URL, init?: RequestInit) => {
+			assert.equal(
+				url,
+				"https://generativelanguage.googleapis.com/v1beta/interactions:createPerUserQuota",
+			);
+			const token = new Headers(init?.headers).get("Authorization");
+			requests.push(token);
+			if (token === "Bearer fixture-a") {
+				return Response.json(
+					{ error: { status: "QUOTA_LIMIT_EXCEEDED" } },
+					{ status: 429, headers: { "retry-after": "7200" } },
+				);
+			}
+			assert.equal(token, "Bearer fixture-b");
+			const events = [
+				{
+					event_type: "step.start",
+					index: 0,
+					step: { type: "model_output", content: [{ text: "from b" }] },
+				},
+				{ event_type: "step.stop", index: 0 },
+				{
+					event_type: "interaction.completed",
+					interaction: { status: "completed" },
+				},
+			];
+			return new Response(
+				events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+			);
+		},
+	);
+	const ctx = new Context();
+	const llm = new LlmRuntime(ctx);
+	const connection = createFakeConnection();
+	ctx.provide("connection", connection.connection);
+	const runtime = ctx.plugin(plugin, {
+		providers: [provider],
+		pool: { strategy: "priority" },
+	});
+	try {
+		await t.waitFor(() => assert.ok(connection.registered()), {
+			timeout: 1000,
+		});
+		const chunks = await Array.fromAsync(
+			llm.stream({ provider, model: "gemini-4-neon", messages: [] }),
+		);
+		assert.ok(
+			chunks.some(
+				(chunk) => chunk.type === "text-delta" && chunk.text === "from b",
+			),
+		);
+		assert.deepEqual(requests, ["Bearer fixture-a", "Bearer fixture-b"]);
+	} finally {
+		await runtime.dispose();
+	}
+});
 
 void test("Google AI Ultra remains absent until deployment explicitly opts in with an approved-client config", () => {
 	const env = {

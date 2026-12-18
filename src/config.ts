@@ -1,10 +1,12 @@
 import z from "@deepseek-ai/schemastery";
+import type { GlmStation } from "./auth/zcode.js";
 import type { ProviderId } from "./core/provider-id.js";
 import type { RateLimitConfig } from "./core/rate-limit.js";
 import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS } from "./core/rate-limit.js";
 import type { AntigravityRuntimeConfig } from "./providers/antigravity/config.js";
 import type { ModelEntry } from "./providers/base/models.js";
 import { validateModels } from "./providers/base/models.js";
+import type { GoogleAiUltraConfig } from "./providers/google-ai-ultra/config.js";
 import { GOOGLE_AI_ULTRA_FALLBACK } from "./providers/google-ai-ultra/models.js";
 import type { PoolMemberRef } from "./providers/pool/family.js";
 import type { PromptCacheTtl } from "./translate/anthropic/cache.js";
@@ -25,10 +27,13 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
  */
 export interface Config {
 	codexClientVersion?: string;
+	codexNativeCompaction?: boolean;
+	googleAiUltra?: GoogleAiUltraConfig;
 	providers?: ProviderId[];
 	streamIdleTimeoutMs?: number;
 	claudePromptCacheTtl?: PromptCacheTtl;
 	claudeDeferTools?: string[];
+	glm?: { station?: GlmStation };
 	rateLimit?: RateLimitConfig;
 	models?: {
 		codex?: ModelEntry[];
@@ -88,23 +93,16 @@ const poolMemberSchema: z<PoolMemberRef> = z.object({
 export const Config: z<Config> = z.object({
 	providers: z
 		.array(providerIdSchema)
-		.default([
-			"codex",
-			"claude",
-			"grok",
-			"copilot",
-			"antigravity",
-			"kimi",
-			"glm",
-			"qwen",
-		]),
+		.default(["codex", "claude", "grok", "copilot", "kimi", "glm", "qwen"]),
 	codexClientVersion: z.string(),
+	codexNativeCompaction: z.boolean().default(false),
 	streamIdleTimeoutMs: z
 		.number()
 		.min(1)
 		.default(DEFAULT_STREAM_IDLE_TIMEOUT_MS),
 	claudePromptCacheTtl: z.union(["5m", "1h"]).default(DEFAULT_PROMPT_CACHE_TTL),
 	claudeDeferTools: z.array(z.string()).default([]),
+	glm: z.object({ station: z.union(["bigmodel", "zai"]).default("bigmodel") }),
 	rateLimit: z.object({
 		wait: z.boolean().default(true),
 		maxWaitMs: z.number().min(1).default(DEFAULT_RATE_LIMIT_MAX_WAIT_MS),
@@ -126,6 +124,10 @@ export const Config: z<Config> = z.object({
 		baseURL: z.string(),
 		userAgent: z.string(),
 		onboard: z.boolean().default(true),
+	}),
+	googleAiUltra: z.object({
+		clientId: z.string(),
+		clientSecretEnv: z.string(),
 	}),
 	pool: z.object({
 		enabled: z.boolean().default(true),

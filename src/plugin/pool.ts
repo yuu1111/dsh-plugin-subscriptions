@@ -1,8 +1,6 @@
-import type { AntigravitySession } from "../auth/session-types.js";
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../core/async.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type { ProviderUsage } from "../core/usage-types.js";
-import { fetchAntigravityUsage } from "../providers/antigravity/usage.js";
 import { fetchClaudeUsage } from "../providers/claude/usage.js";
 import { fetchGrokUsage } from "../providers/grok/usage.js";
 import { accountAllowsPool } from "../providers/pool/account-preferences.js";
@@ -87,16 +85,6 @@ function rawUsageFetcher(
 						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
 					),
 			);
-		case "antigravity":
-			return whenDefined(
-				runtime.accountTokens.get("antigravity"),
-				(tokens) => async () =>
-					fetchAntigravityUsage(
-						(await tokens.session(account)) as AntigravitySession,
-						runtime.config.antigravity,
-						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
-					),
-			);
 		case "kimi":
 		case "glm":
 		case "qwen":
@@ -105,7 +93,9 @@ function rawUsageFetcher(
 				(fetcher) => () =>
 					fetcher(account, AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS)),
 			);
+		case "antigravity":
 		case "copilot":
+		case "google-ai-ultra":
 			return undefined;
 	}
 }
@@ -191,11 +181,9 @@ async function discoverProviderSource(
 async function discoverAccountSources(runtime: Runtime): Promise<PoolSources> {
 	const sources: PoolSources = {};
 	await Promise.all(
-		[...runtime.adapters]
-			.filter(([provider]) => provider !== "google-ai-ultra")
-			.map(([provider, adapter]) =>
-				discoverProviderSource(runtime, provider, adapter, sources),
-			),
+		[...runtime.adapters].map(([provider, adapter]) =>
+			discoverProviderSource(runtime, provider, adapter, sources),
+		),
 	);
 	return sources;
 }
@@ -218,12 +206,6 @@ function addConfiguredFamilies(
 			continue;
 		}
 		const owner = first.provider;
-		if (owner === "google-ai-ultra") {
-			onWarn(
-				`pool "${id}": Google AI Ultra subscription accounts cannot be pooled`,
-			);
-			continue;
-		}
 		const kept = members.filter((member) => member.provider === owner);
 		if (kept.length < members.length) {
 			onWarn(

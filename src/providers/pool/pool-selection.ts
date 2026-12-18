@@ -1,6 +1,10 @@
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import { LlmError, QUOTA_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
 import { subscriptionsLocales } from "../../client/i18n/locales.js";
+import {
+	allowanceDecision,
+	googleAiUltraLlmError,
+} from "../google-ai-ultra/errors.js";
 import type { ConcretePoolMember } from "./family.js";
 import { accountKey, classifyPoolFailure, memberKey } from "./health.js";
 import type { MemberFailure } from "./member-report.js";
@@ -228,6 +232,19 @@ export abstract class PoolSelection extends PoolState {
 		localRetryUntil?: number,
 	): LlmError {
 		const now = Date.now();
+		const allowanceDeadline = retryNow
+			? undefined
+			: this.allowanceRecovery(pool, now);
+		if (
+			allowanceDeadline !== undefined &&
+			!(pool.length === 1 && last?.error instanceof LlmError)
+		) {
+			const allowance = allowanceDecision((allowanceDeadline - now) / 1000);
+			return googleAiUltraLlmError({
+				...allowance,
+				message: `pool "${model}" exhausted. ${allowance.message}`,
+			});
+		}
 		const cooling = retryNow
 			? undefined
 			: this.earliestMemberRecovery(pool, now);
@@ -278,6 +295,28 @@ export abstract class PoolSelection extends PoolState {
 			},
 			last === undefined ? undefined : { cause: last.error },
 		);
+	}
+
+	private allowanceRecovery(
+		pool: ConcretePoolMember[],
+		now: number,
+	): number | undefined {
+		let earliest = Number.POSITIVE_INFINITY;
+		for (const { provider, account } of pool) {
+			if (this.options.adapters[provider] === undefined) {
+				continue;
+			}
+			const deadline = this.options.health.accountAllowanceRecovery(
+				provider,
+				account,
+				now,
+			);
+			if (deadline === undefined) {
+				return undefined;
+			}
+			earliest = Math.min(earliest, deadline);
+		}
+		return Number.isFinite(earliest) ? earliest : undefined;
 	}
 
 	private earliestMemberRecovery(pool: ConcretePoolMember[], now: number) {

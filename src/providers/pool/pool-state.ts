@@ -66,13 +66,13 @@ export abstract class PoolState {
 	): Map<string, PoolDefinition> {
 		const result = new Map<string, PoolDefinition>(pools);
 		for (const [id, definition] of pools) {
-			if (id.startsWith(poolKey("google-ai-ultra", ""))) {
+			if (id.startsWith(poolKey("antigravity", ""))) {
 				result.delete(id);
 				continue;
 			}
 			const kept = definition.members.filter(
 				(member) =>
-					member.provider !== "google-ai-ultra" &&
+					member.provider !== "antigravity" &&
 					this.options.adapters[member.provider] !== undefined,
 			);
 			if (kept.length === 0) {

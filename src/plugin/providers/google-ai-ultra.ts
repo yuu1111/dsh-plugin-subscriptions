@@ -8,6 +8,7 @@ import {
 	refreshGoogleAiUltra,
 } from "../../providers/google-ai-ultra/oauth.js";
 import type { GoogleAiUltraSession } from "../../providers/google-ai-ultra/session.js";
+import { sameGoogleGrant } from "../../providers/google-ai-ultra/session.js";
 import { defaultEffortOf } from "../../settings/model-defaults.js";
 import type { Runtime } from "../runtime.js";
 
@@ -19,6 +20,7 @@ export function createGoogleAiUltraProvider(
 	const tokens = new AccountTokenManager<GoogleAiUltraSession>({
 		provider,
 		displayName: "Google AI Ultra",
+		sameGrant: sameGoogleGrant,
 		makeOptions: () => ({
 			preemptMs: GOOGLE_AI_ULTRA_PREEMPT_MS,
 			refresh: (session) => refreshGoogleAiUltra(session, credentials),

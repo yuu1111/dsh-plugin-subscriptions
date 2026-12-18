@@ -22,8 +22,10 @@ export function resolveConfig(
 ): ResolvedConfig {
 	const providers = [...new Set(config.providers ?? [...PROVIDER_IDS])].filter(
 		(provider) =>
-			provider !== "google-ai-ultra" ||
-			(googleUltraAvailable && config.providers?.includes(provider) === true),
+			provider !== "antigravity" &&
+			(provider !== "google-ai-ultra" ||
+				(googleUltraAvailable &&
+					config.providers?.includes(provider) === true)),
 	);
 	const streamIdleTimeoutMs =
 		config.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;

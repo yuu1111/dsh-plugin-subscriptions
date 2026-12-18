@@ -47,7 +47,6 @@ const state: FixtureState = Object.assign(window, {
 		},
 		grok: { busy: false, accounts: [] },
 		copilot: { busy: false, accounts: [] },
-		antigravity: { busy: false, accounts: [] },
 	},
 	releaseStatus,
 	reopenSettings: () => {

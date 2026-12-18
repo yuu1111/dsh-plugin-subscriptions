@@ -19,6 +19,7 @@ export interface AccountStatus {
  * `status` エンドポイントが返す、プロバイダー 1 件のログイン状態
  */
 export interface ProviderStatus {
+	glmStation?: "bigmodel" | "zai";
 	visibleModels?: string[];
 	displayName?: string;
 	enabled?: boolean;
@@ -39,6 +40,7 @@ export type ClientVersionSource = "npm" | "local" | "fallback" | "config";
 export interface StatusResponse {
 	providers: Record<SubscriptionProvider, ProviderStatus>;
 	poolCooldown?: boolean;
+	googleOAuthSettings?: boolean;
 }
 
 /**

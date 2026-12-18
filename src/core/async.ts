@@ -86,6 +86,7 @@ export function withTimeout<T>(
 export interface IdleWatchdog {
 	readonly signal: AbortSignal;
 	pulse(): void;
+	pause(): void;
 	stop(): void;
 	timedOut(): boolean;
 }
@@ -105,10 +106,14 @@ export function idleWatchdog(
 	const controller = new AbortController();
 	let expired = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const arm = (): void => {
+	const pause = (): void => {
 		if (timer !== undefined) {
 			clearTimeout(timer);
+			timer = undefined;
 		}
+	};
+	const arm = (): void => {
+		pause();
 		timer = setTimeout(() => {
 			expired = true;
 			controller.abort(
@@ -127,10 +132,9 @@ export function idleWatchdog(
 	return {
 		signal: controller.signal,
 		pulse: arm,
+		pause,
 		stop() {
-			if (timer !== undefined) {
-				clearTimeout(timer);
-			}
+			pause();
 			caller?.removeEventListener("abort", onCallerAbort);
 		},
 		timedOut: () => expired,

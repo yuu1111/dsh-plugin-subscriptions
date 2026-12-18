@@ -4,6 +4,7 @@ import type {
 	HostConnectionHandle,
 } from "@deepseek-ai/dsh-client-connection";
 import { PROVIDER_IDS } from "../core/provider-id.js";
+import type { GoogleOAuthSettings } from "../plugin/google-oauth-settings.js";
 import { UsageUnavailable } from "../usage/service.js";
 import {
 	type UsageHistoryController,
@@ -48,6 +49,16 @@ function ok(value: unknown): ConnectionRpcResult<unknown> {
 	return { ok: true, value };
 }
 
+function readActiveProvider(
+	payload: unknown,
+): Exclude<ReturnType<typeof readProvider>, "antigravity"> {
+	const provider = readProvider(payload);
+	if (provider === "antigravity") {
+		throw new BadRequest("provider antigravity is retired");
+	}
+	return provider;
+}
+
 function failure(error: unknown): ConnectionRpcResult<unknown> {
 	const message = error instanceof Error ? error.message : String(error);
 	if (error instanceof BadRequest || error instanceof UsageQueryRejected) {
@@ -79,8 +90,9 @@ async function providersStatus(
 	const entries = await Promise.all(
 		PROVIDER_IDS.filter(
 			(provider) =>
-				provider !== "google-ai-ultra" ||
-				controller.providerAvailable?.(provider) === true,
+				provider !== "antigravity" &&
+				(provider !== "google-ai-ultra" ||
+					controller.providerAvailable?.(provider) === true),
 		).map(
 			async (provider) =>
 				[
@@ -163,15 +175,18 @@ async function dispatchProviderSettings(
 	switch (endpoint) {
 		case "providerSettings":
 			return ok(
-				await providerSettings.get(readProvider(payload), readForce(payload)),
+				await providerSettings.get(
+					readActiveProvider(payload),
+					readForce(payload),
+				),
 			);
 		case "setProviderSettings": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			await providerSettings.set(provider, readField(payload, "settings"));
 			return ok({ ok: true });
 		}
 		case "setProviderEnabled": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			const enabled = readField(payload, "enabled");
 			if (typeof enabled !== "boolean") {
 				throw new BadRequest("payload.enabled must be a boolean");
@@ -201,7 +216,7 @@ async function dispatchAccount(
 ): Promise<ConnectionRpcResult<unknown> | undefined> {
 	switch (endpoint) {
 		case "login": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			return ok(
 				await controller.login(
 					provider,
@@ -220,25 +235,37 @@ async function dispatchAccount(
 				await controller.qwenConsoleLogin(readString(payload, "account")),
 			);
 		case "manual": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			await controller.manual(provider, readString(payload, "input"));
 			return ok({ ok: true });
 		}
 		case "cancel":
-			await controller.cancel(readProvider(payload));
+			await controller.cancel(readActiveProvider(payload));
 			return ok({ ok: true });
 		case "logout": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			await controller.logout(provider, readString(payload, "account"));
 			return ok({ ok: true });
 		}
 		case "setDefault": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			await controller.setDefault(provider, readString(payload, "account"));
 			return ok({ ok: true });
 		}
+		case "revokeGoogleGrant": {
+			if (controller.revokeGoogleGrant === undefined) {
+				throw new Unsupported(
+					"Google AI Ultra grant revocation is not available",
+				);
+			}
+			await controller.revokeGoogleGrant(
+				readString(payload, "account"),
+				signal,
+			);
+			return ok({ ok: true });
+		}
 		case "usage": {
-			const provider = readProvider(payload);
+			const provider = readActiveProvider(payload);
 			return ok(
 				await controller.usage(
 					provider,
@@ -366,10 +393,12 @@ async function dispatch(
 	providerSettings: ProviderSettingsController,
 	usageHistory: UsageHistoryController,
 	poolCooldown: PoolCooldownController | undefined,
+	googleOAuthSettings: GoogleOAuthSettings | undefined,
 ): Promise<ConnectionRpcResult<unknown>> {
 	if (endpoint === "status") {
 		return ok({
 			...(await providersStatus(controller, providerSettings)),
+			...(googleOAuthSettings && { googleOAuthSettings: true }),
 			...(poolCooldown === undefined
 				? {}
 				: { poolCooldown: poolCooldown.get() }),
@@ -385,6 +414,17 @@ async function dispatch(
 		}
 		await poolCooldown.set(enabled);
 		return ok({ ok: true, cooldown: enabled });
+	}
+	if (endpoint === "googleOAuthGet" || endpoint === "googleOAuthSet") {
+		if (!googleOAuthSettings) {
+			throw new Unsupported(
+				"An approved Google AI Ultra deployment is required.",
+			);
+		}
+		if (endpoint === "googleOAuthSet") {
+			await googleOAuthSettings.set(payload);
+		}
+		return ok(await googleOAuthSettings.get());
 	}
 	const result =
 		(await dispatchUsageHistory(endpoint, payload, usageHistory)) ??
@@ -419,6 +459,7 @@ export function registerAuthRpc(
 	providerSettings: ProviderSettingsController,
 	usageHistory: UsageHistoryController,
 	poolCooldown?: PoolCooldownController,
+	googleOAuthSettings?: GoogleOAuthSettings,
 ): void {
 	ctx.inject(["connection"], (ctx) => {
 		const connection = ctx.get("connection") as HostConnectionHandle;
@@ -439,6 +480,7 @@ export function registerAuthRpc(
 					providerSettings,
 					usageHistory,
 					poolCooldown,
+					googleOAuthSettings,
 				);
 			} catch (error) {
 				return failure(error);

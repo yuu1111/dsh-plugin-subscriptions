@@ -3,6 +3,7 @@ import { ProviderAccountManager } from "../components/accounts/ProviderAccountMa
 import { UsageBadgeDisplaySetting } from "../components/badge/UsageBadgeDisplaySetting.js";
 import { useQuotaClock } from "../components/common/quota-display.js";
 import { AntigravityEnableDialog } from "../components/section/AntigravityEnableDialog.js";
+import { GoogleOAuthSettingsCard } from "../components/section/GoogleOAuthSettingsCard.js";
 import { PoolCooldownSetting } from "../components/section/PoolCooldownSetting.js";
 import { ProviderPanel } from "../components/section/ProviderPanel.js";
 import { ProviderTabs } from "../components/section/ProviderTabs.js";
@@ -162,6 +163,9 @@ function ConnectedSettings(
 			onSetDefault={(provider, account) => {
 				void actions.setDefault(provider, account);
 			}}
+			onRevokeGoogleGrant={(account, display) => {
+				void actions.revokeGoogleGrant(account, display);
+			}}
 			onRefreshUsage={(provider, account) => {
 				void loadUsage(provider, account, true);
 			}}
@@ -188,6 +192,10 @@ function ConnectedSettings(
 			onConfigure={openProxyDialog}
 		/>
 	);
+	const googleOAuthNode = subscription.statusReady &&
+		subscription.googleOAuthSettings && (
+			<GoogleOAuthSettingsCard rpc={rpc} t={t} />
+		);
 	const cooldownNode = subscription.statusReady &&
 		subscription.poolCooldown !== undefined && (
 			<PoolCooldownSetting
@@ -246,6 +254,7 @@ function ConnectedSettings(
 								onOpenUsageDashboard={openDashboard}
 							/>
 							{proxyCardNode}
+							{googleOAuthNode}
 							{cooldownNode}
 						</aside>
 					</div>
@@ -262,6 +271,7 @@ function ConnectedSettings(
 						onOpenUsageDashboard={openDashboard}
 					/>
 					{proxyCardNode}
+					{googleOAuthNode}
 					{cooldownNode}
 				</>
 			)}

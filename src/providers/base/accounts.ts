@@ -8,10 +8,12 @@ import { type LlmAdapter, LlmError } from "@deepseek-ai/dsh-llm";
 import type { AccountEntry } from "../../auth/session-types.js";
 import {
 	deleteAccountSession,
+	deleteMatchingAccountSession,
 	getAccountSession,
 	listAccounts,
 	resolveAccountKey,
 	saveAccountSession,
+	updateMatchingAccountSession,
 } from "../../auth/store.js";
 import { DISCOVERY_TIMEOUT_MS, withTimeout } from "../../core/async.js";
 import { defined } from "../../core/defined.js";
@@ -134,6 +136,7 @@ export interface AccountTokenManagerOptions<S extends TimedSession> {
 		"load" | "save" | "remove" | "onRemoved" | "displayName"
 	>;
 	onAccountRemoved: (account: string) => void;
+	sameGrant?(current: S, attempted: S): boolean;
 }
 
 /**
@@ -182,6 +185,7 @@ export class AccountTokenManager<S extends TimedSession> {
 		let manager = this.managers.get(account);
 		if (manager === undefined) {
 			const { provider } = this.options;
+			const matches = this.options.sameGrant;
 			let boundAccount = account;
 			manager = new TokenManager<S>({
 				displayName: this.options.displayName,
@@ -203,6 +207,23 @@ export class AccountTokenManager<S extends TimedSession> {
 					}
 				},
 				remove: () => deleteAccountSession(provider, boundAccount),
+				...(matches === undefined
+					? {}
+					: {
+							saveIfCurrent: (session: S, attempted: S) =>
+								updateMatchingAccountSession(
+									provider,
+									boundAccount,
+									session as never,
+									(current) => matches(current as S, attempted),
+								),
+							removeIfCurrent: (attempted: S) =>
+								deleteMatchingAccountSession(
+									provider,
+									boundAccount,
+									(current) => matches(current as S, attempted),
+								),
+						}),
 				onRemoved: () => {
 					this.options.onAccountRemoved(boundAccount);
 				},

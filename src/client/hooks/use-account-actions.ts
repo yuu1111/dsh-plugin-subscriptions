@@ -245,6 +245,28 @@ export function useAccountActions(options: {
 		[rpc, t, setProviderError, refresh],
 	);
 
+	const revokeGoogleGrant = useCallback(
+		async (account: string, display: string): Promise<void> => {
+			if (
+				!rpc ||
+				!window.confirm(t("revokeGoogleGrantConfirm", { account: display }))
+			) {
+				return;
+			}
+			const provider = "google-ai-ultra";
+			setProviderError(provider, undefined);
+			try {
+				await callSubscriptionsAuth<{ ok: true }>(rpc, "revokeGoogleGrant", {
+					account,
+				});
+			} catch (error) {
+				setProviderError(provider, messageOf(error));
+			}
+			await refresh();
+		},
+		[rpc, t, setProviderError, refresh],
+	);
+
 	const setDefault = useCallback(
 		async (provider: SubscriptionProvider, account: string): Promise<void> => {
 			if (rpc === undefined) {
@@ -296,6 +318,7 @@ export function useAccountActions(options: {
 		cancel,
 		submitManual,
 		logout,
+		revokeGoogleGrant,
 		setDefault,
 		copyDeviceCode,
 	};

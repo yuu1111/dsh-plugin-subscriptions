@@ -12,7 +12,6 @@ export const PROVIDERS: readonly [
 	{ id: "claude", name: "Claude" },
 	{ id: "grok", name: "Grok (X Premium)" },
 	{ id: "copilot", name: "GitHub Copilot" },
-	{ id: "antigravity", name: "Google Antigravity" },
 	{ id: "kimi", name: "Kimi Code" },
 	{ id: "glm", name: "GLM Coding Plan" },
 	{ id: "qwen", name: "Qwen" },
@@ -20,7 +19,7 @@ export const PROVIDERS: readonly [
 ];
 
 /**
- * 明示的に有効化する設定によって、プロバイダーが現在無効かどうかを調べる（Antigravity の既定値は false）
+ * 明示的に有効化する設定によって、プロバイダーが現在無効かどうかを調べる
  *
  * @param status - プロバイダーの状態
  * @returns 無効化されていれば true

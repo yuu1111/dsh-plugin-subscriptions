@@ -25,8 +25,10 @@ import type { GoogleAiUltraCredentials } from "../providers/google-ai-ultra/conf
 import {
 	exchangeGoogleAiUltraCode,
 	googleAiUltraFlow,
+	revokeGoogleAiUltraToken,
 } from "../providers/google-ai-ultra/oauth.js";
 import { exchangeGrokCode, grokFlow } from "../providers/grok/oauth.js";
+import { sameGoogleGrant } from "../providers/google-ai-ultra/session.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import { videosDirectory } from "../tools/video-generate.js";
 import type { UsageFetchers } from "../usage/tracking/snapshot-hook.js";
@@ -50,16 +52,18 @@ import type {
 	ProviderStatus,
 	VideoBytesResult,
 } from "./rpc-types.js";
-import type { ClaudeSession, StoredSession } from "./session-types.js";
+import type { ClaudeSession, SessionOf, StoredSession } from "./session-types.js";
 import {
 	deleteAccountSession,
+	deleteMatchingAccountSession,
 	getAccountSession,
 	listAccounts,
+	resolveAccountKey,
 	saveAccountSession,
 	setDefaultAccount,
 	updateQwenConsole,
 } from "./store.js";
-import { startGlmLogin } from "./zcode.js";
+import { type GlmStation, startGlmLogin } from "./zcode.js";
 
 /**
  * `/subscriptions-auth` RPC チャネルが提供する認証操作
@@ -104,6 +108,7 @@ export class SubscriptionsAuthController implements AuthController {
 		private readonly resetRedemption: ResetRedemption,
 		private readonly providerEnabled: (provider: ProviderId) => boolean,
 		private readonly googleUltraCredentials?: GoogleAiUltraCredentials,
+		private readonly glmStation: GlmStation = "bigmodel",
 	) {}
 
 	providerAvailable(provider: ProviderId): boolean {
@@ -207,6 +212,7 @@ export class SubscriptionsAuthController implements AuthController {
 				};
 			}),
 			...(detail === undefined ? {} : { detail }),
+			...(provider === "glm" ? { glmStation: this.glmStation } : {}),
 			...(clientVersion === undefined ? {} : { clientVersion }),
 		};
 	}
@@ -259,9 +265,12 @@ export class SubscriptionsAuthController implements AuthController {
 			return { authorizeUrl: "" };
 		}
 		if (provider === "glm") {
+			if (input !== undefined && input !== "zai" && input !== "bigmodel") {
+				throw new BadRequest("Unknown GLM station");
+			}
 			await this.cancel(provider);
 			const claim = this.claim(provider);
-			const attempt = await startGlmLogin(input === "zai" ? "zai" : "bigmodel");
+			const attempt = await startGlmLogin(input ?? this.glmStation);
 			this.completeExternal(provider, claim, attempt.cancel, async () => {
 				const session = await attempt.wait();
 				if (this.claims.get(provider) !== claim) {
@@ -523,5 +532,35 @@ export class SubscriptionsAuthController implements AuthController {
 	async setDefault(provider: ProviderId, account: string): Promise<void> {
 		await setDefaultAccount(provider, account);
 		this.onAuthChanged(provider, account);
+	}
+
+	async revokeGoogleGrant(account: string, signal: AbortSignal): Promise<void> {
+		const provider = "google-ai-ultra";
+		const credentials = this.requireGoogleUltraCredentials();
+		const key = await resolveAccountKey(provider, account);
+		const session = await getAccountSession(provider, key);
+		if (session === undefined || session.clientId !== credentials.clientId) {
+			throw new BadRequest("No Google AI Ultra grant for the configured OAuth client");
+		}
+		signal.throwIfAborted();
+		try {
+			await revokeGoogleAiUltraToken(session.refreshToken, signal);
+		} catch (error) {
+			signal.throwIfAborted();
+			await this.clearGoogleGrant(key, session);
+			throw error;
+		}
+		await this.clearGoogleGrant(key, session);
+	}
+
+	private async clearGoogleGrant(
+		key: string,
+		session: SessionOf<"google-ai-ultra">,
+	): Promise<void> {
+		const provider = "google-ai-ultra";
+		if (await deleteMatchingAccountSession(provider, key, (current) => sameGoogleGrant(current, session))) {
+			this.lastError.delete(provider);
+			this.onAuthChanged(provider, key);
+		}
 	}
 }

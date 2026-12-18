@@ -13,6 +13,31 @@ import {
 import type { GoogleAiUltraSession } from "./session.js";
 
 type FetchFn = typeof fetch;
+const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+
+export async function revokeGoogleAiUltraToken(
+	refreshToken: string,
+	signal: AbortSignal,
+): Promise<void> {
+	try {
+		const response = await proxiedFetch(GOOGLE_REVOKE_URL, {
+			method: "POST",
+			redirect: "error",
+			signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({ token: refreshToken }),
+		});
+		await response.body?.cancel().catch(() => undefined);
+		if (response.ok) {
+			return;
+		}
+	} catch {
+		// Transport diagnostics can contain sensitive OAuth request details.
+	}
+	throw new Error(
+		"Google could not revoke the grant. Remove the connection in your Google Account.",
+	);
+}
 export const GOOGLE_AI_ULTRA_SCOPE =
 	"https://www.googleapis.com/auth/generative-language.peruserquota";
 export const GOOGLE_AI_ULTRA_PREEMPT_MS = 5 * 60_000;

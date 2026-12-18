@@ -55,6 +55,7 @@ export interface ProviderPanelProps {
 		name: string,
 	) => void;
 	onSetDefault: (provider: SubscriptionProvider, account: string) => void;
+	onRevokeGoogleGrant?: (account: string, display: string) => void;
 	onRefreshUsage: (provider: SubscriptionProvider, account: string) => void;
 	onPrepareReset: (account: string) => void;
 	onCopyCode: (provider: SubscriptionProvider, userCode: string) => void;
@@ -126,6 +127,7 @@ export function ProviderPanel(props: ProviderPanelProps) {
 					</div>
 					<ProviderActions
 						id={id}
+						defaultGlmStation={status?.glmStation ?? "bigmodel"}
 						providerDisabled={providerDisabled}
 						busy={busy}
 						accountCount={accounts.length}
@@ -197,6 +199,11 @@ export function ProviderPanel(props: ProviderPanelProps) {
 								onLogout={(display) => {
 									props.onLogout(id, account.key, display, name);
 								}}
+								onRevokeGoogleGrant={
+									id === "google-ai-ultra" && props.onRevokeGoogleGrant !== undefined
+										? (display) => props.onRevokeGoogleGrant?.(account.key, display)
+										: undefined
+								}
 								onRefreshUsage={() => {
 									props.onRefreshUsage(id, account.key);
 								}}

@@ -354,14 +354,16 @@ export class GoogleAllowanceCooldowns {
 		}
 		if (until > now) {
 			const remaining = (until - now) / 1000;
-			return allowanceDecision(
-				remaining >= ALLOWANCE_THRESHOLD ? remaining : undefined,
-			);
+			return allowanceDecision(remaining);
 		}
 		this.until.delete(account);
 	}
 
-	clear(account: string): void {
-		this.until.delete(account);
+	clear(account?: string): void {
+		if (account === undefined) {
+			this.until.clear();
+		} else {
+			this.until.delete(account);
+		}
 	}
 }
