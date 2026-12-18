@@ -13,6 +13,10 @@ import type { ProviderId } from "../../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../../src/core/usage-types.js";
 import type { AccountAwareAdapter } from "../../../src/providers/base/accounts.js";
 import { unionAccountCatalogs } from "../../../src/providers/base/accounts.js";
+import {
+	CODEX_COMPACTION_UNCERTAIN,
+	CODEX_WEBSOCKET_UNCERTAIN,
+} from "../../../src/providers/codex/errors.js";
 import { GOOGLE_ALLOWANCE_LIMIT_CODE } from "../../../src/providers/google-ai-ultra/errors.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
 import type {
@@ -42,6 +46,23 @@ const OPTIONS: GenerateOptions = {
 	model: "m",
 	messages: [],
 };
+
+for (const code of [CODEX_WEBSOCKET_UNCERTAIN, CODEX_COMPACTION_UNCERTAIN]) {
+	void test(`pool does not resend when ${code} leaves the attempt uncertain`, async () => {
+		const adapter = new FakeAdapter((_options, account) => {
+			if (account === "a1") {
+				throw LlmError.fromFailure({
+					message: "result could not be recovered",
+					code,
+				});
+			}
+			return serveOk();
+		});
+		const { pool } = makePool({ codex: adapter });
+		await assert.rejects(collectPool(pool), { code });
+		assert.deepEqual(adapter.accounts, ["a1"]);
+	});
+}
 
 void test("a fresh quota snapshot can release a misleading long account cooldown", async () => {
 	const adapter = new FakeAdapter((_options, account) => {

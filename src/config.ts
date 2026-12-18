@@ -28,6 +28,7 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000;
 export interface Config {
 	codexClientVersion?: string;
 	codexNativeCompaction?: boolean;
+	codexWebSocketContextReuse?: boolean;
 	googleAiUltra?: GoogleAiUltraConfig;
 	providers?: ProviderId[];
 	streamIdleTimeoutMs?: number;
@@ -96,6 +97,7 @@ export const Config: z<Config> = z.object({
 		.default(["codex", "claude", "grok", "copilot", "kimi", "glm", "qwen"]),
 	codexClientVersion: z.string(),
 	codexNativeCompaction: z.boolean().default(false),
+	codexWebSocketContextReuse: z.boolean().default(false),
 	streamIdleTimeoutMs: z
 		.number()
 		.min(1)

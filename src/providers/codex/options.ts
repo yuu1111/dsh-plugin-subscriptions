@@ -12,6 +12,7 @@ import type { PoolAdapter } from "../pool/adapter.js";
 export interface CodexAdapterOptions {
 	clientVersion?: string;
 	nativeCompaction?: () => boolean;
+	webSocketContextReuse?: boolean;
 	resolveClientVersion: () => Promise<string>;
 	models: readonly ModelEntry[];
 	streamIdleTimeoutMs: number;

@@ -72,6 +72,7 @@ export function createCodexProvider(runtime: Runtime): void {
 		resolveClientVersion: () => codexVersion.resolve(),
 		nativeCompaction: () =>
 			preferences.codexNativeCompaction(config.codexNativeCompaction === true),
+		webSocketContextReuse: config.codexWebSocketContextReuse === true,
 		models: resolved.catalog.codex,
 		streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
 		rateLimit: resolved.rateLimit,
@@ -96,6 +97,10 @@ export function createCodexProvider(runtime: Runtime): void {
 			adapter.supportsFastTier(model),
 	});
 	runtime.codexAdapter = adapter;
+	runtime.ctx.effect(
+		() => () => adapter.closeTransport(),
+		"subscriptions: Codex WebSocket transport",
+	);
 	adapters.set("codex", adapter);
 	handles.set("codex", register("codex", adapter));
 }

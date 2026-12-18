@@ -15,7 +15,7 @@ import {
 import type { CodexSession } from "../../auth/session-types.js";
 import { idleWatchdog } from "../../core/async.js";
 import { httpLlmError, mapFetchFailure } from "../../core/errors.js";
-import { proxiedFetch } from "../../core/http.js";
+import { proxiedFetch, proxyGetConfig } from "../../core/http.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import {
 	DEFAULT_RETRY,
@@ -44,11 +44,16 @@ import type { DiscoveredModel } from "../base/models.js";
 import { discoverAcrossAccounts, mergeReasoning } from "../base/models.js";
 import { codexClientVersion, fetchCodexModels } from "./catalog.js";
 import { CODEX_API_URL } from "./constants.js";
-import { codexRateLimitReset } from "./errors.js";
+import {
+	CODEX_COMPACTION_UNCERTAIN,
+	CODEX_WEBSOCKET_UNCERTAIN,
+	codexRateLimitReset,
+} from "./errors.js";
 import { isBasicCompaction, streamNativeSummary } from "./native-compaction.js";
 import type { CodexAdapterOptions } from "./options.js";
 import { codexRequestBody } from "./request.js";
 import { deterministicSessionId } from "./session-id.js";
+import { CodexWebSocketTransport } from "./websocket.js";
 
 const CODEX_EFFORTS = [
 	{ id: ReasoningEffortId("minimal"), name: "Minimal" },
@@ -69,8 +74,12 @@ const CODEX_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
  */
 export class CodexAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;
+	private readonly webSocket: CodexWebSocketTransport | undefined;
 
 	constructor(private readonly options: CodexAdapterOptions) {
+		this.webSocket = options.webSocketContextReuse
+			? new CodexWebSocketTransport()
+			: undefined;
 		if (options.clientVersion !== undefined) {
 			codexClientVersion(options.clientVersion);
 		}
@@ -416,13 +425,96 @@ export class CodexAdapter implements AccountAwareAdapter {
 			if (this.options.nativeCompaction?.() && isBasicCompaction(options)) {
 				yield* streamNativeSummary(body.input, send, watchdog);
 			} else {
-				yield* streamResponses(await send(body.input, false), watchdog.pulse);
+				const socket = await this.openWebSocket(
+					options,
+					account,
+					session,
+					body,
+					watchdog.signal,
+				);
+				if (socket === undefined) {
+					yield* streamResponses(await send(body.input, false), watchdog.pulse);
+				} else {
+					yield* this.streamWebSocket(socket, watchdog.pulse);
+				}
 			}
 		} catch (error: unknown) {
+			if (
+				options.signal?.aborted !== true &&
+				error instanceof LlmError &&
+				(error.code === CODEX_WEBSOCKET_UNCERTAIN ||
+					error.code === CODEX_COMPACTION_UNCERTAIN)
+			) {
+				throw error;
+			}
 			throw mapFetchFailure("codex API", error, watchdog, options.signal);
 		} finally {
 			watchdog.stop();
 		}
+	}
+
+	closeTransport(): void {
+		this.webSocket?.close();
+	}
+
+	private async *streamWebSocket(
+		socket: ReadableStream<Uint8Array>,
+		pulse: () => void,
+	): AsyncIterable<StreamChunk> {
+		let completed = false;
+		let reusable = false;
+		try {
+			for await (const chunk of streamResponses(socket, pulse)) {
+				if (chunk.type === "finish") {
+					reusable =
+						chunk.reason.kind === "stop" || chunk.reason.kind === "tool-calls";
+				}
+				yield chunk;
+			}
+			completed = true;
+		} catch (error) {
+			if (
+				error instanceof LlmError &&
+				["MALFORMED_RESPONSE", "STREAM_CLOSED"].includes(error.code)
+			) {
+				throw LlmError.fromFailure(
+					{
+						message: "Codex WebSocket response could not be recovered",
+						code: CODEX_WEBSOCKET_UNCERTAIN,
+					},
+					{ cause: error },
+				);
+			}
+			throw error;
+		} finally {
+			this.webSocket?.release(socket, completed && reusable);
+		}
+	}
+
+	private async openWebSocket(
+		options: GenerateOptions<string>,
+		account: string,
+		session: CodexSession,
+		body: ReturnType<typeof codexRequestBody>,
+		signal: AbortSignal,
+	) {
+		if (
+			this.webSocket === undefined ||
+			options.sessionId === undefined ||
+			options.purpose !== undefined
+		) {
+			return undefined;
+		}
+		const proxy = await proxyGetConfig();
+		if (proxy.enabled || proxy.error !== undefined) {
+			return undefined;
+		}
+		return this.webSocket.open({
+			identity: JSON.stringify([account, options.sessionId, options.model]),
+			headers: this.requestHeaders(options, session),
+			body,
+			signal,
+		});
 	}
 
 	private async requestBody(
@@ -452,17 +544,26 @@ export class CodexAdapter implements AccountAwareAdapter {
 		return proxiedFetch(CODEX_API_URL, {
 			method: "POST",
 			headers: {
-				authorization: `Bearer ${session.accessToken}`,
-				"chatgpt-account-id": session.accountId,
-				originator: "codex_cli_rs",
+				...this.requestHeaders(options, session),
 				...(native ? { "openai-beta": "responses=experimental" } : {}),
-				"session-id": deterministicSessionId(options.sessionId),
 				accept: "text/event-stream",
 				"content-type": "application/json",
-				...attributionHeaders(),
 			},
 			body: JSON.stringify(body),
 			signal,
 		});
+	}
+
+	private requestHeaders(
+		options: GenerateOptions<string>,
+		session: CodexSession,
+	): Record<string, string> {
+		return {
+			authorization: `Bearer ${session.accessToken}`,
+			"chatgpt-account-id": session.accountId,
+			originator: "codex_cli_rs",
+			"session-id": deterministicSessionId(options.sessionId),
+			...attributionHeaders(),
+		};
 	}
 }

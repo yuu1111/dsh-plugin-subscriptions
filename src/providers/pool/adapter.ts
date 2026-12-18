@@ -8,6 +8,10 @@ import type {
 import { EMPTY_RESPONSE_CODE, LlmError } from "@deepseek-ai/dsh-llm";
 import { withAbortSignal } from "../../core/async.js";
 import type { ProviderId } from "../../core/provider-id.js";
+import {
+	CODEX_COMPACTION_UNCERTAIN,
+	CODEX_WEBSOCKET_UNCERTAIN,
+} from "../codex/errors.js";
 import type { ConcretePoolMember } from "./family.js";
 import { poolKey } from "./family.js";
 import { accountKey } from "./health.js";
@@ -168,6 +172,13 @@ export class PoolAdapter extends PoolSelection {
 			try {
 				started = await startMember(adapter, options, member, this.options);
 			} catch (error: unknown) {
+				if (
+					error instanceof LlmError &&
+					(error.code === CODEX_WEBSOCKET_UNCERTAIN ||
+						error.code === CODEX_COMPACTION_UNCERTAIN)
+				) {
+					throw error;
+				}
 				const { accountRejected, retryUntil } = this.recordFailure(
 					options,
 					member,

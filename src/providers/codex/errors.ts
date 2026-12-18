@@ -1,6 +1,9 @@
 import type { RateLimitResetReader } from "../../core/rate-limit.js";
 import { jsonBody, resetFromFields } from "../../core/rate-limit.js";
 
+export const CODEX_WEBSOCKET_UNCERTAIN = "CODEX_WEBSOCKET_UNCERTAIN";
+export const CODEX_COMPACTION_UNCERTAIN = "CODEX_COMPACTION_UNCERTAIN";
+
 /**
  * バックエンドがリセット時刻を示すために使う応答本文のフィールド
  */
