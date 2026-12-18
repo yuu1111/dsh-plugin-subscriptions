@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -95,6 +101,41 @@ const REF = {
 	width: 1,
 	height: 1,
 };
+
+void test("pool cooldown only changes after the override is saved", async (t) => {
+	const path = join(
+		process.env.DSH_HOME as string,
+		"plugins",
+		"subscriptions",
+		"pool-cooldown.json",
+	);
+	const handler = await mount(t);
+	const signal = new AbortController().signal;
+	const status = async () => {
+		const result = await handler("status", {}, signal);
+		assert.ok(result.ok);
+		return (result.value as { poolCooldown: boolean }).poolCooldown;
+	};
+	assert.equal(await status(), true);
+	mkdirSync(path, { recursive: true });
+	t.after(() => rmSync(path, { recursive: true, force: true }));
+	const failed = await handler("setPoolCooldown", { enabled: false }, signal);
+	assert.equal(failed.ok, false);
+	if (!failed.ok) {
+		assert.equal(failed.error.code, "internal");
+	}
+	assert.equal(await status(), true);
+	rmSync(path, { recursive: true });
+	assert.deepEqual(
+		await handler("setPoolCooldown", { enabled: false }, signal),
+		{
+			ok: true,
+			value: { ok: true, cooldown: false },
+		},
+	);
+	assert.equal(await status(), false);
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { cooldown: false });
+});
 
 async function call(
 	handler: ConnectionRpcHandler,

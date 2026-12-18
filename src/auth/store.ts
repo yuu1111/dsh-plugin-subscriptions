@@ -190,3 +190,31 @@ export async function setDefaultAccount(
 		await writeStore(store, path);
 	});
 }
+
+export async function updateQwenConsole(
+	account: string,
+	expected: (session: SessionOf<"qwen">) => boolean,
+	console: SessionOf<"qwen">["console"],
+): Promise<boolean> {
+	const path = authFilePath();
+	return serialize(path, async () => {
+		const store = await loadStore(path);
+		const entry = store.qwen;
+		const session = entry?.accounts[account];
+		if (
+			entry === undefined ||
+			!Object.hasOwn(entry.accounts, account) ||
+			session === undefined ||
+			!expected(session)
+		) {
+			return false;
+		}
+		const { console: _previous, ...credential } = session;
+		entry.accounts[account] = {
+			...credential,
+			...(console === undefined ? {} : { console }),
+		};
+		await writeStore(store, path);
+		return true;
+	});
+}

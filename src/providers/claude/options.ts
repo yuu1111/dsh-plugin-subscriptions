@@ -32,4 +32,5 @@ export interface ClaudeAdapterOptions {
 	promptCacheTtlOverride: () => PromptCacheTtl | undefined;
 
 	deferToolPatterns: () => readonly string[];
+	speedFor?: (sessionId: string, model: string) => boolean;
 }

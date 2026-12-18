@@ -2,6 +2,10 @@ import type { CSSProperties } from "react";
 import { useId, useState } from "react";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
 import {
+	budgetTargetLine,
+	usageBadgeStyle,
+} from "../../state/compact-quota-preferences.js";
+import {
 	setQuotaDisplayMode,
 	setSidebarEntry,
 	setUsageBadgeMode,
@@ -48,10 +52,28 @@ export function UsageBadgeDisplaySetting({
 	const mode = useUsageBadgeMode();
 	const quotaMode = useQuotaDisplayMode();
 	const sidebarMode = useSidebarEntry();
+	const badgeStyle = usageBadgeStyle.useValue();
+	const budget = budgetTargetLine.useValue();
 	const [failed, setFailed] = useState(false);
 	const badgeId = useId();
 	const quotaId = useId();
 	const sidebarId = useId();
+	const styleId = useId();
+	const budgetId = useId();
+	const saveChoice = (set: (value: string) => void, value: string) => {
+		try {
+			set(value);
+			setFailed(false);
+		} catch (error) {
+			if (
+				!(error instanceof DOMException) ||
+				!["SecurityError", "QuotaExceededError"].includes(error.name)
+			) {
+				throw error;
+			}
+			setFailed(true);
+		}
+	};
 	return (
 		<div className="dsh-subscription-settings-card" style={styles.card}>
 			<div style={styles.field}>
@@ -193,6 +215,44 @@ export function UsageBadgeDisplaySetting({
 					)}
 				</div>
 			</div>
+			<div style={styles.field}>
+				<label htmlFor={styleId}>{t("usageBadgeStyle")}</label>
+				<div className="dsh-subscription-select-wrap">
+					<select
+						id={styleId}
+						className="dsh-subscription-select"
+						style={styles.select}
+						value={badgeStyle}
+						onChange={(event) =>
+							saveChoice(usageBadgeStyle.set, event.currentTarget.value)
+						}
+					>
+						<option value="text">{t("usageBadgeStyleText")}</option>
+						<option value="compact">{t("usageBadgeStyleCompact")}</option>
+					</select>
+					<SelectChevron />
+				</div>
+			</div>
+			{badgeStyle === "compact" && (
+				<div style={styles.field}>
+					<label htmlFor={budgetId}>{t("usageBadgeBudget")}</label>
+					<div className="dsh-subscription-select-wrap">
+						<select
+							id={budgetId}
+							className="dsh-subscription-select"
+							style={styles.select}
+							value={budget}
+							onChange={(event) =>
+								saveChoice(budgetTargetLine.set, event.currentTarget.value)
+							}
+						>
+							<option value="on">{t("usageBadgeBudgetOn")}</option>
+							<option value="off">{t("usageBadgeBudgetOff")}</option>
+						</select>
+						<SelectChevron />
+					</div>
+				</div>
+			)}
 			{failed && (
 				<p
 					role="alert"

@@ -25,6 +25,11 @@ import type {
 	SubscriptionProvider,
 } from "../types.js";
 
+const statusPreviews = new WeakMap<
+	ConnectionHandle["rpc"],
+	StatusResponse["providers"]
+>();
+
 /**
  * プロバイダーごとの状態・エラー・デバイスコードと、status の取得およびポーリングを扱う
  *
@@ -37,6 +42,7 @@ export function useSubscriptionStatus(
 	const [statuses, setStatuses] = useState<
 		Partial<Record<SubscriptionProvider, ProviderStatus>>
 	>({});
+	const [statusReady, setStatusReady] = useState(false);
 	const [selectedProvider, setSelectedProvider] =
 		useState<SubscriptionProvider>();
 	const tabRefs = useRef<
@@ -63,6 +69,27 @@ export function useSubscriptionStatus(
 		>
 	>({});
 	const mountedRef = useRef(true);
+	const [poolCooldown, setConfirmedCooldown] = useState<boolean>();
+	const [cooldownSaving, setCooldownSaving] = useState(false);
+	const [cooldownSaveFailed, setCooldownSaveFailed] = useState(false);
+	const cooldownSavingRef = useRef(false);
+	const cooldownVersion = useRef(0);
+	const lastCooldownRefresh = useRef(0);
+	const refreshVersion = useRef(0);
+	const confirmStatusCooldown = useCallback(
+		(version: number, writeVersion: number, value: boolean | undefined) => {
+			if (
+				cooldownSavingRef.current ||
+				writeVersion !== cooldownVersion.current ||
+				version <= lastCooldownRefresh.current
+			) {
+				return;
+			}
+			lastCooldownRefresh.current = version;
+			setConfirmedCooldown(typeof value === "boolean" ? value : undefined);
+		},
+		[],
+	);
 	const pollersRef = useRef(
 		new Map<SubscriptionProvider, ReturnType<typeof setInterval>>(),
 	);
@@ -92,25 +119,42 @@ export function useSubscriptionStatus(
 		}
 	}, []);
 
+	const reportStatusFailure = useCallback(
+		(rpc: ConnectionHandle["rpc"], error: unknown): void => {
+			if (!mountedRef.current) {
+				return;
+			}
+			statusPreviews.delete(rpc);
+			for (const { id } of PROVIDERS) {
+				setProviderError(id, messageOf(error));
+			}
+		},
+		[setProviderError],
+	);
+
 	const refresh = useCallback(async (): Promise<void> => {
 		if (rpc === undefined) {
 			return;
 		}
 		let response: StatusResponse;
+		const version = ++refreshVersion.current;
+		const writeVersion = cooldownSavingRef.current
+			? -1
+			: cooldownVersion.current;
 		try {
 			response = await callSubscriptionsAuth<StatusResponse>(rpc, "status", {});
 		} catch (error) {
-			const message = messageOf(error);
-			for (const { id } of PROVIDERS) {
-				setProviderError(id, message);
-			}
+			reportStatusFailure(rpc, error);
 			return;
 		}
 		if (!mountedRef.current) {
 			return;
 		}
 		focusToRestore.current = captureProviderFocus();
+		statusPreviews.set(rpc, response.providers);
 		setStatuses(response.providers);
+		confirmStatusCooldown(version, writeVersion, response.poolCooldown);
+		setStatusReady(true);
 		setSelectedProvider(
 			(current) =>
 				current ?? sortedSubscriptionProviders(response.providers)[0].id,
@@ -122,7 +166,49 @@ export function useSubscriptionStatus(
 			stopPolling(id);
 			setDeviceCodes((prev) => withoutDeviceCode(prev, id));
 		}
-	}, [rpc, stopPolling, setProviderError]);
+	}, [
+		rpc,
+		stopPolling,
+		setProviderError,
+		confirmStatusCooldown,
+		reportStatusFailure,
+	]);
+
+	async function savePoolCooldown(enabled: boolean): Promise<void> {
+		if (
+			rpc === undefined ||
+			poolCooldown === undefined ||
+			cooldownSavingRef.current
+		) {
+			return;
+		}
+		cooldownSavingRef.current = true;
+		cooldownVersion.current += 1;
+		setCooldownSaving(true);
+		setCooldownSaveFailed(false);
+		try {
+			const response = await callSubscriptionsAuth<{ cooldown: boolean }>(
+				rpc,
+				"setPoolCooldown",
+				{ enabled },
+			);
+			if (response.cooldown !== enabled) {
+				throw new Error("invalid cooldown save response");
+			}
+			if (mountedRef.current) {
+				setConfirmedCooldown(response.cooldown);
+			}
+		} catch {
+			if (mountedRef.current) {
+				setCooldownSaveFailed(true);
+			}
+		} finally {
+			cooldownSavingRef.current = false;
+			if (mountedRef.current) {
+				setCooldownSaving(false);
+			}
+		}
+	}
 
 	const startPolling = useCallback(
 		(provider: SubscriptionProvider): void => {
@@ -165,6 +251,13 @@ export function useSubscriptionStatus(
 
 	return {
 		statuses,
+		statusReady,
+		poolCooldown,
+		cooldownSaving,
+		cooldownSaveFailed,
+		savePoolCooldown,
+		preview:
+			statusReady || rpc === undefined ? undefined : statusPreviews.get(rpc),
 		setStatuses,
 		selectedProvider,
 		setSelectedProvider,

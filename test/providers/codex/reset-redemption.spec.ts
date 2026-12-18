@@ -9,6 +9,7 @@ import { requestBody, requestUrl } from "../../support/request-info.js";
 function usage(percent = 90): ProviderUsage {
 	return {
 		supported: true,
+		plan: "plus",
 		windows: [
 			{ kind: "weekly", usedPercent: percent, resetsAt: Date.now() + 60000 },
 		],
@@ -21,6 +22,105 @@ function usage(percent = 90): ProviderUsage {
 
 const signal = new AbortController().signal;
 
+void test("an exhausted 5-hour window permits a Plus reset with the selected expiring credit", async () => {
+	const snapshot = usage(35);
+	snapshot.windows?.push({
+		kind: "session",
+		usedPercent: 100,
+		resetsAt: Date.now() + 60_000,
+	});
+	const service = new ResetRedemption(
+		async () => snapshot,
+		async () => "reset",
+		noop,
+		noop,
+	);
+	const confirmation = await service.prepare("a", signal);
+	assert.equal(confirmation.weeklyUsedPercent, 35);
+	assert.equal(confirmation.sessionUsedPercent, 100);
+	assert.equal(confirmation.basis, "sessionExhausted");
+});
+
+void test("reconfirmation cannot use a different credit or a changed plan", async () => {
+	let snapshot = usage(20);
+	snapshot.windows?.push({
+		kind: "session",
+		usedPercent: 100,
+		resetsAt: Date.now() + 60_000,
+	});
+	const consume = test.mock.fn(async () => "reset" as const);
+	const service = new ResetRedemption(
+		async () => snapshot,
+		consume,
+		noop,
+		noop,
+	);
+	const confirmation = await service.prepare("a", signal);
+	snapshot.resetCredits = [
+		{ id: "first", expiresAt: Date.now() + 4 * 86_400_000 },
+		{ id: "new", expiresAt: Date.now() + 10_000 },
+	];
+	await assert.rejects(
+		service.redeem("a", confirmation.ticket, signal),
+		/expiring within 3 days/,
+	);
+	snapshot = usage();
+	const next = await service.prepare("a", signal);
+	snapshot.plan = "pro";
+	await assert.rejects(
+		service.redeem("a", next.ticket, signal),
+		/coverage changed/,
+	);
+	assert.equal(consume.mock.callCount(), 0);
+});
+
+void test("Go redemption only closes its account-wide monthly window", async () => {
+	const snapshot = usage();
+	snapshot.plan = "go";
+	snapshot.windows?.push({
+		kind: "other",
+		usedPercent: 85,
+		resetsAt: Date.now() + 60_000,
+		durationMs: 30 * 86_400_000,
+	});
+	const restored: string[][] = [];
+	const service = new ResetRedemption(
+		async () => snapshot,
+		async () => "reset",
+		noop,
+		(_account, _at, kinds) => {
+			restored.push([...kinds]);
+		},
+	);
+	const confirmation = await service.prepare("a", signal);
+	assert.equal(confirmation.monthlyUsedPercent, 85);
+	assert.equal(confirmation.weeklyUsedPercent, undefined);
+	assert.equal(await service.redeem("a", confirmation.ticket, signal), "reset");
+	assert.deepEqual(restored, [["monthly"]]);
+});
+
+void test("a confirmed no-op does not record a reset or block future confirmations", async (t) => {
+	const consume = t.mock.method(globalThis, "fetch", async () =>
+		Response.json({ code: "nothing_to_reset" }),
+	);
+	const redeemed = t.mock.fn();
+	const service = new ResetRedemption(
+		async () => usage(),
+		(_account, credit, request, signal) =>
+			consumeCodexResetCredit(session, credit, request, signal),
+		noop,
+		redeemed,
+	);
+	const confirmation = await service.prepare("a", signal);
+	assert.equal(
+		await service.redeem("a", confirmation.ticket, signal),
+		"nothing_to_reset",
+	);
+	assert.equal(redeemed.mock.callCount(), 0);
+	assert.equal(consume.mock.callCount(), 1);
+	await service.prepare("a", signal);
+});
+
 void test("manual reset blocks low/missing usage and selects earliest expiry", async () => {
 	let snapshot = usage(79);
 	const calls: string[] = [];
@@ -28,6 +128,7 @@ void test("manual reset blocks low/missing usage and selects earliest expiry", a
 		async () => snapshot,
 		async (_, id) => {
 			calls.push(id);
+			return "reset";
 		},
 		noop,
 		noop,
@@ -41,7 +142,7 @@ void test("manual reset blocks low/missing usage and selects earliest expiry", a
 		service.redeem("a", confirmation.ticket, signal),
 		/expired/,
 	);
-	snapshot = { supported: true };
+	snapshot = { supported: true, plan: "plus" };
 	await assert.rejects(service.prepare("a", signal), /80%/);
 });
 
@@ -83,6 +184,7 @@ void test("expired confirmation and removed credit never submit a reset", async 
 		async () => snapshot,
 		async () => {
 			calls++;
+			return "reset";
 		},
 		noop,
 		noop,
@@ -116,6 +218,7 @@ void test("in-flight redemption blocks another confirmation and invalidates usag
 		async () => {
 			calls++;
 			await pending;
+			return "reset";
 		},
 		() => {
 			invalidations++;

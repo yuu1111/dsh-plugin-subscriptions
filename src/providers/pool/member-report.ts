@@ -81,7 +81,7 @@ export function exhaustedReport(
 			message:
 				`pool "${model}" exhausted: ${tried} of ${poolSize} member(s) failed;` +
 				` last ${memberLabel(member)} (${describeFailure(error)})` +
-				(cooling === undefined ? "" : `; earliest member${recovers}`),
+				(recovers === "" ? "" : `; earliest member${recovers}`),
 		};
 	}
 	if (cooling !== undefined) {

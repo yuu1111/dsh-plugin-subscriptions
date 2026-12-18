@@ -74,8 +74,11 @@ export function createClaudeProvider(runtime: Runtime): void {
 		promptCacheTtl: resolved.claudePromptCacheTtl,
 		promptCacheTtlOverride: () => preferences.promptCacheTtl(),
 		deferToolPatterns: () => resolved.claudeDeferTools,
+		speedFor: (sessionId, model) =>
+			runtime.selectedSpeed(sessionId, model) === "fast",
 		pool: () => runtime.poolAdapter,
 	});
+	runtime.claudeAdapter = adapter;
 	adapters.set("claude", adapter);
 	handles.set("claude", register("claude", adapter));
 }

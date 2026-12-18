@@ -34,6 +34,8 @@ export function accountKey(provider: ProviderId, account: string): string {
  */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 5 * 60_000;
 
+const MAX_ACCOUNT_QUOTA_COOLDOWN_MS = 60 * 60_000;
+
 /**
  * 認証失敗は 1 日後に再確認する
  */
@@ -56,6 +58,7 @@ export type PoolFailureAction =
 	| {
 			action: "switch";
 			cooldownMs: number;
+			retryAfterMs?: number;
 			reason: string;
 			scope: PoolFailureScope;
 	  }
@@ -74,7 +77,14 @@ const MODEL_SCOPED_QUOTA_PROVIDERS: ReadonlySet<ProviderId> = new Set([
  * アダプターが `httpLlmError` 経由で伝えた `retry-after` の値
  */
 function retryAfterMs(error: LlmError): number | undefined {
-	return error.failure.providerRetryAfterMs;
+	const delay = error.failure.providerRetryAfterMs;
+	return delay !== undefined && Number.isFinite(delay) && delay > 0
+		? delay
+		: undefined;
+}
+
+function isQuotaFailure(reason: string): boolean {
+	return reason === QUOTA_EXCEEDED_CODE || reason === "RATE_LIMIT";
 }
 
 /**
@@ -93,15 +103,20 @@ export function classifyPoolFailure(
 	}
 	switch (error.code) {
 		case QUOTA_EXCEEDED_CODE:
-		case "RATE_LIMIT":
+		case "RATE_LIMIT": {
+			const modelScoped = MODEL_SCOPED_QUOTA_PROVIDERS.has(provider);
+			const disclosed = retryAfterMs(error) ?? DEFAULT_QUOTA_COOLDOWN_MS;
+			const cooldownMs = modelScoped
+				? disclosed
+				: Math.min(disclosed, MAX_ACCOUNT_QUOTA_COOLDOWN_MS);
 			return {
 				action: "switch",
-				cooldownMs: retryAfterMs(error) ?? DEFAULT_QUOTA_COOLDOWN_MS,
+				cooldownMs,
+				...(disclosed > cooldownMs ? { retryAfterMs: disclosed } : {}),
 				reason: error.code,
-				scope: MODEL_SCOPED_QUOTA_PROVIDERS.has(provider)
-					? "member"
-					: "account",
+				scope: modelScoped ? "member" : "account",
 			};
+		}
 		case ACCOUNT_SUSPENDED_CODE:
 			return {
 				action: "switch",
@@ -150,9 +165,10 @@ export function classifyPoolFailure(
 	}
 }
 
-interface HealthRecord {
-	unavailableUntil: number;
-	reason: string;
+interface HealthRecord extends CoolingRecord {
+	retryUntil: number;
+	backoffUntil: number;
+	recordedAt: number;
 }
 
 /**
@@ -164,11 +180,25 @@ export interface CoolingRecord {
 	reason: string;
 }
 
+/** 使用量で再判定できるアカウント単位の制限 */
+interface QuotaPark {
+	key: string;
+	record: HealthRecord;
+}
+
 /**
  * {@link memberKey} をキーとするクールダウンのレジストリ
  */
 export class PoolHealthRegistry {
 	private readonly records = new Map<string, HealthRecord>();
+	private enabled = true;
+
+	setEnabled(enabled: boolean): void {
+		this.enabled = enabled;
+		if (!enabled) {
+			this.records.clear();
+		}
+	}
 
 	isMemberAvailable(
 		provider: ProviderId,
@@ -183,24 +213,104 @@ export class PoolHealthRegistry {
 	}
 
 	isAvailable(key: string, now = Date.now()): boolean {
-		const record = this.records.get(key);
-		if (record === undefined) {
-			return true;
-		}
-		if (record.unavailableUntil <= now) {
-			this.records.delete(key);
-			return true;
-		}
-		return false;
+		return this.activeRecord(key, now) === undefined;
 	}
 
-	markUnavailable(key: string, cooldownMs: number, reason: string): void {
-		const until = Date.now() + cooldownMs;
-		const existing = this.records.get(key);
-		if (existing !== undefined && existing.unavailableUntil > until) {
+	private activeRecord(key: string, now: number): HealthRecord | undefined {
+		const record = this.records.get(key);
+		if (record !== undefined && record.unavailableUntil <= now) {
+			this.records.delete(key);
+			return undefined;
+		}
+		return record;
+	}
+
+	markUnavailable(
+		key: string,
+		cooldownMs: number,
+		reason: string,
+		retryAfterMs?: number,
+	): void {
+		if (!this.enabled) {
 			return;
 		}
-		this.records.set(key, { unavailableUntil: until, reason });
+		const now = Date.now();
+		const until = now + cooldownMs;
+		const existing = this.activeRecord(key, now);
+		const accountQuota = key.endsWith("/*") && isQuotaFailure(reason);
+		const priorQuota =
+			existing !== undefined &&
+			key.endsWith("/*") &&
+			isQuotaFailure(existing.reason)
+				? existing
+				: undefined;
+		if (
+			existing !== undefined &&
+			priorQuota === undefined &&
+			(accountQuota || existing.unavailableUntil > until)
+		) {
+			return;
+		}
+		const prior = accountQuota ? priorQuota : undefined;
+		this.records.set(key, {
+			key,
+			unavailableUntil: Math.max(until, prior?.unavailableUntil ?? 0),
+			retryUntil: Math.max(
+				now + (retryAfterMs ?? cooldownMs),
+				prior?.retryUntil ?? 0,
+			),
+			backoffUntil: Math.max(
+				retryAfterMs === undefined ? until : 0,
+				prior?.backoffUntil ?? 0,
+			),
+			recordedAt: now,
+			reason,
+		});
+	}
+
+	quotaPark(
+		provider: ProviderId,
+		account: string,
+		model: string,
+	): QuotaPark | undefined {
+		const now = Date.now();
+		if (
+			MODEL_SCOPED_QUOTA_PROVIDERS.has(provider) ||
+			this.activeRecord(memberKey(provider, account, model), now) !== undefined
+		) {
+			return undefined;
+		}
+		const key = accountKey(provider, account);
+		const record = this.activeRecord(key, now);
+		return record !== undefined &&
+			isQuotaFailure(record.reason) &&
+			record.backoffUntil <= now
+			? { key, record }
+			: undefined;
+	}
+
+	releaseQuotaPark({ key, record }: QuotaPark): boolean {
+		return this.records.get(key) === record && this.records.delete(key);
+	}
+
+	memberRecovery(
+		provider: ProviderId,
+		account: string,
+		model: string,
+		now: number,
+	) {
+		const accountRecord = this.activeRecord(accountKey(provider, account), now);
+		const memberRecord = this.activeRecord(
+			memberKey(provider, account, model),
+			now,
+		);
+		if (accountRecord === undefined) {
+			return memberRecord;
+		}
+		return memberRecord === undefined ||
+			accountRecord.retryUntil >= memberRecord.retryUntil
+			? accountRecord
+			: memberRecord;
 	}
 
 	earliestRecovery(keys: ReadonlySet<string>): number | undefined {

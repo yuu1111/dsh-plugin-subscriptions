@@ -212,3 +212,25 @@ void test("device flow: a transport failure while polling does not end the login
 
 	assert.equal(await attempt.waitToken(), "gh-token");
 });
+
+void test("device flow returns renewable grants and prefers the full verification link", async (t) => {
+	const authorizeUrl = "https://example.test/authorize?user_code=fixture";
+	mockFetch(t, {
+		[DEVICE_CODE_URL]: [
+			{ ...DEVICE_CODE, verification_uri_complete: authorizeUrl },
+		],
+		[TOKEN_URL]: [
+			{ access_token: "access", refresh_token: "refresh", expires_in: 3600 },
+		],
+	});
+	const attempt = await new DeviceFlowManager().start("kimi", {
+		...SPEC,
+		preferCompleteUri: true,
+	});
+	assert.equal(attempt.verificationUrl, authorizeUrl);
+	assert.deepEqual(await attempt.waitTokens(), {
+		accessToken: "access",
+		refreshToken: "refresh",
+		expiresIn: 3600,
+	});
+});

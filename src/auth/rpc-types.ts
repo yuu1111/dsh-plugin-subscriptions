@@ -1,5 +1,6 @@
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import type { ConnectionRpcResult } from "@deepseek-ai/dsh-client-connection";
+import type { ResetConsumeOutcome } from "../core/codex-reset.js";
 import type { ProviderId } from "../core/provider-id.js";
 import type {
 	ProxyConfigView,
@@ -34,6 +35,7 @@ export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"setProviderEnabled",
 	"status",
 	"login",
+	"qwenConsoleLogin",
 	"manual",
 	"cancel",
 	"logout",
@@ -45,6 +47,7 @@ export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"consumeReset",
 	"speed",
 	"setSpeed",
+	"setPoolCooldown",
 	"proxyGet",
 	"proxySet",
 	"proxyTest",
@@ -85,6 +88,11 @@ export interface SpeedState {
 export interface SpeedController {
 	speed(sessionId: string, model?: string): Promise<SpeedState>;
 	setSpeed(sessionId: string, tier: SpeedTier, model?: string): Promise<void>;
+}
+
+export interface PoolCooldownController {
+	get(): boolean;
+	set(enabled: boolean): Promise<void>;
 }
 
 /**
@@ -171,19 +179,22 @@ export interface ModelDefaultsController {
  * RPC ハンドラーが委譲する、プロバイダーに依存しない認証操作
  */
 export interface AuthController {
+	providerAvailable?(provider: ProviderId): boolean;
 	prepareReset(account: string, signal: AbortSignal): Promise<unknown>;
 	consumeReset(
 		account: string,
 		ticket: string,
 		signal: AbortSignal,
-	): Promise<void>;
+	): Promise<ResetConsumeOutcome>;
 	status(provider: ProviderId): Promise<ProviderStatus>;
 
 	login(
 		provider: ProviderId,
 		method: LoginMethod | undefined,
+		input?: string,
 	): Promise<{ authorizeUrl: string; userCode?: string }>;
 
+	qwenConsoleLogin?(account: string): Promise<{ authorizeUrl: string }>;
 	manual(provider: ProviderId, input: string): Promise<void>;
 	cancel(provider: ProviderId): Promise<void>;
 	logout(provider: ProviderId, account: string): Promise<void>;
@@ -194,6 +205,7 @@ export interface AuthController {
 		account: string,
 		signal: AbortSignal,
 		force: boolean,
+		badge?: boolean,
 	): Promise<ProviderUsage>;
 
 	readImage(

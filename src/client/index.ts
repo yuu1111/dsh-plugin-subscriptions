@@ -8,12 +8,15 @@ import type {} from "@deepseek-ai/dsh-client-ui-settings/client";
 import type {
 	ModelDirectoriesLike,
 	SpeedSelectInjected,
+	SpeedSelectState,
 } from "./components/badge/SpeedSelect.js";
 import {
 	createSpeedLoader,
 	createSpeedSetter,
+	fastDescriptionKey,
 	SpeedSelect,
 } from "./components/badge/SpeedSelect.js";
+import { SubagentSubscriptionUsageBadge } from "./components/badge/SubagentSubscriptionUsageBadge.js";
 import { SubscriptionUsageBadge } from "./components/badge/SubscriptionUsageBadge.js";
 import { SubscriptionNavIcon } from "./components/common/SubscriptionNavIcon.js";
 import type { ImageGenerateToolviewInjected } from "./components/toolviews/ImageGenerateToolview.js";
@@ -305,9 +308,22 @@ export function apply(ctx: ClientContext): void {
 			SubscriptionUsageBadge,
 		),
 	);
+	ctx.slots.inject("conversation.session.header.utilities", () =>
+		ctx.slots.register(
+			{
+				name: "conversation.session.header.utilities",
+				id: "subagent-subscription-usage",
+				order: 10,
+				locale: NS,
+				inject: () => ({ rpc: connection.rpc }),
+			},
+			SubagentSubscriptionUsageBadge,
+		),
+	);
 
 	ctx.inject(["commandUi"], (scope: ClientContext) => {
 		const command = scope.get("commandUi") as CommandUiContract;
+		const selections = new WeakMap<object, SpeedSelectState>();
 		scope.effect(
 			() =>
 				command.register({
@@ -335,20 +351,28 @@ export function apply(ctx: ClientContext): void {
 									{
 										id: "fast",
 										label: t("speedFast"),
-										detail: t("speedFastDescription"),
+										detail: t(fastDescriptionKey(state.provider)),
 									},
 								] as const
-							).map((option) => ({
-								...option,
-								active: option.id === state.tier,
-							}));
+							).map((option) => {
+								const row = { ...option, active: option.id === state.tier };
+								selections.set(row, state);
+								return row;
+							});
 						},
 						onSelect: async (option, session) => {
-							await createSpeedSetter(
-								connection,
-								session.sessionId,
-								models,
-							)(option.id as "standard" | "fast");
+							const state = selections.get(option);
+							if (
+								state === undefined ||
+								(option.id !== "standard" && option.id !== "fast") ||
+								!(await createSpeedSetter(
+									connection,
+									session.sessionId,
+									models,
+								)(option.id, state.model, state.provider))
+							) {
+								throw new Error(t("commandFastUnavailable"));
+							}
 						},
 					},
 				}),

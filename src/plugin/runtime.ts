@@ -15,6 +15,7 @@ import type {
 	AccountAwareAdapter,
 	AccountTokenManager,
 } from "../providers/base/accounts.js";
+import type { ClaudeAdapter } from "../providers/claude/adapter.js";
 import { ClaudeCliVersionCache } from "../providers/claude/cli-version.js";
 import type { CodexAdapter } from "../providers/codex/adapter.js";
 import { CodexClientVersionCache } from "../providers/codex/client-version.js";
@@ -76,6 +77,7 @@ export interface Runtime {
 	claudeTokens?: AccountTokenManager<ClaudeSession>;
 	grokTokens?: AccountTokenManager<GrokSession>;
 	codexAdapter?: CodexAdapter;
+	claudeAdapter?: ClaudeAdapter;
 	grokAdapter?: GrokAdapter;
 	copilotAdapter?: CopilotAdapter;
 	poolHealth?: PoolHealthRegistry;

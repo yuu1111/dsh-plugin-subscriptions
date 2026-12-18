@@ -42,6 +42,105 @@ const OPTIONS: GenerateOptions = {
 	messages: [],
 };
 
+void test("a fresh quota snapshot can release a misleading long account cooldown", async () => {
+	const adapter = new FakeAdapter((_options, account) => {
+		if (account === "a1" && adapter.accounts.length === 1) {
+			throw LlmError.fromFailure({
+				code: "RATE_LIMIT",
+				message: "weekly limit",
+				providerRetryAfterMs: 4 * 60 * 60_000,
+			});
+		}
+		return serveOk();
+	});
+	const { pool } = makePool(
+		{ codex: adapter },
+		{
+			usage: () => async () => ({
+				supported: true,
+				windows: [{ kind: "weekly", usedPercent: 35 }],
+			}),
+		},
+	);
+	await collectPool(pool);
+	await collectPool(pool);
+	assert.deepEqual(adapter.accounts, ["a1", "a2", "a1"]);
+});
+
+void test("a long account cooldown keeps the provider deadline until the internal re-probe", async (t) => {
+	const hour = 60 * 60_000;
+	t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+	const adapter = new FakeAdapter(() => {
+		if (adapter.accounts.length === 1) {
+			throw LlmError.fromFailure({
+				code: "RATE_LIMIT",
+				message: "weekly limit",
+				providerRetryAfterMs: 4 * hour,
+			});
+		}
+		return serveOk();
+	});
+	const { pool } = makePool(
+		{ codex: adapter },
+		{
+			families: new Map([
+				[
+					poolKey("codex", "m"),
+					{ members: [{ provider: "codex", account: "a1", model: "m" }] },
+				],
+			]),
+		},
+	);
+	const hasDeadline = (error: unknown) =>
+		error instanceof LlmError &&
+		error.failure.providerRetryAfterMs === 4 * hour;
+	await assert.rejects(collectPool(pool), hasDeadline);
+	await assert.rejects(collectPool(pool), hasDeadline);
+	assert.deepEqual(adapter.accounts, ["a1"]);
+	t.mock.timers.tick(hour);
+	await collectPool(pool);
+	assert.deepEqual(adapter.accounts, ["a1", "a1"]);
+});
+
+void test("a later short 429 survives quota reconciliation already in flight", async () => {
+	const pending = Promise.withResolvers<ProviderUsage>();
+	const started = Promise.withResolvers<void>();
+	const quota: ProviderUsage = {
+		supported: true,
+		windows: [{ kind: "weekly", usedPercent: 35 }],
+	};
+	let reads = 0;
+	const adapter = new FakeAdapter((_options, account) => {
+		if (account === "a1" && adapter.accounts.length === 1) {
+			throw LlmError.fromFailure({
+				code: "RATE_LIMIT",
+				message: "weekly limit",
+				providerRetryAfterMs: 4 * 60 * 60_000,
+			});
+		}
+		return serveOk();
+	});
+	const { pool, health } = makePool(
+		{ codex: adapter },
+		{
+			usage: (_provider, account) => async () => {
+				if (account === "a1" && ++reads === 2) {
+					started.resolve();
+					return pending.promise;
+				}
+				return quota;
+			},
+		},
+	);
+	await collectPool(pool);
+	const next = collectPool(pool);
+	await started.promise;
+	health.markUnavailable(accountKey("codex", "a1"), 60_000, "RATE_LIMIT");
+	pending.resolve(quota);
+	await next;
+	assert.deepEqual(adapter.accounts, ["a1", "a2", "a2"]);
+});
+
 void test("prepared pools dispatch only members whose capabilities were resolved", async () => {
 	const adapter = new FakeAdapter(() => serveOk());
 	adapter.resolveOwnModel = async (provider, model, account?: string) => {
@@ -1567,18 +1666,7 @@ void test("stream: a transport failure on a single-member pool is reported as TR
 	]);
 	const { pool, health, warnings } = makePool({ codex }, { families: single });
 	await assert.rejects(collectPool(pool), (error: unknown) => {
-		assert.ok(error instanceof LlmError);
-		assert.equal(
-			error.code,
-			"TRANSPORT",
-			"no member is cooling, so the code must be the member's own",
-		);
-		assert.equal(error.failure.providerRetryAfterMs, undefined);
-		assert.equal(error.cause, transport, "the cause chain is kept");
-		assert.equal(
-			error.message,
-			'pool "m" exhausted: 1 of 1 member(s) failed; last codex/only/m (TRANSPORT: codex API request failed: ECONNRESET)',
-		);
+		assert.equal(error, transport);
 		return true;
 	});
 	assert.equal(
@@ -1587,11 +1675,46 @@ void test("stream: a transport failure on a single-member pool is reported as TR
 		"a transport blip records no cooldown",
 	);
 	assert.ok(
-		warnings.some((message) =>
-			message.startsWith('pool "m" exhausted: 1 of 1 member(s) failed'),
-		),
-		"the exhaustion is logged",
+		warnings.some((message) => message.includes("codex/only/m failed")),
+		"the provider failure is logged",
 	);
+});
+
+void test("disabled cooldown keeps retry delays and rejects sibling models only within each request", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+	const codex = new FakeAdapter(() =>
+		serveFail(
+			new LlmError("upstream quota", "RATE_LIMIT", {
+				providerRetryAfterMs: 42_000,
+			}),
+		),
+	);
+	const { pool, health } = makePool(
+		{ codex },
+		{
+			families: new Map([
+				[
+					poolKey("codex", "m"),
+					{
+						members: [
+							{ provider: "codex", account: "only", model: "m" },
+							{ provider: "codex", account: "only", model: "sibling" },
+						],
+					},
+				],
+			]),
+		},
+	);
+	for (const enabled of [true, false, false, true, true]) {
+		health.setEnabled(enabled);
+		await assert.rejects(
+			collectPool(pool),
+			(error: unknown) =>
+				error instanceof LlmError &&
+				error.failure.providerRetryAfterMs === 42_000,
+		);
+	}
+	assert.deepEqual(codex.accounts, ["only", "only", "only", "only"]);
 });
 
 void test("stream: a pool whose every member is already cooling reports the cooling reason (issue #139)", async (t) => {

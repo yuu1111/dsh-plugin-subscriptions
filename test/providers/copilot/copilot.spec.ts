@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import { AttachmentId } from "@deepseek-ai/dsh-attachment";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 import {
+	IMAGE_OFFLOAD_REQUIRED_CODE,
 	LlmError,
 	MessageId,
 	ReasoningEffortId,
@@ -2578,6 +2580,94 @@ void test("CopilotAdapter.streamAccount sets copilot-vision-request header for i
 		restore();
 	}
 });
+
+for (const [wire, url] of [
+	["chat-completions", COPILOT_API_URL],
+	["responses", COPILOT_RESPONSES_URL],
+] as const) {
+	void test(`Copilot ${wire} keeps the newest image for one retry after 413`, async (t) => {
+		const { calls, restore } = recordingHeaderFetch(
+			Array.from({ length: 3 }, () => ({ status: 413, body: "too large" })),
+		);
+		t.after(restore);
+		const old = {
+			attachmentId: AttachmentId("old"),
+			mediaType: "image/png" as const,
+			bytes: 3,
+			width: 100,
+			height: 100,
+		};
+		const newest = { ...old, attachmentId: AttachmentId("new"), width: 3000 };
+		const adapter = new CopilotAdapter({
+			...adapterDefaults,
+			models: [{ id: STREAM_OPTIONS.model, wire }],
+			streamIdleTimeoutMs: 1000,
+			tokens: fixtureAccounts("copilot", { acct: copilotSession }),
+			discovery: false,
+			resolveAttachments: () =>
+				({
+					readImage: async (ref: typeof old) => ({
+						ref,
+						data: Buffer.from("old"),
+					}),
+					readImageRequest: async () => ({
+						attachment: newest,
+						data: Buffer.from("new image"),
+						mediaType: "image/png",
+					}),
+				}) as never,
+		});
+		for (const offloaded of [0, 1, 2]) {
+			await assert.rejects(
+				() =>
+					drainStream(
+						streamFixture(adapter, {
+							...STREAM_OPTIONS,
+							messages: [
+								{
+									role: "user",
+									content: [old, newest].map((attachment, index) => ({
+										type: "image",
+										attachment,
+										...(index < offloaded ? { offloaded: true } : {}),
+									})),
+								},
+							],
+						}),
+					),
+				(error: unknown) => {
+					assert.ok(error instanceof LlmError);
+					assert.equal(error.failure.status, 413);
+					assert.equal(
+						error.code,
+						offloaded < 2 ? IMAGE_OFFLOAD_REQUIRED_CODE : "HTTP_413",
+					);
+					assert.equal(
+						error.failure.offloadImages,
+						offloaded < 2 ? 1 : undefined,
+					);
+					return true;
+				},
+			);
+		}
+		assert.deepEqual(
+			calls.map((call) => call.url),
+			[url, url, url],
+		);
+		assert.deepEqual(
+			calls.map(
+				(call) =>
+					JSON.stringify(call.body).match(/data:image\/png;base64,[\w+/=]+/g) ??
+					[],
+			),
+			[
+				["data:image/png;base64,b2xk", "data:image/png;base64,bmV3IGltYWdl"],
+				["data:image/png;base64,bmV3IGltYWdl"],
+				[],
+			],
+		);
+	});
+}
 
 void test("CopilotAdapter.streamAccount includes x-github-request-id on HTTP errors for diagnostics", async () => {
 	const { restore } = recordingHeaderFetch([

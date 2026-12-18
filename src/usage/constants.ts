@@ -62,11 +62,6 @@ export const DISCLOSED_START_SOURCE: Readonly<
 };
 
 /**
- * プラグイン経由で Codex クレジットを引き換えた時点でリセットされるウィンドウ種別
- */
-export const REDEMPTION_RESET_KINDS: readonly WindowKind[] = ["5h", "weekly"];
-
-/**
  * リセット時刻を同一とみなすための厳格な許容差
  */
 export const RESET_MATCH_TOLERANCE_MS = 60_000;

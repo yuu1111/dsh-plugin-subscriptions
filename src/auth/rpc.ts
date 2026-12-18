@@ -13,10 +13,12 @@ import { BadRequest, Unsupported } from "./rpc-errors.js";
 import { fetchRouteFor } from "./rpc-fetch.js";
 import {
 	readAccountUsage,
+	readBadge,
 	readClearUsage,
 	readField,
 	readForce,
 	readImageRef,
+	readLoginInput,
 	readLoginMethod,
 	readModelDefaultInput,
 	readOptionalModel,
@@ -32,6 +34,7 @@ import {
 import {
 	type AuthController,
 	type ModelDefaultsController,
+	type PoolCooldownController,
 	type ProviderSettingsController,
 	type ProviderStatus,
 	type ProxyConfigController,
@@ -74,7 +77,11 @@ async function providersStatus(
 	providerSettings: ProviderSettingsController,
 ): Promise<{ providers: Record<string, unknown> }> {
 	const entries = await Promise.all(
-		PROVIDER_IDS.map(
+		PROVIDER_IDS.filter(
+			(provider) =>
+				provider !== "google-ai-ultra" ||
+				controller.providerAvailable?.(provider) === true,
+		).map(
 			async (provider) =>
 				[
 					provider,
@@ -196,9 +203,22 @@ async function dispatchAccount(
 		case "login": {
 			const provider = readProvider(payload);
 			return ok(
-				await controller.login(provider, readLoginMethod(payload, provider)),
+				await controller.login(
+					provider,
+					readLoginMethod(payload, provider),
+					provider === "qwen" || provider === "glm"
+						? readLoginInput(payload)
+						: undefined,
+				),
 			);
 		}
+		case "qwenConsoleLogin":
+			if (controller.qwenConsoleLogin === undefined) {
+				throw new BadRequest("Qwen console login is unavailable");
+			}
+			return ok(
+				await controller.qwenConsoleLogin(readString(payload, "account")),
+			);
 		case "manual": {
 			const provider = readProvider(payload);
 			await controller.manual(provider, readString(payload, "input"));
@@ -225,6 +245,7 @@ async function dispatchAccount(
 					readString(payload, "account"),
 					signal,
 					readForce(payload),
+					readBadge(payload),
 				),
 			);
 		}
@@ -253,13 +274,14 @@ async function dispatchResetAndMedia(
 			return ok(
 				await controller.prepareReset(readString(payload, "account"), signal),
 			);
-		case "consumeReset":
-			await controller.consumeReset(
+		case "consumeReset": {
+			const outcome = await controller.consumeReset(
 				readString(payload, "account"),
 				readString(payload, "ticket"),
 				signal,
 			);
-			return ok({ ok: true });
+			return ok({ ok: true, outcome });
+		}
 		case "image":
 			return ok(await controller.readImage(readImageRef(payload), signal));
 		case "video":
@@ -343,9 +365,26 @@ async function dispatch(
 	signal: AbortSignal,
 	providerSettings: ProviderSettingsController,
 	usageHistory: UsageHistoryController,
+	poolCooldown: PoolCooldownController | undefined,
 ): Promise<ConnectionRpcResult<unknown>> {
 	if (endpoint === "status") {
-		return ok(await providersStatus(controller, providerSettings));
+		return ok({
+			...(await providersStatus(controller, providerSettings)),
+			...(poolCooldown === undefined
+				? {}
+				: { poolCooldown: poolCooldown.get() }),
+		});
+	}
+	if (endpoint === "setPoolCooldown") {
+		if (poolCooldown === undefined) {
+			throw new Unsupported("pool cooldown is unavailable");
+		}
+		const enabled = readField(payload, "enabled");
+		if (typeof enabled !== "boolean") {
+			throw new BadRequest("enabled must be a boolean");
+		}
+		await poolCooldown.set(enabled);
+		return ok({ ok: true, cooldown: enabled });
 	}
 	const result =
 		(await dispatchUsageHistory(endpoint, payload, usageHistory)) ??
@@ -379,6 +418,7 @@ export function registerAuthRpc(
 	modelDefaults: ModelDefaultsController,
 	providerSettings: ProviderSettingsController,
 	usageHistory: UsageHistoryController,
+	poolCooldown?: PoolCooldownController,
 ): void {
 	ctx.inject(["connection"], (ctx) => {
 		const connection = ctx.get("connection") as HostConnectionHandle;
@@ -398,6 +438,7 @@ export function registerAuthRpc(
 					signal,
 					providerSettings,
 					usageHistory,
+					poolCooldown,
 				);
 			} catch (error) {
 				return failure(error);

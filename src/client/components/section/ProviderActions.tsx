@@ -1,6 +1,7 @@
 import type { SubscriptionProvider } from "../../types.js";
 import { ProviderActionIcon } from "../common/ProviderActionIcon.js";
 import { SettingHelp } from "../common/SettingHelp.js";
+import { SubscriptionLoginInput } from "./SubscriptionLoginInput.js";
 import type { SectionTranslate } from "./translate.js";
 
 interface ProviderActionsProps {
@@ -11,7 +12,7 @@ interface ProviderActionsProps {
 	toggleBusy: boolean;
 	t: SectionTranslate;
 	onEnable: () => void;
-	onLogin: (method?: "oauth" | "keychain") => void;
+	onLogin: (method?: "oauth" | "keychain", input?: string) => void;
 	onManage: () => void;
 	onDisable: () => void;
 	onCancel: () => void;
@@ -25,6 +26,15 @@ interface ProviderActionsProps {
  */
 function AddAccountButtons(props: ProviderActionsProps) {
 	const { id, t, onLogin } = props;
+	if (id === "qwen" || id === "glm") {
+		return (
+			<SubscriptionLoginInput
+				provider={id}
+				t={t}
+				onLogin={(input) => onLogin(undefined, input)}
+			/>
+		);
+	}
 	if (props.accountCount === 0) {
 		return (
 			<button

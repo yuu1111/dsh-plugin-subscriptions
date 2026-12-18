@@ -21,7 +21,7 @@ export abstract class PoolSelection extends PoolState {
 		options: GenerateOptions,
 		member: ConcretePoolMember,
 		error: unknown,
-	): void {
+	): { accountRejected: boolean; retryUntil: number | undefined } {
 		options.signal?.throwIfAborted();
 		const classification = classifyPoolFailure(error, member.provider);
 		if (classification.action === "throw") {
@@ -34,6 +34,7 @@ export abstract class PoolSelection extends PoolState {
 					: memberKey(member.provider, member.account, member.model),
 				classification.cooldownMs,
 				classification.reason,
+				classification.retryAfterMs,
 			);
 			if (
 				classification.reason === QUOTA_EXCEEDED_CODE ||
@@ -42,10 +43,19 @@ export abstract class PoolSelection extends PoolState {
 				this.options.usage.expire(member.provider, member.account);
 			}
 		}
+		const delay =
+			error instanceof LlmError
+				? error.failure.providerRetryAfterMs
+				: undefined;
 		this.options.onWarn(
 			`pool "${options.model}": ${memberLabel(member)} failed before any output` +
 				` (${describeFailure(error)}); trying the next member`,
 		);
+		return {
+			accountRejected:
+				"scope" in classification && classification.scope === "account",
+			retryUntil: delay === undefined ? undefined : Date.now() + delay,
+		};
 	}
 
 	protected async select(
@@ -53,9 +63,42 @@ export abstract class PoolSelection extends PoolState {
 		members: ConcretePoolMember[],
 		sessionId: GenerateOptions["sessionId"],
 	): Promise<ConcretePoolMember[]> {
-		const usable = members.filter(
+		const routable = members.filter(
+			(member) => this.options.adapters[member.provider] !== undefined,
+		);
+		const quotas = new Map<ConcretePoolMember, MemberQuota>();
+		await Promise.all(
+			routable.map(async (member) => {
+				const { provider, account, model } = member;
+				const { health, usage } = this.options;
+				const park = health.quotaPark(provider, account, model);
+				if (
+					park === undefined &&
+					!health.isMemberAvailable(provider, account, model)
+				) {
+					return;
+				}
+				const quota = await usage.quotaFor(
+					member,
+					this.options.strategy === "quota_normalized",
+					park?.record.recordedAt,
+				);
+				quotas.set(member, quota);
+				if (
+					park !== undefined &&
+					quota.freshEvidence &&
+					!quota.exhausted &&
+					health.releaseQuotaPark(park)
+				) {
+					this.options.onWarn(
+						`pool "${poolId}": released quota cooldown for ${memberLabel(member)}`,
+					);
+				}
+			}),
+		);
+		const usable = routable.filter(
 			(member) =>
-				this.options.adapters[member.provider] !== undefined &&
+				quotas.has(member) &&
 				this.options.health.isMemberAvailable(
 					member.provider,
 					member.account,
@@ -63,22 +106,20 @@ export abstract class PoolSelection extends PoolState {
 				),
 		);
 		if (usable.length === 0) {
+			if (
+				routable.length > 0 &&
+				routable.every((member) => {
+					const quota = quotas.get(member);
+					return quota?.freshEvidence && quota.exhausted;
+				})
+			) {
+				throw this.quotaExhausted(
+					poolId,
+					routable.every((member) => member.provider === "codex"),
+				);
+			}
 			return [];
 		}
-		const quotas = new Map<ConcretePoolMember, MemberQuota>(
-			await Promise.all(
-				usable.map(
-					async (member) =>
-						[
-							member,
-							await this.options.usage.quotaFor(
-								member,
-								this.options.strategy === "quota_normalized",
-							),
-						] as const,
-				),
-			),
-		);
 		const eligible = usable.filter((member) => !quotas.get(member)?.exhausted);
 		if (eligible.length === 0) {
 			throw this.quotaExhausted(
@@ -184,20 +225,30 @@ export abstract class PoolSelection extends PoolState {
 		last?: MemberFailure,
 		tried = 0,
 		retryNow = false,
+		localRetryUntil?: number,
 	): LlmError {
-		const keys = new Set<string>();
-		for (const member of pool) {
-			keys.add(memberKey(member.provider, member.account, member.model));
-			keys.add(accountKey(member.provider, member.account));
-		}
 		const now = Date.now();
 		const cooling = retryNow
 			? undefined
-			: this.options.health.earliestRecoveryRecord(keys, now);
+			: this.earliestMemberRecovery(pool, now);
+		const deadline = cooling?.retryUntil ?? localRetryUntil;
 		const retryAfterMs =
-			cooling === undefined
-				? undefined
-				: Math.max(cooling.unavailableUntil - now, 1);
+			!retryNow &&
+			deadline !== undefined &&
+			Number.isFinite(deadline) &&
+			deadline > now
+				? deadline - now
+				: undefined;
+		if (pool.length === 1 && last?.error instanceof LlmError) {
+			const { error } = last;
+			return error.failure.providerRetryAfterMs === undefined &&
+				retryAfterMs !== undefined
+				? LlmError.fromFailure(
+						{ ...error.failure, providerRetryAfterMs: retryAfterMs },
+						{ cause: error },
+					)
+				: error;
+		}
 		const recovers =
 			retryAfterMs === undefined
 				? ""
@@ -227,5 +278,27 @@ export abstract class PoolSelection extends PoolState {
 			},
 			last === undefined ? undefined : { cause: last.error },
 		);
+	}
+
+	private earliestMemberRecovery(pool: ConcretePoolMember[], now: number) {
+		let cooling: ReturnType<typeof this.options.health.memberRecovery>;
+		for (const { provider, account, model } of pool) {
+			if (this.options.adapters[provider] === undefined) {
+				continue;
+			}
+			const recovery = this.options.health.memberRecovery(
+				provider,
+				account,
+				model,
+				now,
+			);
+			if (
+				recovery !== undefined &&
+				(cooling === undefined || recovery.retryUntil < cooling.retryUntil)
+			) {
+				cooling = recovery;
+			}
+		}
+		return cooling;
 	}
 }

@@ -166,7 +166,7 @@ export function usageWindowLabel(
  */
 export function proxyStatusText(
 	t: SectionTranslate,
-	proxy: ProxyConfigView | undefined,
+	proxy: Pick<ProxyConfigView, "enabled" | "url" | "error"> | undefined,
 	loadError: string | undefined,
 ): string {
 	if (loadError !== undefined) {
@@ -394,6 +394,8 @@ export function settledProviders(
 	providers: Record<SubscriptionProvider, ProviderStatus>,
 ): SubscriptionProvider[] {
 	return PROVIDERS.map(({ id }) => id).filter(
-		(id) => providers[id].accounts.length > 0 || !providers[id].busy,
+		(id) =>
+			providers[id] !== undefined &&
+			(providers[id].accounts.length > 0 || !providers[id].busy),
 	);
 }

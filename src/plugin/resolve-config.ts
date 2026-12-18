@@ -16,8 +16,15 @@ import type { ResolvedConfig } from "./runtime.js";
  * @param config - プラグイン設定
  * @returns 既定値を解決した設定
  */
-export function resolveConfig(config: Config): ResolvedConfig {
-	const providers = [...new Set(config.providers ?? [...PROVIDER_IDS])];
+export function resolveConfig(
+	config: Config,
+	googleUltraAvailable = false,
+): ResolvedConfig {
+	const providers = [...new Set(config.providers ?? [...PROVIDER_IDS])].filter(
+		(provider) =>
+			provider !== "google-ai-ultra" ||
+			(googleUltraAvailable && config.providers?.includes(provider) === true),
+	);
 	const streamIdleTimeoutMs =
 		config.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
 	if (!Number.isFinite(streamIdleTimeoutMs) || streamIdleTimeoutMs <= 0) {

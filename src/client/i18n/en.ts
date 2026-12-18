@@ -131,6 +131,9 @@ export const en = {
 	addAccountHint:
 		"Browser authorization signs in whichever account the browser currently uses — switch accounts there first (or use an incognito window with the manual code below) to add a different one.",
 	login: "Log in",
+	qwenApiKey: "Qwen API key",
+	qwenConsoleLogin: "Connect Qwen console for quota",
+	glmStation: "GLM sign-in station",
 	cancel: "Cancel",
 	logout: "Log out",
 	logoutAccountConfirm: "Log out {account} of {provider}?",
@@ -330,7 +333,7 @@ export const en = {
 	resetUseButton: "Use full reset…",
 	resetUseChecking: "Checking…",
 	resetUseGuard:
-		"You can use this reset when weekly usage reaches at least 80%.",
+		"Use this reset when a covered weekly or monthly limit is at least 80% used. On Plus or Business, an exhausted 5-hour limit also qualifies if the credit expires within 3 days.",
 	resetUseRestart:
 		"Reset details are missing. Restart DSH, reload this page, then refresh usage.",
 	resetUseRefresh:
@@ -343,6 +346,14 @@ export const en = {
 	resetUseAcknowledge: "I understand that one credit will be consumed.",
 	resetUseConfirm: "Consume 1 reset",
 	resetUseSuccess: "Reset confirmed. Usage refreshed.",
+	resetUseUnknownPlan: "Reset coverage could not be verified for this plan.",
+	resetUseWarningPro:
+		"This consumes one credit and resets the weekly limit. It cannot be undone. Confirmation expires in 60 seconds.",
+	resetUseWarningGo:
+		"This consumes one credit and resets the monthly limit. It cannot be undone. Confirmation expires in 60 seconds.",
+	resetUseNothingToReset: "Codex reported that there was nothing to reset.",
+	resetUseUnconfirmed:
+		"Reset outcome could not be verified. Check Codex before retrying.",
 	resetCreditExpires: "Expires {date}",
 	resetCreditExpiryUnknown: "Expiry date unavailable",
 	modelDefaultsTitle: "Default reasoning effort",
@@ -402,7 +413,24 @@ export const en = {
 	quotaAccountsHint:
 		"Signed-in accounts are not necessarily members of the current model pool. Default does not identify the account serving this session.",
 	quotaExpiredWindow: "Reset time passed; awaiting refresh",
+	usageBadgeStyle: "Quota badge style",
+	usageBadgeStyleText: "Text",
+	usageBadgeStyleCompact: "Compact bars",
+	usageBadgeBudget: "Budget target line",
+	usageBadgeBudgetOn: "Show",
+	usageBadgeBudgetOff: "Hide",
+	quotaShortSession: "5h",
+	quotaShortWeekly: "7d",
+	quotaTargetValue: "target {percent}%",
 	usageBadgeTitle: "Subscription usage",
+	poolCooldown: "Account pool cooldown",
+	poolCooldownHint:
+		"Skip failed chat and image pool members on later requests. Turn this off if a single account is often parked after temporary errors. Quota checks, provider retry delays, and failover within a request still apply. A saved choice overrides pool.cooldown in YAML.",
+	poolCooldownSaveFailed:
+		"Could not save the cooldown setting. The previous setting is still applied.",
+	usageBadgeRefreshing: "Refreshing subscription usage…",
+	usageBadgeRefreshFailed: "Could not refresh subscription usage: {message}",
+	usageBadgeRefreshUnavailable: "Usage is temporarily unavailable",
 	usageBadgeDisplay: "Status-bar quota display",
 	usageBadgeDisplayRecent: "Current subscription only",
 	usageBadgeDisplayHidden: "Hidden",
@@ -429,9 +457,11 @@ export const en = {
 	speedStandardDescription: "Default speed",
 	speedFast: "Fast",
 	speedFastDescription: "1.5x speed, more usage",
-	commandFast: "Switch the Codex speed tier (Standard/Fast)",
+	speedFastDescriptionClaude: "Faster responses, uses extra usage credits",
+	commandFast:
+		"Switch speed on supported Codex and Claude models (Standard/Fast)",
 	commandFastUnavailable:
-		"The current model has no fast tier; /fast only works on Codex models whose catalog advertises one",
+		"The current model does not support Fast mode. Choose a supported Codex or Claude model to use /fast.",
 	proxyTitle: "Proxy",
 	proxyStatusNone: "Plugin proxy disabled — using DSH network settings.",
 	proxyStatusEnabled: "Enabled · {url}",

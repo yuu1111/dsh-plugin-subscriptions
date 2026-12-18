@@ -11,6 +11,9 @@ interface ProviderState {
 interface FixtureState {
 	providers: Record<string, ProviderState>;
 	releaseStatus: () => void;
+	reopenSettings: () => void;
+	settleStatus: (fail?: boolean) => void;
+	releaseProxy: () => void;
 	resetExpiry?: number;
 	preparedReset?: unknown;
 	consumedReset?: unknown;
@@ -29,6 +32,8 @@ const account = (provider: string) => ({
 });
 
 let releaseStatus!: () => void;
+let pendingStatus: Promise<boolean> | undefined;
+let pendingProxy: Promise<void> | undefined;
 const firstStatus = new Promise<void>((resolve) => {
 	releaseStatus = resolve;
 });
@@ -45,6 +50,17 @@ const state: FixtureState = Object.assign(window, {
 		antigravity: { busy: false, accounts: [] },
 	},
 	releaseStatus,
+	reopenSettings: () => {
+		pendingStatus = new Promise<boolean>((done) => {
+			state.settleStatus = (fail = false) => done(fail);
+		});
+		pendingProxy = new Promise<void>((done) => {
+			state.releaseProxy = done;
+		});
+		render(++generation);
+	},
+	settleStatus: () => undefined,
+	releaseProxy: () => undefined,
 });
 let statusCalls = 0;
 
@@ -56,6 +72,9 @@ let statusCalls = 0;
 async function statusResponse() {
 	if (++statusCalls === 1) {
 		await firstStatus;
+	}
+	if (pendingStatus !== undefined && (await pendingStatus)) {
+		return { ok: false, error: { message: "Settings status unavailable" } };
 	}
 	return {
 		ok: true,
@@ -78,6 +97,7 @@ function usageResponse(payload: RpcPayload) {
 			value: {
 				supported: true,
 				credits: { hasCredits: true, unlimited: false, balance: "12.5" },
+				plan: "plus",
 				windows: [
 					{
 						kind: "weekly",
@@ -117,10 +137,18 @@ const handlers: Record<
 		).accounts = [];
 		return { ok: true, value: {} };
 	},
-	proxyGet: () => ({
-		ok: true,
-		value: { enabled: false, url: "", bypass: [], passwordSet: false },
-	}),
+	proxyGet: async () => {
+		await pendingProxy;
+		return {
+			ok: true,
+			value: {
+				enabled: true,
+				url: "http://proxy.example.test",
+				bypass: [],
+				passwordSet: false,
+			},
+		};
+	},
 	prepareReset: (payload) => {
 		state.preparedReset = payload;
 		return {
@@ -130,12 +158,14 @@ const handlers: Record<
 				expiresAt: Date.now() + 60_000,
 				creditExpiresAt: state.resetExpiry,
 				weeklyUsedPercent: 90,
+				planGroup: "plusBusiness",
+				basis: "weekly",
 			},
 		};
 	},
 	consumeReset: (payload) => {
 		state.consumedReset = payload;
-		return { ok: true, value: {} };
+		return { ok: true, value: { outcome: "reset" } };
 	},
 	usage: usageResponse,
 };
@@ -149,9 +179,18 @@ const rpc = {
 		return handler ? await handler(payload) : { ok: true, value: {} };
 	},
 } as NonNullable<Parameters<typeof SubscriptionsSection>[0]["rpc"]>;
-createRoot(
-	defined(
-		document.getElementById("root"),
-		"document.getElementById('root') is missing",
-	),
-).render(<SubscriptionsSection rpc={rpc} />);
+let generation = 0;
+const mount = defined(
+	document.getElementById("root"),
+	"document.getElementById('root') is missing",
+);
+const root = createRoot(mount);
+const render = (key: number) =>
+	root.render(
+		<SubscriptionsSection
+			key={key}
+			rpc={rpc}
+			embedded={mount.hasAttribute("data-embedded")}
+		/>,
+	);
+render(generation);

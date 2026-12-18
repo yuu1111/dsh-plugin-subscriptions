@@ -21,6 +21,11 @@ import {
 	completeCopilotLogin,
 	copilotDeviceFlow,
 } from "../providers/copilot/oauth.js";
+import type { GoogleAiUltraCredentials } from "../providers/google-ai-ultra/config.js";
+import {
+	exchangeGoogleAiUltraCode,
+	googleAiUltraFlow,
+} from "../providers/google-ai-ultra/oauth.js";
 import { exchangeGrokCode, grokFlow } from "../providers/grok/oauth.js";
 import type { PoolUsageTracker } from "../providers/pool/usage.js";
 import { videosDirectory } from "../tools/video-generate.js";
@@ -29,7 +34,14 @@ import { accountKeyOf } from "./account-resolve.js";
 import { accountOf, planOf } from "./accounts.js";
 import { readClaudeCodeCredentials } from "./claude-code-creds.js";
 import type { DeviceAttempt, DeviceFlowManager } from "./device-flow.js";
+import {
+	completeKimiLogin,
+	fetchKimiIdentity,
+	kimiDeviceFlow,
+} from "./kimi.js";
 import type { FlowSpec, OAuthAttempt, OAuthFlowManager } from "./oauth-flow.js";
+import { qwenSessionFromKey } from "./qwen.js";
+import { startQwenConsoleLogin } from "./qwen-console.js";
 import { BadRequest } from "./rpc-errors.js";
 import type {
 	AuthController,
@@ -41,10 +53,13 @@ import type {
 import type { ClaudeSession, StoredSession } from "./session-types.js";
 import {
 	deleteAccountSession,
+	getAccountSession,
 	listAccounts,
 	saveAccountSession,
 	setDefaultAccount,
+	updateQwenConsole,
 } from "./store.js";
+import { startGlmLogin } from "./zcode.js";
 
 /**
  * `/subscriptions-auth` RPC チャネルが提供する認証操作
@@ -70,6 +85,7 @@ export class SubscriptionsAuthController implements AuthController {
 	}
 
 	private claims = new Map<ProviderId, number>();
+	private externalAttempts = new Map<ProviderId, () => void>();
 
 	constructor(
 		private readonly flows: OAuthFlowManager,
@@ -86,12 +102,25 @@ export class SubscriptionsAuthController implements AuthController {
 			Record<ProviderId, () => Promise<CliVersion | undefined>>
 		>,
 		private readonly resetRedemption: ResetRedemption,
-		private readonly onUsageForced: (
-			provider: ProviderId,
-			account: string,
-		) => void,
 		private readonly providerEnabled: (provider: ProviderId) => boolean,
+		private readonly googleUltraCredentials?: GoogleAiUltraCredentials,
 	) {}
+
+	providerAvailable(provider: ProviderId): boolean {
+		return (
+			provider !== "google-ai-ultra" ||
+			this.googleUltraCredentials !== undefined
+		);
+	}
+
+	private requireGoogleUltraCredentials(): GoogleAiUltraCredentials {
+		if (!this.googleUltraCredentials) {
+			throw new BadRequest(
+				"Google AI Ultra requires an explicitly configured approved Desktop OAuth client",
+			);
+		}
+		return this.googleUltraCredentials;
+	}
 
 	prepareReset(account: string, signal: AbortSignal) {
 		return this.resetRedemption.prepare(
@@ -100,12 +129,8 @@ export class SubscriptionsAuthController implements AuthController {
 		);
 	}
 
-	async consumeReset(
-		account: string,
-		ticket: string,
-		signal: AbortSignal,
-	): Promise<void> {
-		await this.resetRedemption.redeem(
+	async consumeReset(account: string, ticket: string, signal: AbortSignal) {
+		return this.resetRedemption.redeem(
 			account,
 			ticket,
 			AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
@@ -117,12 +142,10 @@ export class SubscriptionsAuthController implements AuthController {
 		account: string,
 		signal: AbortSignal,
 		force: boolean,
+		badge = false,
 	): Promise<ProviderUsage> {
 		if (!this.providerEnabled(provider)) {
 			return Promise.resolve({ supported: false });
-		}
-		if (force) {
-			this.onUsageForced(provider, account);
 		}
 		const fetcher = this.usageFetchers[provider];
 		if (fetcher === undefined) {
@@ -134,7 +157,7 @@ export class SubscriptionsAuthController implements AuthController {
 				return { ...snapshot, fetchedAt, staleAt: fetchedAt + 5 * 60_000 };
 			});
 		}
-		return this.poolUsage.displaySnapshotFor(provider, account, force);
+		return this.poolUsage.displaySnapshotFor(provider, account, force, badge);
 	}
 
 	async readImage(
@@ -191,6 +214,7 @@ export class SubscriptionsAuthController implements AuthController {
 	async login(
 		provider: ProviderId,
 		method: LoginMethod | undefined,
+		input?: string,
 	): Promise<{ authorizeUrl: string; userCode?: string }> {
 		if (!this.providerEnabled(provider)) {
 			throw new BadRequest(
@@ -222,13 +246,40 @@ export class SubscriptionsAuthController implements AuthController {
 			void this.complete("claude", attempt, this.claim("claude"));
 			return { authorizeUrl: attempt.authorizeUrl };
 		}
-		if (provider === "copilot") {
+		if (provider === "qwen") {
+			await this.cancel(provider);
+			const session = qwenSessionFromKey(input);
+			const account = accountKeyOf(provider, session);
+			const existing = await getAccountSession(provider, account);
+			if (existing === undefined) {
+				await this.persist(provider, session);
+			}
+			this.lastError.delete(provider);
+			this.onAuthChanged(provider, account);
+			return { authorizeUrl: "" };
+		}
+		if (provider === "glm") {
+			await this.cancel(provider);
+			const claim = this.claim(provider);
+			const attempt = await startGlmLogin(input === "zai" ? "zai" : "bigmodel");
+			this.completeExternal(provider, claim, attempt.cancel, async () => {
+				const session = await attempt.wait();
+				if (this.claims.get(provider) !== claim) {
+					return;
+				}
+				await this.persist(provider, session);
+				this.onAuthChanged(provider, accountKeyOf(provider, session));
+			});
+			return { authorizeUrl: attempt.authorizeUrl };
+		}
+		if (provider === "kimi" || provider === "copilot") {
+			const claim = this.claim(provider);
 			const attempt = await this.deviceFlows.start(
 				provider,
-				copilotDeviceFlow(),
+				provider === "kimi" ? await kimiDeviceFlow() : copilotDeviceFlow(),
 			);
 			this.beginFinalizing(provider);
-			void this.completeDevice(provider, attempt);
+			void this.completeDevice(provider, attempt, claim);
 			return {
 				authorizeUrl: attempt.verificationUrl,
 				userCode: attempt.userCode,
@@ -242,6 +293,9 @@ export class SubscriptionsAuthController implements AuthController {
 	}
 
 	private async resolveFlowSpec(provider: ProviderId): Promise<FlowSpec> {
+		if (provider === "google-ai-ultra") {
+			return googleAiUltraFlow(this.requireGoogleUltraCredentials());
+		}
 		if (provider === "grok") {
 			return await grokFlow();
 		}
@@ -288,10 +342,16 @@ export class SubscriptionsAuthController implements AuthController {
 	private async completeDevice(
 		provider: ProviderId,
 		attempt: DeviceAttempt,
+		claim: number,
 	): Promise<void> {
 		try {
-			const githubToken = await attempt.waitToken();
-			const session = await completeCopilotLogin(githubToken);
+			const session =
+				provider === "kimi"
+					? await this.completeKimi(attempt)
+					: await completeCopilotLogin(await attempt.waitToken());
+			if (this.claims.get(provider) !== claim) {
+				return;
+			}
 			await this.persist(provider, session);
 			this.lastError.delete(provider);
 			this.onAuthChanged(provider, accountKeyOf(provider, session));
@@ -302,6 +362,73 @@ export class SubscriptionsAuthController implements AuthController {
 		} finally {
 			this.endFinalizing(provider);
 		}
+	}
+
+	private async completeKimi(attempt: DeviceAttempt): Promise<StoredSession> {
+		const session = completeKimiLogin(await attempt.waitTokens());
+		const account =
+			session.account ??
+			(await fetchKimiIdentity(session).catch(() => undefined));
+		return { ...session, ...(account === undefined ? {} : { account }) };
+	}
+
+	private completeExternal(
+		provider: ProviderId,
+		claim: number,
+		cancel: () => void,
+		finish: () => Promise<void>,
+	): void {
+		if (this.claims.get(provider) !== claim) {
+			cancel();
+			throw new BadRequest("Login was cancelled");
+		}
+		this.externalAttempts.set(provider, cancel);
+		this.beginFinalizing(provider);
+		void finish()
+			.then(() => {
+				if (this.claims.get(provider) === claim) {
+					this.lastError.delete(provider);
+				}
+			})
+			.catch((error: unknown) => {
+				if (this.claims.get(provider) === claim) {
+					this.lastError.set(provider, errorChain(error));
+				}
+			})
+			.finally(() => {
+				if (this.externalAttempts.get(provider) === cancel) {
+					this.externalAttempts.delete(provider);
+				}
+				this.endFinalizing(provider);
+			});
+	}
+
+	async qwenConsoleLogin(account: string): Promise<{ authorizeUrl: string }> {
+		const provider = "qwen";
+		if (!this.providerEnabled(provider)) {
+			throw new BadRequest("Qwen is disabled");
+		}
+		await this.cancel(provider);
+		const claim = this.claim(provider);
+		const expected = await getAccountSession(provider, account);
+		if (expected === undefined) {
+			throw new BadRequest("Add a Qwen API key first");
+		}
+		const attempt = await startQwenConsoleLogin();
+		this.completeExternal(provider, claim, attempt.cancel, async () => {
+			const console = await attempt.wait();
+			const updated = await updateQwenConsole(
+				account,
+				(current) =>
+					this.claims.get(provider) === claim &&
+					current.accessToken === expected.accessToken,
+				console,
+			);
+			if (updated) {
+				this.onAuthChanged(provider, account);
+			}
+		});
+		return { authorizeUrl: attempt.authorizeUrl };
 	}
 
 	private exchange(
@@ -330,6 +457,9 @@ export class SubscriptionsAuthController implements AuthController {
 					attempt.redirectUri,
 					attempt.pkce.challenge,
 				);
+			case "kimi":
+			case "glm":
+			case "qwen":
 			case "copilot":
 				return Promise.reject(
 					new Error(
@@ -343,6 +473,12 @@ export class SubscriptionsAuthController implements AuthController {
 					attempt.redirectUri,
 					resolveAntigravityOAuthConfig(this.antigravityConfig),
 					this.antigravityConfig,
+				);
+			case "google-ai-ultra":
+				return exchangeGoogleAiUltraCode(
+					code,
+					attempt,
+					this.requireGoogleUltraCredentials(),
 				);
 		}
 	}
@@ -370,6 +506,7 @@ export class SubscriptionsAuthController implements AuthController {
 		this.claim(provider);
 		this.flows.pending(provider)?.cancel();
 		this.deviceFlows.pending(provider)?.cancel();
+		this.externalAttempts.get(provider)?.();
 		return Promise.resolve();
 	}
 
@@ -377,6 +514,7 @@ export class SubscriptionsAuthController implements AuthController {
 		this.claim(provider);
 		this.flows.pending(provider)?.cancel();
 		this.deviceFlows.pending(provider)?.cancel();
+		this.externalAttempts.get(provider)?.();
 		await deleteAccountSession(provider, account);
 		this.lastError.delete(provider);
 		this.onAuthChanged(provider, account);

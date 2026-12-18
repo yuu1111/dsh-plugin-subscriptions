@@ -8,6 +8,21 @@ import {
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
 import type { ProxyConfigView, ProxyTestResult } from "../types.js";
 
+type ProxySummary = Pick<ProxyConfigView, "enabled" | "url" | "error">;
+const proxyPreviews = new WeakMap<ConnectionHandle["rpc"], ProxySummary>();
+
+function rememberProxy(
+	rpc: ConnectionHandle["rpc"],
+	view: ProxyConfigView,
+): void {
+	const { enabled, url, error } = view;
+	proxyPreviews.set(rpc, {
+		enabled,
+		url,
+		...(error === undefined ? {} : { error }),
+	});
+}
+
 /**
  * プロキシ設定の状態を管理する（読み込み済みの設定、ダイアログの下書き、保存・接続テストの操作を持つ）
  *
@@ -48,11 +63,13 @@ export function useProxySettings(
 				if (!alive) {
 					return;
 				}
+				rememberProxy(rpc, view);
 				setProxy(view);
 				setProxyLoadError(undefined);
 			})
 			.catch((error) => {
 				if (alive) {
+					proxyPreviews.delete(rpc);
 					setProxyLoadError(messageOf(error));
 				}
 			});
@@ -110,6 +127,7 @@ export function useProxySettings(
 						.filter((entry) => entry !== ""),
 				},
 			);
+			rememberProxy(rpc, view);
 			setProxy(view);
 			setProxyLoadError(undefined);
 			setProxyMessage({ tone: "success", text: t("proxySaved") });
@@ -164,6 +182,7 @@ export function useProxySettings(
 
 	return {
 		proxy,
+		proxyPreview: rpc === undefined ? undefined : proxyPreviews.get(rpc),
 		proxyLoadError,
 		proxyOpen,
 		setProxyOpen,

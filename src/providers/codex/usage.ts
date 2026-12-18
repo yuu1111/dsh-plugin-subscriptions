@@ -1,5 +1,6 @@
 import { attributionHeaders } from "@deepseek-ai/dsh-llm";
 import type { CodexSession } from "../../auth/session-types.js";
+import type { ResetConsumeOutcome } from "../../core/codex-reset.js";
 import { proxiedFetch } from "../../core/http.js";
 import { isRecord } from "../../core/is-record.js";
 import { oauthEndpointError } from "../../core/oauth-error.js";
@@ -65,7 +66,9 @@ export async function fetchCodexResetCredits(
 			const expiresAt = parseResetDate(credit.expires_at);
 			return [
 				{
-					...(typeof credit.id === "string" ? { id: credit.id } : {}),
+					...(typeof credit.id === "string" && credit.id.trim()
+						? { id: credit.id }
+						: {}),
 					...(grantedAt === undefined ? {} : { grantedAt }),
 					...(expiresAt === undefined ? {} : { expiresAt }),
 				},
@@ -87,7 +90,7 @@ export async function consumeCodexResetCredit(
 	creditId: string,
 	requestId: string,
 	signal: AbortSignal,
-): Promise<void> {
+): Promise<ResetConsumeOutcome> {
 	const response = await proxiedFetch(`${CODEX_RESET_CREDITS_URL}/consume`, {
 		method: "POST",
 		headers: {
@@ -106,11 +109,15 @@ export async function consumeCodexResetCredit(
 		throw await oauthEndpointError(response, "codex consume reset");
 	}
 	const payload: unknown = await response.json();
-	if (!isRecord(payload) || payload.code !== "reset") {
-		throw new Error(
-			"Reset was not confirmed. Verify the account in Codex before retrying.",
-		);
+	if (
+		isRecord(payload) &&
+		(payload.code === "reset" || payload.code === "nothing_to_reset")
+	) {
+		return payload.code;
 	}
+	throw new Error(
+		"Reset was not confirmed. Verify the account in Codex before retrying.",
+	);
 }
 
 /**

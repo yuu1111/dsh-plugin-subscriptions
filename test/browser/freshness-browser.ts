@@ -313,7 +313,6 @@ try {
 			undefined,
 			{},
 			createResetRedemption(runtime, usage),
-			(provider, account) => runtime.poolHealth?.clear(provider, account),
 			(provider) => preferences.providerEnabled(provider),
 		);
 		registerAuthRpc(

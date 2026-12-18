@@ -162,7 +162,6 @@ function makeController(
 			noop,
 			noop,
 		),
-		noop,
 		(provider) => preferences.providerEnabled(provider),
 	);
 }

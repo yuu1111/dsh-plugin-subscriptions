@@ -27,8 +27,11 @@ void test("tabs are alphabetic when no account is connected", () => {
 		"claude",
 		"codex",
 		"copilot",
+		"glm",
 		"antigravity",
 		"grok",
+		"kimi",
+		"qwen",
 	]);
 });
 
@@ -40,7 +43,16 @@ void test("connected tabs precede disconnected tabs and sort by displayed name",
 			claude: disconnected("Zulu"),
 			codex: disconnected(),
 		}),
-		["copilot", "grok", "codex", "antigravity", "claude"],
+		[
+			"copilot",
+			"grok",
+			"codex",
+			"glm",
+			"antigravity",
+			"kimi",
+			"qwen",
+			"claude",
+		],
 	);
 });
 
@@ -50,7 +62,16 @@ void test("busy without an account remains disconnected; an empty alias uses the
 			grok: { ...disconnected(""), busy: true },
 			antigravity: connected(),
 		}),
-		["antigravity", "claude", "codex", "copilot", "grok"],
+		[
+			"antigravity",
+			"claude",
+			"codex",
+			"copilot",
+			"glm",
+			"grok",
+			"kimi",
+			"qwen",
+		],
 	);
 });
 
@@ -66,7 +87,16 @@ void test("disabled Antigravity sorts after enabled providers even with saved ac
 			grok: connected(),
 			codex: disconnected(),
 		}),
-		["grok", "claude", "codex", "copilot", "antigravity"],
+		[
+			"grok",
+			"claude",
+			"codex",
+			"copilot",
+			"glm",
+			"kimi",
+			"qwen",
+			"antigravity",
+		],
 	);
 	for (const dictionary of [en, zh, ja]) {
 		const html = renderToStaticMarkup(

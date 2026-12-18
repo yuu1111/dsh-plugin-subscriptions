@@ -372,6 +372,17 @@ export function readForce(payload: unknown): boolean {
 	return force;
 }
 
+export function readBadge(payload: unknown): boolean {
+	const badge = isRecord(payload) ? payload.badge : undefined;
+	if (badge === undefined) {
+		return false;
+	}
+	if (typeof badge !== "boolean") {
+		throw new BadRequest("payload.badge must be a boolean when present");
+	}
+	return badge;
+}
+
 /**
  * 速度エンドポイントのセッション id を読む
  *
@@ -524,6 +535,10 @@ export function readProxyTestPayload(payload: unknown): {
  * @param payload - リクエストのペイロード
  * @returns モデル id、未指定なら undefined
  */
+export function readLoginInput(payload: unknown): string | undefined {
+	return readOptionalString(readField(payload, "input"), "payload.input");
+}
+
 export function readOptionalModel(payload: unknown): string | undefined {
 	return readField(payload, "model") === undefined
 		? undefined

@@ -352,6 +352,14 @@ function sampleResponse(
 				earlierHistory: true,
 			},
 			grok: { provider: "grok", accounts: 0, earlierHistory: false },
+			kimi: { provider: "kimi", accounts: 0, earlierHistory: false },
+			glm: { provider: "glm", accounts: 0, earlierHistory: false },
+			qwen: { provider: "qwen", accounts: 0, earlierHistory: false },
+			"google-ai-ultra": {
+				provider: "google-ai-ultra",
+				accounts: 0,
+				earlierHistory: false,
+			},
 			antigravity: {
 				provider: "antigravity",
 				accounts: 0,

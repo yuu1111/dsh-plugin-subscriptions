@@ -46,8 +46,8 @@ export const usageDashboardChartsCss = `/* Charts Row */
   max-width: 240px;
   padding: 9px 11px;
   border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-bg-layer-2));
-  color: var(--dsw-alias-tooltip-label, var(--dsw-alias-label-primary));
+  background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-toast-bg, #2c2c2e));
+  color: var(--dsw-alias-tooltip-label, var(--dsw-alias-toast-label, #fff));
   border: 0.5px solid var(--dsw-alias-border-l2);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   font-size: 11px;

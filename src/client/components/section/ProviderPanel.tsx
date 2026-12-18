@@ -20,6 +20,8 @@ export interface ProviderPanelProps {
 	id: SubscriptionProvider;
 	name: string;
 	status: ProviderStatus | undefined;
+	statusReady: boolean;
+	showingPreview: boolean;
 	activeProvider: SubscriptionProvider;
 	tabIdPrefix: string;
 	errorMessage: string | undefined;
@@ -40,10 +42,12 @@ export interface ProviderPanelProps {
 	onLogin: (
 		provider: SubscriptionProvider,
 		method?: "oauth" | "keychain",
+		input?: string,
 	) => void;
 	onManage: (provider: { id: SubscriptionProvider; name: string }) => void;
 	onDisable: () => void;
 	onCancel: (provider: SubscriptionProvider) => void;
+	onQwenConsoleLogin?: (account: string) => void;
 	onLogout: (
 		provider: SubscriptionProvider,
 		account: string,
@@ -69,6 +73,8 @@ export function ProviderPanel(props: ProviderPanelProps) {
 		id,
 		name,
 		status,
+		statusReady,
+		showingPreview,
 		activeProvider,
 		tabIdPrefix,
 		errorMessage,
@@ -97,7 +103,12 @@ export function ProviderPanel(props: ProviderPanelProps) {
 			aria-labelledby={`${tabIdPrefix}-tab-${id}`}
 			hidden={activeProvider !== id}
 		>
-			<div className="dsh-subscription-settings-card" style={styles.card}>
+			<fieldset
+				className="dsh-subscription-settings-card"
+				style={{ ...styles.card, minWidth: 0, margin: 0 }}
+				disabled={!statusReady}
+				aria-busy={!statusReady && errorMessage === undefined}
+			>
 				<div className="dsh-subscription-provider-header">
 					<div className="dsh-subscription-provider-identity">
 						<div style={{ ...styles.cardHeader, flexWrap: "wrap" }}>
@@ -108,7 +119,10 @@ export function ProviderPanel(props: ProviderPanelProps) {
 							)}
 							<ClientVersionTag clientVersion={status?.clientVersion} t={t} />
 						</div>
-						<p style={styles.statusLine}>{statusText(t, status)}</p>
+						<p style={styles.statusLine}>
+							{statusText(t, status)}
+							{showingPreview && ` · ${t("checking")}`}
+						</p>
 					</div>
 					<ProviderActions
 						id={id}
@@ -118,8 +132,8 @@ export function ProviderPanel(props: ProviderPanelProps) {
 						toggleBusy={antigravityToggleBusy}
 						t={t}
 						onEnable={props.onEnable}
-						onLogin={(method) => {
-							props.onLogin(id, method);
+						onLogin={(method, input) => {
+							props.onLogin(id, method, input);
 						}}
 						onManage={() => props.onManage({ id, name })}
 						onDisable={props.onDisable}
@@ -129,6 +143,19 @@ export function ProviderPanel(props: ProviderPanelProps) {
 					/>
 				</div>
 				{id === "antigravity" && <AntigravityRiskNotice t={t} />}
+				{id === "qwen" &&
+					!providerDisabled &&
+					!busy &&
+					props.onQwenConsoleLogin !== undefined &&
+					accounts.map((account) => (
+						<button
+							key={account.key}
+							type="button"
+							onClick={() => props.onQwenConsoleLogin?.(account.key)}
+						>
+							{t("qwenConsoleLogin")} — {account.account ?? account.key}
+						</button>
+					))}
 				{!providerDisabled &&
 					status?.detail !== undefined &&
 					status.detail !== "" && (
@@ -199,7 +226,7 @@ export function ProviderPanel(props: ProviderPanelProps) {
 						}}
 					/>
 				)}
-			</div>
+			</fieldset>
 		</div>
 	);
 }

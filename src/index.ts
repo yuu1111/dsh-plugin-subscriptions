@@ -26,9 +26,11 @@ import {
 import { createPool } from "./plugin/pool.js";
 import { createProviderSettingsController } from "./plugin/provider-settings.js";
 import { createAntigravityProvider } from "./plugin/providers/antigravity.js";
+import { createChatSubscriptionProvider } from "./plugin/providers/chat-subscription.js";
 import { createClaudeProvider } from "./plugin/providers/claude.js";
 import { createCodexProvider } from "./plugin/providers/codex.js";
 import { createCopilotProvider } from "./plugin/providers/copilot.js";
+import { createGoogleAiUltraProvider } from "./plugin/providers/google-ai-ultra.js";
 import { createGrokProvider } from "./plugin/providers/grok.js";
 import { resolveConfig } from "./plugin/resolve-config.js";
 import { createRuntime } from "./plugin/runtime.js";
@@ -40,7 +42,9 @@ import {
 } from "./plugin/tools.js";
 import { createUsageTracking } from "./plugin/usage.js";
 import { presentedVersion } from "./providers/base/presented-version.js";
+import { approvedGoogleAiUltraCredentials } from "./providers/google-ai-ultra/config.js";
 import { loadModelDefaults } from "./settings/model-defaults.js";
+import { PoolCooldown } from "./settings/pool-cooldown.js";
 import { ProviderSettingsStore } from "./settings/provider-settings.js";
 import { createUsageHistoryController } from "./usage/usage-rpc.js";
 
@@ -94,6 +98,7 @@ export const inject = ["llm"];
  * @param config - プラグインの設定
  */
 export function apply(ctx: Context, config: Config): void {
+	const cooldown = new PoolCooldown(config.pool?.cooldown !== false);
 	const previousAttemptTimeout = ensureConnectAttemptTimeout();
 	ctx.effect(
 		() => () => {
@@ -102,7 +107,11 @@ export function apply(ctx: Context, config: Config): void {
 		"dsh-plugin-subscriptions: connect attempt timeout",
 	);
 	const preferences = new ProviderSettingsStore();
-	const resolved = resolveConfig(config);
+	const googleUltraCredentials =
+		config.providers?.includes("google-ai-ultra") === true
+			? approvedGoogleAiUltraCredentials()
+			: undefined;
+	const resolved = resolveConfig(config, googleUltraCredentials !== undefined);
 	registerSwitchCompaction(ctx, resolved.providers);
 	const flows = new OAuthFlowManager();
 	const deviceFlows = new DeviceFlowManager();
@@ -144,16 +153,31 @@ export function apply(ctx: Context, config: Config): void {
 			case "grok":
 				createGrokProvider(runtime);
 				break;
+			case "kimi":
+			case "glm":
+			case "qwen":
+				createChatSubscriptionProvider(runtime, provider);
+				break;
 			case "copilot":
 				createCopilotProvider(runtime);
 				break;
 			case "antigravity":
 				createAntigravityProvider(runtime);
 				break;
+			case "google-ai-ultra":
+				if (googleUltraCredentials) {
+					createGoogleAiUltraProvider(runtime, googleUltraCredentials);
+				}
+				break;
 		}
 	}
 
 	const { poolTierIds } = createPool(runtime, usage);
+	const applyCooldown = (enabled: boolean): void => {
+		runtime.poolHealth?.setEnabled(enabled);
+		runtime.imagePool.setCooldown(enabled);
+	};
+	applyCooldown(cooldown.get());
 
 	const speed = createSpeedController(runtime, speedState);
 	const modelDefaults = createModelDefaultsController(runtime, poolTierIds);
@@ -188,8 +212,8 @@ export function apply(ctx: Context, config: Config): void {
 					: {}),
 			},
 			resetRedemption,
-			(provider, account) => runtime.poolHealth?.clear(provider, account),
 			(provider) => preferences.providerEnabled(provider),
+			googleUltraCredentials,
 		),
 		speed,
 		{
@@ -208,6 +232,10 @@ export function apply(ctx: Context, config: Config): void {
 				return label === undefined ? { key } : { key, label };
 			}),
 		),
+		{
+			get: cooldown.get,
+			set: (enabled) => cooldown.set(enabled, applyCooldown),
+		},
 	);
 
 	startCatalogRefreshEffect(runtime);

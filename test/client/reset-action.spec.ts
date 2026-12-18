@@ -4,7 +4,10 @@ import { resetActionBlock } from "../../src/client/lib/section/reset-action.js";
 
 function usage(percent: number, id: string | undefined = "credit") {
 	return {
-		windows: [{ kind: "weekly", usedPercent: percent, resetsAt: 2000 }],
+		plan: "plus",
+		windows: [
+			{ kind: "weekly" as const, usedPercent: percent, resetsAt: 2000 },
+		],
 		resetCredits: [{ ...(id ? { id } : {}), expiresAt: 3000 }],
 	};
 }

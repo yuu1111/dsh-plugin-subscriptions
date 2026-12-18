@@ -105,6 +105,10 @@ export class ImageAccountPool {
 		},
 	) {}
 
+	setCooldown(enabled: boolean): void {
+		this.health.setEnabled(enabled);
+	}
+
 	clear(provider: ImageProvider, account: string): void {
 		this.health.clear(provider, account);
 		this.sticky = new WeakMap();

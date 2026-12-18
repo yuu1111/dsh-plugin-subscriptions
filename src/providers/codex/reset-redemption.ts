@@ -1,23 +1,46 @@
 import { randomUUID } from "node:crypto";
-import type { ProviderUsage } from "../../core/usage-types.js";
+import {
+	type ResetConfirmation,
+	type ResetConsumeOutcome,
+	type ResetOffer,
+	resetCreditUnexpired,
+	resetEligibility,
+	selectResetCredit,
+} from "../../core/codex-reset.js";
+import type { ProviderUsage, ResetCredit } from "../../core/usage-types.js";
+import type { WindowKind } from "../../usage/constants.js";
 
-/**
- * リセット利用の確認チケットと期限
- */
-export interface ResetConfirmation {
-	ticket: string;
-	expiresAt: number;
-	creditExpiresAt?: number;
-	weeklyUsedPercent: number;
+function offer(
+	usage: ProviderUsage,
+	credit: ResetCredit | undefined,
+	now: number,
+): ResetOffer {
+	if (usage.resetCreditsError !== undefined) {
+		throw new Error("Reset credits could not be verified.");
+	}
+	const result = resetEligibility(usage, credit, now);
+	if (result === "unknownPlan") {
+		throw new Error(
+			"Reset blocked: account plan is missing or unsupported for manual reset coverage.",
+		);
+	}
+	if (typeof result === "string") {
+		throw new Error(
+			"Reset blocked: fresh weekly or monthly usage must be at least 80%, or a covered 5-hour window must be exhausted with the selected credit expiring within 3 days.",
+		);
+	}
+	return result;
 }
 
-/**
- * リセットクレジットは手動でのみ消費できる
- */
 export class ResetRedemption {
 	private tickets = new Map<
 		string,
-		{ account: string; creditId: string; expiresAt: number }
+		{
+			account: string;
+			creditId: string;
+			expiresAt: number;
+			planGroup: ResetOffer["planGroup"];
+		}
 	>();
 	private busy = new Set<string>();
 	private uncertain = new Set<string>();
@@ -32,74 +55,82 @@ export class ResetRedemption {
 			creditId: string,
 			requestId: string,
 			signal: AbortSignal,
-		) => Promise<void>,
+		) => Promise<ResetConsumeOutcome>,
 		private readonly invalidate: (account: string) => void,
-		private readonly onRedeemed: (account: string, at: number) => void,
+		private readonly onRedeemed: (
+			account: string,
+			at: number,
+			kinds: readonly WindowKind[],
+		) => void,
 	) {}
 
-	private eligible(usage: ProviderUsage): number {
-		const weekly = usage.windows?.find(
-			(w) => w.kind === "weekly" && w.scope === undefined,
-		);
-		if (
-			!weekly ||
-			!Number.isFinite(weekly.usedPercent) ||
-			weekly.usedPercent < 80 ||
-			weekly.resetsAt === undefined ||
-			weekly.resetsAt <= Date.now()
-		) {
+	private assertIdle(account: string): void {
+		if (this.busy.has(account) || this.uncertain.has(account)) {
 			throw new Error(
-				"Reset blocked: fresh weekly usage must be at least 80%.",
+				"Reset blocked: an operation is pending or its outcome is uncertain. Check Codex before retrying.",
 			);
 		}
-		if (usage.resetCreditsError) {
-			throw new Error("Reset credits could not be verified.");
-		}
-		return weekly.usedPercent;
 	}
 
 	async prepare(
 		account: string,
 		signal: AbortSignal,
 	): Promise<ResetConfirmation> {
-		if (this.busy.has(account) || this.uncertain.has(account)) {
-			throw new Error(
-				"Reset blocked: an operation is pending or its outcome is uncertain. Check Codex before retrying.",
-			);
-		}
+		this.assertIdle(account);
 		const usage = await this.read(account, signal);
-		const weeklyUsedPercent = this.eligible(usage);
-		const credit = usage.resetCredits
-			?.filter(
-				(c) => c.id && (c.expiresAt === undefined || c.expiresAt > Date.now()),
-			)
-			.sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity))[0];
-		if (!credit?.id) {
+		const now = Date.now();
+		this.assertIdle(account);
+		const credit = selectResetCredit(usage.resetCredits, now);
+		const checked = offer(usage, credit, now);
+		if (!credit) {
 			throw new Error("No available reset credit.");
 		}
 		for (const [key, value] of this.tickets) {
-			if (value.account === account || value.expiresAt <= Date.now()) {
+			if (value.account === account || value.expiresAt <= now) {
 				this.tickets.delete(key);
 			}
 		}
 		const ticket = randomUUID();
-		const expiresAt = Date.now() + 60_000;
-		this.tickets.set(ticket, { account, creditId: credit.id, expiresAt });
+		const expiresAt = now + 60_000;
+		this.tickets.set(ticket, {
+			account,
+			creditId: credit.id,
+			expiresAt,
+			planGroup: checked.planGroup,
+		});
 		return {
 			ticket,
 			expiresAt,
-			weeklyUsedPercent,
+			...checked,
 			...(credit.expiresAt === undefined
 				? {}
 				: { creditExpiresAt: credit.expiresAt }),
 		};
 	}
 
+	private recordRedemption(account: string, checked: ResetOffer): void {
+		const kinds: WindowKind[] = [];
+		if (checked.weeklyUsedPercent) {
+			kinds.push("weekly");
+		}
+		if (checked.sessionUsedPercent) {
+			kinds.push("5h");
+		}
+		if (checked.monthlyUsedPercent) {
+			kinds.push("monthly");
+		}
+		try {
+			this.onRedeemed(account, Date.now(), kinds);
+		} catch {
+			/* 通知の失敗を、確定済みのリセットの失敗とはみなさない */
+		}
+	}
+
 	async redeem(
 		account: string,
 		ticket: string,
 		signal: AbortSignal,
-	): Promise<void> {
+	): Promise<ResetConsumeOutcome> {
 		const pending = this.tickets.get(ticket);
 		this.tickets.delete(ticket);
 		if (
@@ -109,25 +140,42 @@ export class ResetRedemption {
 		) {
 			throw new Error("Confirmation expired. Start again.");
 		}
-		if (this.busy.has(account) || this.uncertain.has(account)) {
-			throw new Error("Reset blocked: operation pending or uncertain.");
-		}
+		this.assertIdle(account);
 		this.busy.add(account);
 		try {
 			const usage = await this.read(account, signal);
-			this.eligible(usage);
-			if (
-				!usage.resetCredits?.some(
-					(c) =>
-						c.id === pending.creditId &&
-						(c.expiresAt === undefined || c.expiresAt > Date.now()),
-				)
-			) {
-				throw new Error("The selected reset is no longer available.");
+			const now = Date.now();
+			if (pending.expiresAt <= now) {
+				throw new Error("Confirmation expired. Start again.");
 			}
+			if (usage.resetCreditsError !== undefined) {
+				throw new Error("Reset credits could not be verified.");
+			}
+			const credit = usage.resetCredits?.find(
+				(c) => c.id === pending.creditId && resetCreditUnexpired(c, now),
+			);
+			if (!credit) {
+				throw new Error(
+					"The selected reset is no longer available. Start again to reconfirm.",
+				);
+			}
+			const checked = offer(usage, credit, now);
+			if (checked.planGroup !== pending.planGroup) {
+				throw new Error("Reset coverage changed. Start again to reconfirm.");
+			}
+			signal.throwIfAborted();
 			this.uncertain.add(account);
+			let outcome: ResetConsumeOutcome;
 			try {
-				await this.consume(account, pending.creditId, randomUUID(), signal);
+				outcome = await this.consume(
+					account,
+					pending.creditId,
+					randomUUID(),
+					signal,
+				);
+				if (outcome !== "reset" && outcome !== "nothing_to_reset") {
+					throw new Error("Unexpected reset outcome.");
+				}
 			} catch (error) {
 				throw new Error(
 					"Reset outcome could not be confirmed. Do not retry or restart to bypass this block; verify credits and limits in Codex first.",
@@ -135,14 +183,13 @@ export class ResetRedemption {
 				);
 			}
 			this.uncertain.delete(account);
-			try {
-				this.onRedeemed(account, Date.now());
-			} catch {
-				/* 通知の失敗を、確定済みのリセットの失敗とはみなさない */
+			if (outcome === "reset") {
+				this.recordRedemption(account, checked);
 			}
+			return outcome;
 		} finally {
-			this.invalidate(account);
 			this.busy.delete(account);
+			this.invalidate(account);
 		}
 	}
 }

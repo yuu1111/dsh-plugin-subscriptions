@@ -1,6 +1,7 @@
 import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import { useRef, useState } from "react";
-import type { ResetConfirmation } from "../components/section/ResetConfirmDialog.js";
+import type { ResetConsumeOutcome } from "../../core/codex-reset.js";
+import type { AccountResetConfirmation } from "../components/section/ResetConfirmDialog.js";
 import type { SectionTranslate } from "../components/section/translate.js";
 import { messageOf } from "../lib/section/section-helpers.js";
 import { callSubscriptionsAuth } from "../lib/subscriptions-rpc.js";
@@ -14,7 +15,7 @@ import type { useProviderUsage } from "./use-provider-usage.js";
  */
 export function useResetDialog() {
 	const [resetConfirmation, setResetConfirmation] =
-		useState<ResetConfirmation>();
+		useState<AccountResetConfirmation>();
 	const [resetBusy, setResetBusy] = useState(false);
 	const [resetAcknowledged, setResetAcknowledged] = useState(false);
 	const [resetMessage, setResetMessage] = useState("");
@@ -99,8 +100,16 @@ export function createResetActions(options: {
 		setResetBusy(true);
 		setResetConfirmation(undefined);
 		try {
-			await callSubscriptionsAuth(rpc, "consumeReset", { account, ticket });
-			setResetMessage(t("resetUseSuccess"));
+			const { outcome } = await callSubscriptionsAuth<{
+				outcome?: ResetConsumeOutcome;
+			}>(rpc, "consumeReset", { account, ticket });
+			if (outcome === "nothing_to_reset") {
+				setResetMessage(t("resetUseNothingToReset"));
+			} else if (outcome === "reset") {
+				setResetMessage(t("resetUseSuccess"));
+			} else {
+				setResetMessage(t("resetUseUnconfirmed"));
+			}
 		} catch (error) {
 			setResetMessage(messageOf(error));
 		} finally {

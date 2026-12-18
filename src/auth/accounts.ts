@@ -5,7 +5,10 @@ import type {
 	ClaudeSession,
 	CodexSession,
 	CopilotSession,
+	GlmSession,
 	GrokSession,
+	KimiSession,
+	QwenSession,
 	StoredSession,
 } from "./session-types.js";
 
@@ -38,6 +41,12 @@ export function accountOf(
 			return (session as GrokSession).account;
 		case "copilot":
 			return (session as CopilotSession).account;
+		case "kimi":
+			return (session as KimiSession).account;
+		case "glm":
+			return (session as GlmSession).account;
+		case "qwen":
+			return (session as QwenSession).account;
 		case "antigravity":
 			return (session as AntigravitySession).account;
 	}
@@ -59,6 +68,11 @@ export function planOf(
 			return (session as CodexSession).planType;
 		case "claude":
 			return (session as ClaudeSession).subscriptionType;
+		case "glm":
+			return (session as GlmSession).station;
+		case "qwen":
+			return (session as QwenSession).plan;
+		case "kimi":
 		case "grok":
 			return undefined;
 		case "copilot":

@@ -1,12 +1,6 @@
-/**
- * Node 側の OAuth アダプターで決まるサブスクリプションプロバイダーの ID
- */
-export type SubscriptionProvider =
-	| "codex"
-	| "claude"
-	| "grok"
-	| "copilot"
-	| "antigravity";
+import type { ProviderId as SubscriptionProvider } from "../core/provider-id.js";
+
+export type { ProviderId as SubscriptionProvider } from "../core/provider-id.js";
 
 /**
  * `status` エンドポイントが返す、ログイン済みアカウント 1 件の情報
@@ -42,6 +36,7 @@ export type ClientVersionSource = "npm" | "local" | "fallback" | "config";
  */
 export interface StatusResponse {
 	providers: Record<SubscriptionProvider, ProviderStatus>;
+	poolCooldown?: boolean;
 }
 
 /**
@@ -61,6 +56,7 @@ export interface UsageWindow {
 	kind: "session" | "weekly" | "other";
 	scope?: string;
 	usedPercent: number;
+	durationMs?: number;
 	resetsAt?: number;
 }
 

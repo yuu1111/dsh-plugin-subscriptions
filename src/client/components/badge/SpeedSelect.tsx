@@ -29,6 +29,7 @@ export interface SpeedState {
 export interface SpeedSelectState {
 	visible: boolean;
 	model?: string;
+	provider?: string;
 	tier: SpeedTier;
 }
 
@@ -46,7 +47,15 @@ export interface ModelDirectoriesLike {
  */
 export interface SpeedSelectInjected {
 	loadSpeed: () => Promise<SpeedSelectState>;
-	setSpeed: (tier: SpeedTier, displayedModel?: string) => Promise<boolean>;
+	setSpeed: (
+		tier: SpeedTier,
+		displayedModel?: string,
+		displayedProvider?: string,
+	) => Promise<boolean>;
+}
+
+function speedProvider(provider: string): boolean {
+	return provider === "codex" || provider === "claude";
 }
 
 /**
@@ -78,12 +87,14 @@ export function createSpeedLoader(
 			"speed",
 			{
 				sessionId,
-				...(current?.provider === "codex" ? { model: current.model } : {}),
+				...(current !== null && speedProvider(current.provider)
+					? { model: current.model }
+					: {}),
 			},
 		);
 		const visible =
 			current !== null &&
-			current.provider === "codex" &&
+			speedProvider(current.provider) &&
 			state.fastModels.includes(current.model);
 		const latest = (await directory?.load())?.current ?? null;
 		if (
@@ -95,7 +106,9 @@ export function createSpeedLoader(
 		return {
 			visible,
 			tier: state.tier,
-			...(visible && current ? { model: current.model } : {}),
+			...(visible && current
+				? { model: current.model, provider: current.provider }
+				: {}),
 		};
 	};
 }
@@ -113,17 +126,23 @@ export function createSpeedSetter(
 	sessionId: string,
 	models: () => ModelDirectoriesLike | undefined,
 ): SpeedSelectInjected["setSpeed"] {
-	return async (tier, displayedModel) => {
+	return async (tier, displayedModel, displayedProvider) => {
 		try {
 			const directories = models();
 			const current =
 				directories === undefined
 					? null
 					: (await directories.directoryFor(sessionId).load()).current;
-			if (current?.provider !== "codex") {
+			if (current === null || !speedProvider(current.provider)) {
 				return false;
 			}
 			if (displayedModel !== undefined && current.model !== displayedModel) {
+				return false;
+			}
+			if (
+				displayedProvider !== undefined &&
+				current.provider !== displayedProvider
+			) {
 				return false;
 			}
 			await callSubscriptionsAuth(connection.rpc, "setSpeed", {
@@ -146,6 +165,14 @@ function fallbackTranslate(key: SubscriptionsKey): string {
 }
 
 const TIERS: readonly SpeedTier[] = ["standard", "fast"];
+
+export function fastDescriptionKey(
+	provider: string | undefined,
+): SubscriptionsKey {
+	return provider === "claude"
+		? "speedFastDescriptionClaude"
+		: "speedFastDescription";
+}
 
 /**
  * ホストの状態を読み直す間隔
@@ -249,7 +276,7 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 			return;
 		}
 		setBusy(true);
-		void setSpeed(tier, state.model).then(
+		void setSpeed(tier, state.model, state.provider).then(
 			(ok) => {
 				if (!mounted.current) {
 					return;
@@ -278,7 +305,9 @@ export function SpeedSelect({ loadSpeed, setSpeed, t }: SpeedSelectProps) {
 		translate(tier === "fast" ? "speedFast" : "speedStandard");
 	const tierDescription = (tier: SpeedTier): string =>
 		translate(
-			tier === "fast" ? "speedFastDescription" : "speedStandardDescription",
+			tier === "fast"
+				? fastDescriptionKey(state.provider)
+				: "speedStandardDescription",
 		);
 	const triggerLabel = `${translate("speed")} · ${tierName(state.tier)}`;
 

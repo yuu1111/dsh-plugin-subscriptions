@@ -1,6 +1,7 @@
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { CopilotSession } from "../../auth/session-types.js";
 import type { RateLimitWait } from "../../core/rate-limit.js";
+import type { HostPathMapper } from "../../translate/resolved.js";
 import type { AccountTokenManager } from "../base/accounts.js";
 import type { CatalogPersistence } from "../base/catalog-cache.js";
 import type { ModelEntry } from "../base/models.js";
@@ -17,6 +18,7 @@ export interface CopilotAdapterOptions {
 	discovery: boolean;
 	onWarn: (message: string) => void;
 	resolveAttachments: () => AttachmentStore | undefined;
+	resolveHostPathMapper?: () => HostPathMapper | undefined;
 	catalogStore: CatalogPersistence;
 	onCatalogChanged: () => void;
 	accountCatalogStore: (account: string) => CatalogPersistence;

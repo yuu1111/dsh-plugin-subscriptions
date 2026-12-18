@@ -6,6 +6,7 @@ import {
 	USAGE_LOCK_WAIT_MS,
 	USAGE_SAVE_DELAY_MS,
 	USAGE_SHUTDOWN_LOCK_WAITS,
+	type WindowKind,
 } from "../constants.js";
 import { requestCounts, servedModel } from "../tracking/request-counts.js";
 import { emptyCounts, validCounts } from "../windows/token-counts.js";
@@ -57,14 +58,19 @@ export class WindowStore extends StoreClear {
 		}
 	}
 
-	redeem(provider: string, account: string, at: number): void {
+	redeem(
+		provider: string,
+		account: string,
+		at: number,
+		kinds: readonly WindowKind[],
+	): void {
 		if (!isTrackedProvider(provider)) {
 			return;
 		}
 		this.event((tracker) => {
 			if (
 				this.changes(provider, () => {
-					tracker.redeem(provider, account, at);
+					tracker.redeem(provider, account, at, kinds);
 				})
 			) {
 				this.markDirty(provider);

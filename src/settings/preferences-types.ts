@@ -9,6 +9,10 @@ export const PROVIDER_TOOLS = {
 	grok: ["image_generate", "video_generate", "x_search"],
 	copilot: [],
 	antigravity: [],
+	kimi: [],
+	glm: [],
+	qwen: [],
+	"google-ai-ultra": [],
 } as const;
 
 /**

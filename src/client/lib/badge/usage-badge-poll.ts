@@ -48,12 +48,12 @@ function rosterKey(
 function pruneLoggedOutAccounts(
 	roster: BadgeRoster,
 	lastKnown: Map<string, ProviderUsage>,
-	failedAccounts: Set<string>,
+	failedAccounts: Map<string, string>,
 ): void {
 	const live = new Set(
 		roster.map(({ provider, account }) => rosterKey(provider, account)),
 	);
-	for (const key of failedAccounts) {
+	for (const key of failedAccounts.keys()) {
 		if (!live.has(key)) {
 			failedAccounts.delete(key);
 		}
@@ -77,6 +77,7 @@ function fetchRosterUsage(
 	rpc: ConnectionHandle["rpc"],
 	roster: BadgeRoster,
 	cacheOnly: boolean,
+	force = false,
 ): Promise<RosterResult[]> {
 	return Promise.allSettled(
 		roster.map(async ({ provider, account }) => {
@@ -85,6 +86,7 @@ function fetchRosterUsage(
 				: await callSubscriptionsAuth<ProviderUsage>(rpc, "usage", {
 						provider,
 						account: account.key,
+						...(force ? { force: true, badge: true } : {}),
 					});
 			if (!usage) {
 				throw new Error("No cached quota");
@@ -106,7 +108,7 @@ function recordUsageResults(
 	results: readonly RosterResult[],
 	state: {
 		lastKnown: Map<string, ProviderUsage>;
-		failedAccounts: Set<string>;
+		failedAccounts: Map<string, string>;
 		cacheOnly: boolean;
 	},
 ): void {
@@ -119,16 +121,39 @@ function recordUsageResults(
 		const key = rosterKey(provider, account);
 		if (result.status === "fulfilled") {
 			lastKnown.set(key, result.value.usage);
-			failedAccounts.delete(key);
+			reconcileAccountFailure(
+				failedAccounts,
+				key,
+				result.value.usage,
+				cacheOnly,
+			);
 			continue;
 		}
-		if (!cacheOnly) {
-			failedAccounts.add(key);
+		if (cacheOnly) {
+			continue;
 		}
+		const reason: unknown = result.reason;
+		failedAccounts.set(
+			key,
+			reason instanceof Error ? reason.message : String(reason),
+		);
 		const previous = lastKnown.get(key);
 		if (previous) {
 			lastKnown.set(key, { ...previous, stale: true, refreshFailed: true });
 		}
+	}
+}
+
+function reconcileAccountFailure(
+	failures: Map<string, string>,
+	key: string,
+	usage: ProviderUsage,
+	cacheOnly: boolean,
+): void {
+	if (usage.refreshFailed !== true) {
+		failures.delete(key);
+	} else if (!cacheOnly || !failures.has(key)) {
+		failures.set(key, "");
 	}
 }
 
@@ -175,7 +200,7 @@ function buildProviderDisplays(
 	roster: BadgeRoster,
 	providers: StatusResponse["providers"],
 	lastKnown: ReadonlyMap<string, ProviderUsage>,
-	failedAccounts: ReadonlySet<string>,
+	failedAccounts: ReadonlyMap<string, string>,
 ): ProviderUsageDisplay[] {
 	const byProvider = new Map<SubscriptionProvider, ProviderUsageDisplay>();
 	for (const { provider, account } of roster) {
@@ -247,10 +272,11 @@ function markDisplaysStale(
 interface PollContext {
 	rpc: ConnectionHandle["rpc"];
 	cacheOnly: boolean;
+	force?: boolean;
 	revision: number;
 	statusRef: { current: StatusResponse | undefined };
 	lastKnown: Map<string, ProviderUsage>;
-	failedAccounts: Set<string>;
+	failedAccounts: Map<string, string>;
 	recentNames: ReadonlyMap<
 		SubscriptionProvider,
 		{ revision: number; name: string }
@@ -265,7 +291,9 @@ interface PollContext {
  * @param context - 接続、キャッシュ、取得状態、表示の更新先
  * @returns 更新が終わると解決する Promise
  */
-export async function pollUsage(context: PollContext): Promise<void> {
+export async function pollUsage(
+	context: PollContext,
+): Promise<string | undefined> {
 	const { rpc, cacheOnly, statusRef, lastKnown, failedAccounts } = context;
 	const statusResp = cacheOnly
 		? statusRef.current
@@ -286,7 +314,7 @@ export async function pollUsage(context: PollContext): Promise<void> {
 		return;
 	}
 
-	const results = await fetchRosterUsage(rpc, roster, cacheOnly);
+	const results = await fetchRosterUsage(rpc, roster, cacheOnly, context.force);
 	if (!context.isMounted()) {
 		return;
 	}
@@ -305,6 +333,13 @@ export async function pollUsage(context: PollContext): Promise<void> {
 	context.setDisplays(
 		applyRecentNames(rows, context.recentNames, context.revision),
 	);
+	for (const { provider, account } of roster) {
+		const message = failedAccounts.get(rosterKey(provider, account));
+		if (message) {
+			return message;
+		}
+	}
+	return failedAccounts.size > 0 ? "" : undefined;
 }
 
 /**

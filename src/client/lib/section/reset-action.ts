@@ -1,45 +1,39 @@
-/**
- * クライアント側で操作を制限する理由を返す
- *
- * @param usage - 使用状況のウィンドウとリセットクレジット
- * @returns ブロック理由の翻訳キー、実行可能なら undefined
- */
-export function resetActionBlock(usage: {
-	windows?: {
-		kind: string;
-		scope?: string;
-		usedPercent: number;
-		resetsAt?: number;
-	}[];
-	resetCredits?: { id?: string; expiresAt?: number }[];
-	resetCreditsError?: string;
-}): "resetUseGuard" | "resetUseRefresh" | "resetUseRestart" | undefined {
-	const now = Date.now();
-	const weekly = usage.windows?.find(
-		(w) => w.kind === "weekly" && w.scope === undefined,
-	);
-	if (!weekly || !Number.isFinite(weekly.usedPercent)) {
+import {
+	hasValidResetCreditId,
+	resetEligibility,
+	selectResetCredit,
+} from "../../../core/codex-reset.js";
+import type { ProviderUsage } from "../../types.js";
+
+type ResetUsage = Pick<
+	ProviderUsage,
+	| "plan"
+	| "stale"
+	| "staleAt"
+	| "refreshFailed"
+	| "windows"
+	| "resetCredits"
+	| "resetCreditsError"
+>;
+
+export function resetActionBlock(usage: ResetUsage) {
+	if (usage.resetCreditsError !== undefined) {
 		return "resetUseRefresh";
 	}
-	if (weekly.usedPercent < 80) {
+	const now = Date.now();
+	const credit = selectResetCredit(usage.resetCredits, now);
+	const eligibility = resetEligibility(usage, credit, now);
+	if (eligibility === "unknownPlan") {
+		return "resetUseUnknownPlan";
+	}
+	if (eligibility === "stale") {
+		return "resetUseRefresh";
+	}
+	if (eligibility === "guard") {
 		return "resetUseGuard";
 	}
-	if (
-		weekly.resetsAt === undefined ||
-		weekly.resetsAt <= now ||
-		usage.resetCreditsError
-	) {
-		return "resetUseRefresh";
-	}
-	if (!usage.resetCredits?.some((c) => c.id)) {
+	if (!usage.resetCredits?.some(hasValidResetCreditId)) {
 		return "resetUseRestart";
 	}
-	if (
-		!usage.resetCredits.some(
-			(c) => c.id && (c.expiresAt === undefined || c.expiresAt > now),
-		)
-	) {
-		return "resetUseRefresh";
-	}
-	return undefined;
+	return credit ? undefined : "resetUseRefresh";
 }

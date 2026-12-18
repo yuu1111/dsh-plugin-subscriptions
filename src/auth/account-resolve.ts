@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import { isRecord } from "../core/is-record.js";
 import type { ProviderId } from "../core/provider-id.js";
+import type { GoogleAiUltraSession } from "../providers/google-ai-ultra/session.js";
 import { decodeJwtPayload } from "./jwt.js";
 import type {
 	AntigravitySession,
 	ClaudeSession,
 	CodexSession,
 	CopilotSession,
+	GlmSession,
 	GrokSession,
+	KimiSession,
 	ProviderAccounts,
 	StoredSession,
 } from "./session-types.js";
@@ -55,11 +58,25 @@ export function accountKeyOf(
 			return (
 				(session as GrokSession).account ?? tokenHash(session.refreshToken)
 			);
+		case "kimi":
+			return (
+				(session as KimiSession).account ?? tokenHash(session.refreshToken)
+			);
+		case "qwen":
+			return tokenHash(session.refreshToken);
+		case "glm": {
+			const glm = session as GlmSession;
+			return glm.account === undefined
+				? tokenHash(session.refreshToken)
+				: JSON.stringify([glm.station, glm.account]);
+		}
 		case "antigravity":
 			return (
 				(session as AntigravitySession).account ??
 				tokenHash(session.refreshToken)
 			);
+		case "google-ai-ultra":
+			return (session as GoogleAiUltraSession).sub;
 		case "copilot":
 			return (
 				(session as CopilotSession).account ?? tokenHash(session.refreshToken)

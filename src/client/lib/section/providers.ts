@@ -13,6 +13,10 @@ export const PROVIDERS: readonly [
 	{ id: "grok", name: "Grok (X Premium)" },
 	{ id: "copilot", name: "GitHub Copilot" },
 	{ id: "antigravity", name: "Google Antigravity" },
+	{ id: "kimi", name: "Kimi Code" },
+	{ id: "glm", name: "GLM Coding Plan" },
+	{ id: "qwen", name: "Qwen" },
+	{ id: "google-ai-ultra", name: "Google AI Ultra" },
 ];
 
 /**
@@ -42,7 +46,12 @@ export function sortedSubscriptionProviders(
 		return hasAccount(status) ? 0 : 1;
 	};
 	const [head, ...tail] = PROVIDERS;
-	const copy: [typeof head, ...(typeof head)[]] = [head, ...tail];
+	const copy: [typeof head, ...(typeof head)[]] = [
+		head,
+		...tail.filter(
+			({ id }) => id !== "google-ai-ultra" || statuses[id] !== undefined,
+		),
+	];
 	return copy.sort((a, b) => {
 		const order = rank(statuses[a.id]) - rank(statuses[b.id]);
 		return (

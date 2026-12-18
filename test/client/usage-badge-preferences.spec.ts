@@ -75,7 +75,14 @@ void test("display preference defaults safely without a browser and renders bili
 		assert.ok(html.includes(dictionary.sidebarEntry));
 		assert.ok(html.includes(dictionary.sidebarEntryShown));
 		assert.ok(html.includes(dictionary.sidebarEntryHidden));
-		assert.equal((html.match(/<option /g) ?? []).length, 6);
+		assert.ok(html.includes(dictionary.usageBadgeStyle));
+		assert.ok(html.includes(dictionary.usageBadgeStyleCompact));
+		assert.ok(
+			html.includes(
+				`<option value="text" selected="">${dictionary.usageBadgeStyleText}</option>`,
+			),
+		);
+		assert.ok(!html.includes(dictionary.usageBadgeBudget));
 		assert.ok(!html.includes(dictionary.openUsageDashboard));
 		assert.ok(html.includes("<label"));
 	}

@@ -13,6 +13,7 @@ import { useBadgePosition } from "../../hooks/use-badge-position.js";
 import { useComposerStatsRow } from "../../hooks/use-composer-stats-row.js";
 import { useModelSelection } from "../../hooks/use-model-selection.js";
 import { useUsageDisplays } from "../../hooks/use-usage-displays.js";
+import { compactQuotaRows } from "../../lib/badge/compact-quota.js";
 import {
 	collapsedDisplays,
 	compactSegment,
@@ -21,9 +22,14 @@ import {
 	retainSubscriptionSelection,
 } from "../../lib/badge/usage-badge-display.js";
 import type {
+	ModelSelection,
 	SubscriptionUsageBadgeInjected,
 	Translate,
 } from "../../lib/badge/usage-badge-types.js";
+import {
+	budgetTargetLine,
+	usageBadgeStyle,
+} from "../../state/compact-quota-preferences.js";
 import {
 	useQuotaDisplayMode,
 	useUsageBadgeMode,
@@ -41,6 +47,7 @@ import {
 import { AccountMeta } from "./AccountMeta.js";
 import { AccountWindows } from "./AccountWindows.js";
 import { CodexExhaustionNotice } from "./CodexExhaustionNotice.js";
+import { CompactQuotaBars, compactQuotaLabel } from "./CompactQuotaBars.js";
 
 /**
  * トリガーの上端とダイアログの下端の間隔（ホストの統計ダイアログと同じ）
@@ -55,10 +62,14 @@ const PANEL_MARGIN = 12;
 /**
  * スロットの描画側から渡されるプロパティ
  */
+type BadgeViewProps = Partial<SubscriptionUsageBadgeInjected> &
+	Partial<PropsLocale<"settings.subscriptions">> & {
+		header?: boolean;
+		selectedModel?: ModelSelection | undefined;
+	};
+
 export type SubscriptionUsageBadgeProps =
-	PropsRuntime<"conversation.composer.dock"> &
-		Partial<SubscriptionUsageBadgeInjected> &
-		Partial<PropsLocale<"settings.subscriptions">>;
+	PropsRuntime<"conversation.composer.dock"> & BadgeViewProps;
 
 /**
  * コンポーザーのサブスクリプション使用量バッジ
@@ -66,17 +77,25 @@ export type SubscriptionUsageBadgeProps =
 export function SubscriptionUsageBadge({
 	rpc,
 	currentModel,
+	header = false,
+	selectedModel,
 	t,
-}: SubscriptionUsageBadgeProps) {
+}: BadgeViewProps) {
 	const translate: Translate = t ?? fallbackTranslate;
 	const displayMode = useUsageBadgeMode();
 	const quotaMode = useQuotaDisplayMode();
-	useQuotaClock();
-	const { displays, refresh } = useUsageDisplays(rpc, displayMode);
-	const { selection, lastSubscription } = useModelSelection(currentModel);
+	const now = useQuotaClock();
+	const pillStyle = usageBadgeStyle.useValue();
+	const showTarget = budgetTargetLine.useValue() === "on";
+	const { displays, refresh, refreshing, failure } = useUsageDisplays(
+		rpc,
+		displayMode,
+	);
+	const model = useModelSelection(header ? undefined : currentModel);
+	const selection = header ? selectedModel : model.selection;
 	const current = selection?.provider;
 	const badgeSelection = retainSubscriptionSelection(
-		lastSubscription,
+		header ? undefined : model.lastSubscription,
 		selection,
 	);
 	const [open, setOpen] = useState(false);
@@ -110,7 +129,9 @@ export function SubscriptionUsageBadge({
 
 	const statsRow = useComposerStatsRow(seatRef);
 
-	const seat = <span ref={seatRef} style={styles.seat} aria-hidden />;
+	const seat = header ? null : (
+		<span ref={seatRef} style={styles.seat} aria-hidden />
+	);
 	const [collapsed] = collapsedDisplays(displays, badgeSelection?.provider);
 	const visible =
 		displayMode !== "hidden" &&
@@ -134,14 +155,26 @@ export function SubscriptionUsageBadge({
 		quotaMode,
 	);
 	const expanded = expandedDisplays(displays, badgeSelection.provider);
+	const bars =
+		pillStyle === "compact" ? compactQuotaRows(collapsed, now, showTarget) : [];
+	const badgeLabel = bars.length
+		? [
+				collapsed.name,
+				...bars.map((row) => compactQuotaLabel(row, quotaMode, translate)),
+			].join(" · ")
+		: label;
 	const title = translate("usageBadgeTitle");
+	const refreshNote = refreshing
+		? translate("usageBadgeRefreshing")
+		: failure === undefined
+			? undefined
+			: translate("usageBadgeRefreshFailed", {
+					message: failure || translate("usageBadgeRefreshUnavailable"),
+				});
 
 	const toggle = (): void => {
-		const next = !open;
-		setOpen(next);
-		if (next) {
-			void refresh();
-		}
+		setOpen((previous) => !previous);
+		void refresh();
 	};
 
 	const pill = (
@@ -153,8 +186,11 @@ export function SubscriptionUsageBadge({
 				style={{ ...styles.pill, ...(hover || open ? styles.pillActive : {}) }}
 				aria-haspopup="dialog"
 				aria-expanded={open}
-				aria-label={`${title} · ${label}`}
-				title={title}
+				aria-busy={refreshing || undefined}
+				aria-label={[title, badgeLabel, refreshNote]
+					.filter(Boolean)
+					.join(" · ")}
+				title={refreshNote ?? (bars.length ? badgeLabel : title)}
 				onMouseEnter={() => {
 					setHover(true);
 				}}
@@ -164,7 +200,11 @@ export function SubscriptionUsageBadge({
 				onClick={toggle}
 			>
 				<UsageBadgeIcon />
-				<span style={styles.label}>{label}</span>
+				{bars.length ? (
+					<CompactQuotaBars rows={bars} mode={quotaMode} t={translate} />
+				) : (
+					<span style={styles.label}>{label}</span>
+				)}
 			</button>
 			{open &&
 				createPortal(
@@ -182,6 +222,7 @@ export function SubscriptionUsageBadge({
 							</span>
 						</div>
 						<div style={styles.titleRule} aria-hidden />
+						{refreshNote !== undefined && <p role="status">{refreshNote}</p>}
 						{expanded.map((d, index) => (
 							<section
 								key={d.provider}

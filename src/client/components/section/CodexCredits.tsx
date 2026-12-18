@@ -1,3 +1,4 @@
+import { selectResetCredit } from "../../../core/codex-reset.js";
 import { resetActionBlock } from "../../lib/section/reset-action.js";
 import { sectionStyles } from "../../styles/section-styles.js";
 import type { ProviderUsage } from "../../types.js";
@@ -95,9 +96,10 @@ function ResetCreditList(
 	const sortedCredits = [...(usage?.resetCredits ?? [])].sort(
 		(a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity),
 	);
-	const nextReset = sortedCredits.find(
-		(c) => c.expiresAt === undefined || c.expiresAt > Date.now(),
-	);
+	const now = Date.now();
+	const nextReset =
+		selectResetCredit(sortedCredits, now) ??
+		sortedCredits.find((c) => c.expiresAt === undefined || c.expiresAt > now);
 	const resetBlock = usage ? resetActionBlock(usage) : "resetUseRefresh";
 	return (
 		<details className="subscriptions-reset-credits">

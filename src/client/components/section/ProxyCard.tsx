@@ -11,12 +11,14 @@ import type { SectionTranslate } from "./translate.js";
  */
 export function ProxyCard(props: {
 	embedded: boolean;
-	proxy: ProxyConfigView | undefined;
+	proxy: Pick<ProxyConfigView, "enabled" | "url" | "error"> | undefined;
+	canConfigure: boolean;
 	proxyLoadError: string | undefined;
 	t: SectionTranslate;
 	onConfigure: () => void;
 }) {
-	const { embedded, proxy, proxyLoadError, t, onConfigure } = props;
+	const { embedded, proxy, canConfigure, proxyLoadError, t, onConfigure } =
+		props;
 	return (
 		<div
 			className={embedded ? "dsh-subscription-settings-card" : undefined}
@@ -39,6 +41,7 @@ export function ProxyCard(props: {
 				<span style={styles.name}>{t("proxyTitle")}</span>
 				<button
 					type="button"
+					disabled={!canConfigure}
 					style={{ marginLeft: "auto", flexShrink: 0 }}
 					onClick={onConfigure}
 				>

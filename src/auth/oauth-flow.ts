@@ -32,6 +32,7 @@ export interface FlowSpec {
 	callbackPath: string;
 	listen: ListenSpec;
 	timeoutMs?: number;
+	requireCallbackState?: boolean;
 
 	buildAuthorizeUrl(input: AuthorizeInput): string;
 }
@@ -44,6 +45,7 @@ export interface OAuthAttempt {
 	readonly redirectUri: string;
 	readonly pkce: PkcePair;
 	readonly state: string;
+	readonly nonce?: string;
 
 	waitCode(): Promise<string>;
 
@@ -278,9 +280,21 @@ export class OAuthFlowManager {
 				response.end("not found");
 				return;
 			}
+			if (
+				spec.requireCallbackState === true &&
+				url.searchParams.get("state") !== input.state
+			) {
+				response.writeHead(400, { "content-type": "text/plain" });
+				response.end("state mismatch");
+				return;
+			}
 			const errorDescription =
-				url.searchParams.get("error_description") ??
-				url.searchParams.get("error");
+				spec.requireCallbackState === true
+					? url.searchParams.has("error")
+						? "Google authorization declined"
+						: null
+					: (url.searchParams.get("error_description") ??
+						url.searchParams.get("error"));
 			if (errorDescription !== null) {
 				response.writeHead(200, { "content-type": "text/html" });
 				response.end(failurePage(errorDescription));
@@ -339,6 +353,7 @@ export class OAuthFlowManager {
 			redirectUri: input.redirectUri,
 			pkce: input.pkce,
 			state: input.state,
+			nonce: input.nonce,
 			waitCode: () => codePromise,
 			manual(rawInput: string) {
 				if (settled) {
@@ -348,7 +363,10 @@ export class OAuthFlowManager {
 				if (code === undefined || code.length === 0) {
 					throw new Error("no authorization code found in the pasted input");
 				}
-				if (pastedState !== undefined && pastedState !== input.state) {
+				if (
+					(pastedState !== undefined || spec.requireCallbackState === true) &&
+					pastedState !== input.state
+				) {
 					throw new Error(
 						"state mismatch: the pasted URL belongs to a different login attempt",
 					);

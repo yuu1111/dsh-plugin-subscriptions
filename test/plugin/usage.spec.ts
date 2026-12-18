@@ -11,7 +11,6 @@ import type {
 	GrokSession,
 } from "../../src/auth/session-types.js";
 import { OAuthEndpointError } from "../../src/core/oauth-error.js";
-import type { ProviderId } from "../../src/core/provider-id.js";
 import type { ProviderUsage } from "../../src/core/usage-types.js";
 import type { UsageFetchers } from "../../src/usage/tracking/snapshot-hook.js";
 import { createFakeConnection } from "../support/fake-connection.js";
@@ -608,7 +607,6 @@ function unreachableFetcher(): Promise<ProviderUsage> {
 function usageController(
 	fetchers: Required<Pick<UsageFetchers, "codex">>,
 	poolUsage: InstanceType<typeof PoolUsageTracker> | undefined,
-	onUsageForced: (provider: ProviderId, account: string) => void = noop,
 ) {
 	const preferences = new ProviderSettingsStore();
 	return new SubscriptionsAuthController(
@@ -626,7 +624,6 @@ function usageController(
 			(account) => poolUsage?.invalidate("codex", account),
 			noop,
 		),
-		onUsageForced,
 		(provider) => preferences.providerEnabled(provider),
 	);
 }
@@ -681,28 +678,6 @@ void test("usage(): a manual (forced) refresh bypasses a fresh cached snapshot, 
 	assert.equal(calls, 1, "a plain call reuses the fresh cache");
 	await controller.usage("codex", "a1", new AbortController().signal, true);
 	assert.equal(calls, 2, "a forced call re-checks despite the fresh cache");
-});
-
-void test('usage(): a manual (forced) refresh is the "retry now" that clears the account\'s pool cooldowns (issue #139)', async () => {
-	const recovered: string[] = [];
-	const poolUsage = new PoolUsageTracker(
-		() => () => Promise.resolve({ supported: true, windows: [] }),
-	);
-	const controller = usageController(
-		{ codex: unreachableFetcher },
-		poolUsage,
-		(provider, account) => {
-			recovered.push(`${provider}/${account}`);
-		},
-	);
-	await controller.usage("codex", "a1", new AbortController().signal, false);
-	assert.deepEqual(
-		recovered,
-		[],
-		"a background poll must not disturb live cooldowns",
-	);
-	await controller.usage("codex", "a1", new AbortController().signal, true);
-	assert.deepEqual(recovered, ["codex/a1"]);
 });
 
 void test("usage(): pool cache and RPC preserve reset credits and optional errors", async () => {

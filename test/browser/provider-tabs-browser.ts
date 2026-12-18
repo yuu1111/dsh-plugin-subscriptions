@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -12,7 +13,10 @@ interface BuildOptions {
 	input: string;
 	resolve: { alias: Record<string, string> };
 	transform: { define: Record<string, string> };
-	plugins: { name: string; load(id: string): string | null }[];
+	plugins: {
+		name: string;
+		load(id: string): { code: string; moduleType: "js" } | null;
+	}[];
 	output: { format: "iife" };
 	write: false;
 }
@@ -106,6 +110,9 @@ interface Browser {
 declare global {
 	interface Window {
 		releaseStatus: () => void;
+		reopenSettings: () => void;
+		settleStatus: (fail?: boolean) => void;
+		releaseProxy: () => void;
 		preparedReset?: unknown;
 		consumedReset?: { ticket?: string };
 		forcedRefresh?: { provider?: string; account?: string };
@@ -129,7 +136,15 @@ const {
 const result = await build({
 	input: "test/browser/provider-tabs-browser.fixture.tsx",
 	resolve: {
-		alias: { "react-dom/client": `${packagePath("react-dom")}/client.js` },
+		alias: {
+			"react-dom/client": `${packagePath("react-dom")}/client.js`,
+			"@deepseek-ai/dsh-client-ui-primitives/client": resolve(
+				createRequire(import.meta.url).resolve(
+					"@deepseek-ai/dsh-client-ui-primitives/package.json",
+				),
+				"../src/client/index.ts",
+			),
+		},
 	},
 	transform: {
 		define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
@@ -138,7 +153,9 @@ const result = await build({
 		{
 			name: "test-css",
 			load(id) {
-				return id.endsWith(".css") ? "export default {}" : null;
+				return id.endsWith(".css")
+					? { code: "export default {}", moduleType: "js" }
+					: null;
 			},
 		},
 	],
@@ -157,7 +174,11 @@ const browser = await chromium.launch({
 try {
 	const errors: string[] = [];
 
-	async function setup(width = 900, reducedMotion = "reduce") {
+	async function setup(
+		width = 900,
+		reducedMotion = "reduce",
+		embedded = false,
+	) {
 		const page = await browser.newPage({
 			viewport: { width, height: 900 },
 			reducedMotion,
@@ -165,7 +186,7 @@ try {
 		page.setDefaultTimeout(5000);
 		page.on("pageerror", (error) => errors.push(error.message));
 		await page.setContent(
-			'<meta charset="utf-8"><style>body{margin:0;font:14px system-ui;--dsw-alias-label-primary:#111;--dsw-alias-bg-layer-3:#ddd;--dsw-alias-state-business-primary:#2455aa;--dsw-focus-ring-color:#2455aa}</style><div id="root"></div>',
+			`<meta charset="utf-8"><style>body{margin:0;font:14px system-ui;--dsw-alias-label-primary:#111;--dsw-alias-bg-layer-3:#ddd;--dsw-alias-state-business-primary:#2455aa;--dsw-focus-ring-color:#2455aa}</style><div id="root"${embedded ? " data-embedded" : ""}></div>`,
 		);
 		await page.addScriptTag({ content: code });
 		await page.getByRole("tablist").waitFor();
@@ -221,9 +242,87 @@ try {
 		"Alpha",
 		"Zulu",
 		"GitHub Copilot",
+		"GLM Coding Plan",
 		"Google Antigravity",
 		"Grok (X Premium)",
+		"Kimi Code",
+		"Qwen",
 	];
+	const reopenPage = await setup();
+	const configure = reopenPage.getByRole("button", { name: "Configure…" });
+	const visiblePanel = reopenPage.getByRole("tabpanel");
+	const actionsDisabled = () =>
+		visiblePanel.getByRole("button").first().isDisabled();
+	assert.equal(
+		await actionsDisabled(),
+		true,
+		"cold load blocks provider actions",
+	);
+	await reopenPage.evaluate(() => window.releaseStatus());
+	await tab(reopenPage, "Alpha").waitFor();
+	await reopenPage.getByText("claude@example.test", { exact: true }).waitFor();
+	await reopenPage.evaluate(() => window.reopenSettings());
+	await visiblePanel.getByText(/Checking…/).waitFor();
+	assert.equal(
+		await reopenPage
+			.getByText("claude@example.test", { exact: true })
+			.isVisible(),
+		true,
+	);
+	assert.equal(
+		await actionsDisabled(),
+		true,
+		"preview never enables provider actions",
+	);
+	assert.equal(
+		await configure.isDisabled(),
+		true,
+		"proxy preview cannot open the editor",
+	);
+	assert.equal(
+		await reopenPage.getByText(/proxy[.]example[.]test/).isVisible(),
+		true,
+	);
+	await reopenPage.evaluate(() => window.releaseProxy());
+	await reopenPage.waitForFunction(() =>
+		[...document.querySelectorAll("button")].some(
+			(button) => button.textContent === "Configure…" && !button.disabled,
+		),
+	);
+	assert.equal(
+		await actionsDisabled(),
+		true,
+		"proxy success does not unblock provider actions",
+	);
+	await reopenPage.evaluate(() => window.settleStatus(true));
+	await reopenPage
+		.getByText("Settings status unavailable", { exact: true })
+		.filter({ visible: true })
+		.waitFor();
+	assert.equal(
+		await actionsDisabled(),
+		true,
+		"failed reopen keeps provider actions disabled",
+	);
+	assert.equal(
+		await reopenPage.getByText("claude@example.test", { exact: true }).count(),
+		0,
+	);
+	await reopenPage.evaluate(() => window.reopenSettings());
+	await reopenPage.evaluate(() => window.settleStatus());
+	await tab(reopenPage, "Alpha").waitFor();
+	assert.equal(
+		await actionsDisabled(),
+		false,
+		"successful status enables provider actions",
+	);
+	assert.equal(
+		await configure.isDisabled(),
+		true,
+		"provider success does not unblock the proxy editor",
+	);
+	await reopenPage.close();
+
 	const page = await setup();
 	await page.evaluate(() => window.releaseStatus());
 	await tab(page, "Alpha").waitFor();
@@ -341,7 +440,10 @@ try {
 		"Grok (X Premium)",
 		"Zulu",
 		"GitHub Copilot",
+		"GLM Coding Plan",
 		"Google Antigravity",
+		"Kimi Code",
+		"Qwen",
 	]);
 	panel = await selected(page, "Grok (X Premium)");
 	const account = panel.getByText("grok@example.test");
@@ -392,7 +494,7 @@ try {
 	await selected(early, "Grok (X Premium)");
 	await early.close();
 
-	const narrow = await setup(280);
+	const narrow = await setup(280, "reduce", true);
 	await narrow.evaluate(() => window.releaseStatus());
 	await tab(narrow, "Alpha").waitFor();
 	const list = narrow.getByRole("tablist");
@@ -413,7 +515,10 @@ try {
 		await narrow.waitForFunction(
 			([l, r]) => {
 				const buttons = Array.from(document.querySelectorAll("button"));
-				const usable = (name: string) => {
+				const [leftOk, rightOk] = [
+					"Scroll providers left",
+					"Scroll providers right",
+				].map((name) => {
 					const el = buttons.find(
 						(button) => button.getAttribute("aria-label") === name,
 					);
@@ -430,11 +535,8 @@ try {
 						!el.disabled &&
 						el.getAttribute("aria-disabled") !== "true"
 					);
-				};
-				return (
-					usable("Scroll providers left") === l &&
-					usable("Scroll providers right") === r
-				);
+				});
+				return leftOk === l && rightOk === r;
 			},
 			[wantLeft, wantRight],
 		);
@@ -590,20 +692,23 @@ try {
 		1,
 	);
 	await narrow.keyboard.press("End");
-	await fullyVisible("Grok (X Premium)", true);
+	await fullyVisible("Qwen", true);
 	await waitState(true, false);
 	await narrow.keyboard.press("ArrowRight");
 	await fullyVisible("Alpha", true);
 	await narrow.keyboard.press("ArrowLeft");
-	await fullyVisible("Grok (X Premium)", true);
+	await fullyVisible("Qwen", true);
 	await narrow.keyboard.press("Home");
 	await fullyVisible("Alpha", true);
 	await narrow.keyboard.press("ArrowRight");
 	await fullyVisible("Zulu", true);
 	for (const name of [
 		"GitHub Copilot",
+		"GLM Coding Plan",
 		"Google Antigravity",
 		"Grok (X Premium)",
+		"Kimi Code",
+		"Qwen",
 	]) {
 		await narrow.keyboard.press("ArrowRight");
 		await fullyVisible(name, true);
@@ -613,7 +718,7 @@ try {
 	await fullyVisible("Zulu", true);
 	await settingsVisible(narrow);
 
-	await narrow.setViewportSize({ width: 900, height: 900 });
+	await narrow.setViewportSize({ width: 1440, height: 900 });
 	await waitState(false, false);
 	assert.equal(
 		await list.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),

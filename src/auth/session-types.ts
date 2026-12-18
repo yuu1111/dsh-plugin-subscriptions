@@ -1,5 +1,7 @@
 import { isRecord } from "../core/is-record.js";
 import type { ProviderId } from "../core/provider-id.js";
+import { isEcPrivateJwk } from "../providers/google-ai-ultra/dpop.js";
+import type { GoogleAiUltraSession } from "../providers/google-ai-ultra/session.js";
 
 /**
  * 保存済みの ChatGPT/Codex サブスクリプションセッション
@@ -77,12 +79,47 @@ export interface ProviderAccounts<S> {
 /**
  * 永続化する認証ストアの構造
  */
+export interface KimiSession {
+	accessToken: string;
+	refreshToken: string;
+	expiresAt: number;
+	account?: string;
+}
+
+export interface QwenSession {
+	accessToken: string;
+	refreshToken: string;
+	expiresAt: number;
+	account?: string;
+	plan?: string;
+	baseURL?: string;
+	console?: {
+		accessToken: string;
+		refreshToken?: string;
+		expiresAt: number;
+		cliAccessToken?: string;
+		user?: string;
+	};
+}
+
+export interface GlmSession {
+	accessToken: string;
+	refreshToken: string;
+	expiresAt: number;
+	station: "bigmodel" | "zai";
+	account?: string;
+}
+
 export interface SessionMap {
 	codex?: ProviderAccounts<CodexSession>;
 	claude?: ProviderAccounts<ClaudeSession>;
 	grok?: ProviderAccounts<GrokSession>;
 	copilot?: ProviderAccounts<CopilotSession>;
 	antigravity?: ProviderAccounts<AntigravitySession>;
+	"google-ai-ultra"?: ProviderAccounts<GoogleAiUltraSession>;
+	kimi?: ProviderAccounts<KimiSession>;
+	glm?: ProviderAccounts<GlmSession>;
+	qwen?: ProviderAccounts<QwenSession>;
 }
 
 /**
@@ -93,7 +130,11 @@ export type StoredSession =
 	| ClaudeSession
 	| GrokSession
 	| CopilotSession
-	| AntigravitySession;
+	| AntigravitySession
+	| GoogleAiUltraSession
+	| KimiSession
+	| GlmSession
+	| QwenSession;
 
 /**
  * 1 つのプロバイダーが保存するセッションの型
@@ -184,6 +225,19 @@ export function assertSessionShape(
 	) {
 		throw new Error(
 			'subscriptions auth store: entry "antigravity" is missing projectId; log out and complete Antigravity login again',
+		);
+	}
+	if (
+		provider === "google-ai-ultra" &&
+		(typeof entry.clientId !== "string" ||
+			!entry.clientId ||
+			typeof entry.sub !== "string" ||
+			!entry.sub ||
+			typeof entry.scopes !== "string" ||
+			!isEcPrivateJwk(entry.dpopKey))
+	) {
+		throw new Error(
+			"subscriptions auth store: invalid Google AI Ultra grant; sign in again with the approved client",
 		);
 	}
 }

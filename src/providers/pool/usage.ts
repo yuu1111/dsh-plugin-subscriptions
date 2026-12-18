@@ -2,6 +2,7 @@ import { OAuthEndpointError } from "../../core/oauth-error.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { ProviderUsage, UsageWindow } from "../../core/usage-types.js";
 import { windowApplies } from "../../core/window-match.js";
+import { BADGE_FORCE_MIN_INTERVAL_MS } from "../../usage/badge-refresh-policy.js";
 import { isMissingOrInvalidCredential } from "../base/catalog-cache.js";
 import type { ConcretePoolMember } from "./family.js";
 
@@ -35,6 +36,7 @@ const FALLBACK_HORIZON_MS: Record<UsageWindow["kind"], number> = {
 export interface MemberQuota {
 	available: boolean;
 	exhausted?: true;
+	freshEvidence?: true;
 
 	creditFunded?: true;
 	urgency: number;
@@ -72,6 +74,8 @@ type CacheEntry = SnapshotEntry | FailureEntry;
 export class PoolUsageTracker {
 	private readonly entries = new Map<string, CacheEntry>();
 	private readonly inflight = new Map<string, Promise<ProviderUsage>>();
+	private readonly badgeForcedAt = new Map<string, number>();
+	private readonly expiredFetches = new WeakSet<Promise<ProviderUsage>>();
 
 	constructor(
 		private readonly fetcherFor: (
@@ -83,6 +87,7 @@ export class PoolUsageTracker {
 	async quotaFor(
 		member: ConcretePoolMember,
 		normalized: boolean,
+		minFetchedAt?: number,
 	): Promise<MemberQuota> {
 		const key = `${member.provider}/${member.account}`;
 		const fetcher = this.fetcherFor(member.provider, member.account);
@@ -91,14 +96,32 @@ export class PoolUsageTracker {
 		}
 		const entry = this.entries.get(key);
 		if (entry !== undefined) {
-			const cached = this.cachedQuota(member, entry, key, fetcher, normalized);
+			const cached = this.cachedQuota(
+				member,
+				entry,
+				key,
+				fetcher,
+				normalized,
+				minFetchedAt,
+			);
 			if (cached !== undefined) {
 				return cached;
 			}
 		}
 		try {
 			const snapshot = await this.refresh(key, fetcher);
-			return this.score(member, { snapshot, at: Date.now() }, normalized);
+			const stored = this.entries.get(key);
+			const current = stored?.snapshot === snapshot ? stored : undefined;
+			const evidence =
+				current !== undefined &&
+				Number.isFinite(current.at) &&
+				current.at >= (minFetchedAt ?? Number.NEGATIVE_INFINITY);
+			return this.score(
+				member,
+				{ snapshot, at: current?.fetchedAt ?? Date.now() },
+				normalized,
+				evidence,
+			);
 		} catch (error: unknown) {
 			return this.failedQuota(
 				member,
@@ -114,6 +137,7 @@ export class PoolUsageTracker {
 		key: string,
 		fetcher: () => Promise<ProviderUsage>,
 		normalized: boolean,
+		minFetchedAt?: number,
 	): MemberQuota | undefined {
 		const fresh = Date.now() - entry.at < (entry.cooldownMs ?? USAGE_TTL_MS);
 		if (entry.snapshot === undefined) {
@@ -121,11 +145,16 @@ export class PoolUsageTracker {
 				? this.failedQuota(member, entry.error, entry.lastSnapshot)
 				: undefined;
 		}
-		const quota = this.score(member, entry, normalized);
-		if (fresh) {
+		const evidence =
+			fresh &&
+			Number.isFinite(entry.at) &&
+			entry.at >= (minFetchedAt ?? Number.NEGATIVE_INFINITY);
+		const quota = this.score(member, entry, normalized, evidence);
+		if (evidence) {
 			return quota;
 		}
 		if (
+			minFetchedAt === undefined &&
 			!quota.exhausted &&
 			!quota.creditFunded &&
 			entry.at !== Number.NEGATIVE_INFINITY
@@ -159,6 +188,7 @@ export class PoolUsageTracker {
 		provider: ProviderId,
 		account: string,
 		force: boolean,
+		badge: boolean,
 	): Promise<ProviderUsage> {
 		const fetcher = this.fetcherFor(provider, account);
 		if (fetcher === undefined) {
@@ -166,16 +196,26 @@ export class PoolUsageTracker {
 		}
 		const key = `${provider}/${account}`;
 		const entry = this.entries.get(key);
+		const now = Date.now();
+		const lastForcedAt = this.badgeForcedAt.get(key);
+		const bypass =
+			force &&
+			(!badge ||
+				lastForcedAt === undefined ||
+				now - lastForcedAt >= BADGE_FORCE_MIN_INTERVAL_MS);
 		if (
 			entry !== undefined &&
 			Date.now() - entry.at < (entry.cooldownMs ?? USAGE_TTL_MS)
 		) {
-			const cooling = this.coolingSnapshot(entry, force);
+			const cooling = this.coolingSnapshot(entry, bypass);
 			if (cooling !== undefined) {
 				return cooling;
 			}
 		}
 		try {
+			if (badge && bypass && !this.inflight.has(key)) {
+				this.badgeForcedAt.set(key, now);
+			}
 			return await this.refresh(key, fetcher);
 		} catch (error: unknown) {
 			const failed = this.entries.get(key);
@@ -206,8 +246,9 @@ export class PoolUsageTracker {
 		provider: ProviderId,
 		account: string,
 		force: boolean,
+		badge = false,
 	): Promise<ProviderUsage> {
-		const snapshot = await this.snapshotFor(provider, account, force);
+		const snapshot = await this.snapshotFor(provider, account, force, badge);
 		const entry = this.entries.get(`${provider}/${account}`);
 		if (!entry) {
 			return snapshot;
@@ -232,6 +273,10 @@ export class PoolUsageTracker {
 
 	expire(provider: ProviderId, account: string): void {
 		const key = `${provider}/${account}`;
+		const pending = this.inflight.get(key);
+		if (pending !== undefined) {
+			this.expiredFetches.add(pending);
+		}
 		const entry = this.entries.get(key);
 		if (entry?.snapshot !== undefined) {
 			this.entries.set(key, { ...entry, at: Number.NEGATIVE_INFINITY });
@@ -239,7 +284,9 @@ export class PoolUsageTracker {
 	}
 
 	invalidate(provider: ProviderId, account: string): void {
-		this.entries.delete(`${provider}/${account}`);
+		const key = `${provider}/${account}`;
+		this.entries.delete(key);
+		this.badgeForcedAt.delete(key);
 	}
 
 	private refresh(
@@ -258,7 +305,13 @@ export class PoolUsageTracker {
 				.then(
 					(snapshot) => {
 						const fetchedAt = Date.now();
-						this.entries.set(key, { snapshot, at: fetchedAt, fetchedAt });
+						const expired =
+							pending !== undefined && this.expiredFetches.has(pending);
+						this.entries.set(key, {
+							snapshot,
+							at: expired ? Number.NEGATIVE_INFINITY : fetchedAt,
+							fetchedAt,
+						});
 						return snapshot;
 					},
 					(error: unknown) => {
@@ -286,10 +339,15 @@ export class PoolUsageTracker {
 		member: ConcretePoolMember,
 		entry: SnapshotEntry,
 		normalized = false,
+		fresh = false,
 	): MemberQuota {
-		const windows = (entry.snapshot.windows ?? []).filter((window) =>
-			windowApplies(window, member.model, member.provider),
-		);
+		const windows = entry.snapshot.supported
+			? (entry.snapshot.windows ?? []).filter(
+					(window) =>
+						Number.isFinite(window.usedPercent) &&
+						windowApplies(window, member.model, member.provider),
+				)
+			: [];
 		let available = true;
 		let urgency = 0;
 		for (const window of windows) {
@@ -313,6 +371,7 @@ export class PoolUsageTracker {
 			available: available && !creditFunded,
 			urgency: creditFunded ? 0 : urgency,
 			fetchedAt: entry.at,
+			...(fresh && windows.length > 0 ? { freshEvidence: true as const } : {}),
 			...(exhausted ? { exhausted: true as const } : {}),
 			...(creditFunded ? { creditFunded: true as const } : {}),
 		};

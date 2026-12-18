@@ -46,6 +46,10 @@ export function useAccountActions(options: {
 		grok: "",
 		copilot: "",
 		antigravity: "",
+		kimi: "",
+		glm: "",
+		qwen: "",
+		"google-ai-ultra": "",
 	});
 	const [copiedCode, setCopiedCode] = useState<
 		SubscriptionProvider | undefined
@@ -90,6 +94,7 @@ export function useAccountActions(options: {
 		async (
 			provider: SubscriptionProvider,
 			method?: "oauth" | "keychain",
+			input?: string,
 		): Promise<void> => {
 			if (rpc === undefined) {
 				return;
@@ -102,6 +107,7 @@ export function useAccountActions(options: {
 					{
 						provider,
 						...(method === undefined ? {} : { method }),
+						...(input === undefined ? {} : { input }),
 					},
 				);
 				if (
@@ -139,6 +145,31 @@ export function useAccountActions(options: {
 			setStatuses,
 			setDeviceCodes,
 		],
+	);
+
+	const qwenConsoleLogin = useCallback(
+		async (account: string): Promise<void> => {
+			if (rpc === undefined) {
+				return;
+			}
+			setProviderError("qwen", undefined);
+			try {
+				const response = await callSubscriptionsAuth<LoginResponse>(
+					rpc,
+					"qwenConsoleLogin",
+					{ account },
+				);
+				if (!mountedRef.current) {
+					return;
+				}
+				window.open(response.authorizeUrl, "_blank", "noopener");
+				setStatuses((prev) => markProviderBusy(prev, "qwen"));
+				startPolling("qwen");
+			} catch (error) {
+				setProviderError("qwen", messageOf(error));
+			}
+		},
+		[rpc, setProviderError, mountedRef, setStatuses, startPolling],
 	);
 
 	const cancel = useCallback(
@@ -261,6 +292,7 @@ export function useAccountActions(options: {
 		copiedCode,
 		toggleProviderEnabled,
 		login,
+		qwenConsoleLogin,
 		cancel,
 		submitManual,
 		logout,

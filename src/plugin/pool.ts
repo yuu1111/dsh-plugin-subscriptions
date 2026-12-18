@@ -97,6 +97,14 @@ function rawUsageFetcher(
 						AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS),
 					),
 			);
+		case "kimi":
+		case "glm":
+		case "qwen":
+			return whenDefined(
+				runtime.usageFetchers[provider],
+				(fetcher) => () =>
+					fetcher(account, AbortSignal.timeout(POOL_USAGE_TIMEOUT_MS)),
+			);
 		case "copilot":
 			return undefined;
 	}
@@ -183,9 +191,11 @@ async function discoverProviderSource(
 async function discoverAccountSources(runtime: Runtime): Promise<PoolSources> {
 	const sources: PoolSources = {};
 	await Promise.all(
-		[...runtime.adapters].map(([provider, adapter]) =>
-			discoverProviderSource(runtime, provider, adapter, sources),
-		),
+		[...runtime.adapters]
+			.filter(([provider]) => provider !== "google-ai-ultra")
+			.map(([provider, adapter]) =>
+				discoverProviderSource(runtime, provider, adapter, sources),
+			),
 	);
 	return sources;
 }
@@ -208,6 +218,12 @@ function addConfiguredFamilies(
 			continue;
 		}
 		const owner = first.provider;
+		if (owner === "google-ai-ultra") {
+			onWarn(
+				`pool "${id}": Google AI Ultra subscription accounts cannot be pooled`,
+			);
+			continue;
+		}
 		const kept = members.filter((member) => member.provider === owner);
 		if (kept.length < members.length) {
 			onWarn(
@@ -243,27 +259,27 @@ export function createPool(runtime: Runtime, usage: UsageTracking): Pool {
 	};
 	observeUsageFetchers(usageFetchers, trackUsage);
 
+	const rawFetcherFor = (provider: ProviderId, account: string) =>
+		rawUsageFetcher(runtime, provider, account);
+	const fetcherFor = (
+		provider: ProviderId,
+		account: string,
+	): (() => Promise<ProviderUsage>) | undefined => {
+		const fetch = rawFetcherFor(provider, account);
+		if (fetch === undefined || provider === "codex") {
+			return fetch;
+		}
+		return async () => {
+			const snapshot = await fetch();
+			trackUsage(provider, account, snapshot, Date.now());
+			return snapshot;
+		};
+	};
+	runtime.poolUsage = new PoolUsageTracker(fetcherFor);
 	const poolConfig = config.pool;
 	const autoAccounts = poolConfig?.autoAccounts ?? true;
 	if (poolConfig?.enabled !== false && adapters.size >= 1) {
-		const rawFetcherFor = (provider: ProviderId, account: string) =>
-			rawUsageFetcher(runtime, provider, account);
-		const fetcherFor = (
-			provider: ProviderId,
-			account: string,
-		): (() => Promise<ProviderUsage>) | undefined => {
-			const fetch = rawFetcherFor(provider, account);
-			if (fetch === undefined || provider === "codex") {
-				return fetch;
-			}
-			return async () => {
-				const snapshot = await fetch();
-				trackUsage(provider, account, snapshot, Date.now());
-				return snapshot;
-			};
-		};
 		runtime.poolHealth = new PoolHealthRegistry();
-		runtime.poolUsage = new PoolUsageTracker(fetcherFor);
 		const families = async (): Promise<Map<string, PoolDefinition>> => {
 			const pools = new Map<string, PoolDefinition>();
 			if (autoAccounts) {

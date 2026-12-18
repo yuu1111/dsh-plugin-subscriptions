@@ -55,6 +55,7 @@ export function createCopilotProvider(runtime: Runtime): void {
 		onWarn,
 		resolveAttachments,
 		catalogStore: catalogStore("copilot"),
+		resolveHostPathMapper: runtime.resolveHostPathMapper,
 		onCatalogChanged: catalogChanged,
 		accountCatalogStore: (account) => accountCatalogStore("copilot", account),
 		defaultEffortOf: (model: string) => defaultEffortOf("copilot", model),

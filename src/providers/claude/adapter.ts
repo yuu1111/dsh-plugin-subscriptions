@@ -48,6 +48,11 @@ import {
 	CLAUDE_CONTEXT_WINDOW,
 } from "./constants.js";
 import { claudeRateLimitReset } from "./errors.js";
+import {
+	CLAUDE_FAST_MODE_BETA,
+	claudeSupportsFastMode,
+	fastModeCooldown,
+} from "./fast-mode.js";
 import type { ClaudeAdapterOptions } from "./options.js";
 import { CLAUDE_THINKING_BINDING_BETA, claudeRequest } from "./request.js";
 
@@ -63,6 +68,7 @@ const CLAUDE_MODALITIES: readonly ("text" | "image")[] = ["text", "image"];
  */
 export class ClaudeAdapter implements AccountAwareAdapter {
 	private readonly catalogs: AccountCatalogSet;
+	private readonly fastCooldowns = new Map<string, Map<string, number>>();
 
 	constructor(private readonly options: ClaudeAdapterOptions) {
 		this.catalogs = new AccountCatalogSet({
@@ -86,6 +92,43 @@ export class ClaudeAdapter implements AccountAwareAdapter {
 
 	clearAccountCatalog(account?: string): void {
 		this.catalogs.clear(account);
+		this.clearFastCooldown(account);
+	}
+
+	clearFastCooldown(account?: string, model?: string): void {
+		for (const [key, cooldowns] of this.fastCooldowns) {
+			if (account !== undefined && account !== key) {
+				continue;
+			}
+			if (model !== undefined) {
+				cooldowns.delete(model);
+			}
+			if (model === undefined || cooldowns.size === 0) {
+				this.fastCooldowns.delete(key);
+			}
+		}
+	}
+
+	private fastCoolingDown(account: string, model: string): boolean {
+		const until = this.fastCooldowns.get(account)?.get(model);
+		if (until !== undefined && Date.now() < until) {
+			return true;
+		}
+		if (until !== undefined) {
+			this.clearFastCooldown(account, model);
+		}
+		return false;
+	}
+
+	private noteFastRefusal(
+		account: string,
+		model: string,
+		duration: number,
+	): void {
+		const cooldowns =
+			this.fastCooldowns.get(account) ?? new Map<string, number>();
+		cooldowns.set(model, Date.now() + duration);
+		this.fastCooldowns.set(account, cooldowns);
 	}
 
 	private catalogFor(account?: string): Promise<ModelCatalogCache> {
@@ -197,6 +240,45 @@ export class ClaudeAdapter implements AccountAwareAdapter {
 		}
 	}
 
+	async fastCapableModels(account?: string): Promise<string[]> {
+		if (
+			account !== undefined &&
+			!(await this.options.tokens.hasSession(account))
+		) {
+			return [];
+		}
+		const accounts =
+			account === undefined
+				? (await this.options.tokens.list()).map((entry) => entry.key)
+				: [account];
+		if (accounts.length === 0) {
+			return [];
+		}
+		const catalogs = this.options.discovery
+			? await Promise.all(
+					accounts.map(async (key) => {
+						const catalog = await this.catalogFor(key);
+						return (
+							(await catalog.resolve(() =>
+								discoverOrRetryAuth(
+									(force) => this.options.tokens.session(key, force),
+									catalog,
+									() => this.fetchCatalog(key),
+								),
+							)) ?? []
+						);
+					}),
+				)
+			: [this.options.models];
+		return [
+			...new Set(
+				catalogs.flatMap((models) =>
+					models.map(({ id }) => id).filter(claudeSupportsFastMode),
+				),
+			),
+		];
+	}
+
 	async resolveModel(
 		provider: string,
 		model: string,
@@ -247,29 +329,43 @@ export class ClaudeAdapter implements AccountAwareAdapter {
 		);
 		try {
 			let session = await this.options.tokens.session(account);
-			let sent = await this.request(options, session, watchdog.signal);
+			let replayThinking = true;
+			let fast =
+				options.purpose === undefined &&
+				options.sessionId !== undefined &&
+				claudeSupportsFastMode(options.model) &&
+				!this.fastCoolingDown(account, options.model) &&
+				this.options.speedFor?.(options.sessionId, options.model) === true;
+			const send = () =>
+				this.request(options, session, watchdog.signal, replayThinking, fast);
+			let sent = await send();
 			if (sent.response.status === 401) {
+				await sent.response.body?.cancel().catch(() => undefined);
 				session = await this.options.tokens.session(account, true);
-				sent = await this.request(options, session, watchdog.signal);
+				sent = await send();
 			}
-			let failure = sent.response.ok
-				? undefined
-				: await this.failure(sent.response);
-			if (
-				failure !== undefined &&
-				sent.replayedThinking > 0 &&
-				isRefusedThinkingError(failure)
-			) {
-				this.options.onWarn(
-					`claude: replayed thinking was refused; retrying without it (${failure.message.slice(0, 200)})`,
-				);
-				sent = await this.request(options, session, watchdog.signal, false);
-				failure = sent.response.ok
-					? undefined
-					: await this.failure(sent.response);
-			}
-			if (failure !== undefined) {
-				throw failure;
+			while (!sent.response.ok) {
+				const failure = await this.failure(sent.response);
+				const cooldown = fast ? fastModeCooldown(failure) : undefined;
+				if (cooldown !== undefined) {
+					this.noteFastRefusal(account, options.model, cooldown);
+					this.options.onWarn(
+						`claude: fast mode was refused (HTTP ${sent.response.status}); retrying at standard speed`,
+					);
+					fast = false;
+				} else if (
+					replayThinking &&
+					sent.replayedThinking > 0 &&
+					isRefusedThinkingError(failure)
+				) {
+					this.options.onWarn(
+						`claude: replayed thinking was refused; retrying without it (${failure.message.slice(0, 200)})`,
+					);
+					replayThinking = false;
+				} else {
+					throw failure;
+				}
+				sent = await send();
 			}
 			if (sent.response.body === null) {
 				throw new LlmError(
@@ -322,7 +418,8 @@ export class ClaudeAdapter implements AccountAwareAdapter {
 		options: GenerateOptions,
 		session: ClaudeSession,
 		signal: AbortSignal,
-		replayThinking = true,
+		replayThinking: boolean,
+		fast: boolean,
 	): Promise<{
 		response: Response;
 		binding: ThinkingBinding;
@@ -369,22 +466,29 @@ export class ClaudeAdapter implements AccountAwareAdapter {
 		const bound =
 			(built.body.thinking as Record<string, unknown> | undefined)
 				?.block_binding !== undefined;
+		const betas = [CLAUDE_BETA_FLAGS];
+		if (bound) {
+			betas.push(CLAUDE_THINKING_BINDING_BETA);
+		}
+		if (fast) {
+			betas.push(CLAUDE_FAST_MODE_BETA);
+		}
 		const cliVersion = await this.options.resolveCliVersion();
 		const response = await proxiedFetch(CLAUDE_API_URL, {
 			method: "POST",
 			headers: {
 				authorization: `Bearer ${session.accessToken}`,
 				"anthropic-version": "2023-06-01",
-				"anthropic-beta": bound
-					? `${CLAUDE_BETA_FLAGS},${CLAUDE_THINKING_BINDING_BETA}`
-					: CLAUDE_BETA_FLAGS,
+				"anthropic-beta": betas.join(","),
 				"user-agent": claudeCliUserAgent(cliVersion),
 				"x-app": "cli",
 				"anthropic-dangerous-direct-browser-access": "true",
 				accept: "text/event-stream",
 				"content-type": "application/json",
 			},
-			body: JSON.stringify(built.body),
+			body: JSON.stringify(
+				fast ? { ...built.body, speed: "fast" } : built.body,
+			),
 			signal,
 		});
 		return {

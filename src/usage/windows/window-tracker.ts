@@ -1,5 +1,5 @@
 import type { ProviderUsage } from "../../core/usage-types.js";
-import { REDEMPTION_RESET_KINDS } from "../constants.js";
+import type { WindowKind } from "../constants.js";
 import { emptyCounts, validCounts } from "./token-counts.js";
 import { accountKey, scopeField } from "./tracker-base.js";
 import { SeriesLayer } from "./tracker-series.js";
@@ -91,7 +91,12 @@ export class WindowTracker extends SeriesLayer {
 		});
 	}
 
-	redeem(provider: string, account: string, at: number): void {
+	redeem(
+		provider: string,
+		account: string,
+		at: number,
+		kinds: readonly WindowKind[],
+	): void {
 		if (!this.admits(provider, at)) {
 			return;
 		}
@@ -106,7 +111,8 @@ export class WindowTracker extends SeriesLayer {
 				if (
 					open === undefined ||
 					series.absent === true ||
-					!REDEMPTION_RESET_KINDS.includes(series.kind)
+					series.scope !== undefined ||
+					!kinds.includes(series.kind)
 				) {
 					continue;
 				}

@@ -25,6 +25,7 @@ export interface CreditBalance {
 	hasCredits: boolean;
 	unlimited: boolean;
 	balance?: string;
+	unit?: string;
 	overageLimitReached?: boolean;
 }
 

@@ -65,6 +65,10 @@ export const PROVIDER_NAMES: Record<SubscriptionProvider, string> = {
 	grok: "Grok",
 	copilot: "Copilot",
 	antigravity: "Antigravity",
+	kimi: "Kimi Code",
+	glm: "GLM Coding Plan",
+	qwen: "Qwen",
+	"google-ai-ultra": "Google AI Ultra",
 };
 
 /**

@@ -10,6 +10,7 @@ import { withAbortSignal } from "../../core/async.js";
 import type { ProviderId } from "../../core/provider-id.js";
 import type { ConcretePoolMember } from "./family.js";
 import { poolKey } from "./family.js";
+import { accountKey } from "./health.js";
 import type { MemberFailure } from "./member-report.js";
 import { memberLabel } from "./member-report.js";
 import type { StartedMember } from "./member-stream.js";
@@ -145,10 +146,21 @@ export class PoolAdapter extends PoolSelection {
 		let lastFailure: MemberFailure | undefined;
 		let tried = 0;
 		const emptied: ConcretePoolMember[] = [];
+		const rejectedAccounts = new Set<string>();
+		let earliestRetryUntil = Number.POSITIVE_INFINITY;
 		for (const member of candidates) {
 			options.signal?.throwIfAborted();
 			const adapter = this.options.adapters[member.provider];
-			if (adapter === undefined) {
+			const account = accountKey(member.provider, member.account);
+			if (
+				adapter === undefined ||
+				rejectedAccounts.has(account) ||
+				!this.options.health.isMemberAvailable(
+					member.provider,
+					member.account,
+					member.model,
+				)
+			) {
 				continue;
 			}
 			tried += 1;
@@ -156,7 +168,18 @@ export class PoolAdapter extends PoolSelection {
 			try {
 				started = await startMember(adapter, options, member, this.options);
 			} catch (error: unknown) {
-				this.recordFailure(options, member, error);
+				const { accountRejected, retryUntil } = this.recordFailure(
+					options,
+					member,
+					error,
+				);
+				if (accountRejected) {
+					rejectedAccounts.add(account);
+				}
+				earliestRetryUntil = Math.min(
+					earliestRetryUntil,
+					retryUntil ?? Number.POSITIVE_INFINITY,
+				);
 				lastFailure = { member, error };
 				if (error instanceof LlmError && error.code === EMPTY_RESPONSE_CODE) {
 					emptied.push(member);
@@ -167,13 +190,22 @@ export class PoolAdapter extends PoolSelection {
 			yield* relayMember(started);
 			return;
 		}
-		const retryNow = emptied.some((member) =>
-			this.options.health.isMemberAvailable(
-				member.provider,
-				member.account,
-				member.model,
-			),
+		const retryNow = emptied.some(
+			(member) =>
+				!rejectedAccounts.has(accountKey(member.provider, member.account)) &&
+				this.options.health.isMemberAvailable(
+					member.provider,
+					member.account,
+					member.model,
+				),
 		);
-		throw this.exhausted(options.model, members, lastFailure, tried, retryNow);
+		throw this.exhausted(
+			options.model,
+			members,
+			lastFailure,
+			tried,
+			retryNow,
+			earliestRetryUntil,
+		);
 	}
 }

@@ -8,6 +8,7 @@ import type {
 import {
 	EMPTY_RESPONSE_CODE,
 	errorChain,
+	IMAGE_OFFLOAD_REQUIRED_CODE,
 	LlmError,
 } from "@deepseek-ai/dsh-llm";
 import type { CopilotSession } from "../../auth/session-types.js";
@@ -25,7 +26,7 @@ import type { ReasoningReplayItem } from "../../translate/openai/responses.js";
 import { toResponsesInput } from "../../translate/openai/responses.js";
 import { streamResponses } from "../../translate/openai/responses-stream.js";
 import type { TranslatableMessage } from "../../translate/resolved.js";
-import { resolveImages } from "../../translate/resolved.js";
+import { resolveCopilotImages } from "../../translate/resolved.js";
 import { AccountCatalogSet } from "../base/account-catalogs.js";
 import {
 	type AccountAwareAdapter,
@@ -92,6 +93,24 @@ function hasVisionBlocks(messages: readonly TranslatableMessage[]): boolean {
 interface ReasoningReplayEntry {
 	items: ReasoningReplayItem[];
 	at: number;
+}
+
+function reactiveImageOffloadCount(lengths: readonly number[]): number {
+	if (lengths.length <= 1) {
+		return lengths.length;
+	}
+	const target = Math.ceil(lengths.reduce((sum, bytes) => sum + bytes, 0) / 2);
+	let dropped = 0;
+	let count = 0;
+	// 最新画像だけで成功する可能性があるので、一度にすべては外さない。
+	for (const bytes of lengths.slice(0, -1)) {
+		dropped += bytes;
+		count += 1;
+		if (dropped >= target) {
+			break;
+		}
+	}
+	return count;
 }
 
 /**
@@ -466,10 +485,11 @@ export class CopilotAdapter implements AccountAwareAdapter {
 		replayScopeKey: string | undefined,
 		maxOutputTokens?: number,
 	): Promise<Response> {
-		const messages = await resolveImages(
+		const { messages, imageLengths } = await resolveCopilotImages(
 			options.messages,
 			this.options.resolveAttachments(),
 			signal,
+			this.options.resolveHostPathMapper?.(),
 		);
 		const hasVision = hasVisionBlocks(messages);
 		const effectiveOptions =
@@ -490,7 +510,7 @@ export class CopilotAdapter implements AccountAwareAdapter {
 						effectiveOptions,
 						toChatMessages(messages, effectiveOptions.system),
 					);
-		return proxiedFetch(
+		const response = await proxiedFetch(
 			wire === "responses" ? COPILOT_RESPONSES_URL : COPILOT_API_URL,
 			{
 				method: "POST",
@@ -504,5 +524,16 @@ export class CopilotAdapter implements AccountAwareAdapter {
 				signal,
 			},
 		);
+		if (response.status === 413 && imageLengths.length > 0) {
+			const offloadImages = reactiveImageOffloadCount(imageLengths);
+			await response.body?.cancel().catch(() => undefined);
+			throw new LlmError(
+				`copilot API rejected the request as too large (HTTP 413); ` +
+					`offload ${offloadImages} oldest image(s) to retry`,
+				IMAGE_OFFLOAD_REQUIRED_CODE,
+				{ status: 413, offloadImages },
+			);
+		}
+		return response;
 	}
 }

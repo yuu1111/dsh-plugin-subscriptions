@@ -13,6 +13,7 @@ import {
 import type { ProviderId } from "../core/provider-id.js";
 import { PROVIDER_IDS } from "../core/provider-id.js";
 import type { SpeedTier } from "../core/speed-tier.js";
+import { claudeSupportsFastMode } from "../providers/claude/fast-mode.js";
 import { ResetRedemption } from "../providers/codex/reset-redemption.js";
 import { consumeCodexResetCredit } from "../providers/codex/usage.js";
 import {
@@ -53,6 +54,27 @@ async function appendIndependentFastModels(
 	}
 }
 
+async function claudeFastModels(runtime: Runtime): Promise<string[]> {
+	const adapter = runtime.claudeAdapter;
+	if (adapter === undefined || !runtime.preferences.providerEnabled("claude")) {
+		return [];
+	}
+	const models = await adapter.fastCapableModels();
+	const accounts = runtime.preferences.get("claude").accounts;
+	for (const { key } of (await runtime.claudeTokens?.list()) ?? []) {
+		if (
+			accounts &&
+			Object.hasOwn(accounts, key) &&
+			accounts[key]?.independentEntry === true
+		) {
+			for (const id of await adapter.fastCapableModels(key)) {
+				models.push(accountModelId(key, id));
+			}
+		}
+	}
+	return models;
+}
+
 /**
  * Speed 設定の取得と更新を担うコントローラーを作る
  *
@@ -71,25 +93,33 @@ export function createSpeedController(
 			const fastModels =
 				(await runtime.codexAdapter?.fastCapableModels()) ?? [];
 			await appendIndependentFastModels(runtime, fastModels);
+			fastModels.push(...(await claudeFastModels(runtime)));
 			return {
 				tier:
 					model !== undefined && !fastModels.includes(model)
 						? "standard"
 						: selectedSpeed(sessionId, model),
-				fastModels,
+				fastModels: [...new Set(fastModels)],
 			};
 		},
 		async setSpeed(sessionId, tier, model) {
 			if (model === undefined) {
 				speedBySession.set(sessionId, tier);
+				if (tier === "fast") {
+					runtime.claudeAdapter?.clearFastCooldown();
+				}
 				return;
 			}
-			model = parseAccountModelId(model)?.model ?? model;
+			const parsed = parseAccountModelId(model);
+			model = parsed?.model ?? model;
 			await modelSpeeds.set(model, tier);
 			const choices =
 				speedBySessionModel.get(sessionId) ?? new Map<string, SpeedTier>();
 			choices.set(model, tier);
 			speedBySessionModel.set(sessionId, choices);
+			if (tier === "fast" && claudeSupportsFastMode(model)) {
+				runtime.claudeAdapter?.clearFastCooldown(parsed?.account, model);
+			}
 		},
 	};
 }
@@ -259,7 +289,7 @@ export function createResetRedemption(
 			if (!runtime.codexTokens) {
 				throw new BadRequest("Codex unavailable");
 			}
-			await consumeCodexResetCredit(
+			return consumeCodexResetCredit(
 				await runtime.codexTokens.session(account),
 				creditId,
 				requestId,
@@ -267,8 +297,8 @@ export function createResetRedemption(
 			);
 		},
 		(account) => runtime.poolUsage?.invalidate("codex", account),
-		(account, at) => {
-			usageStore.redeem("codex", account, at);
+		(account, at, kinds) => {
+			usageStore.redeem("codex", account, at, kinds);
 		},
 	);
 }

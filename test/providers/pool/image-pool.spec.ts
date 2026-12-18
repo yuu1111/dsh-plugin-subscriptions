@@ -105,6 +105,41 @@ void test("image pool: all accounts exhausted is bounded and later calls respect
 	assert.equal(attempts, 2);
 });
 
+void test("image cooldown toggle clears earlier parks without disabling bounded failover", async () => {
+	const { tokens, pool } = fixture();
+	const attempts: string[] = [];
+	const options = {
+		provider: "codex" as const,
+		tokens,
+		owner: undefined,
+		signal,
+		rateLimitReset: codexRateLimitReset,
+		send: async (session: { accessToken: string }) => {
+			attempts.push(session.accessToken);
+			return quota();
+		},
+	};
+	for (const enabled of [true, false, false, true, true]) {
+		pool.setCooldown(enabled);
+		await assert.rejects(
+			() => pool.request(options),
+			(error: unknown) =>
+				error instanceof LlmError &&
+				(error.failure.providerRetryAfterMs ?? 0) > 3_500_000,
+		);
+	}
+	assert.deepEqual(attempts, [
+		"first",
+		"second",
+		"first",
+		"second",
+		"first",
+		"second",
+		"first",
+		"second",
+	]);
+});
+
 void test("image pool: a 401 refreshes once, then switches if the account remains unauthorized", async () => {
 	const { tokens, refreshes, pool } = fixture();
 	const attempts: string[] = [];

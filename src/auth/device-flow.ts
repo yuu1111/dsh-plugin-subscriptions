@@ -1,5 +1,6 @@
 import { proxiedFetch } from "../core/http.js";
 import { isRecord } from "../core/is-record.js";
+import { requireHttpsAuthorizeUrl } from "./authorize-url.js";
 
 /**
  * デバイスコードの応答にポーリング間隔の指定がない場合の既定値
@@ -31,9 +32,17 @@ const POLL_TRANSPORT_ATTEMPTS = 5;
  */
 export interface DeviceFlowSpec {
 	clientId: string;
-	scope: string;
+	scope?: string;
 	deviceCodeUrl: string;
 	tokenUrl: string;
+	headers?: Readonly<Record<string, string>>;
+	preferCompleteUri?: boolean;
+}
+
+export interface DeviceTokenSet {
+	accessToken: string;
+	refreshToken?: string;
+	expiresIn?: number;
 }
 
 /**
@@ -43,6 +52,7 @@ export interface DeviceAttempt {
 	readonly verificationUrl: string;
 	readonly userCode: string;
 	waitToken(): Promise<string>;
+	waitTokens(): Promise<DeviceTokenSet>;
 	cancel(): void;
 }
 
@@ -53,6 +63,7 @@ interface DeviceCodeWire {
 	device_code?: string;
 	user_code?: string;
 	verification_uri?: string;
+	verification_uri_complete?: string;
 	interval?: number;
 	expires_in?: number;
 }
@@ -62,6 +73,8 @@ interface DeviceCodeWire {
  */
 interface DeviceTokenWire {
 	access_token?: string;
+	refresh_token?: string;
+	expires_in?: number;
 	error?: string;
 	error_description?: string;
 }
@@ -79,6 +92,9 @@ function parseDeviceCode(value: unknown): DeviceCodeWire {
 			: {}),
 		...(typeof value.user_code === "string"
 			? { user_code: value.user_code }
+			: {}),
+		...(typeof value.verification_uri_complete === "string"
+			? { verification_uri_complete: value.verification_uri_complete }
 			: {}),
 		...(typeof value.verification_uri === "string"
 			? { verification_uri: value.verification_uri }
@@ -100,6 +116,12 @@ function parseDeviceToken(value: unknown): DeviceTokenWire {
 	return {
 		...(typeof value.access_token === "string"
 			? { access_token: value.access_token }
+			: {}),
+		...(typeof value.refresh_token === "string"
+			? { refresh_token: value.refresh_token }
+			: {}),
+		...(typeof value.expires_in === "number"
+			? { expires_in: value.expires_in }
 			: {}),
 		...(typeof value.error === "string" ? { error: value.error } : {}),
 		...(typeof value.error_description === "string"
@@ -155,12 +177,13 @@ async function requestDeviceCode(spec: DeviceFlowSpec): Promise<Response> {
 			return await proxiedFetch(spec.deviceCodeUrl, {
 				method: "POST",
 				headers: {
+					...spec.headers,
 					accept: "application/json",
 					"content-type": "application/x-www-form-urlencoded",
 				},
 				body: new URLSearchParams({
 					client_id: spec.clientId,
-					scope: spec.scope,
+					...(spec.scope === undefined ? {} : { scope: spec.scope }),
 				}).toString(),
 			});
 		} catch (error) {
@@ -185,7 +208,7 @@ interface PolledToken {
  */
 type PollStep =
 	| { kind: "continue"; intervalMs: number }
-	| { kind: "settle"; error?: Error; token?: string };
+	| { kind: "settle"; error?: Error; token?: DeviceTokenSet };
 
 /**
  * トークンポーリングループの入力
@@ -197,7 +220,7 @@ interface PollParams {
 	intervalSec: number;
 	expiresInSec: number;
 	signal: AbortSignal;
-	settle: (error?: Error, token?: string) => void;
+	settle: (error?: Error, token?: DeviceTokenSet) => void;
 }
 
 /**
@@ -211,6 +234,7 @@ async function requestToken(params: PollParams): Promise<PolledToken> {
 	const response = await proxiedFetch(spec.tokenUrl, {
 		method: "POST",
 		headers: {
+			...spec.headers,
 			accept: "application/json",
 			"content-type": "application/x-www-form-urlencoded",
 		},
@@ -245,7 +269,18 @@ function interpretPoll(
 		typeof result.access_token === "string" &&
 		result.access_token.length > 0
 	) {
-		return { kind: "settle", token: result.access_token };
+		return {
+			kind: "settle",
+			token: {
+				accessToken: result.access_token,
+				...(result.refresh_token === undefined
+					? {}
+					: { refreshToken: result.refresh_token }),
+				...(result.expires_in === undefined
+					? {}
+					: { expiresIn: result.expires_in }),
+			},
+		};
 	}
 	switch (result.error) {
 		case "authorization_pending":
@@ -360,15 +395,15 @@ export class DeviceFlowManager {
 				: DEFAULT_EXPIRES_IN_SEC;
 
 		const controller = new AbortController();
-		let resolveToken!: (token: string) => void;
+		let resolveToken!: (token: DeviceTokenSet) => void;
 		let rejectToken!: (error: Error) => void;
-		const tokenPromise = new Promise<string>((resolve, reject) => {
+		const tokenPromise = new Promise<DeviceTokenSet>((resolve, reject) => {
 			resolveToken = resolve;
 			rejectToken = reject;
 		});
 		tokenPromise.catch(() => undefined);
 
-		const settle = (error?: Error, token?: string): void => {
+		const settle = (error?: Error, token?: DeviceTokenSet): void => {
 			if (this.attempts.get(provider) !== attempt) {
 				return;
 			}
@@ -392,9 +427,14 @@ export class DeviceFlowManager {
 			});
 
 		const attempt: DeviceAttempt = {
-			verificationUrl: wire.verification_uri,
+			verificationUrl: requireHttpsAuthorizeUrl(
+				spec.preferCompleteUri
+					? (wire.verification_uri_complete ?? wire.verification_uri)
+					: wire.verification_uri,
+			),
 			userCode: wire.user_code,
-			waitToken: () => tokenPromise,
+			waitToken: async () => (await tokenPromise).accessToken,
+			waitTokens: () => tokenPromise,
 			cancel: () => {
 				controller.abort(new Error("login cancelled"));
 				settle(new Error("login cancelled"));

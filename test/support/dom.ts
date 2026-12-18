@@ -16,6 +16,8 @@ export function setupDom(ctx: TestContext) {
 		document: browser.document,
 		Event: browser.Event,
 		StorageEvent: browser.StorageEvent,
+		ResizeObserver: browser.ResizeObserver,
+		HTMLElement: browser.HTMLElement,
 		IS_REACT_ACT_ENVIRONMENT: true,
 	};
 	const restore: Array<() => void> = [];

@@ -1,17 +1,18 @@
 import type { RefObject } from "react";
+import type { ResetConfirmation } from "../../../core/codex-reset.js";
 import { sectionStyles as styles } from "../../styles/section-styles.js";
 import type { SectionTranslate } from "./translate.js";
 
 /**
  * リセット確認ダイアログに表示する、使用前のリセットクレジット情報
  */
-export interface ResetConfirmation {
-	account: string;
-	ticket: string;
-	expiresAt: number;
-	creditExpiresAt?: number;
-	weeklyUsedPercent: number;
-}
+export type AccountResetConfirmation = ResetConfirmation & { account: string };
+
+const RESET_WARNING = {
+	go: "resetUseWarningGo",
+	pro: "resetUseWarningPro",
+	plusBusiness: "resetUseWarning",
+} as const;
 
 /**
  * Codex の使用上限をリセットするクレジットを消費する前の確認ダイアログ
@@ -21,7 +22,7 @@ export interface ResetConfirmation {
  */
 export function ResetConfirmDialog(props: {
 	dialogRef: RefObject<HTMLDialogElement | null>;
-	confirmation: ResetConfirmation | undefined;
+	confirmation: AccountResetConfirmation | undefined;
 	accountLabel: string | undefined;
 	acknowledged: boolean;
 	busy: boolean;
@@ -66,10 +67,20 @@ export function ResetConfirmDialog(props: {
 					<p style={{ ...styles.statusLine, overflowWrap: "anywhere" }}>
 						{accountLabel ?? confirmation.account}
 					</p>
-					<div style={{ ...styles.usageMeta, gap: 12 }}>
-						<span>{t("usageWeekly")}</span>
-						<strong>{Math.round(confirmation.weeklyUsedPercent)}%</strong>
-					</div>
+					{(
+						[
+							["usageWeekly", confirmation.weeklyUsedPercent],
+							["usageSession", confirmation.sessionUsedPercent],
+							["usageMonthly", confirmation.monthlyUsedPercent],
+						] as const
+					).map(([label, percent]) =>
+						percent === undefined ? null : (
+							<div key={label} style={{ ...styles.usageMeta, gap: 12 }}>
+								<span>{t(label)}</span>
+								<strong>{Math.round(percent)}%</strong>
+							</div>
+						),
+					)}
 					<div style={styles.usageMeta}>
 						<span>
 							{confirmation.creditExpiresAt === undefined
@@ -82,7 +93,7 @@ export function ResetConfirmDialog(props: {
 						</span>
 					</div>
 					<p style={{ ...styles.statusLine, margin: "4px 0" }}>
-						{t("resetUseWarning")}
+						{t(RESET_WARNING[confirmation.planGroup])}
 					</p>
 					<label
 						style={{

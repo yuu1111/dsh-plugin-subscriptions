@@ -139,6 +139,11 @@ const CLAUDE_IMAGE_LIMIT = {
 	maxBytes: 3_750_000,
 	softBytes: 1_000_000,
 };
+const COPILOT_IMAGE_LIMIT = {
+	maxEdge: 2000,
+	maxBytes: 3_145_728,
+	softBytes: 1_000_000,
+};
 
 /**
  * Claude のリクエストに埋め込める画像データの上限（base64 エンコード後のバイト数）
@@ -150,15 +155,9 @@ export const CLAUDE_REQUEST_IMAGE_BUDGET = 20 * 1024 * 1024;
  */
 export type HostPathMapper = (hostPath: string) => string | undefined;
 
-/**
- * 解決済みリクエストの画像データを `CLAUDE_REQUEST_IMAGE_BUDGET` に収めるために、引き続きインラインで送信している画像のうち古いものから何件オフロードする必要があるかを求める
- *
- * @param messages - {@link resolveImages} で解決済みのリクエスト
- * @returns オフロードが必要な画像の数
- */
-function requiredImageOffloadCount(
+function retainedImageLengths(
 	messages: readonly ResolvedHistoryMessage[],
-): number {
+): number[] {
 	const lengths: number[] = [];
 	const visit = (blocks: readonly ResolvedHistoryBlock[]): void => {
 		for (const block of blocks) {
@@ -174,6 +173,10 @@ function requiredImageOffloadCount(
 			visit(message.content);
 		}
 	}
+	return lengths;
+}
+
+function requiredImageOffloadCount(lengths: readonly number[]): number {
 	let excess =
 		lengths.reduce((sum, bytes) => sum + bytes, 0) -
 		CLAUDE_REQUEST_IMAGE_BUDGET;
@@ -191,12 +194,10 @@ function requiredImageOffloadCount(
  * @param ref - 画像参照
  * @returns リクエスト用の射影、収まる場合は undefined
  */
-function imageRequestTarget(ref: {
-	width: number;
-	height: number;
-	bytes?: number;
-}): ImageRequestTarget | undefined {
-	const { maxEdge, maxBytes, softBytes } = CLAUDE_IMAGE_LIMIT;
+function imageRequestTarget(
+	ref: { width: number; height: number; bytes?: number },
+	{ maxEdge, maxBytes, softBytes }: typeof CLAUDE_IMAGE_LIMIT,
+): ImageRequestTarget | undefined {
 	const budget = {
 		maxImageBytes: maxBytes,
 		imageTargetBytes: softBytes,
@@ -244,14 +245,17 @@ function offloadedImageAccess(
  * @param attachments - デプロイ先で設定された添付サービス
  *   利用できる場合のみ
  * @param signal - ストレージからの読み取りを中止するためのシグナル
- * @param claude - Claude でのみ画像の縮小とオフロード済み画像のパス変換を行う
+ * @param projection - 送信時のサイズ制約とパス変換
  * @returns 変換処理向けに画像ブロックを解決した、同じメッセージ
  */
 async function resolveMessageImages(
 	messages: readonly ResolvedHistoryMessage[],
 	attachments: AttachmentStore | undefined,
 	signal: AbortSignal,
-	claude?: { mapHostPath: HostPathMapper | undefined },
+	projection?: {
+		limit: typeof CLAUDE_IMAGE_LIMIT;
+		mapHostPath: HostPathMapper | undefined;
+	},
 ): Promise<readonly ResolvedHistoryMessage[]> {
 	const hasImage = (block: ResolvedHistoryBlock): boolean =>
 		(block.type === "image" && !("dataBase64" in block)) ||
@@ -281,7 +285,10 @@ async function resolveMessageImages(
 				code: "UNSUPPORTED",
 			});
 		}
-		const target = claude === undefined ? undefined : imageRequestTarget(ref);
+		const target =
+			projection === undefined
+				? undefined
+				: imageRequestTarget(ref, projection.limit);
 		if (target !== undefined) {
 			try {
 				const version = await attachments.readImageRequest(ref, target, signal);
@@ -328,7 +335,7 @@ async function resolveMessageImages(
 						block.attachment,
 						offloadedImageAccess(
 							attachments,
-							claude?.mapHostPath,
+							projection?.mapHostPath,
 							block.attachment,
 						),
 					),
@@ -512,8 +519,29 @@ export async function resolveClaudeImages(
 	offloadImages: number;
 }> {
 	const resolved = await resolveMessageImages(messages, attachments, signal, {
+		limit: CLAUDE_IMAGE_LIMIT,
 		mapHostPath,
 	});
-	const offloadImages = requiredImageOffloadCount(resolved);
+	const offloadImages = requiredImageOffloadCount(
+		retainedImageLengths(resolved),
+	);
 	return { messages: normalizeMessages(resolved), offloadImages };
+}
+
+export async function resolveCopilotImages(
+	messages: readonly ResolvedHistoryMessage[],
+	attachments: AttachmentStore | undefined,
+	signal: AbortSignal,
+	mapHostPath: HostPathMapper | undefined,
+): Promise<{
+	messages: readonly TranslatableMessage[];
+	imageLengths: readonly number[];
+}> {
+	const resolved = await resolveMessageImages(messages, attachments, signal, {
+		limit: COPILOT_IMAGE_LIMIT,
+		mapHostPath,
+	});
+	// ツール結果の平坦化後では、ホストがオフロードする履歴順と一致しない。
+	const imageLengths = retainedImageLengths(resolved);
+	return { messages: normalizeMessages(resolved), imageLengths };
 }

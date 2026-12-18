@@ -41,14 +41,23 @@ void test("Speed selector resolves a child default for the current model and rec
 		visible: true,
 		tier: "fast",
 		model: "fast-model",
+		provider: "codex",
 	});
 	current = { provider: "codex", model: "plain-model" };
 	assert.deepEqual(await load(), { visible: false, tier: "standard" });
 	current = { provider: "claude", model: "fast-model" };
+	assert.deepEqual(await load(), {
+		visible: true,
+		tier: "fast",
+		model: "fast-model",
+		provider: "claude",
+	});
+	current = { provider: "other", model: "fast-model" };
 	assert.deepEqual(await load(), { visible: false, tier: "standard" });
 	assert.deepEqual(requests, [
 		{ sessionId: "child", model: "fast-model" },
 		{ sessionId: "child", model: "plain-model" },
+		{ sessionId: "child", model: "fast-model" },
 		{ sessionId: "child" },
 	]);
 	assert.deepEqual(
@@ -76,10 +85,12 @@ void test("Speed setter captures the selected Codex model for durable per-model 
 	assert.equal(await set("fast", "first"), false);
 	assert.equal(await set("standard"), true);
 	current = { provider: "claude", model: "first" };
-	assert.equal(await set("fast"), false);
+	assert.equal(await set("fast", "first", "codex"), false);
+	assert.equal(await set("fast", "first", "claude"), true);
 	assert.deepEqual(requests, [
 		{ sessionId: "session", tier: "fast", model: "first" },
 		{ sessionId: "session", tier: "standard", model: "second" },
+		{ sessionId: "session", tier: "fast", model: "first" },
 	]);
 });
 

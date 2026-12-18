@@ -3,6 +3,7 @@ import { ProviderAccountManager } from "../components/accounts/ProviderAccountMa
 import { UsageBadgeDisplaySetting } from "../components/badge/UsageBadgeDisplaySetting.js";
 import { useQuotaClock } from "../components/common/quota-display.js";
 import { AntigravityEnableDialog } from "../components/section/AntigravityEnableDialog.js";
+import { PoolCooldownSetting } from "../components/section/PoolCooldownSetting.js";
 import { ProviderPanel } from "../components/section/ProviderPanel.js";
 import { ProviderTabs } from "../components/section/ProviderTabs.js";
 import { ProxyCard } from "../components/section/ProxyCard.js";
@@ -22,11 +23,16 @@ import {
 	dashboardOpener,
 	fallbackTranslate,
 } from "../lib/section/section-helpers.js";
+import { readUsageCache } from "../lib/usage/usage-cache.js";
 import { useQuotaDisplayMode } from "../state/usage-badge-preferences.js";
 import { providerSettingsCss } from "../styles/provider-settings-styles.js";
 import { sectionStyles as styles } from "../styles/section-styles.js";
 import type { SubscriptionProvider } from "../types.js";
 import type { SubscriptionsSectionProps } from "./section-props.js";
+
+type SettingsRpc = NonNullable<SubscriptionsSectionProps["rpc"]>;
+const connectionKeys = new WeakMap<SettingsRpc, number>();
+let nextConnectionKey = 0;
 
 /**
  * サブスクリプション設定ページのコンポーネント
@@ -35,6 +41,25 @@ import type { SubscriptionsSectionProps } from "./section-props.js";
  * @returns セクションの本体
  */
 export function SubscriptionsSection(props: SubscriptionsSectionProps) {
+	const { rpc } = props;
+	if (rpc === undefined) {
+		return (
+			<p style={styles.intro}>
+				{(props.t ?? fallbackTranslate)("unavailable")}
+			</p>
+		);
+	}
+	let key = connectionKeys.get(rpc);
+	if (key === undefined) {
+		key = ++nextConnectionKey;
+		connectionKeys.set(rpc, key);
+	}
+	return <ConnectedSettings key={key} {...props} rpc={rpc} />;
+}
+
+function ConnectedSettings(
+	props: SubscriptionsSectionProps & { rpc: SettingsRpc },
+) {
 	const quotaMode = useQuotaDisplayMode();
 	const quotaNow = useQuotaClock();
 	const {
@@ -50,7 +75,8 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const reset = useResetDialog();
 	const antigravity = useAntigravityDialog();
 	const proxySettings = useProxySettings(rpc, t);
-	const { proxy, proxyLoadError, openProxyDialog } = proxySettings;
+	const { proxy, proxyPreview, proxyLoadError, openProxyDialog } =
+		proxySettings;
 	const [managedProvider, setManagedProvider] = useState<{
 		id: SubscriptionProvider;
 		name: string;
@@ -58,7 +84,8 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const subscription = useSubscriptionStatus(rpc);
 	const { statuses, selectedProvider, setSelectedProvider, tabRefs } =
 		subscription;
-	const sortedProviders = sortedSubscriptionProviders(statuses);
+	const displayedStatuses = subscription.preview ?? statuses;
+	const sortedProviders = sortedSubscriptionProviders(displayedStatuses);
 	const activeProvider = selectedProvider ?? sortedProviders[0].id;
 	const { usages, usageErrors, usageLoading, loadUsage } = useProviderUsage(
 		rpc,
@@ -75,23 +102,34 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const { toggleProviderEnabled } = actions;
 	const { refresh } = subscription;
 
-	if (rpc === undefined) {
-		return <p style={styles.intro}>{t("unavailable")}</p>;
-	}
+	const displayedUsages =
+		subscription.preview === undefined
+			? usages
+			: Object.fromEntries(
+					sortedProviders.flatMap(({ id }) =>
+						(displayedStatuses[id]?.accounts ?? []).flatMap(({ key }) => {
+							const usageKey = `${id}:${key}`;
+							const cached = readUsageCache(rpc, usageKey);
+							return cached === undefined ? [] : [[usageKey, cached]];
+						}),
+					),
+				);
 
 	const providerPanels = sortedProviders.map(({ id, name }) => (
 		<ProviderPanel
 			key={id}
 			id={id}
 			name={name}
-			status={statuses[id]}
+			status={displayedStatuses[id]}
+			statusReady={subscription.statusReady}
+			showingPreview={subscription.preview !== undefined}
 			activeProvider={activeProvider}
 			tabIdPrefix={tabIdPrefix}
 			errorMessage={subscription.errors[id]}
 			deviceCode={subscription.deviceCodes[id]}
 			copiedCode={actions.copiedCode}
 			manualDraft={actions.manualDrafts[id]}
-			usages={usages}
+			usages={displayedUsages}
 			usageErrors={usageErrors}
 			usageLoading={usageLoading}
 			quotaMode={quotaMode}
@@ -105,8 +143,11 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 				antigravity.setAntigravityAcknowledged(false);
 				antigravity.setAntigravityConfirmOpen(true);
 			}}
-			onLogin={(provider, method) => {
-				void actions.login(provider, method);
+			onQwenConsoleLogin={(account) => {
+				void actions.qwenConsoleLogin(account);
+			}}
+			onLogin={(provider, method, input) => {
+				void actions.login(provider, method, input);
 			}}
 			onManage={setManagedProvider}
 			onDisable={() => {
@@ -140,18 +181,31 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 	const proxyCardNode = (
 		<ProxyCard
 			embedded={embedded}
-			proxy={proxy}
+			proxy={proxy ?? proxyPreview}
+			canConfigure={proxy !== undefined}
 			proxyLoadError={proxyLoadError}
 			t={t}
 			onConfigure={openProxyDialog}
 		/>
 	);
+	const cooldownNode = subscription.statusReady &&
+		subscription.poolCooldown !== undefined && (
+			<PoolCooldownSetting
+				t={t}
+				enabled={subscription.poolCooldown}
+				busy={subscription.cooldownSaving}
+				failed={subscription.cooldownSaveFailed}
+				onChange={(enabled) => {
+					void subscription.savePoolCooldown(enabled);
+				}}
+			/>
+		);
 
 	const providerTabsNode = (
 		<ProviderTabs
 			prefix={tabIdPrefix}
 			sortedProviders={sortedProviders}
-			statuses={statuses}
+			statuses={displayedStatuses}
 			activeProvider={activeProvider}
 			t={t}
 			onSelect={setSelectedProvider}
@@ -192,6 +246,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 								onOpenUsageDashboard={openDashboard}
 							/>
 							{proxyCardNode}
+							{cooldownNode}
 						</aside>
 					</div>
 				</>
@@ -207,6 +262,7 @@ export function SubscriptionsSection(props: SubscriptionsSectionProps) {
 						onOpenUsageDashboard={openDashboard}
 					/>
 					{proxyCardNode}
+					{cooldownNode}
 				</>
 			)}
 			{managedProvider && (

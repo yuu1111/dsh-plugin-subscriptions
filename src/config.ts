@@ -5,6 +5,7 @@ import { DEFAULT_RATE_LIMIT_MAX_WAIT_MS } from "./core/rate-limit.js";
 import type { AntigravityRuntimeConfig } from "./providers/antigravity/config.js";
 import type { ModelEntry } from "./providers/base/models.js";
 import { validateModels } from "./providers/base/models.js";
+import { GOOGLE_AI_ULTRA_FALLBACK } from "./providers/google-ai-ultra/models.js";
 import type { PoolMemberRef } from "./providers/pool/family.js";
 import type { PromptCacheTtl } from "./translate/anthropic/cache.js";
 import { DEFAULT_PROMPT_CACHE_TTL } from "./translate/anthropic/cache.js";
@@ -35,6 +36,10 @@ export interface Config {
 		grok?: ModelEntry[];
 		copilot?: ModelEntry[];
 		antigravity?: ModelEntry[];
+		"google-ai-ultra"?: ModelEntry[];
+		kimi?: ModelEntry[];
+		glm?: ModelEntry[];
+		qwen?: ModelEntry[];
 	};
 	antigravity?: AntigravityRuntimeConfig & {
 		clientId?: string;
@@ -45,6 +50,7 @@ export interface Config {
 		strategy?: "priority" | "quota_aware" | "quota_normalized";
 		switchMargin?: number;
 		autoAccounts?: boolean;
+		cooldown?: boolean;
 		families?: Record<string, PoolMemberRef[]>;
 		tiers?: Record<string, PoolMemberRef[]>;
 	};
@@ -56,6 +62,10 @@ const providerIdSchema = z.union([
 	"grok",
 	"copilot",
 	"antigravity",
+	"google-ai-ultra",
+	"kimi",
+	"glm",
+	"qwen",
 ]);
 const modelEntrySchema: z<ModelEntry> = z.object({
 	id: z.string().required(),
@@ -78,7 +88,16 @@ const poolMemberSchema: z<PoolMemberRef> = z.object({
 export const Config: z<Config> = z.object({
 	providers: z
 		.array(providerIdSchema)
-		.default(["codex", "claude", "grok", "copilot", "antigravity"]),
+		.default([
+			"codex",
+			"claude",
+			"grok",
+			"copilot",
+			"antigravity",
+			"kimi",
+			"glm",
+			"qwen",
+		]),
 	codexClientVersion: z.string(),
 	streamIdleTimeoutMs: z
 		.number()
@@ -96,6 +115,10 @@ export const Config: z<Config> = z.object({
 		grok: z.array(modelEntrySchema),
 		copilot: z.array(modelEntrySchema),
 		antigravity: z.array(modelEntrySchema),
+		"google-ai-ultra": z.array(modelEntrySchema),
+		kimi: z.array(modelEntrySchema),
+		glm: z.array(modelEntrySchema),
+		qwen: z.array(modelEntrySchema),
 	}),
 	antigravity: z.object({
 		clientId: z.string(),
@@ -111,6 +134,7 @@ export const Config: z<Config> = z.object({
 			.default("quota_aware"),
 		switchMargin: z.number().min(1).default(2),
 		autoAccounts: z.boolean().default(true),
+		cooldown: z.boolean().default(true),
 		families: z.dict(z.array(poolMemberSchema)),
 		tiers: z.dict(z.array(poolMemberSchema)),
 	}),
@@ -120,6 +144,7 @@ export const Config: z<Config> = z.object({
  * プロバイダーのモデル一覧に設定で上書きがない場合に使う組み込みカタログ
  */
 const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
+	"google-ai-ultra": GOOGLE_AI_ULTRA_FALLBACK,
 	codex: [
 		{ id: "gpt-5.1-codex", name: "GPT-5.1 Codex" },
 		{ id: "gpt-5.1-codex-mini", name: "GPT-5.1 Codex Mini" },
@@ -160,6 +185,86 @@ const DEFAULT_MODELS: Record<ProviderId, ModelEntry[]> = {
 		{ id: "grok-4", name: "Grok 4" },
 		{ id: "grok-4-fast-reasoning", name: "Grok 4 Fast Reasoning" },
 		{ id: "grok-code-fast-1", name: "Grok Code Fast 1" },
+	],
+	kimi: [
+		{
+			id: "kimi-for-coding",
+			name: "Kimi for Coding (K2.8)",
+			contextWindow: 1_048_576,
+		},
+		{
+			id: "kimi-for-coding-highspeed",
+			name: "Kimi for Coding Highspeed",
+			contextWindow: 262_144,
+		},
+		{ id: "k3", name: "K3", contextWindow: 1_048_576 },
+		{ id: "k3-256k", name: "K3 256K", contextWindow: 262_144 },
+		{ id: "k3.1-pro", name: "K3.1 Pro", contextWindow: 1_048_576 },
+		{
+			id: "k3.1-pro-highspeed",
+			name: "K3.1 Pro Highspeed",
+			contextWindow: 1_048_576,
+		},
+	],
+	glm: [
+		{
+			id: "glm-5.4",
+			name: "GLM-5.4",
+			contextWindow: 1_000_000,
+			maxTokens: 128_000,
+			inputModalities: ["text", "image"],
+		},
+		{
+			id: "glm-5.3",
+			name: "GLM-5.3",
+			contextWindow: 1_000_000,
+			maxTokens: 128_000,
+		},
+		{
+			id: "glm-5.3-flash",
+			name: "GLM-5.3 Flash",
+			contextWindow: 1_000_000,
+			maxTokens: 128_000,
+			inputModalities: ["text", "image"],
+		},
+	],
+	qwen: [
+		{
+			id: "qwen4-max-preview",
+			name: "Qwen4 Max Preview",
+			contextWindow: 1_000_000,
+			maxTokens: 131_072,
+		},
+		{
+			id: "qwen4-max",
+			name: "Qwen4 Max",
+			contextWindow: 1_000_000,
+			maxTokens: 131_072,
+		},
+		{
+			id: "qwen3.8-max",
+			name: "Qwen3.8 Max",
+			contextWindow: 1_000_000,
+			maxTokens: 131_072,
+		},
+		{
+			id: "qwen3.8-flash",
+			name: "Qwen3.8 Flash",
+			contextWindow: 1_000_000,
+			maxTokens: 131_072,
+		},
+		{
+			id: "qwen3.7-plus",
+			name: "Qwen3.7 Plus",
+			contextWindow: 1_000_000,
+			maxTokens: 131_072,
+		},
+		{
+			id: "deepseek-v4-pro",
+			name: "DeepSeek V4 Pro",
+			contextWindow: 1_000_000,
+			maxTokens: 393_216,
+		},
 	],
 	copilot: [
 		{ id: "gpt-4.1", name: "GPT-4.1", inputModalities: ["text", "image"] },
@@ -222,5 +327,9 @@ export function resolveCatalog(
 		grok: resolve("grok"),
 		copilot: resolve("copilot"),
 		antigravity: resolve("antigravity"),
+		"google-ai-ultra": resolve("google-ai-ultra"),
+		kimi: resolve("kimi"),
+		glm: resolve("glm"),
+		qwen: resolve("qwen"),
 	};
 }

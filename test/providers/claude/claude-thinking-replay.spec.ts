@@ -16,9 +16,12 @@ import {
 	MessageId,
 	ToolCallId,
 } from "@deepseek-ai/dsh-llm";
+import type { ClaudeSession } from "../../../src/auth/session-types.js";
 import { accountModelId } from "../../../src/core/account-model-id.js";
 import { defined } from "../../../src/core/defined.js";
 import { isRecord } from "../../../src/core/is-record.js";
+import { ClaudeAdapter } from "../../../src/providers/claude/adapter.js";
+import { CLAUDE_API_URL } from "../../../src/providers/claude/constants.js";
 import { claudeRequest } from "../../../src/providers/claude/request.js";
 import { AccountPreferencesAdapter } from "../../../src/providers/pool/account-preferences.js";
 import { PoolAdapter } from "../../../src/providers/pool/adapter.js";
@@ -36,8 +39,11 @@ import type {
 	ThinkingBinding,
 } from "../../../src/translate/anthropic/types.js";
 import { resolveImages } from "../../../src/translate/resolved.js";
-import { accountHome } from "../../support/accounts.js";
+import { accountHome, fixtureAccounts } from "../../support/accounts.js";
+import { adapterDefaults } from "../../support/adapter.js";
+import { drain } from "../../support/drain.js";
 import { noop } from "../../support/noop.js";
+import { requestBody, requestUrl } from "../../support/request-info.js";
 
 const MODEL = "claude-opus-5-5";
 const ADAPTIVE = { type: "adaptive", display: "summarized" };
@@ -746,6 +752,112 @@ void test("after a refused replay, the response records the reset and older thin
 		"the reset is recorded",
 	);
 	assert.deepEqual(sentThinking((await build(quiet.history)).body), []);
+});
+
+void test("Fast and thinking fallbacks compose in both orders without affecting other accounts or auxiliary calls", async (t) => {
+	const session: ClaudeSession = {
+		accessToken: "at",
+		refreshToken: "rt",
+		expiresAt: Date.now() + 3600000,
+		scopes: "scope",
+	};
+	const adapter = new ClaudeAdapter({
+		...adapterDefaults,
+		models: [{ id: MODEL }],
+		streamIdleTimeoutMs: 1000,
+		tokens: fixtureAccounts("claude", { a: session, b: session, c: session }),
+		discovery: false,
+		resolveCliVersion: async () => "2.1.999",
+		speedFor: () => true,
+	});
+	const replayRefusal = () =>
+		new Response("Invalid `signature` in `thinking` block", { status: 400 });
+	const fastRefusal = () =>
+		new Response(
+			' {"error":{"type":"credits_required","message":"No usage credits"}}',
+			{ status: 402 },
+		);
+	const events = responseEvents({ text: "OK" }).events;
+	const success = () =>
+		new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""));
+	const unrelated = () =>
+		new Response("max_tokens: too large", { status: 400 });
+	const replies = [
+		fastRefusal,
+		replayRefusal,
+		success,
+		success,
+		success,
+		replayRefusal,
+		fastRefusal,
+		success,
+		success,
+		success,
+		unrelated,
+	];
+	const sent: { fast: unknown; beta: boolean; thinking: boolean }[] = [];
+	t.mock.method(
+		globalThis,
+		"fetch",
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			assert.equal(requestUrl(input), CLAUDE_API_URL);
+			const body: unknown = JSON.parse(requestBody(init));
+			assert.ok(isRecord(body));
+			sent.push({
+				fast: body.speed,
+				beta:
+					new Headers(init?.headers)
+						.get("anthropic-beta")
+						?.split(",")
+						.includes("fast-mode-2026-02-01") ?? false,
+				thinking: sentThinking(body).length > 0,
+			});
+			return defined(replies.shift(), "unexpected Claude request")();
+		},
+	);
+	const { history } = await toolLoop(1);
+	const base = {
+		...options(history),
+		sessionId: "session" as NonNullable<GenerateOptions["sessionId"]>,
+	};
+	await drain(adapter.streamAccount(base, "a"));
+	await drain(adapter.streamAccount(base, "a"));
+	await drain(
+		adapter.streamAccount(
+			{
+				...base,
+				model: "claude-opus-5-5-20260901",
+				messages: [user("snapshot")],
+			},
+			"a",
+		),
+	);
+	await drain(adapter.streamAccount(base, "b"));
+	const auxiliary = { ...base, purpose: "compaction" };
+	await drain(adapter.streamAccount(auxiliary as GenerateOptions, "c"));
+	await drain(
+		adapter.streamAccount(
+			{ ...base, model: "claude-sonnet-5-5", messages: [user("plain")] },
+			"c",
+		),
+	);
+	await assert.rejects(
+		() => drain(adapter.streamAccount(base, "c")),
+		/max_tokens: too large/,
+	);
+	assert.deepEqual(sent, [
+		{ fast: "fast", beta: true, thinking: true },
+		{ fast: undefined, beta: false, thinking: true },
+		{ fast: undefined, beta: false, thinking: false },
+		{ fast: undefined, beta: false, thinking: true },
+		{ fast: "fast", beta: true, thinking: false },
+		{ fast: "fast", beta: true, thinking: true },
+		{ fast: "fast", beta: true, thinking: false },
+		{ fast: undefined, beta: false, thinking: false },
+		{ fast: undefined, beta: false, thinking: true },
+		{ fast: undefined, beta: false, thinking: false },
+		{ fast: "fast", beta: true, thinking: true },
+	]);
 });
 
 void test("isRefusedThinkingError recognises signature and prefix refusals only", () => {

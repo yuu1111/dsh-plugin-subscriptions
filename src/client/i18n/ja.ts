@@ -133,6 +133,9 @@ export const ja = {
 	addAccountHint:
 		"ブラウザで認可すると、ブラウザが現在使っているアカウントでサインインします。別のアカウントを追加するには、先にブラウザでアカウントを切り替えてください(または、シークレットウィンドウと下の手動コードを使います)。",
 	login: "ログイン",
+	qwenApiKey: "Qwen API キー",
+	qwenConsoleLogin: "使用量を確認するため Qwen コンソールに接続",
+	glmStation: "GLM のログイン先",
 	cancel: "キャンセル",
 	logout: "ログアウト",
 	logoutAccountConfirm: "{provider} の {account} からログアウトしますか?",
@@ -336,7 +339,8 @@ export const ja = {
 	resetCreditsError: "使用量上限のリセットを利用できません: {message}",
 	resetUseButton: "フルリセットを使う…",
 	resetUseChecking: "確認中…",
-	resetUseGuard: "このリセットは、週間の使用量が 80% 以上になると使えます。",
+	resetUseGuard:
+		"対象の週間または月間の使用量が 80% 以上になると使えます。Plus・Business では、5 時間枠を使い切り、クレジットの有効期限が 3 日以内の場合も使えます。",
 	resetUseRestart:
 		"リセットの詳細がありません。DSH を再起動し、このページを再読み込みしてから、使用量を更新してください。",
 	resetUseRefresh:
@@ -349,6 +353,15 @@ export const ja = {
 	resetUseAcknowledge: "クレジットが 1 つ消費されることを理解しました。",
 	resetUseConfirm: "リセットを 1 回消費する",
 	resetUseSuccess: "リセットを確認しました。使用量を更新しました。",
+	resetUseUnknownPlan: "このプランでリセットできる上限を確認できません。",
+	resetUseWarningPro:
+		"クレジットを 1 つ消費し、週間の上限をリセットします。操作は取り消せません。確認の有効期限は 60 秒です。",
+	resetUseWarningGo:
+		"クレジットを 1 つ消費し、月間の上限をリセットします。操作は取り消せません。確認の有効期限は 60 秒です。",
+	resetUseNothingToReset:
+		"Codex から、リセット対象の上限がないと応答がありました。",
+	resetUseUnconfirmed:
+		"リセット結果を確認できませんでした。再試行する前に Codex で確認してください。",
 	resetCreditExpires: "{date} に期限切れ",
 	resetCreditExpiryUnknown: "有効期限が分かりません",
 	modelDefaultsTitle: "推論レベルの既定値",
@@ -407,7 +420,24 @@ export const ja = {
 	quotaDefaultAccount: "既定のアカウント",
 	quotaAccountsHint: "サインイン済みのアカウントの一覧です。",
 	quotaExpiredWindow: "リセット時刻を過ぎました。更新を待っています",
+	usageBadgeStyle: "使用量バッジの表示形式",
+	usageBadgeStyleText: "テキスト",
+	usageBadgeStyleCompact: "コンパクトバー",
+	usageBadgeBudget: "使用ペースの目安線",
+	usageBadgeBudgetOn: "表示",
+	usageBadgeBudgetOff: "非表示",
+	quotaShortSession: "5時間",
+	quotaShortWeekly: "7日",
+	quotaTargetValue: "目安 {percent}%",
 	usageBadgeTitle: "サブスクリプションの使用量",
+	poolCooldown: "アカウントプールのクールダウン",
+	poolCooldownHint:
+		"失敗したチャット・画像生成のアカウントを、後続のリクエストで一時的に除外します。アカウントが1つで一時的な障害の影響を受けやすい場合はオフにできます。使用量の判定、プロバイダーが指定した再試行間隔、同一リクエスト内での切り替えは引き続き有効です。保存した値は YAML の pool.cooldown より優先されます。",
+	poolCooldownSaveFailed:
+		"クールダウン設定を保存できませんでした。以前の設定が適用されています。",
+	usageBadgeRefreshing: "使用量を更新中…",
+	usageBadgeRefreshFailed: "使用量を更新できませんでした: {message}",
+	usageBadgeRefreshUnavailable: "一時的に使用量を取得できません",
 	usageBadgeDisplay: "ステータスバーのクォータ表示",
 	usageBadgeDisplayRecent: "現在のサブスクリプションのみ",
 	usageBadgeDisplayHidden: "非表示",
@@ -434,9 +464,11 @@ export const ja = {
 	speedStandardDescription: "既定の速度",
 	speedFast: "Fast",
 	speedFastDescription: "1.5 倍の速度で、使用量が増えます",
-	commandFast: "Codex の速度の段階を切り替える(標準 / Fast)",
+	speedFastDescriptionClaude:
+		"応答が速くなりますが、追加使用量のクレジットを消費します",
+	commandFast: "対応する Codex・Claude モデルの速度を切り替える（標準 / Fast）",
 	commandFastUnavailable:
-		"現在のモデルには Fast の段階がありません。/fast は、カタログに Fast の段階が載っている Codex モデルでのみ使えます",
+		"このモデルは Fast モードに対応していません。/fast を使うには、対応する Codex または Claude モデルに切り替えてください。",
 	proxyTitle: "プロキシ",
 	proxyStatusNone:
 		"プラグインのプロキシは無効です。DSH のネットワーク設定を使います。",
