@@ -428,6 +428,14 @@ export const en = {
 	quotaShortWeekly: "7d",
 	quotaTargetValue: "target {percent}%",
 	usageBadgeTitle: "Subscription usage",
+	codexCompactionMethod: "Codex compaction method",
+	codexCompactionStandard: "Standard (text summary)",
+	codexNativeCompaction: "Native compaction",
+	codexNativeCompactionSaving: "Saving…",
+	codexNativeCompactionLoadFailed: "Could not load the compaction setting.",
+	codexNativeCompactionSaveFailed:
+		"Could not save the setting. The previous value is still in effect.",
+	codexNativeCompactionRetry: "Retry",
 	poolCooldown: "Account pool cooldown",
 	poolCooldownHint:
 		"Skip failed chat and image pool members on later requests. Turn this off if a single account is often parked after temporary errors. Quota checks, provider retry delays, and failover within a request still apply. A saved choice overrides pool.cooldown in YAML.",

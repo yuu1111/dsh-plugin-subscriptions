@@ -32,6 +32,9 @@ export class ProviderSettingsStore {
 			if (!raw.providers || !Array.isArray(raw.toolHistory)) {
 				throw new Error("invalid settings document");
 			}
+			if (typeof raw.codexNativeCompaction === "boolean") {
+				this.current.codexNativeCompaction = raw.codexNativeCompaction;
+			}
 			for (const provider of PROVIDER_IDS) {
 				if (Object.hasOwn(raw.providers, provider)) {
 					this.current.providers[provider] = validatePreferences(
@@ -68,6 +71,18 @@ export class ProviderSettingsStore {
 
 	get(provider: ProviderId): ProviderPreferences {
 		return structuredClone(this.current.providers[provider] ?? {});
+	}
+
+	codexNativeCompaction(fallback: boolean): boolean {
+		return this.current.codexNativeCompaction ?? fallback;
+	}
+
+	setCodexNativeCompaction(enabled: boolean): Promise<void> {
+		const run = this.writes.then(() =>
+			this.persist({ ...this.current, codexNativeCompaction: enabled }),
+		);
+		this.writes = run.catch(() => undefined);
+		return run;
 	}
 
 	visible(provider: ProviderId, model: string): boolean {

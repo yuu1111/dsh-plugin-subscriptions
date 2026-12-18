@@ -86,6 +86,12 @@ function ConnectedSettings(
 	const { statuses, selectedProvider, setSelectedProvider, tabRefs } =
 		subscription;
 	const displayedStatuses = subscription.preview ?? statuses;
+	const compactionRpc =
+		subscription.statusReady &&
+		statuses.codex !== undefined &&
+		statuses.codex.enabled !== false
+			? rpc
+			: undefined;
 	const sortedProviders = sortedSubscriptionProviders(displayedStatuses);
 	const activeProvider = selectedProvider ?? sortedProviders[0].id;
 	const { usages, usageErrors, usageLoading, loadUsage } = useProviderUsage(
@@ -251,6 +257,7 @@ function ConnectedSettings(
 						<aside className="dsh-subscriptions-embedded-aside">
 							<UsageBadgeDisplaySetting
 								t={t}
+								compactionRpc={compactionRpc}
 								onOpenUsageDashboard={openDashboard}
 							/>
 							{proxyCardNode}
@@ -268,6 +275,7 @@ function ConnectedSettings(
 					<div style={styles.separator} />
 					<UsageBadgeDisplaySetting
 						t={t}
+						compactionRpc={compactionRpc}
 						onOpenUsageDashboard={openDashboard}
 					/>
 					{proxyCardNode}

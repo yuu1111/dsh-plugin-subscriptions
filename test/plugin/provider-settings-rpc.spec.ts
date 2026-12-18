@@ -10,6 +10,7 @@ import { saveAccountSession } from "../../src/auth/store.js";
 import { defined } from "../../src/core/defined.js";
 import * as plugin from "../../src/index.js";
 import { CodexAdapter } from "../../src/providers/codex/adapter.js";
+import { ProviderSettingsStore } from "../../src/settings/provider-settings.js";
 import { createFakeConnection } from "../support/fake-connection.js";
 import { noop } from "../support/noop.js";
 
@@ -108,6 +109,14 @@ void test("provider settings RPC edits picker visibility without losing the edit
 		});
 		const call = (endpoint: string, payload: unknown) =>
 			connection.handler(endpoint, payload, new AbortController().signal);
+		assert.deepEqual(await call("codexNativeCompaction", {}), {
+			ok: true,
+			value: { enabled: false },
+		});
+		assert.deepEqual(await call("codexNativeCompaction", { enabled: true }), {
+			ok: true,
+			value: { enabled: true },
+		});
 		assert.equal(
 			(
 				await call("setProviderSettings", {
@@ -123,6 +132,26 @@ void test("provider settings RPC edits picker visibility without losing the edit
 		assert.deepEqual(
 			(await adapterOf("codex").listModels("codex")).map((model) => model.id),
 			["m1"],
+		);
+		assert.deepEqual(await call("codexNativeCompaction", {}), {
+			ok: true,
+			value: { enabled: true },
+		});
+		assert.equal(
+			new ProviderSettingsStore().codexNativeCompaction(false),
+			true,
+		);
+		assert.equal(
+			(await call("codexNativeCompaction", { enabled: "no" })).ok,
+			false,
+		);
+		assert.deepEqual(await call("codexNativeCompaction", { enabled: false }), {
+			ok: true,
+			value: { enabled: false },
+		});
+		assert.equal(
+			new ProviderSettingsStore().codexNativeCompaction(true),
+			false,
 		);
 		assert.equal(
 			(await adapterOf("codex").resolveModel("codex", "m2")).id,

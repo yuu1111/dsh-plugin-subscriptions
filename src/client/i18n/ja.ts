@@ -435,6 +435,14 @@ export const ja = {
 	quotaShortWeekly: "7日",
 	quotaTargetValue: "目安 {percent}%",
 	usageBadgeTitle: "サブスクリプションの使用量",
+	codexCompactionMethod: "Codex の圧縮方式",
+	codexCompactionStandard: "標準（テキスト要約）",
+	codexNativeCompaction: "ネイティブ圧縮",
+	codexNativeCompactionSaving: "保存中…",
+	codexNativeCompactionLoadFailed: "圧縮設定を読み込めませんでした。",
+	codexNativeCompactionSaveFailed:
+		"保存できませんでした。以前の設定が適用されています。",
+	codexNativeCompactionRetry: "再試行",
 	poolCooldown: "アカウントプールのクールダウン",
 	poolCooldownHint:
 		"失敗したチャット・画像生成のアカウントを、後続のリクエストで一時的に除外します。アカウントが1つで一時的な障害の影響を受けやすい場合はオフにできます。使用量の判定、プロバイダーが指定した再試行間隔、同一リクエスト内での切り替えは引き続き有効です。保存した値は YAML の pool.cooldown より優先されます。",

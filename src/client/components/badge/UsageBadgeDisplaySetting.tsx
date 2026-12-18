@@ -1,3 +1,4 @@
+import type { ConnectionHandle } from "@deepseek-ai/dsh-api-remotes/client";
 import type { CSSProperties } from "react";
 import { useId, useState } from "react";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
@@ -14,6 +15,7 @@ import {
 	useUsageBadgeMode,
 } from "../../state/usage-badge-preferences.js";
 import { SettingHelp } from "../common/SettingHelp.js";
+import { CodexNativeCompactionSetting } from "./CodexNativeCompactionSetting.js";
 
 type Translate = (
 	key: SubscriptionsKey,
@@ -39,15 +41,14 @@ function SelectChevron() {
 	);
 }
 
-/**
- * 表示設定はブラウザー内にのみ保存し、プロバイダーやアカウントの設定は変更しない
- */
 export function UsageBadgeDisplaySetting({
 	t,
 	onOpenUsageDashboard,
+	compactionRpc,
 }: {
 	t: Translate;
 	onOpenUsageDashboard?: (() => void) | undefined;
+	compactionRpc?: ConnectionHandle["rpc"] | undefined;
 }) {
 	const mode = useUsageBadgeMode();
 	const quotaMode = useQuotaDisplayMode();
@@ -251,6 +252,16 @@ export function UsageBadgeDisplaySetting({
 						</select>
 						<SelectChevron />
 					</div>
+				</div>
+			)}
+			{compactionRpc !== undefined && (
+				<div style={styles.field}>
+					<CodexNativeCompactionSetting
+						rpc={compactionRpc}
+						t={t}
+						chevron={<SelectChevron />}
+						selectStyle={styles.select}
+					/>
 				</div>
 			)}
 			{failed && (

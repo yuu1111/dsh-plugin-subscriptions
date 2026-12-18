@@ -413,7 +413,7 @@ export class CodexAdapter implements AccountAwareAdapter {
 				}
 				return response.body;
 			};
-			if (this.options.nativeCompaction && isBasicCompaction(options)) {
+			if (this.options.nativeCompaction?.() && isBasicCompaction(options)) {
 				yield* streamNativeSummary(body.input, send, watchdog);
 			} else {
 				yield* streamResponses(await send(body.input, false), watchdog.pulse);

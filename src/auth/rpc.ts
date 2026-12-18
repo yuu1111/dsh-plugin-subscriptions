@@ -185,6 +185,16 @@ async function dispatchProviderSettings(
 			await providerSettings.set(provider, readField(payload, "settings"));
 			return ok({ ok: true });
 		}
+		case "codexNativeCompaction": {
+			const enabled = readField(payload, "enabled");
+			if (enabled !== undefined && typeof enabled !== "boolean") {
+				throw new BadRequest("enabled must be a boolean");
+			}
+			if (!providerSettings.codexNativeCompaction) {
+				throw new Unsupported("Codex native compaction is unavailable");
+			}
+			return ok(await providerSettings.codexNativeCompaction(enabled));
+		}
 		case "setProviderEnabled": {
 			const provider = readActiveProvider(payload);
 			const enabled = readField(payload, "enabled");

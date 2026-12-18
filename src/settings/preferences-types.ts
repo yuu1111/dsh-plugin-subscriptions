@@ -77,6 +77,7 @@ interface ToolRevision {
  * 永続化するプロバイダー設定の文書
  */
 export interface Document {
+	codexNativeCompaction?: boolean;
 	providers: Partial<Record<ProviderId, ProviderPreferences>>;
 	toolHistory: ToolRevision[];
 }

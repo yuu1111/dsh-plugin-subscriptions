@@ -70,7 +70,8 @@ export function createCodexProvider(runtime: Runtime): void {
 			? {}
 			: { clientVersion: config.codexClientVersion }),
 		resolveClientVersion: () => codexVersion.resolve(),
-		nativeCompaction: config.codexNativeCompaction === true,
+		nativeCompaction: () =>
+			preferences.codexNativeCompaction(config.codexNativeCompaction === true),
 		models: resolved.catalog.codex,
 		streamIdleTimeoutMs: resolved.streamIdleTimeoutMs,
 		rateLimit: resolved.rateLimit,

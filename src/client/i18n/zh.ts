@@ -409,6 +409,13 @@ export const zh = {
 	quotaShortWeekly: "7 天",
 	quotaTargetValue: "目标 {percent}%",
 	usageBadgeTitle: "订阅用量",
+	codexCompactionMethod: "Codex 压缩方式",
+	codexCompactionStandard: "标准（文本摘要）",
+	codexNativeCompaction: "原生压缩",
+	codexNativeCompactionSaving: "正在保存…",
+	codexNativeCompactionLoadFailed: "无法加载压缩设置。",
+	codexNativeCompactionSaveFailed: "无法保存设置。先前的设置仍然有效。",
+	codexNativeCompactionRetry: "重试",
 	poolCooldown: "账号池冷却",
 	poolCooldownHint:
 		"在后续请求中暂时跳过失败的聊天或图像账号。如果单账号经常因临时故障而被跳过，可以关闭此项。额度检查、上游重试间隔以及单次请求内的故障转移仍会生效。保存的选择优先于 YAML 中的 pool.cooldown。",

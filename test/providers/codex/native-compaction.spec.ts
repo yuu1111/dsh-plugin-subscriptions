@@ -69,7 +69,7 @@ for (const mode of [
 			discovery: false,
 			streamIdleTimeoutMs: 1000,
 			resolveClientVersion: async () => "0.153.4",
-			nativeCompaction: mode !== "disabled",
+			nativeCompaction: () => mode !== "disabled",
 		});
 		const inputs: unknown[][] = [];
 		t.mock.method(

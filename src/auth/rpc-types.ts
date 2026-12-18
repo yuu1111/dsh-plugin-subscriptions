@@ -33,6 +33,7 @@ export const SUBSCRIPTIONS_AUTH_ENDPOINTS = [
 	"providerSettings",
 	"setProviderSettings",
 	"setProviderEnabled",
+	"codexNativeCompaction",
 	"status",
 	"login",
 	"qwenConsoleLogin",
@@ -159,6 +160,7 @@ export interface ModelDefaultsCatalog {
  * providerSettings/setProviderSettings が提供する、プロバイダーとアカウントの設定操作
  */
 export interface ProviderSettingsController {
+	codexNativeCompaction?(enabled?: boolean): Promise<{ enabled: boolean }>;
 	displayName(provider: ProviderId): string | undefined;
 	visibleModels(provider: ProviderId): string[] | undefined;
 	enabled(provider: ProviderId): boolean;

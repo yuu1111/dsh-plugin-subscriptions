@@ -283,6 +283,19 @@ export function createProviderSettingsController(
 	const { preferences, adapters, handles, accountTokens, resolved } = runtime;
 	const { flows, poolTierIds } = deps;
 	return {
+		async codexNativeCompaction(enabled) {
+			if (!adapters.has("codex")) {
+				throw new BadRequest("Codex is not configured");
+			}
+			if (enabled !== undefined) {
+				await preferences.setCodexNativeCompaction(enabled);
+			}
+			return {
+				enabled: preferences.codexNativeCompaction(
+					runtime.config.codexNativeCompaction === true,
+				),
+			};
+		},
 		displayName: (provider) => preferences.get(provider).displayName,
 		visibleModels: (provider) => preferences.get(provider).visibleModels,
 		enabled: (provider) => preferences.providerEnabled(provider),

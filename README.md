@@ -14,9 +14,9 @@ DeepSeek Harness `0.3.0-rc.2` or later.
 
 In Subscriptions settings, a manual reset uses the exact credit shown at confirmation. An exhausted 5-hour window is eligible on covered Plus or Business plans when that credit expires within three days. Weekly or monthly eligibility depends on the plan. If the result is uncertain, verify your credits and limits in Codex before trying again.
 
-## Experimental Codex native compaction
+## Codex native compaction
 
-Set `codexNativeCompaction: true` in the `llm-subscriptions` plugin config to try Codex native compaction when DSH Basic Compaction routes its summary to Codex. The default is `false`.
+In Settings → Subscriptions, find **Codex compaction method** below the usage badge display settings and select **Native compaction**. The change takes effect for the next Basic Compaction summary routed to Codex. The saved choice overrides the `llm-subscriptions` YAML setting `codexNativeCompaction`, which defaults to `false`.
 
 The plugin asks Codex to compress the selected history, then requests a text summary on the same account and model. Only the text is kept in the session so that it remains usable after changing models, accounts, or providers. If the native path does not produce a usable summary, it falls back to the normal text summary. This adds requests during compaction and is not a proven quota saving.
 
