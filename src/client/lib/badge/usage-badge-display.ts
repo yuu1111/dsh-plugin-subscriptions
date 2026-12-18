@@ -1,6 +1,7 @@
 import { antigravityQuotaApplies } from "../../../core/antigravity-model-id.js";
 import { defined } from "../../../core/defined.js";
 import {
+	creditBalanceText,
 	quotaText,
 	quotaUnavailableText,
 } from "../../components/common/quota-display.js";
@@ -223,7 +224,13 @@ export function compactSegment(
 	}
 	const windows = account.windows;
 	if (windows.length === 0) {
-		return `${d.name} · ${quotaUnavailableText(account.usage, account.loadFailed === true, t) ?? t("usageNoVisibleModels")}`;
+		const status = quotaUnavailableText(
+			account.usage,
+			account.loadFailed === true,
+			t,
+			d.provider,
+		);
+		return `${d.name} · ${status ?? creditBalanceText(account.usage?.credits, t) ?? t("usageNoVisibleModels")}`;
 	}
 	if (d.provider === "antigravity") {
 		const matching = windows.filter((w) =>

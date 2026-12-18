@@ -324,6 +324,8 @@ export const en = {
 	usageResets: "resets {date}",
 	usagePlan: "Plan: {plan}",
 	creditsBalance: "Credits: {balance}",
+	balanceCurrency: "Balance: {balance}",
+	qwenQuotaShort: "Console login required",
 	creditsUnlimited: "Credits: unlimited",
 	creditsAvailableUnknown: "Credits available",
 	creditsOverage: "Credit spending limit reached",

@@ -4,6 +4,7 @@
 export interface UsageWindow {
 	kind: "session" | "weekly" | "other";
 	scope?: string;
+	label?: string;
 	usedPercent: number;
 	durationMs?: number;
 	resetsAt?: number;
@@ -19,13 +20,14 @@ export interface ResetCredit {
 }
 
 /**
- * `wham/usage` が返す、購入した Codex クレジットの残高
+ * プロバイダーが報告するクレジットまたは通貨の残高
  */
 export interface CreditBalance {
 	hasCredits: boolean;
 	unlimited: boolean;
 	balance?: string;
 	unit?: string;
+	currency?: string;
 	overageLimitReached?: boolean;
 }
 

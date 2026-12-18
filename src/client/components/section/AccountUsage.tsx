@@ -2,9 +2,9 @@ import { antigravityQuotaScope } from "../../../core/antigravity-model-id.js";
 import {
 	keyedUsageWindows,
 	usageResetText,
-	usageWindowLabel,
 } from "../../lib/section/section-helpers.js";
 import { usageBarColor } from "../../lib/usage/usage-bar.js";
+import { usageWindowLabel } from "../../lib/usage/usage-format.js";
 import { visibleUsageWindows } from "../../lib/usage/usage-window-filter.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { sectionStyles } from "../../styles/section-styles.js";
@@ -134,7 +134,7 @@ export function AccountUsage(props: AccountRowProps) {
 					/>
 				)}
 			</div>
-			{usage && <UsageFreshness usage={usage} t={t} />}
+			{usage && <UsageFreshness usage={usage} provider={providerId} t={t} />}
 			<UsageStatusLines
 				usage={usage}
 				usageError={usageError}
@@ -148,18 +148,23 @@ export function AccountUsage(props: AccountRowProps) {
 				quotaNow={props.quotaNow}
 				t={t}
 			/>
-			{providerId === "codex" && (
+			{(providerId === "codex" ||
+				providerId === "glm" ||
+				providerId === "kimi" ||
+				providerId === "qwen") && (
 				<CodexCredits
 					usage={usage}
 					accountKey={account.key}
 					resetBusy={props.resetBusy}
 					resetAccount={props.resetAccount}
 					resetMessage={props.resetMessage}
-					onPrepareReset={props.onPrepareReset}
+					onPrepareReset={
+						providerId === "codex" ? props.onPrepareReset : undefined
+					}
 					t={t}
 				/>
 			)}
-			{providerId === "codex" && usage?.resetCreditsError !== undefined && (
+			{usage?.resetCreditsError !== undefined && (
 				<p style={sectionStyles.errorLine}>
 					{t("resetCreditsError", { message: usage.resetCreditsError })}
 				</p>

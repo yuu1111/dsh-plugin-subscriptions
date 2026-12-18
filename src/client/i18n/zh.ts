@@ -313,6 +313,8 @@ export const zh = {
 	usageResets: "{date} 重置",
 	usagePlan: "计划：{plan}",
 	creditsBalance: "剩余 credits：{balance}",
+	balanceCurrency: "余额：{balance}",
+	qwenQuotaShort: "需要登录查询额度",
 	creditsUnlimited: "credits：无限制",
 	creditsAvailableUnknown: "仍有可用 credits",
 	creditsOverage: "credits 消费已达上限",

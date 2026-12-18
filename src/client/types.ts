@@ -1,6 +1,8 @@
 import type { ProviderId as SubscriptionProvider } from "../core/provider-id.js";
+import type { ProviderUsage as ReportedUsage } from "../core/usage-types.js";
 
 export type { ProviderId as SubscriptionProvider } from "../core/provider-id.js";
+export type { CreditBalance, UsageWindow } from "../core/usage-types.js";
 
 /**
  * `status` エンドポイントが返す、ログイン済みアカウント 1 件の情報
@@ -40,43 +42,10 @@ export interface StatusResponse {
 }
 
 /**
- * 購入済みの Codex クレジットの残高
- */
-export interface CreditBalance {
-	hasCredits: boolean;
-	unlimited: boolean;
-	balance?: string;
-	overageLimitReached?: boolean;
-}
-
-/**
- * `usage` エンドポイントが返すレート制限ウィンドウ 1 件の情報
- */
-export interface UsageWindow {
-	kind: "session" | "weekly" | "other";
-	scope?: string;
-	usedPercent: number;
-	durationMs?: number;
-	resetsAt?: number;
-}
-
-/**
  * `usage` エンドポイントの応答値
  */
-export interface ProviderUsage {
+export interface ProviderUsage extends ReportedUsage {
 	receivedAt?: number;
-	fetchedAt?: number;
-	staleAt?: number;
-	stale?: boolean;
-	refreshFailed?: boolean;
-	retryAt?: number;
-
-	supported: boolean;
-	windows?: UsageWindow[];
-	plan?: string;
-	credits?: CreditBalance;
-	resetCredits?: { id?: string; grantedAt?: number; expiresAt?: number }[];
-	resetCreditsError?: string;
 }
 
 /**

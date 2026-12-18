@@ -331,6 +331,8 @@ export const ja = {
 	usageResets: "{date} にリセット",
 	usagePlan: "プラン: {plan}",
 	creditsBalance: "クレジット: {balance}",
+	balanceCurrency: "残高: {balance}",
+	qwenQuotaShort: "残量を確認するにはコンソールへのログインが必要です",
 	creditsUnlimited: "クレジット: 無制限",
 	creditsAvailableUnknown: "クレジットあり",
 	creditsOverage: "クレジットの支出上限に達しました",

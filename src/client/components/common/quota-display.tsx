@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { defined } from "../../../core/defined.js";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
-import type { CreditBalance, ProviderUsage } from "../../types.js";
+import type {
+	CreditBalance,
+	ProviderUsage,
+	SubscriptionProvider,
+} from "../../types.js";
 
 type Translate = (
 	key: SubscriptionsKey,
@@ -63,9 +67,17 @@ export function creditBalanceText(
 	}
 	if (credits.balance !== undefined) {
 		const amount = Number(credits.balance);
-		return Number.isFinite(amount) && amount > 0
-			? t("creditsBalance", { balance: formatCreditBalance(amount) })
-			: undefined;
+		if (!Number.isFinite(amount) || amount <= 0) {
+			return undefined;
+		}
+		const balance = formatCreditBalance(amount);
+		return credits.unit === "currency"
+			? t("balanceCurrency", {
+					balance: [credits.currency?.trim(), balance]
+						.filter(Boolean)
+						.join(" "),
+				})
+			: t("creditsBalance", { balance });
 	}
 	return credits.hasCredits ? t("creditsAvailableUnknown") : undefined;
 }
@@ -117,11 +129,15 @@ export function quotaUnavailableText(
 	usage: ProviderUsage | undefined,
 	failed: boolean,
 	t: Translate,
+	provider?: SubscriptionProvider,
 ): string | undefined {
 	if (usage?.supported === false) {
-		return t("quotaUnsupported");
+		return t(provider === "qwen" ? "qwenQuotaShort" : "quotaUnsupported");
 	}
-	if (usage?.windows?.length) {
+	if (
+		usage?.windows?.length ||
+		creditBalanceText(usage?.credits, t) !== undefined
+	) {
 		return undefined;
 	}
 	if (failed || usage?.refreshFailed) {
@@ -153,8 +169,9 @@ function usageFreshnessText(
 	failed: boolean,
 	t: Translate,
 	now: number,
+	provider: SubscriptionProvider | undefined,
 ): string {
-	const unavailable = quotaUnavailableText(usage, failed, t);
+	const unavailable = quotaUnavailableText(usage, failed, t, provider);
 	if (unavailable !== undefined) {
 		return unavailable;
 	}
@@ -222,10 +239,12 @@ export function UsageFreshness({
 	usage,
 	failed = false,
 	t,
+	provider,
 }: {
 	usage: ProviderUsage | undefined;
 	failed?: boolean;
 	t: Translate;
+	provider?: SubscriptionProvider;
 }) {
 	const now = useQuotaClock();
 	return (
@@ -236,7 +255,7 @@ export function UsageFreshness({
 				color: "var(--dsw-alias-label-tertiary)",
 			}}
 		>
-			{usageFreshnessText(usage, failed, t, now)}
+			{usageFreshnessText(usage, failed, t, now, provider)}
 		</p>
 	);
 }

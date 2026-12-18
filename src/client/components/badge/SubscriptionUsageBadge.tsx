@@ -269,16 +269,16 @@ export function SubscriptionUsageBadge({
 										)}
 										<UsageFreshness
 											usage={account.usage}
+											provider={d.provider}
 											failed={account.loadFailed === true}
 											t={translate}
 										/>
-										{d.provider === "codex" &&
-											creditBalanceText(account.usage?.credits, translate) !==
-												undefined && (
-												<p style={styles.providerMeta}>
-													{creditBalanceText(account.usage?.credits, translate)}
-												</p>
-											)}
+										{creditBalanceText(account.usage?.credits, translate) !==
+											undefined && (
+											<p style={styles.providerMeta}>
+												{creditBalanceText(account.usage?.credits, translate)}
+											</p>
+										)}
 										{!!account.usage?.windows?.length && (
 											<AccountWindows
 												key={`${d.provider}:${badgeSelection.model}`}

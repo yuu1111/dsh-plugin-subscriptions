@@ -8,35 +8,12 @@ import {
 } from "../../lib/badge/usage-badge-display.js";
 import type { Translate } from "../../lib/badge/usage-badge-types.js";
 import { usageBarColor } from "../../lib/usage/usage-bar.js";
+import { usageWindowLabel } from "../../lib/usage/usage-format.js";
 import type { QuotaDisplayMode } from "../../state/usage-badge-preferences.js";
 import { usageBadgeStyles as styles } from "../../styles/usage-badge-styles.js";
 import type { SubscriptionProvider, UsageWindow } from "../../types.js";
 import { AntigravityQuotaSummary } from "../common/AntigravityQuotaSummary.js";
 import { quotaPercent, quotaText } from "../common/quota-display.js";
-
-/**
- * ウィンドウ種別の表示名を返す
- *
- * @param t - 翻訳関数
- * @param kind - ウィンドウの種別
- * @returns 表示名
- */
-function usageWindowKindLabel(t: Translate, kind: UsageWindow["kind"]): string {
-	if (kind === "session") {
-		return t("usageSession");
-	}
-	return kind === "weekly" ? t("usageWeekly") : t("usageWindow");
-}
-
-/**
- * 使用状況ウィンドウ 1 件の翻訳済みラベル
- */
-function usageWindowLabel(t: Translate, window: UsageWindow): string {
-	const base = usageWindowKindLabel(t, window.kind);
-	return window.scope !== undefined && window.scope !== ""
-		? `${base} · ${window.scope}`
-		: base;
-}
 
 function keyedWindows(items: readonly UsageWindow[]) {
 	const seen = new Map<string, number>();

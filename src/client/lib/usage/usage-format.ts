@@ -1,3 +1,4 @@
+import { WINDOW_LENGTH_MS } from "../../../usage/constants.js";
 import type { DashboardDailyBucket } from "../../../usage/dashboard/dashboard-types.js";
 import type { TrackedProvider } from "../../../usage/usage-schema.js";
 import type {
@@ -5,6 +6,7 @@ import type {
 	ViewMarker,
 } from "../../../usage/windows/view-types.js";
 import type { SubscriptionsKey } from "../../i18n/locales.js";
+import type { UsageWindow } from "../../types.js";
 
 /**
  * ローカライズ関数の型
@@ -15,7 +17,7 @@ export type Translate = (
 ) => string;
 
 /**
- * 使用量を記録する 4 つのサブスクリプションプロバイダーの表示情報
+ * ダッシュボードのプロバイダー表示
  */
 export const TRACKED_PROVIDERS: readonly {
 	id: TrackedProvider;
@@ -38,7 +40,27 @@ export const TRACKED_PROVIDERS: readonly {
 		name: "Antigravity",
 		colorVar: "var(--dsh-provider-antigravity, #3b82f6)",
 	},
+	{ id: "kimi", name: "Kimi", colorVar: "var(--dsh-provider-kimi, #2563eb)" },
+	{ id: "glm", name: "GLM", colorVar: "var(--dsh-provider-glm, #b45309)" },
+	{ id: "qwen", name: "Qwen", colorVar: "var(--dsh-provider-qwen, #be185d)" },
 ];
+
+export function usageWindowLabel(t: Translate, window: UsageWindow): string {
+	const { kind, durationMs, scope, label } = window;
+	let key: SubscriptionsKey = "usageWindow";
+	if (kind === "session") {
+		key = "usageSession";
+	} else if (kind === "weekly") {
+		key = "usageWeekly";
+	} else if (
+		durationMs !== undefined &&
+		durationMs >= WINDOW_LENGTH_MS.monthlyMin &&
+		durationMs <= WINDOW_LENGTH_MS.monthlyMax
+	) {
+		key = "usageMonthly";
+	}
+	return [t(key), scope, label].filter(Boolean).join(" · ");
+}
 
 /**
  * プロバイダーの表示名を返す

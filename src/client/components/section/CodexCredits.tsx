@@ -19,7 +19,7 @@ function ResetCreditRow(props: {
 	resetBusy: boolean;
 	checking: boolean;
 	resetBlock: ReturnType<typeof resetActionBlock>;
-	onPrepareReset: () => void;
+	onPrepareReset: (() => void) | undefined;
 	t: SectionTranslate;
 }) {
 	const { credit, isNext, resetBusy, checking, resetBlock, onPrepareReset, t } =
@@ -34,7 +34,7 @@ function ResetCreditRow(props: {
 							date: new Date(credit.expiresAt).toLocaleString(),
 						})}
 			</span>
-			{isNext && (
+			{isNext && onPrepareReset !== undefined && (
 				<button
 					type="button"
 					aria-disabled={resetDisabled}
@@ -67,7 +67,7 @@ interface CodexCreditsProps {
 	resetBusy: boolean;
 	resetAccount: string | undefined;
 	resetMessage: string;
-	onPrepareReset: () => void;
+	onPrepareReset: (() => void) | undefined;
 	t: SectionTranslate;
 }
 
@@ -100,7 +100,8 @@ function ResetCreditList(
 	const nextReset =
 		selectResetCredit(sortedCredits, now) ??
 		sortedCredits.find((c) => c.expiresAt === undefined || c.expiresAt > now);
-	const resetBlock = usage ? resetActionBlock(usage) : "resetUseRefresh";
+	const resetBlock =
+		usage && onPrepareReset ? resetActionBlock(usage) : "resetUseRefresh";
 	return (
 		<details className="subscriptions-reset-credits">
 			<summary>
@@ -157,7 +158,10 @@ export function CodexCredits(props: CodexCreditsProps) {
 	const balance = creditBalanceText(usage?.credits, t);
 	const hasCreditInfo =
 		balance !== undefined || usage?.resetCredits !== undefined;
-	const showMessage = resetAccount === accountKey && !!resetMessage;
+	const showMessage =
+		props.onPrepareReset !== undefined &&
+		resetAccount === accountKey &&
+		!!resetMessage;
 	if (!hasCreditInfo && !showMessage) {
 		return null;
 	}

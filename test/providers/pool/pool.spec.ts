@@ -786,6 +786,40 @@ void test("modelsForProvider lists only extra tiers, not account pools", async (
 	assert.deepEqual(await pool.modelsForProvider("claude"), []);
 });
 
+void test("configured tiers never dispatch Google AI Ultra or change tier ownership", async () => {
+	const codex = new FakeAdapter(() => {
+		if (codex.accounts.length > 1) {
+			throw new LlmError("fixture cooldown", "RATE_LIMIT");
+		}
+		return serveOk();
+	});
+	const ultra = new FakeAdapter(() => serveOk());
+	const codexMember = { provider: "codex", account: "a1", model: "m" } as const;
+	const ultraMember = {
+		provider: "google-ai-ultra",
+		account: "google-fixture",
+		model: "gemini-fixture",
+	} as const;
+	const { pool } = makePool(
+		{ codex, "google-ai-ultra": ultra },
+		{
+			tiers: {
+				"google-tier": [ultraMember, codexMember],
+				"codex-tier": [codexMember, ultraMember],
+			},
+		},
+	);
+
+	assert.equal(await pool.owns("google-ai-ultra", "google-tier"), false);
+	assert.equal(await pool.owns("codex", "google-tier"), false);
+	await collectPool(pool, { ...OPTIONS, model: "codex-tier" });
+	await assert.rejects(collectPool(pool, { ...OPTIONS, model: "codex-tier" }), {
+		code: "RATE_LIMIT",
+	});
+	assert.deepEqual(codex.accounts, ["a1", "a1"]);
+	assert.deepEqual(ultra.accounts, []);
+});
+
 void test("a model listed by one account is pinned to that account", async () => {
 	const family = new Map<string, PoolDefinition>([
 		[

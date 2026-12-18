@@ -135,28 +135,6 @@ export function keyedUsageWindows(items: readonly UsageWindow[]) {
 }
 
 /**
- * 使用量ウィンドウの種別と、名前がある場合はモデルのスコープを示すローカライズ済みラベル
- *
- * @param t - セクションの翻訳関数
- * @param window - 報告された使用量ウィンドウ
- * @returns 例: "5-hour window"、"Weekly · Opus"
- */
-export function usageWindowLabel(
-	t: SectionTranslate,
-	window: UsageWindow,
-): string {
-	let base = t("usageWindow");
-	if (window.kind === "session") {
-		base = t("usageSession");
-	} else if (window.kind === "weekly") {
-		base = t("usageWeekly");
-	}
-	return window.scope !== undefined && window.scope !== ""
-		? `${base} · ${window.scope}`
-		: base;
-}
-
-/**
  * プロキシ設定カードの状態を示す 1 行の文言
  *
  * @param t - セクションの翻訳関数
